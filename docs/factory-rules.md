@@ -6,7 +6,7 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 
 ## Control
 
-1. **The human merges and deploys.** It's never automated.
+1. **The human merges and deploys.** It's never automated. Nothing is pushed without the human's yes.
 2. **One task at a time.**
 3. **The orchestrator sets the stage order in code.** Agents don't choose the next stage or call each other.
 4. **Gates.** Until a stage earns auto-approval, it waits for the human: "accept" or "rework".

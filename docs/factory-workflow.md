@@ -37,7 +37,9 @@ flowchart TD
     QM -- "new tests pass" --> M
     M -- yes --> RV{"Reviewer:<br/>blocking remarks?"}
     RV -- "yes: next attempt" --> D
-    RV -- "no ✋" --> PR["Orchestrator: push branch, open PR"]
+    RV -- "no ✋" --> PU{"Human: may I push? ✋"}
+    PU -- rework --> D
+    PU -- yes --> PR["Orchestrator: push branch, open PR"]
     PR --> CI{"CI green?"}
     CI -- "no: next attempt" --> D
     CI -- yes --> H(["Human merges ✋ always"])
@@ -79,6 +81,8 @@ flowchart LR
 | Blocking review remark or red CI | Developer | 1 of 3 attempts |
 | Developer disputes a test | Human, task waits | nothing |
 | "Rework" on a stage gate | Same stage, with the comment | nothing |
+| "Rework" on the push gate | Developer, with the comment | nothing |
+| A stage changed paths it may not touch, or nothing | Same role | 1 of 3 attempts |
 | "Rework" on the PR | Developer, with the comments | nothing |
 | Attempts exhausted or PR closed without merge | Human (branch, logs, hypothesis) | — |
 | Subscription limit hit | Pause, save state, resume after reset | nothing |

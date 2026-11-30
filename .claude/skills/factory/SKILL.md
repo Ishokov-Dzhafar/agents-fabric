@@ -15,6 +15,8 @@ You run the factory workflow for one feature on one project. The rules are in `d
 
 **Test paths** = `tests/`, `test/`, `test_*.py`, `*_test.py`, `tests.py`, `test.py`, `conftest.py`, `pytest.ini`, `.pytest.ini`, `pytest.toml`, `.pytest.toml`, `tox.ini`.
 
+**Path check, then commit.** Before a stage's gate, list the changed paths with `git -C <project> status --porcelain` and check them for the stage (QA: only test paths; Developer: no test path and none of `.claude/`, `.git/`, `.github/`, `.mcp.json`, `AGENTS.md`, `pyproject.toml`, `setup.cfg`). A forbidden path or no change at all fails the attempt; otherwise show the paths at the gate. After "accept", `git -C <project> add -A -- <those paths>` and commit. Never `git add -A` on the whole tree.
+
 Each role is a subagent: `factory-po`, `factory-qa`, `factory-developer`, `factory-reviewer`. Continue the same role run with SendMessage. A "new attempt" means a new subagent. Give every role the project path, the spec path, the task file path, the task ID and the project's `AGENTS.md`/`CLAUDE.md` path if one exists.
 
 ## 1. Choose the project
@@ -38,7 +40,7 @@ Each role is a subagent: `factory-po`, `factory-qa`, `factory-developer`, `facto
 
 For each new task file `NNN-short-slug.md`, in number order (`NNN` is the task ID). Start a task only when every task under its **Blocked by** is merged:
 
-**a. Branch.** From the up-to-date default branch: `git -C <project> switch -c factory/<feature-slug>-<NNN>`. On the first task, commit the spec and tasks there: `<feature-slug>: spec and tasks`.
+**a. Branch.** From the up-to-date default branch: `git -C <project> switch -c factory/<feature-slug>-<NNN>`. On the first task, commit the spec and tasks there: `<feature-slug>: spec and tasks`. Then run `python3 scripts/make_tests.py --full <project>` and keep the skipped tests, as the report lists them (test IDs or files), as this task's **skip baseline** (for example, opt-in PostgreSQL tests).
 
 **b. Tests (QA).** Spawn `factory-qa` (stage "tests before code"). Then run:
 `python3 scripts/make_tests.py --full <project>`
@@ -53,17 +55,21 @@ The new tests must fail on **behavior**, as assertion failures, not collection o
 3. If its final reply disputes a test or asks for a dependency, escalate to the human. It costs no attempt.
 4. Otherwise check the work yourself:
    - `git -C <project> status --porcelain --ignored` shows no test path changed or added. If one did, the attempt fails; ask the human before reverting or deleting anything.
-   - `make_tests.py --full <project>` shows every committed test passed, with none failed, skipped or deselected.
+   - `make_tests.py --full <project>` shows every committed test passed, with none failed or deselected. Skipped tests are allowed only if they are in the skip baseline from step a; any new skip fails the check.
    - Run the project's linter, type checker and build if it has them configured (`pyproject.toml`, `Makefile`, CI config).
    Any failure ends the attempt.
 5. If all 3 attempts fail, escalate. **Gate** when green, then commit: `NNN: code`.
 
-**d. Mutation testing.** If the project has a mutation tool (e.g. `mutmut` in its environment), run it on the changed source files. The score must be ≥ 80%. If it's lower, SendMessage the surviving mutants to QA (stage "mutation testing", 3 attempts). Tests added here pass the step b gate and are committed. If a new test fails on the current code, go back to step c for a new attempt; the Developer gets only the `make_tests` report. If there's no tool, ask the human: skip mutation testing or stop.
+**d. Mutation testing.** Needs `[tool.mutmut]` in the project's `pyproject.toml` (`source_paths = ["app/"]`, `pytest_add_cli_args_test_selection = ["tests/"]`) and `mutmut` in its `.venv`. If either is missing, ask the human: skip mutation testing or stop.
+1. Copy the project to a temp dir (without `.git`, `venv`, `mutants`); mutmut writes `mutants/` there, never in the real project.
+2. Scope to the task's changed source files with name globs: `<project .venv python> -m mutmut run app.api.routes.tasks.*` (dots, no `.py`). Then `-m mutmut export-cicd-stats` and read `mutants/mutmut-cicd-stats.json`.
+3. Score = `killed / (killed + survived + timeout + suspicious + no_tests)`. Not `killed / total`: `total` counts mutants that weren't run. A mutant no test reaches (`no_tests`) counts as survived. Nothing to mutate scores 1.0.
+4. Score ≥ 80% passes. Lower: get the survivors with `-m mutmut results --all true` and `-m mutmut show <name>`, and SendMessage them to QA only (stage "mutation testing", 3 attempts). Never to the Developer. Tests added here pass the step b gate and are committed. If a new test fails on the current code, go back to step c for a new attempt; the Developer gets only the `make_tests` report.
 
 **e. Review.** Spawn `factory-reviewer` with `git -C <project> diff <default branch>...HEAD` and the reports. `changes_requested` sends the task back to step c (a new attempt, with the remarks). **Gate.**
 
 **f. PR.**
-1. Ask the human for permission to push and open the PR. Only after a yes: `git push -u origin <branch>` and `gh pr create` (body: task, spec link, test/mutation/review summary).
+1. **Gate (push):** show the branch and the commits, then ask "may I push?". "Rework" sends the comment to the Developer (step c, no attempt cost). Only after a yes: `git push -u origin <branch>` and `gh pr create` (body: task, spec link, test/mutation/review summary).
 2. Ask the human to merge. Check with `gh pr view --json state,mergeStateStatus`:
    - CI red → step c (a new attempt; the CI log stays with you).
    - Closed without merge → escalate.
