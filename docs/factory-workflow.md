@@ -1,0 +1,86 @@
+# Factory workflow
+
+How one request goes from Telegram to a merged feature. Source: [dark-factory-design.md](dark-factory-design.md). Rules: [factory-rules.md](factory-rules.md).
+
+**✋ = human gate**: "accept" or "rework" in Telegram. When a stage earns auto-approval, the script (plus the Reviewer for the meaning of PO/QA output) replaces the human. Merge is always human.
+
+## 1. Feature flow
+
+```mermaid
+flowchart TD
+    T["Telegram: free-text request"] --> S["PO: questions → spec ✋"]
+    S --> P["PO: ordered tasks ✋"]
+    P --> N{"Next task?"}
+    N -- yes --> TP["Task pipeline (section 2)"]
+    TP -- "merged by human" --> N
+    N -- "no, all merged" --> A["QA: feature acceptance ✋"]
+    A -- defects --> D["New tasks"] --> N
+    A -- clean --> F(["Feature done"])
+```
+
+- The PO asks until no open questions remain. Then it writes the goal, out of scope, contract, `EC-` edge cases and acceptance criteria.
+- One task = one verifiable behavior. Every `EC-` belongs to a task.
+- Tasks run strictly one at a time, in order.
+
+## 2. Task pipeline
+
+```mermaid
+flowchart TD
+    Q["QA: test cases + tests from contract<br/>(doesn't see code)"] --> R{"Orchestrator runs tests:<br/>new tests fail on behavior?"}
+    R -- "no: error or already green" --> Q
+    R -- "yes ✋" --> D["Developer: code ⇄ make_tests<br/>(doesn't see tests)"]
+    D --> G{"Green + linter,<br/>types, build OK?"}
+    G -- "no: next attempt" --> D
+    G -- "yes ✋" --> M{"Mutation testing<br/>≥ 80% on changed code?"}
+    M -- no --> QM["QA: add tests, may read code ✋"]
+    QM -- "new test fails on code" --> D
+    QM -- "new tests pass" --> M
+    M -- yes --> RV{"Reviewer:<br/>blocking remarks?"}
+    RV -- "yes: next attempt" --> D
+    RV -- "no ✋" --> PR["Orchestrator: push branch, open PR"]
+    PR --> CI{"CI green?"}
+    CI -- "no: next attempt" --> D
+    CI -- yes --> H(["Human merges ✋ always"])
+```
+
+- A stage's gate (✋) comes after its automatic DoD checks, so the human reviews only work that already passes the machine checks.
+- Every arrow back to the Developer starts a new attempt with a clean context plus the previous report. "Rework" from the human doesn't cost an attempt.
+- Only the orchestrator runs code, always in a container with no network.
+
+## 3. Who sees what
+
+```mermaid
+flowchart LR
+    HU(["Human"]) -- request --> PO
+    PO -- "spec + tasks" --> QA
+    PO -- "spec + tasks" --> DEV["Developer"]
+    QA -- tests --> ORC["Orchestrator"]
+    DEV -- code --> ORC
+    ORC -- "code + tests" --> BOX[["Docker: no network, no token"]]
+    BOX -- report --> ORC
+    ORC -- "short report: case, expected, actual, log" --> DEV
+    ORC -- "full report" --> QA
+    ORC -- "code (mutation, acceptance)" --> QA
+    ORC -- "code, spec, tests, reports" --> REV["Reviewer (read-only)"]
+    REV -- verdict --> ORC
+    ORC -- "branch + PR" --> GH[("GitHub")]
+```
+
+- QA and the Developer never talk to each other. They are linked only through the spec, the code and the reports.
+- The Developer gets the number of passed tests and at most 5 failures, never the test source or the pytest output.
+
+## 4. Loops and limits
+
+| Event | Goes to | Costs |
+|---|---|---|
+| New tests don't fail on behavior | QA | 1 of 3 QA attempts |
+| Not green after 5 runs, or linter/types/build fails | Developer | 1 of 3 attempts |
+| Mutation testing < 80% | QA adds tests | 1 of 3 QA attempts |
+| Blocking review remark or red CI | Developer | 1 of 3 attempts |
+| Developer disputes a test | Human, task waits | nothing |
+| "Rework" on a stage gate | Same stage, with the comment | nothing |
+| "Rework" on the PR | Developer, with the comments | nothing |
+| Attempts exhausted or PR closed without merge | Human (branch, logs, hypothesis) | — |
+| Subscription limit hit | Pause, save state, resume after reset | nothing |
+
+After every escalation or post-merge bug, the human accepts one factory change (prompt, test, check or environment), and past tasks are re-run.

@@ -1,0 +1,19 @@
+[project]
+name = "agents-fabric"
+version = "0.1.0"
+description = "Dark factory: AI agents take a task from a Telegram message to a pull request."
+requires-python = ">=3.12"
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.15"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
