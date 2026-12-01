@@ -26,7 +26,7 @@ USAGE = """usage:
 
 # How each reply word is typed.
 FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<text>"'}
-# The keys of a node's update that go into the log. Never the request, comments or agent replies.
+# The keys of a node's update that go into the log.
 TRACED = ("status", "reason", "current", "branch", "attempts", "paths", "mutation_score", "next",
           "pr")
 
@@ -69,6 +69,8 @@ def trace(event):
     elif event["interrupts"]:
         waiting = event["interrupts"][0]["value"]
         log.info("node %s waits gate=%s task=%s", name, waiting["gate"], waiting["task"])
+        if "questions" in waiting:
+            log.debug("questions=%s", logs.one_line(waiting["questions"]))
     elif event["error"]:
         log.info("node %s failed", name)  # logs.to_files writes the traceback
     else:
@@ -96,6 +98,7 @@ def execute(args, thread, ports):
         project, feature, request = args[1:4]
         start = {"project": str(Path(project).resolve()), "feature": feature, "request": request}
         log.info("project=%s feature=%s", start["project"], feature)
+        log.debug("request=%s", logs.one_line(request))
     config = {"configurable": {"thread_id": thread}}
     if args[0] != "status":
         if args[0] == "start":
@@ -107,13 +110,15 @@ def execute(args, thread, ports):
                 print(problem, file=sys.stderr)
                 return 2
             if args[0] == "resume":
-                log.info("reply=%s", args[2])  # the word only, never the comment or answer
+                log.info("reply=%s", args[2])
             if args[0] == "retry":
                 step = None  # LangGraph: run the pending node again from the saved state
             elif args[2] == "answer":
                 step = Command(resume={"answer": args[3]})
             else:
                 step = Command(resume={"decision": args[2], "comment": " ".join(args[3:])})
+            if args[0] == "resume":
+                log.debug("resume=%s", logs.one_line(step.resume))  # the comment or answer
         try:
             for event in graph.stream(step, config, stream_mode="tasks"):
                 trace(event)

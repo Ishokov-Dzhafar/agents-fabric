@@ -56,7 +56,7 @@ class Ports(Protocol):
 
 
 def run(cmd, cwd=None, check=True, timeout=None):
-    """subprocess.run, logged. The claude prompt and stdout (replies, diffs) stay out."""
+    """subprocess.run, logged. The claude prompt and stdout (replies, diffs) stay out of it."""
     shown = [*cmd[:2], "<prompt>", *cmd[3:]] if cmd[0] == "claude" else cmd
     shown = shlex.join(map(str, shown))
     log.debug("run: %s (cwd=%s)", shown, cwd)
@@ -251,7 +251,13 @@ class LocalPorts:
             stdout = self.launch(role, prompt,
                                  workspace.load_context(role, stage, context, project),
                                  run_dir, cwd, project)
-            output, tokens = parse_reply(stdout)
+            try:
+                output, tokens = parse_reply(stdout)
+            except Exception:  # AgentError, or a TypeError or AttributeError on a null field
+                log.debug("unusable agent reply role=%s stage=%s %s", role, stage,
+                          logs.one_line(stdout))
+                raise
+            log.debug("agent reply role=%s stage=%s %s", role, stage, logs.one_line(output))
             if before is not None:
                 output["violations"] = workspace.copy_back(cwd, project, before)
         log.info("agent done role=%s stage=%s tokens=%s violations=%s", role, stage, tokens,
@@ -274,6 +280,9 @@ class LocalPorts:
         report = json.loads(proc.stdout)
         log.info("make_tests project=%s passed=%s failed=%s error=%s", project,
                  report.get("passed"), report.get("failed"), report.get("error"))
+        if report.get("failures"):
+            log.debug("make_tests failures project=%s %s", project,
+                      logs.one_line(report["failures"]))
         return report
 
     def check_new_tests_fail(self, project, task):

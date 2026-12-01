@@ -70,6 +70,8 @@ def run_tests():
     result["runs_left"] = left
     log.info("make_tests done passed=%s failed=%s error=%s runs_left=%s", result.get("passed"),
              result.get("failed"), result.get("error"), left)
+    if result.get("failures"):
+        log.debug("make_tests failures %s", logs.one_line(result["failures"]))
     return json.dumps(result)
 
 

@@ -142,7 +142,10 @@ def test_stdio_protocol_smoke(server, logs_dir):
     text = (logs_dir / "debug.log").read_text()
     assert "make_tests start run_dir=" in text and "runs_left=5" in text
     assert "make_tests done passed=1 failed=1 error=None runs_left=4" in text
+    line = f"make_tests failures {json.dumps(report['failures'], ensure_ascii=False)}\n"
+    assert report["failures"][0]["case"] == "test_bad" and line in text
     assert MARKER not in text
+    assert not (logs_dir / "errors.log").exists()
 
 
 def test_a_failing_tool_call_is_logged_with_its_traceback(env, server, logs_dir):

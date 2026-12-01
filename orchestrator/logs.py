@@ -1,4 +1,5 @@
 """Log files of the orchestrator: logs/debug.log (everything) and logs/errors.log (errors)."""
+import json
 import logging
 import os
 import sys
@@ -19,6 +20,11 @@ def folder():
     """Absolute, because the make_tests server runs in another working directory."""
     # abspath, not resolve(): on Python 3.12 resolve() raises on a symlink loop.
     return Path(os.path.abspath(os.environ.get("FACTORY_LOGS_DIR", REPO_ROOT / "logs")))
+
+
+def one_line(value):
+    """A whole value on its record's one line, so that a grep by thread finds all of it."""
+    return json.dumps(value, ensure_ascii=False)
 
 
 class LogFile(logging.FileHandler):
