@@ -1,6 +1,7 @@
 .env
 .idea
 .runs/
+/logs/
 __pycache__/
 .pytest_cache/
 mutants/
