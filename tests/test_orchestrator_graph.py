@@ -8,19 +8,38 @@ from orchestrator.graph import build_graph
 from orchestrator.ports import AgentResult
 
 TASK = {"id": "001", "path": "tasks/001-shorten.md", "blocked_by": []}
+SPEC = "docs/factory/short/spec.md"
 DEFAULTS = {
-    ("po", "spec"): {"spec_path": "spec.md"},
+    ("po", "spec"): {"questions": [], "spec_path": SPEC},
     ("po", "tasks"): {"tasks": [TASK]},
+    ("qa", "tests"): {},
+    ("qa", "mutation"): {},
     ("qa", "acceptance"): {"defects": []},
     ("developer", "code"): {"dispute": None, "dependency": None},
-    ("reviewer", "review"): {"blocking": [], "verdict": "ok"},
+    ("reviewer", "review"): {"verdict": "approve", "blocking": [], "non_blocking": []},
 }
+
+
+def reply(role, stage, **changes):
+    """A valid reply of (role, stage) with some values changed."""
+    return {"summary": "done", **DEFAULTS[(role, stage)], **changes}
+
+
+def asks(*questions):
+    return reply("po", "spec", questions=list(questions), spec_path=None)
+
+
+def two_tasks(first_blocked_by=()):
+    return reply("po", "tasks", tasks=[
+        {"id": "001", "path": "tasks/001-a.md", "blocked_by": list(first_blocked_by)},
+        {"id": "002", "path": "tasks/002-b.md", "blocked_by": []}])
 
 
 class FakePorts:
     """Scripted ports: each queue is consumed in order, then the happy default is used."""
 
-    def __init__(self, agents=None, check=(), verify=(), mutation=(), pr=(), changed=()):
+    def __init__(self, agents=None, check=(), verify=(), mutation=(), pr=(), changed=(),
+                 invalid=()):
         self.agents = {key: list(value) for key, value in (agents or {}).items()}
         self.queues = {"check": list(check), "verify": list(verify),
                        "mutation": list(mutation), "pr": list(pr), "changed": list(changed)}
@@ -29,6 +48,7 @@ class FakePorts:
         self.contexts = defaultdict(list)
         self.last_role = None
         self.mutation_tasks = []
+        self.invalid = set(invalid)
 
     def _next(self, name, default):
         queue = self.queues[name]
@@ -39,8 +59,11 @@ class FakePorts:
         self.contexts[f"{role}/{stage}"].append(context)
         self.last_role = role
         queue = self.agents.get((role, stage))
-        output = queue.pop(0) if queue else DEFAULTS.get((role, stage), {})
+        output = queue.pop(0) if queue else reply(role, stage)
         return AgentResult(output=output, tokens=10)
+
+    def invalid_files(self, project, paths):
+        return [path for path in paths if path in self.invalid]
 
     def check_new_tests_fail(self, project, task):
         self.calls.append("check")
@@ -117,8 +140,7 @@ def test_happy_path_single_task_done():
 
 
 def test_po_questions_loop_until_spec():
-    ports = FakePorts(agents={("po", "spec"): [{"questions": ["Which DB?"]},
-                                              {"spec_path": "spec.md"}]})
+    ports = FakePorts(agents={("po", "spec"): [asks("Which DB?")]})
     state, gates = run(ports, {"questions": [{"answer": "SQLite"}]})
     assert gates[:2] == ["questions", "spec"]
     assert count(ports, "po/spec") == 2
@@ -177,7 +199,8 @@ def test_developer_context_has_no_qa_report():
 
 
 def test_dispute_escalates_without_attempt_cost():
-    ports = FakePorts(agents={("developer", "code"): [{"dispute": "test_x is wrong"}]})
+    ports = FakePorts(agents={("developer", "code"): [
+        reply("developer", "code", dispute="test_x is wrong")]})
     state, _ = run(ports)
     assert state["status"] == "escalated"
     assert "test_x is wrong" in state["reason"]
@@ -186,7 +209,8 @@ def test_dispute_escalates_without_attempt_cost():
 
 
 def test_dependency_escalates():
-    ports = FakePorts(agents={("developer", "code"): [{"dependency": "httpx"}]})
+    ports = FakePorts(agents={("developer", "code"): [
+        reply("developer", "code", dependency="httpx")]})
     state, _ = run(ports)
     assert state["status"] == "escalated"
     assert "httpx" in state["reason"]
@@ -222,7 +246,7 @@ def test_mutation_attempts_exhausted_escalates():
 
 def test_reviewer_blocking_costs_developer_attempt():
     ports = FakePorts(agents={("reviewer", "review"): [
-        {"blocking": ["no EC-2"], "verdict": "rework"}]})
+        reply("reviewer", "review", blocking=["no EC-2"], verdict="changes_requested")]})
     state, _ = run(ports)
     assert state["status"] == "done"
     assert count(ports, "developer/code") == 2
@@ -254,9 +278,7 @@ def test_closed_pr_escalates():
 
 
 def test_tasks_run_in_blocked_by_order():
-    tasks = [{"id": "001", "path": "tasks/001-a.md", "blocked_by": ["002"]},
-             {"id": "002", "path": "tasks/002-b.md", "blocked_by": []}]
-    ports = FakePorts(agents={("po", "tasks"): [{"tasks": tasks}]})
+    ports = FakePorts(agents={("po", "tasks"): [two_tasks(first_blocked_by=["002"])]})
     state, _ = run(ports)
     assert state["status"] == "done"
     branches = [call for call in ports.calls if call.startswith("branch")]
@@ -266,14 +288,15 @@ def test_tasks_run_in_blocked_by_order():
 
 def test_unsatisfiable_blocked_by_escalates():
     tasks = [{"id": "001", "path": "tasks/001-a.md", "blocked_by": ["009"]}]
-    ports = FakePorts(agents={("po", "tasks"): [{"tasks": tasks}]})
+    ports = FakePorts(agents={("po", "tasks"): [reply("po", "tasks", tasks=tasks)]})
     state, _ = run(ports)
     assert state["status"] == "escalated"
 
 
 def test_acceptance_defects_become_new_tasks():
-    defect = {"id": "x", "path": "tasks/bug.md", "blocked_by": []}
-    ports = FakePorts(agents={("qa", "acceptance"): [{"defects": [defect]}, {"defects": []}]})
+    defect = {"path": "tasks/002-bug.md", "blocked_by": []}
+    ports = FakePorts(agents={("qa", "acceptance"): [
+        reply("qa", "acceptance", defects=[defect])]})
     state, gates = run(ports)
     assert state["status"] == "done"
     assert [task["id"] for task in state["tasks"]] == ["001", "002"]
@@ -283,10 +306,8 @@ def test_acceptance_defects_become_new_tasks():
 
 
 def test_attempts_reset_per_task():
-    tasks = [{"id": "001", "path": "a", "blocked_by": []},
-             {"id": "002", "path": "b", "blocked_by": []}]
     bad = (False, {})
-    ports = FakePorts(agents={("po", "tasks"): [{"tasks": tasks}]},
+    ports = FakePorts(agents={("po", "tasks"): [two_tasks()]},
                       verify=[bad, bad, (True, {}), bad, bad, (True, {})])
     state, _ = run(ports)
     assert state["status"] == "done"
@@ -304,7 +325,7 @@ def test_commits_stage_exactly_the_checked_paths_once():
     ports = FakePorts()
     run(ports)
     assert ports.commits == [
-        ("short: spec and tasks", ["spec.md", "tasks/001-shorten.md"]),
+        ("short: spec and tasks", [SPEC, "tasks/001-shorten.md"]),
         ("001: tests", ["tests/test_app.py"]),
         ("001: code", ["app.py"]),
     ]
@@ -359,7 +380,7 @@ def test_mutation_tests_changing_non_test_path_is_a_new_qa_attempt():
 
 def test_developer_workspace_violations_fail_the_attempt():
     ports = FakePorts(agents={("developer", "code"): [
-        {"dispute": None, "dependency": None, "violations": ["tests/test_app.py"]}]})
+        reply("developer", "code", violations=["tests/test_app.py"])]})
     state, _ = run(ports)
     assert state["status"] == "done"
     assert count(ports, "developer/code") == 2
@@ -390,8 +411,9 @@ def test_nothing_is_pushed_before_push_gate_accept():
 
 
 def test_defect_task_files_are_committed_on_their_branch():
-    defect = {"id": "x", "path": "tasks/002-bug.md", "blocked_by": []}
-    ports = FakePorts(agents={("qa", "acceptance"): [{"defects": [defect]}, {"defects": []}]})
+    defect = {"path": "tasks/002-bug.md", "blocked_by": []}
+    ports = FakePorts(agents={("qa", "acceptance"): [
+        reply("qa", "acceptance", defects=[defect])]})
     run(ports)
     assert ("short: spec and tasks", ["tasks/002-bug.md"]) in ports.commits
 
@@ -424,9 +446,7 @@ def test_rework_at_gate_runs_the_check_again():
 
 
 def test_second_task_branch_starts_after_first_merge():
-    tasks = [{"id": "001", "path": "tasks/001-a.md", "blocked_by": []},
-             {"id": "002", "path": "tasks/002-b.md", "blocked_by": []}]
-    ports = FakePorts(agents={("po", "tasks"): [{"tasks": tasks}]})
+    ports = FakePorts(agents={("po", "tasks"): [two_tasks()]})
     run(ports)
     first_merge = ports.calls.index("pr_status")
     assert ports.calls.index("branch factory/short-002") > first_merge
@@ -459,9 +479,7 @@ def test_mutation_gets_changed_source_paths_of_the_task():
 
 
 def test_sources_reset_per_task_and_union_over_code_commits():
-    tasks = [{"id": "001", "path": "a", "blocked_by": []},
-             {"id": "002", "path": "b", "blocked_by": []}]
-    ports = FakePorts(agents={("po", "tasks"): [{"tasks": tasks}]},
+    ports = FakePorts(agents={("po", "tasks"): [two_tasks()]},
                       changed=[["tests/t1.py"], ["one.py"], ["tests/t2.py"], ["two.py"]])
     run(ports)
     assert [t["sources"] for t in ports.mutation_tasks] == [["one.py"], ["two.py"]]

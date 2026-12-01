@@ -83,6 +83,21 @@ def test_developer_instructions_readable_but_not_writable(tmp_path):
     assert path_check("Read", factory / "agents" / "po.md", project, factory)
 
 
+def test_global_rules_readable_only(tmp_path):
+    factory = tmp_path / "factory"
+    project = tmp_path / "proj"
+    global_md = factory / "agents" / "global.md"
+    global_md.parent.mkdir(parents=True)
+    global_md.write_text("")
+    assert path_check("Read", global_md, project, factory) is None
+    assert path_check("Write", global_md, project, factory)
+    assert path_check("Edit", global_md, project, factory)
+    for tool in ("Glob", "Grep"):
+        assert check(tool, {"pattern": "*", "path": str(global_md)}, str(factory), str(project))
+    for other in ("agents", "agents/qa.md", "agents/global.md.bak", "global.md"):
+        assert path_check("Read", factory / other, project, factory)
+
+
 def test_writing_conftest_denied(tmp_path):
     assert path_check("Write", tmp_path / "conftest.py", tmp_path)
 
@@ -111,7 +126,7 @@ def test_writing_inside_factory_denied(tmp_path):
     assert path_check("Write", tmp_path / "FACTORY" / "x.py", factory, factory)
 
 
-@pytest.mark.parametrize("tool", ["Glob", "Grep", "WebFetch", "Task", "Agent", "subagenthandback"])
+@pytest.mark.parametrize("tool", ["WebFetch", "Task", "Agent", "subagenthandback"])
 def test_other_tools_denied(tool):
     assert check(tool, {}, None, None)
 
@@ -259,3 +274,245 @@ def test_main_denies_without_readable_active_project(tmp_path, content):
     result = run_main(read(tmp_path / "proj" / "app.py"), env)
     assert result.returncode == 2
     assert "no active project" in result.stderr
+
+
+SEARCH_TOOLS = ["Glob", "Grep"]
+
+
+def search(tool, path, project, factory_dir=None, **tool_input):
+    tool_input.setdefault("pattern", "x")
+    if path is not None:
+        tool_input["path"] = str(path)
+    return check(tool, tool_input, factory_dir and str(factory_dir), project and str(project))
+
+
+@pytest.fixture
+def project(tmp_path):
+    root = tmp_path / "proj"
+    (root / "src" / "pkg").mkdir(parents=True)
+    (root / "src" / "pkg" / "app.py").write_text("")
+    (root / "tests").mkdir()
+    (root / "tests" / "test_x.py").write_text("")
+    return root
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+@pytest.mark.parametrize("name", ["src", "src/pkg", "src/pkg/app.py"])
+def test_search_in_source_allowed(project, tool, name):
+    assert search(tool, project / name, project) is None
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+def test_search_in_project_root_without_tests_allowed(tmp_path, tool):
+    (tmp_path / "app.py").write_text("")
+    assert search(tool, tmp_path, tmp_path) is None
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+@pytest.mark.parametrize("path", [None, ""])
+def test_search_without_path_denied(tmp_path, tool, path):
+    assert search(tool, path, tmp_path)
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+@pytest.mark.parametrize("name", ["", "tests", "tests/test_x.py", "src/..", "src/missing"])
+def test_search_in_forbidden_project_path_denied(project, tool, name):
+    assert search(tool, f"{project}/{name}", project)
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+@pytest.mark.parametrize("raw", ["src", "~", "{project}/src ", " {project}/src"])
+def test_search_path_must_be_absolute_and_unpadded(project, monkeypatch, tool, raw):
+    monkeypatch.chdir(project)
+    (project / "src ").mkdir()
+    assert search(tool, raw.format(project=project), project)
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+def test_search_outside_project_denied(tmp_path, project, tool):
+    (tmp_path / "other").mkdir()
+    assert search(tool, tmp_path / "other", project)
+    assert search(tool, tmp_path, project)
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+def test_search_in_developer_instructions_denied(tmp_path, project, tool):
+    developer_md = tmp_path / "factory" / "agents" / "developer.md"
+    developer_md.parent.mkdir(parents=True)
+    developer_md.write_text("")
+    assert search(tool, developer_md, project, tmp_path / "factory")
+    (project / "src" / "link.md").symlink_to(developer_md)
+    assert search(tool, project / "src", project, tmp_path / "factory")
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+def test_search_without_active_project_denied(project, tool):
+    assert "no active project" in search(tool, project / "src", None)
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+@pytest.mark.parametrize("name", [
+    "test_app.py", "app_test.py", "conftest.py", "pytest.ini", ".pytest.toml",
+    "tests/helpers.py", "Test/helpers.py", "__pycache__/app.pyc", ".hidden/test_app.py",
+])
+def test_search_in_folder_with_nested_test_path_denied(project, tool, name):
+    nested = project / "src" / "pkg" / "deep" / name
+    nested.parent.mkdir(parents=True)
+    nested.write_text("")
+    assert search(tool, project / "src", project)
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+@pytest.mark.parametrize("target", [
+    "tests/test_x.py",  # a test file
+    "tests",            # a test folder
+    "",                 # a folder that contains tests
+    "../secret.txt",    # outside the project
+    "..",               # a folder outside the project
+    "../missing",       # broken link outside the project
+])
+def test_search_in_folder_with_nested_forbidden_symlink_denied(tmp_path, project, tool, target):
+    (tmp_path / "secret.txt").write_text("")
+    (project / "src" / "pkg" / "helper").symlink_to(project / target)
+    assert search(tool, project / "src", project)
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+def test_search_follows_symlinked_folders(project, tool):
+    (project / "lib").mkdir()
+    (project / "lib" / "test_lib.py").write_text("")
+    (project / "src" / "lib").symlink_to(project / "lib")
+    assert search(tool, project / "src", project)
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+def test_search_with_harmless_symlinks_and_cycle_allowed(project, tool):
+    (project / "src" / "pkg" / "loop").symlink_to(project / "src")
+    (project / "src" / "alias.py").symlink_to(project / "src" / "pkg" / "app.py")
+    (project / "src" / "self").symlink_to(project / "src" / "self")
+    assert search(tool, project / "src", project) is None
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+def test_search_in_unlistable_folder_denied(project, monkeypatch, tool):
+    def deny(path):
+        raise PermissionError(path)
+    monkeypatch.setattr(guard.os, "listdir", deny)
+    assert search(tool, project / "src", project)
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+def test_search_denial_does_not_reveal_tests(project, tool):
+    (project / "src" / "pkg" / "test_secret.py").write_text("")
+    assert "secret" not in search(tool, project / "src", project)
+    existing = search(tool, project / "tests" / "test_x.py", project)
+    missing = search(tool, project / "tests" / "test_y.py", project)
+    assert existing.replace("test_x", "test_y") == missing
+
+
+@pytest.mark.parametrize("pattern", [
+    "/etc/*", "~/x", "~", "../tests/*", "pkg/../../tests/*", "{..,pkg}/*",
+    "pkg/{a,../tests}/*", "{/etc,pkg}/*", "{pkg,~}/*",
+])
+def test_escaping_glob_pattern_denied(project, pattern):
+    assert search("Glob", project / "src", project, pattern=pattern)
+
+
+@pytest.mark.parametrize("pattern", ["*", "**/*.py", "{pkg,lib}/*.{py,toml}", ".*", "a~b.py"])
+def test_relative_glob_pattern_allowed(project, pattern):
+    assert search("Glob", project / "src", project, pattern=pattern) is None
+
+
+@pytest.mark.parametrize("pattern", ["a..b", "..", "/api/v1", "~", r"\.\./x", "{..,x}"])
+def test_grep_regex_is_not_restricted(project, pattern):
+    assert search("Grep", project / "src", project, pattern=pattern) is None
+
+
+@pytest.mark.parametrize("file_glob", ["*.py", "**/*.{py,toml}", "../tests/*", "/etc/*"])
+def test_grep_glob_only_filters_so_is_not_restricted(project, file_glob):
+    assert search("Grep", project / "src", project, glob=file_glob) is None
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+@pytest.mark.parametrize("name", ["tests\ufeff", "..\ufeff", "src\ufeff", "src\ufeff/pkg"])
+def test_search_path_with_bom_denied(project, tool, name):
+    (project / name).mkdir(parents=True, exist_ok=True)
+    assert search(tool, f"{project}/{name}", project)
+
+
+@pytest.mark.parametrize("tool", ["Read", "Edit", "Write"])
+@pytest.mark.parametrize("name", ["src/app.py\ufeff", "\ufeffsrc/app.py", "src/..\ufeff/x"])
+def test_file_path_with_bom_denied(tmp_path, tool, name):
+    assert path_check(tool, f"{tmp_path}/{name}", tmp_path)
+
+
+# APFS opens the real file for these: "\u017f" folds to "s" and "\ufb06" to "st".
+@pytest.mark.parametrize("tool", ["Read", "Edit", "Write"])
+@pytest.mark.parametrize("name", [
+    "te\u017fts/x.py", "te\ufb06/helpers.py", "src/te\ufb06_x.py", "src/app_te\ufb06.py",
+    "confte\u017ft.py", "pyte\ufb06.ini", ".pyte\ufb06_cache/x",
+])
+def test_test_path_aliases_denied(tmp_path, tool, name):
+    assert path_check(tool, tmp_path / name, tmp_path)
+
+
+@pytest.mark.parametrize("name", [
+    "AGENT\u017f.md", "\u017fetup.cfg", ".claude/\u017fettings.json",
+])
+def test_protected_path_aliases_write_denied(tmp_path, name):
+    assert path_check("Write", tmp_path / name, tmp_path)
+
+
+def test_writing_inside_factory_through_alias_denied(tmp_path):
+    assert path_check("Write", tmp_path / "tool\u017f" / "x.py", tmp_path, tmp_path / "tools")
+
+
+def test_relative_to_handles_folding_that_changes_length():
+    assert guard.relative_to("/a/\ufb06/src/app.py", "/a/st") == "src/app.py"
+    assert guard.relative_to("/a/st/src/app.py", "/a/\ufb06") == "src/app.py"
+    assert guard.relative_to("/a/stx/app.py", "/a/st") is None
+
+
+GIT_PATHS = [".git", ".git/index", ".git/COMMIT_EDITMSG", ".git/logs/HEAD", ".GIT/config",
+             "sub/.Git/index", "sub/.git"]
+
+
+@pytest.mark.parametrize("tool", ["Read", "Edit", "Write"])
+@pytest.mark.parametrize("name", GIT_PATHS)
+def test_git_paths_denied(tmp_path, tool, name):
+    assert path_check(tool, tmp_path / name, tmp_path)
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+@pytest.mark.parametrize("name", GIT_PATHS)
+def test_search_in_git_path_denied(project, tool, name):
+    path = project / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("")
+    assert search(tool, path, project)
+
+
+@pytest.mark.parametrize("tool", SEARCH_TOOLS)
+@pytest.mark.parametrize("name", [".git/index", ".GIT/HEAD", ".git"])
+def test_search_in_folder_containing_git_denied(project, tool, name):
+    path = project / "src" / "pkg" / "vendor" / name
+    path.parent.mkdir(parents=True)
+    path.write_text("")
+    assert search(tool, project / "src", project)
+
+
+@pytest.mark.parametrize("tool", ["Read", *SEARCH_TOOLS])
+def test_symlink_into_git_denied(project, tool):
+    (project / ".git").mkdir()
+    (project / ".git" / "index").write_text("")
+    link = project / "src" / "index"
+    link.symlink_to(project / ".git" / "index")
+    if tool == "Read":
+        assert path_check(tool, link, project)
+    else:
+        assert search(tool, project / "src", project)
+
+
+@pytest.mark.parametrize("name", [".gitignore", ".github/workflows/ci.yml", "src/git/app.py"])
+def test_git_lookalikes_readable(tmp_path, name):
+    assert path_check("Read", tmp_path / name, tmp_path) is None

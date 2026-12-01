@@ -1,4 +1,4 @@
-"""CLI: python -m orchestrator start|resume|status. State lives in .runs/orchestrator.sqlite."""
+"""CLI: python -m orchestrator start|resume|retry|status. State: .runs/orchestrator.sqlite."""
 import json
 import os
 import sqlite3
@@ -16,6 +16,7 @@ USAGE = """usage:
   python -m orchestrator start <project> <feature-slug> "<request>"
   python -m orchestrator resume <thread> accept|rework [comment]
   python -m orchestrator resume <thread> answer "<text>"
+  python -m orchestrator retry <thread>
   python -m orchestrator status <thread>"""
 
 
@@ -26,9 +27,21 @@ def open_graph(ports):
     return build_graph(ports, SqliteSaver(conn))
 
 
+def refusal(command, thread, snapshot):
+    """Why `resume` or `retry` can't act on this thread, or None."""
+    if not snapshot.next:
+        return f"thread {thread}: nothing to {command} (unknown or finished thread)"
+    if command == "resume" and not snapshot.interrupts:
+        return (f"thread {thread}: nothing waits for a reply, the last step did not finish. "
+                f"Run: python -m orchestrator retry {thread}")
+    if command == "retry" and snapshot.interrupts and not any(t.error for t in snapshot.tasks):
+        return f"thread {thread}: nothing failed, it waits for you. Use resume (see status)"
+    return None
+
+
 def main(argv=None, ports=None):
     args = sys.argv[1:] if argv is None else argv
-    if not args or args[0] not in ("start", "resume", "status") or len(args) < 2:
+    if not args or args[0] not in ("start", "resume", "retry", "status") or len(args) < 2:
         print(USAGE, file=sys.stderr)
         return 2
     graph = open_graph(ports or LocalPorts())
@@ -39,14 +52,26 @@ def main(argv=None, ports=None):
     else:
         thread = args[1]
     config = {"configurable": {"thread_id": thread}}
-    if args[0] == "start":
-        graph.invoke(start, config)
-    elif args[0] == "resume":
-        if args[2] == "answer":
-            reply = {"answer": args[3]}
+    if args[0] != "status":
+        if args[0] == "start":
+            step = start
         else:
-            reply = {"decision": args[2], "comment": " ".join(args[3:])}
-        graph.invoke(Command(resume=reply), config)
+            problem = refusal(args[0], thread, graph.get_state(config))
+            if problem:
+                print(problem, file=sys.stderr)
+                return 2
+            if args[0] == "retry":
+                step = None  # LangGraph: run the pending node again from the saved state
+            elif args[2] == "answer":
+                step = Command(resume={"answer": args[3]})
+            else:
+                step = Command(resume={"decision": args[2], "comment": " ".join(args[3:])})
+        try:
+            graph.invoke(step, config)
+        except Exception:
+            print(f"thread {thread} failed; the state is saved. Fix the cause, then run: "
+                  f"python -m orchestrator retry {thread}", file=sys.stderr)
+            raise
     snapshot = graph.get_state(config)
     pending = [i.value for i in snapshot.interrupts]
     print(json.dumps({"thread": thread,

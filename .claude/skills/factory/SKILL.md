@@ -17,7 +17,7 @@ You run the factory workflow for one feature on one project. The rules are in `d
 
 **Path check, then commit.** Before a stage's gate, list the changed paths with `git -C <project> status --porcelain` and check them for the stage (QA: only test paths; Developer: no test path and none of `.claude/`, `.git/`, `.github/`, `.mcp.json`, `AGENTS.md`, `pyproject.toml`, `setup.cfg`). A forbidden path or no change at all fails the attempt; otherwise show the paths at the gate. After "accept", `git -C <project> add -A -- <those paths>` and commit. Never `git add -A` on the whole tree.
 
-Each role is a subagent: `factory-po`, `factory-qa`, `factory-developer`, `factory-reviewer`. Continue the same role run with SendMessage. A "new attempt" means a new subagent. Give every role the project path, the spec path, the task file path, the task ID and the project's `AGENTS.md`/`CLAUDE.md` path if one exists.
+Each role is a subagent: `factory-po`, `factory-qa`, `factory-developer`, `factory-reviewer`. Continue the same role run with SendMessage. A "new attempt" means a new subagent. Tell each new subagent to read `agents/global.md` (give its absolute path) before its role file, and that it outranks the role file. Give every role the project path, the spec path, the task file path, the task ID and the project's `AGENTS.md`/`CLAUDE.md` path if one exists.
 
 ## 1. Choose the project
 

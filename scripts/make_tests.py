@@ -46,10 +46,10 @@ def python_for(project):
     return sys.executable
 
 
-def run_pytest(project, out_dir, *extra_args, **kwargs):
+def run_pytest(project, out_dir, *extra_args, python=None, **kwargs):
     copy = Path(out_dir) / "project"
     shutil.copytree(project, copy, ignore=IGNORE)
-    cmd = [python_for(project), "-m", "pytest", "-q", "-p", "no:cacheprovider",
+    cmd = [python or python_for(project), "-m", "pytest", "-q", "-p", "no:cacheprovider",
            f"--junitxml={Path(out_dir) / 'report.xml'}", *extra_args]
     return subprocess.run(cmd, cwd=copy, stdin=subprocess.DEVNULL, **kwargs)
 

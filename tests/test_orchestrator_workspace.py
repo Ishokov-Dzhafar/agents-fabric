@@ -136,7 +136,8 @@ def test_developer_settings_deny_test_paths_for_every_guard_test_file():
 
 
 def test_claude_command_uses_given_settings(tmp_path):
-    cmd = LocalPorts().claude_command("go", tmp_path / "c.md", tmp_path / "s.json")
+    cmd = LocalPorts().claude_command("go", tmp_path / "c.md", tmp_path / "s.json",
+                                      tmp_path / "m.json")
     assert cmd[cmd.index("--settings") + 1] == str(tmp_path / "s.json")
 
 
@@ -190,3 +191,22 @@ def test_start_branch_on_real_repo_with_local_origin(tmp_path):
     head = subprocess.run(["git", "-C", str(work), "log", "-1", "--format=%D"],
                           capture_output=True, text=True).stdout
     assert "HEAD -> factory/x-002" in head and "main" in head
+
+
+def allow(name):
+    return json.loads((ROOT / "config" / name).read_text())["permissions"]["allow"]
+
+
+def test_settings_allow_exactly_the_bare_file_tools():
+    # dontAsk refuses everything not allowed; deny rules still win (checked manually, step 0).
+    for name in ("settings.json", "developer-settings.json"):
+        assert allow(name) == ["Read", "Edit", "Write", "Glob", "Grep"]
+        assert all("(" not in rule for rule in allow(name))
+
+
+def test_make_tests_tool_is_allowed_by_the_launch_command_not_settings():
+    cmd = LocalPorts().claude_command("go", Path("c.md"), Path("s.json"), Path("m.json"),
+                                      "mcp__box__make_tests")
+    assert cmd[cmd.index("--allowedTools") + 1] == "mcp__box__make_tests"
+    for name in ("settings.json", "developer-settings.json"):
+        assert "make_tests" not in (ROOT / "config" / name).read_text()

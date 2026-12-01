@@ -1,0 +1,35 @@
+# Factory architecture
+
+## Roles (v1)
+
+| Role | Does | Prompt |
+|---|---|---|
+| PO | Clarifying questions, spec, ordered tasks | [agents/po.md](../agents/po.md) |
+| QA | Tests before code, mutation testing, feature acceptance | [agents/qa.md](../agents/qa.md) |
+| Developer | Production code, never sees tests | [agents/developer.md](../agents/developer.md) |
+| Reviewer | Read-only check against the spec | [agents/reviewer.md](../agents/reviewer.md) |
+
+## Orchestration
+
+The orchestrator is Python + LangGraph code. It fixes the stage order, runs `claude -p` per role in a clean context, runs code only in a Docker container with no network (`make_tests`), and opens PRs.
+
+Telegram → PO spec ✋ → PO tasks ✋ → for each task, QA tests ✋ → Developer ⇄ `make_tests` ✋ → mutation testing ≥ 80% → Reviewer ✋ → PR → human merge. ✋ is a human gate until the stage earns auto-approval.
+
+The [factory workflow](factory-workflow.md) contains flow diagrams and the retry/escalation table.
+
+## Agent configuration
+
+- `agents/global.md` is the factory's global `AGENTS.md`, given to every role first.
+- `agents/*.md` contains role prompts.
+- `config/*settings.json` contains per-run permission settings. Developer gets its own.
+
+## Prototype implementation
+
+Until the LangGraph orchestrator exists, the [/factory skill](../.claude/skills/factory/SKILL.md) makes a Claude Code session the orchestrator. Roles run as subagents from `.claude/agents/factory-*.md`, which point at `agents/*.md`.
+
+- `scripts/make_tests.py` is the Developer's only way to run code. It runs pytest in a temp copy and returns a short report with no test source.
+- `.claude/hooks/developer_guard.py` keeps the Developer away from tests, test config and repo settings.
+- Tests for both are in `tests/`.
+- The LangGraph orchestrator is in `orchestrator/`. Tests run it with fake ports only, and `LocalPorts.run_agent` stays unverified until step 0.
+
+Code paths in this document are relative to the repository root.

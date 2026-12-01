@@ -1,6 +1,6 @@
 import json
 
-from test_orchestrator_graph import FakePorts
+from test_orchestrator_graph import FakePorts, asks
 
 from orchestrator.__main__ import main
 from orchestrator.ports import LocalPorts
@@ -33,7 +33,7 @@ def test_cli_start_resume_status(tmp_path, monkeypatch, capsys):
 
 def test_cli_answer(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
-    ports = FakePorts(agents={("po", "spec"): [{"questions": ["DB?"]}]})
+    ports = FakePorts(agents={("po", "spec"): [asks("DB?")]})
     thread = call(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
     out = call(capsys, "resume", thread, "answer", "SQLite", ports=ports)
     assert out["interrupt"]["gate"] == "spec"
@@ -41,7 +41,8 @@ def test_cli_answer(tmp_path, monkeypatch, capsys):
 
 
 def test_claude_command_is_restricted(tmp_path):
-    cmd = LocalPorts().claude_command("do it", tmp_path / "context.md", tmp_path / "s.json")
+    cmd = LocalPorts().claude_command("do it", tmp_path / "context.md", tmp_path / "s.json",
+                                      tmp_path / "mcp.json", "mcp__box__make_tests")
     assert cmd[:3] == ["claude", "-p", "do it"]
     assert "--strict-mcp-config" in cmd
     assert cmd[cmd.index("--permission-mode") + 1] == "dontAsk"

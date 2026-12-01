@@ -1,6 +1,8 @@
 """Side effects of the orchestrator. The graph talks to the world only through Ports."""
 import importlib.util
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -13,6 +15,7 @@ from typing import Protocol
 from orchestrator import workspace
 from orchestrator.workspace import REPO_ROOT, is_test_path
 
+AGENT_TIMEOUT = 1800
 MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
 # Reuse make_tests' copy ignores, venv lookup and timeout instead of duplicating them.
 _spec = importlib.util.spec_from_file_location("make_tests", MAKE_TESTS)
@@ -28,6 +31,7 @@ class AgentResult:
 
 class Ports(Protocol):
     def run_agent(self, role: str, stage: str, context: dict) -> AgentResult: ...
+    def invalid_files(self, project: str, paths: list[str]) -> list[str]: ...
     def check_new_tests_fail(self, project: str, task: dict) -> tuple[bool, dict]: ...
     def verify_code(self, project: str, task: dict) -> tuple[bool, dict]: ...
     def mutation_score(self, project: str, task: dict) -> float: ...
@@ -54,6 +58,46 @@ def parse_porcelain(out):
             if entry[0] in "RC":
                 paths.append(entries.pop(0))
     return paths
+
+
+class AgentError(RuntimeError):
+    """`claude -p` failed or its reply isn't one JSON object (for example a usage limit)."""
+
+    def __init__(self, message, subtype=None, api_error_status=None):
+        super().__init__(message)
+        self.subtype, self.api_error_status = subtype, api_error_status
+
+
+def mcp_config(role, workspace_dir, project, runs_file):
+    if role != "developer":
+        return {"mcpServers": {}}
+    env = {"FACTORY_WORKSPACE": str(workspace_dir), "FACTORY_PROJECT": str(project),
+           "FACTORY_RUNS_FILE": str(runs_file), "FACTORY_MAX_RUNS": "5",
+           "PYTHONPATH": str(REPO_ROOT)}
+    return {"mcpServers": {"box": {"command": sys.executable,
+                                   "args": ["-m", "orchestrator.make_tests_server"], "env": env}}}
+
+
+def parse_reply(stdout):
+    """(output dict, tokens) from `claude -p --output-format json`; AgentError on any failure."""
+    try:
+        reply = json.loads(stdout)
+        text = reply["result"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise AgentError(f"claude reply is not JSON with a result: {stdout[:300]!r}") from exc
+    subtype, status = reply.get("subtype"), reply.get("api_error_status")
+    if reply.get("is_error") or subtype != "success":
+        raise AgentError(f"claude failed (subtype={subtype}, api_error_status={status}): {text}",
+                         subtype, status)
+    fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    try:
+        output = json.loads(fenced.group(1) if fenced else text)
+        if not isinstance(output, dict):
+            raise ValueError("not an object")
+    except ValueError as exc:
+        raise AgentError(f"the agent's result is not one JSON object: {text!r}") from exc
+    usage = reply.get("usage", {})
+    return output, usage.get("input_tokens", 0) + usage.get("output_tokens", 0)
 
 
 def mutmut_source_paths(project):
@@ -86,30 +130,53 @@ def mutmut_stats(path):
 class LocalPorts:
     """Real ports on the host: git, gh, scripts/make_tests.py and `claude -p`."""
 
-    def claude_command(self, prompt, context_file, settings_file):
-        # Launch sketch from design §9, minus the Agent tool (rules §10: subagents off in v1).
-        # TODO step 0: mcp.json with the make_tests tool does not exist yet.
-        return ["claude", "-p", prompt,
-                "--restricted",
-                "--tools", "Read,Edit,Write,Glob,Grep",
-                "--strict-mcp-config", "--mcp-config", str(REPO_ROOT / "mcp.json"),
-                "--allowedTools", "mcp__box__make_tests",
-                "--permission-mode", "dontAsk",
-                "--settings", str(settings_file),
-                "--append-system-prompt-file", str(context_file),
-                "--output-format", "json"]
+    def claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool=None,
+                       output_format="json"):
+        # Launch checked manually on 2026-12-01 (design §14); scripts/step0_selftest.py repeats it.
+        cmd = ["claude", "-p", prompt,
+               "--restricted",
+               "--tools", "Read,Edit,Write,Glob,Grep",
+               "--strict-mcp-config", "--mcp-config", str(mcp_file),
+               "--permission-mode", "dontAsk",
+               "--settings", str(settings_file),
+               "--append-system-prompt-file", str(context_file),
+               "--output-format", output_format,
+               "--no-session-persistence"]
+        if output_format == "stream-json":
+            cmd.append("--verbose")
+        if allowed_tool:
+            cmd += ["--allowedTools", allowed_tool]
+        if os.environ.get("FACTORY_MODEL"):
+            cmd += ["--model", os.environ["FACTORY_MODEL"]]
+        return cmd
+
+    def launch(self, role, prompt, context_text, run_dir, cwd, project, output_format="json"):
+        """One `claude -p` in a clean session; returns its stdout. The per-run files go in run_dir.
+
+        Settings and mcp.json are per-run copies the agent can't change. Only the Developer gets
+        the make_tests server, which tests `project` against the code in `cwd`.
+        """
+        run_dir = Path(run_dir)
+        developer = role == "developer"
+        name = "developer-settings.json" if developer else "settings.json"
+        (run_dir / "context.md").write_text(context_text)
+        shutil.copy(REPO_ROOT / "config" / name, run_dir / name)
+        (run_dir / "mcp.json").write_text(json.dumps(
+            mcp_config(role, cwd, project, run_dir / "runs.json")))
+        cmd = self.claude_command(prompt, run_dir / "context.md", run_dir / name,
+                                  run_dir / "mcp.json",
+                                  "mcp__box__make_tests" if developer else None, output_format)
+        return run(cmd, cwd=cwd, check=False, timeout=AGENT_TIMEOUT).stdout
 
     def run_agent(self, role, stage, context):
-        """UNVERIFIED until build step 0 (the security self-test, design §12). Don't use yet.
+        """Run one role in a clean `claude -p` session and return its JSON reply.
 
         Context: agents/global.md -> project AGENTS.md -> role prompt -> stage context.
-        Settings: a per-run copy of config/settings.json (config/developer-settings.json for
-        the Developer); their permission rule syntax is also unverified until step 0.
         The Developer runs in a copy without .git and tests; only allowed changes come back,
-        the rest is returned in output["violations"]. The agent replies with one JSON object.
+        the rest is returned in output["violations"]. Launch flags and permission rules were
+        checked manually on 2026-12-01 (design §14); the end-to-end run is not done yet.
         """
         project = Path(context["project"])
-        name = "developer-settings.json" if role == "developer" else "settings.json"
         with tempfile.TemporaryDirectory() as run_dir:
             run_dir = Path(run_dir)
             cwd, before = project, None
@@ -117,19 +184,24 @@ class LocalPorts:
                 cwd = run_dir / "workspace"
                 before = workspace.copy_out(project, cwd)
                 context = {**context, "project": str(cwd)}
-            (run_dir / "context.md").write_text(
-                workspace.load_context(role, stage, context, project))
-            shutil.copy(REPO_ROOT / "config" / name, run_dir / name)
-            prompt = f"Do the {stage} stage. Reply with one JSON object only."
-            proc = run(self.claude_command(prompt, run_dir / "context.md", run_dir / name),
-                       cwd=cwd)
-            reply = json.loads(proc.stdout)
-            output = json.loads(reply["result"])
+            prompt = (f"Do the {stage} stage. Reply with one JSON object only, as "
+                      "reply_format in the stage context says.")
+            stdout = self.launch(role, prompt,
+                                 workspace.load_context(role, stage, context, project),
+                                 run_dir, cwd, project)
+            output, tokens = parse_reply(stdout)
             if before is not None:
                 output["violations"] = workspace.copy_back(cwd, project, before)
-        usage = reply.get("usage", {})
-        return AgentResult(output=output,
-                           tokens=usage.get("input_tokens", 0) + usage.get("output_tokens", 0))
+        return AgentResult(output=output, tokens=tokens)
+
+    def invalid_files(self, project, paths):
+        """The paths that aren't a file inside the project, with symlinks resolved."""
+        root = Path(project).resolve()
+
+        def inside(path):
+            full = (root / path).resolve()
+            return not Path(path).is_absolute() and full.is_relative_to(root) and full.is_file()
+        return [path for path in paths if not inside(path)]
 
     def _make_tests(self, project):
         """Short developer report from make_tests: counts and at most 5 failures."""

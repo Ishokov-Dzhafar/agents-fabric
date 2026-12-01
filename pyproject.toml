@@ -3,7 +3,7 @@ name = "agents-fabric"
 version = "0.1.0"
 description = "Dark factory: AI agents take a task from a Telegram message to a pull request."
 requires-python = ">=3.12"
-dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1"]
+dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1", "mcp>=2"]
 
 [dependency-groups]
 dev = ["pytest>=9", "ruff>=0.15"]

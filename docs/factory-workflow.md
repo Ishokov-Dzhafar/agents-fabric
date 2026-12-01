@@ -80,6 +80,7 @@ flowchart LR
 | Mutation testing < 80% | QA adds tests | 1 of 3 QA attempts |
 | Blocking review remark or red CI | Developer | 1 of 3 attempts |
 | Developer disputes a test | Human, task waits | nothing |
+| An agent reply doesn't match its format | Run stops with the reply text; human runs `retry` | nothing |
 | "Rework" on a stage gate | Same stage, with the comment | nothing |
 | "Rework" on the push gate | Developer, with the comment | nothing |
 | A stage changed paths it may not touch, or nothing | Same role | 1 of 3 attempts |

@@ -6,6 +6,7 @@ resume, so a gate node must never call an agent (design §8).
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from orchestrator import replies
 from orchestrator.state import State
 from orchestrator.workspace import is_protected, is_test_path
 
@@ -29,8 +30,16 @@ def attempt(state, stage, report=None, **update):
 
 def build_graph(ports, checkpointer):
     def agent(state, role, stage, context):
+        """Run a role and check its reply; a bad reply fails the node (CLI: retry)."""
+        reply_format = replies.instructions(role, stage, state["feature"])
         result = ports.run_agent(role, stage, {"project": state["project"], **context,
-                                                 "comment": state.get("comment")})
+                                                 "comment": state.get("comment"),
+                                                 "reply_format": reply_format})
+        paths = replies.check(role, stage, result.output, state["feature"])
+        invalid = ports.invalid_files(state["project"], paths)
+        if invalid:
+            raise replies.ReplyError(role, stage, f"not a file in the project: {invalid}",
+                                     result.output)
         usage = dict(state.get("usage") or {})
         usage[stage] = usage.get(stage, 0) + result.tokens
         return result.output, {"usage": usage, "comment": None, "summary": result.output,
