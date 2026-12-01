@@ -38,7 +38,7 @@ def arg(cmd, flag):
     return cmd[cmd.index(flag) + 1]
 
 
-def test_developer_launch_has_make_tests_server_and_developer_settings(launched):
+def test_developer_launch_has_make_tests_server_and_developer_settings(launched, logs_dir):
     cmd, run_dir, cwd = launched("developer")
     assert arg(cmd, "--allowedTools") == "mcp__box__make_tests"
     assert arg(cmd, "--settings") == str(run_dir / "developer-settings.json")
@@ -53,6 +53,7 @@ def test_developer_launch_has_make_tests_server_and_developer_settings(launched)
     assert box["env"]["FACTORY_PROJECT"].endswith("project")
     assert box["env"]["FACTORY_RUNS_FILE"] == str(run_dir / "runs.json")
     assert box["env"]["PYTHONPATH"] == str(REPO_ROOT)
+    assert box["env"]["FACTORY_LOGS_DIR"] == str(logs_dir.resolve())
     assert arg(cmd, "--mcp-config") == str(run_dir / "mcp.json")
 
 

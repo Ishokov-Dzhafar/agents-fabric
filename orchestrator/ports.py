@@ -2,18 +2,21 @@
 import hashlib
 import importlib.util
 import json
+import logging
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
-from orchestrator import workspace
+from orchestrator import logs, workspace
 from orchestrator.workspace import REPO_ROOT, is_test_path
 
 AGENT_TIMEOUT = 1800
@@ -26,6 +29,8 @@ MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
 _spec = importlib.util.spec_from_file_location("make_tests", MAKE_TESTS)
 make_tests = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(make_tests)
+
+log = logging.getLogger("orchestrator.ports")
 
 
 @dataclass
@@ -51,9 +56,22 @@ class Ports(Protocol):
 
 
 def run(cmd, cwd=None, check=True, timeout=None):
-    return subprocess.run(cmd, cwd=cwd, check=check, capture_output=True, text=True,
+    """subprocess.run, logged. The claude prompt and stdout (replies, diffs) stay out."""
+    shown = [*cmd[:2], "<prompt>", *cmd[3:]] if cmd[0] == "claude" else cmd
+    shown = shlex.join(map(str, shown))
+    log.debug("run: %s (cwd=%s)", shown, cwd)
+    started = time.monotonic()
+    proc = subprocess.run(cmd, cwd=cwd, check=False, capture_output=True, text=True,
                           errors="replace",  # a diff may hold bytes that aren't UTF-8
                           stdin=subprocess.DEVNULL, timeout=timeout)
+    log.debug("exit %s after %.1fs: %s", proc.returncode, time.monotonic() - started, shown)
+    if proc.returncode:
+        # CalledProcessError's traceback leaves stderr out. Mask URL credentials, then cut.
+        stderr = re.sub(r"://[^/\s]+@", "://***@", proc.stderr)[-2000:]
+        log.log(logging.ERROR if check else logging.DEBUG, "stderr of %s: %s", shown, stderr)
+    if check:
+        proc.check_returncode()
+    return proc
 
 
 def default_branch(project):
@@ -104,7 +122,7 @@ def mcp_config(role, workspace_dir, project, runs_file):
         return {"mcpServers": {}}
     env = {"FACTORY_WORKSPACE": str(workspace_dir), "FACTORY_PROJECT": str(project),
            "FACTORY_RUNS_FILE": str(runs_file), "FACTORY_MAX_RUNS": "5",
-           "PYTHONPATH": str(REPO_ROOT)}
+           "PYTHONPATH": str(REPO_ROOT), "FACTORY_LOGS_DIR": str(logs.folder())}
     return {"mcpServers": {"box": {"command": sys.executable,
                                    "args": ["-m", "orchestrator.make_tests_server"], "env": env}}}
 
@@ -220,6 +238,7 @@ class LocalPorts:
         checked manually on 2026-12-01 (design §14); the end-to-end run is not done yet.
         """
         project = Path(context["project"])
+        log.info("agent start role=%s stage=%s project=%s", role, stage, project)
         with tempfile.TemporaryDirectory() as run_dir:
             run_dir = Path(run_dir)
             cwd, before = project, None
@@ -235,6 +254,8 @@ class LocalPorts:
             output, tokens = parse_reply(stdout)
             if before is not None:
                 output["violations"] = workspace.copy_back(cwd, project, before)
+        log.info("agent done role=%s stage=%s tokens=%s violations=%s", role, stage, tokens,
+                 output.get("violations", []))
         return AgentResult(output=output, tokens=tokens)
 
     def invalid_files(self, project, paths):
@@ -250,7 +271,10 @@ class LocalPorts:
         """Short developer report from make_tests: counts and at most 5 failures."""
         run([sys.executable, str(MAKE_TESTS), "--reset", "1", project])
         proc = run([sys.executable, str(MAKE_TESTS), project], check=False)
-        return json.loads(proc.stdout)
+        report = json.loads(proc.stdout)
+        log.info("make_tests project=%s passed=%s failed=%s error=%s", project,
+                 report.get("passed"), report.get("failed"), report.get("error"))
+        return report
 
     def check_new_tests_fail(self, project, task):
         report = self._make_tests(project)
@@ -274,6 +298,7 @@ class LocalPorts:
         if cached and getattr(self, "_last", (None,))[0] == key:
             return self._last[1]
         result = self._run_mutmut(project, task)
+        log.info("mutation task=%s score=%s survivors=%s", task["id"], result[0], len(result[1]))
         self._last = (key, result)
         return result
 
@@ -330,7 +355,9 @@ class LocalPorts:
 
     def changed_paths(self, project):
         proc = run(["git", "-C", project, "status", "--porcelain", "-z", "--untracked-files=all"])
-        return parse_porcelain(proc.stdout)
+        paths = parse_porcelain(proc.stdout)
+        log.debug("changed paths: %s", paths)
+        return paths
 
     def snapshot(self, project):
         """{path: digest} of every changed, untracked and ignored file outside UNCHECKED_DIRS."""

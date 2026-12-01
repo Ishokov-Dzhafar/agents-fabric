@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator import make_tests_server
+from orchestrator import logs, make_tests_server
 
 ROOT = Path(__file__).resolve().parent.parent
 MARKER = "TEST_SOURCE_MARKER"
@@ -107,7 +107,9 @@ def rpc(proc, message):
     return json.loads(proc.stdout.readline())
 
 
-def test_stdio_protocol_smoke(env):
+@pytest.fixture
+def server(env):
+    """The server as `claude` starts it, initialized over stdio."""
     server_env = dict(os.environ, PYTHONPATH=str(ROOT), FACTORY_WORKSPACE=str(env.workspace),
                       FACTORY_PROJECT=str(env.project), FACTORY_RUNS_FILE=str(env.runs))
     proc = subprocess.Popen([sys.executable, "-m", "orchestrator.make_tests_server"],
@@ -120,13 +122,46 @@ def test_stdio_protocol_smoke(env):
         assert "result" in init
         proc.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"})
                          + "\n")
-        tools = rpc(proc, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
-        assert [t["name"] for t in tools] == ["make_tests"]
-        assert tools[0]["inputSchema"].get("properties", {}) == {}
-        result = rpc(proc, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                            "params": {"name": "make_tests", "arguments": {}}})["result"]
-        report = json.loads(result["content"][0]["text"])
-        assert report["passed"] == 1 and report["runs_left"] == 4
+        yield proc
     finally:
         proc.kill()
         proc.wait()
+
+
+def call_tool(proc):
+    return rpc(proc, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                      "params": {"name": "make_tests", "arguments": {}}})["result"]
+
+
+def test_stdio_protocol_smoke(server, logs_dir):
+    tools = rpc(server, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"})["result"]["tools"]
+    assert [t["name"] for t in tools] == ["make_tests"]
+    assert tools[0]["inputSchema"].get("properties", {}) == {}
+    report = json.loads(call_tool(server)["content"][0]["text"])
+    assert report["passed"] == 1 and report["runs_left"] == 4
+    text = (logs_dir / "debug.log").read_text()
+    assert "make_tests start run_dir=" in text and "runs_left=5" in text
+    assert "make_tests done passed=1 failed=1 error=None runs_left=4" in text
+    assert MARKER not in text
+
+
+def test_a_failing_tool_call_is_logged_with_its_traceback(env, server, logs_dir):
+    env.runs.write_text("not json")
+    assert call_tool(server)["isError"]
+    errors = (logs_dir / "errors.log").read_text()
+    assert f"make_tests failed runs_file={env.runs}" in errors
+    assert "Traceback" in errors and "JSONDecodeError" in errors
+
+
+def test_a_failure_without_the_env_keeps_its_error(env, monkeypatch, logs_dir):
+    monkeypatch.delenv("FACTORY_RUNS_FILE")
+    with logs.to_files(), pytest.raises(KeyError, match="FACTORY_RUNS_FILE"):
+        call()
+    assert "make_tests failed runs_file=None" in (logs_dir / "errors.log").read_text()
+
+
+def test_server_answers_when_logs_cannot_be_written(env, tmp_path, monkeypatch, request):
+    (tmp_path / "taken").write_text("")
+    monkeypatch.setenv("FACTORY_LOGS_DIR", str(tmp_path / "taken"))
+    result = call_tool(request.getfixturevalue("server"))
+    assert json.loads(result["content"][0]["text"])["passed"] == 1

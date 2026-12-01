@@ -69,4 +69,20 @@ After the PO and the Reviewer, the run stops if they changed a file they may not
 
 `retry` runs the unfinished step again after an error (for example a bad agent reply), with the saved state and the human's earlier answers.
 
+### Logs
+
+`start`, `resume`, `retry`, `status` and the `make_tests` server append to `logs/` (git-ignored; `FACTORY_LOGS_DIR` moves it). There is no rotation: delete the files when you like. If a log can't be written, the command runs and fails exactly as without logging, with one `warning: logging is unavailable` line on stderr.
+
+| File | Content |
+|---|---|
+| `debug.log` | everything, errors included |
+| `errors.log` | errors with tracebacks; appears with the first one |
+
+A line is `time level thread=<id> pid=<n> logger: message`; traceback lines have no prefix. To follow a thread, run `grep thread=<id> logs/debug.log`. The `make_tests` server runs in its own process and logs `thread=-`. Its start, refused and failed lines name the `run_dir` (the failed line as `runs_file=<run_dir>/runs.json`) that also appears in the thread's logged `claude` command (`--mcp-config <run_dir>/mcp.json`). A done line doesn't: take the `pid=` of a start line and run `grep pid=<n> logs/debug.log`. A gate node that starts again on `resume` is normal.
+
+- Logged: command, project, feature slug and reply word; node and gate names, task, branch, attempts, changed paths, rejected paths (a path check logs only `offending_paths`, where an empty list means nothing was written; on the last attempt, which escalates, see the `changed paths` line before it), PR URL, status, escalation reason and mutation score; subprocess commands (the claude prompt masked in these lines) with directory, exit code and duration; stderr of failed subprocesses (last 2000 characters, URL credentials masked); token and test counts.
+- Not logged: the request, comments, answers and questions; agent context, settings, `mcp.json`, summaries and reports; test failure lists; subprocess stdout and diffs; environment variables.
+- The logs can still quote code: error messages are kept in full as the terminal shows them (a bad reply includes the whole agent reply, a failed `mutmut run` its output), the test error line comes from the tests, the traceback of a `claude` timeout includes its command with the fixed one-line prompt (no context), and the escalation reason holds the Developer's dispute or dependency text. Only URL credentials in stderr are masked.
+- If the target project is this repository, set `FACTORY_LOGS_DIR` outside it. Otherwise the growing logs count as a file the PO or Reviewer changed, and they are copied into the Developer's workspace.
+
 Code paths in this document are relative to the repository root.

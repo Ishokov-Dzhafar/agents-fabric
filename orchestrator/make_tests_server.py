@@ -8,14 +8,18 @@ FACTORY_RUNS_FILE (JSON run counter) and FACTORY_MAX_RUNS (default 5).
 For now this runs on the host in a temp copy; the Docker container comes later (design §9).
 """
 import json
+import logging
 import os
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
 
+from orchestrator import logs
 from orchestrator.ports import make_tests as script
 from orchestrator.workspace import SKIP_DIRS, files, is_test_path
+
+log = logging.getLogger("orchestrator.make_tests")  # not __name__: "__main__" under -m
 
 
 def runs_left(runs_file, default):
@@ -27,12 +31,24 @@ def runs_left(runs_file, default):
 
 def make_tests() -> str:
     """Run the tests on your code. Returns a short report: counts, up to 5 failures, runs_left."""
+    try:
+        return run_tests()
+    except Exception:
+        # The MCP SDK catches it, so it never leaves main.
+        log.exception("make_tests failed runs_file=%s", os.environ.get("FACTORY_RUNS_FILE"))
+        raise
+
+
+def run_tests():
     workspace = Path(os.environ["FACTORY_WORKSPACE"])
     project = Path(os.environ["FACTORY_PROJECT"])
     runs_file = Path(os.environ["FACTORY_RUNS_FILE"])
     left = runs_left(runs_file, int(os.environ.get("FACTORY_MAX_RUNS", "5")))
     if left <= 0:
+        log.info("make_tests refused, no runs left run_dir=%s", runs_file.parent)
         return json.dumps({"error": "no runs left", "runs_left": 0})
+    # run_dir is the one in the CLI's logged claude command: it ties these lines to a thread.
+    log.info("make_tests start run_dir=%s runs_left=%s", runs_file.parent, left)
     left -= 1
     runs_file.write_text(json.dumps({"runs_left": left}))
     with tempfile.TemporaryDirectory() as tmp:
@@ -52,14 +68,17 @@ def make_tests() -> str:
         except subprocess.TimeoutExpired:
             result = {"passed": 0, "failed": 0, "failures": [], "error": "timeout"}
     result["runs_left"] = left
+    log.info("make_tests done passed=%s failed=%s error=%s runs_left=%s", result.get("passed"),
+             result.get("failed"), result.get("error"), left)
     return json.dumps(result)
 
 
 def main():
     from mcp.server.mcpserver import MCPServer
-    server = MCPServer("box")
-    server.tool()(make_tests)
-    server.run()
+    with logs.to_files():  # files only: stdout belongs to the MCP protocol
+        server = MCPServer("box")
+        server.tool()(make_tests)
+        server.run()
 
 
 if __name__ == "__main__":

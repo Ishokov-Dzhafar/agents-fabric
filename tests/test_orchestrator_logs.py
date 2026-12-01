@@ -1,0 +1,278 @@
+import json
+import logging
+import re
+import shutil
+import subprocess
+import sys
+
+import pytest
+from test_orchestrator_graph import FakePorts, asks, reply
+
+from orchestrator import logs, ports
+from orchestrator.__main__ import main
+from orchestrator.ports import LocalPorts
+from orchestrator.replies import ReplyError
+from orchestrator.workspace import REPO_ROOT
+
+
+@pytest.fixture(autouse=True)
+def runs_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+
+
+def read(logs_dir, name="debug.log"):
+    return (logs_dir / name).read_text(encoding="utf-8")
+
+
+def call(capsys, *argv, ports):
+    assert main(list(argv), ports=ports) == 0
+    return json.loads(capsys.readouterr().out)
+
+
+def test_default_folder_is_logs_in_the_repo(monkeypatch):
+    monkeypatch.delenv("FACTORY_LOGS_DIR")
+    assert logs.folder() == REPO_ROOT / "logs"
+
+
+def test_a_relative_override_becomes_absolute(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("FACTORY_LOGS_DIR", "here")
+    assert logs.folder() == tmp_path.resolve() / "here"
+
+
+def test_debug_log_traces_a_thread_without_its_texts(capsys, logs_dir):
+    fake = FakePorts(agents={("po", "spec"): [reply("po", "spec", summary="SECRET-SUMMARY")]})
+    assert main(["start", "/p", "short", "SECRET-REQUEST"], ports=fake) == 0
+    out = capsys.readouterr()
+    thread = json.loads(out.out)["thread"]
+    assert out.err == ""
+    call(capsys, "resume", thread, "rework", "SECRET-COMMENT", ports=fake)
+    call(capsys, "resume", thread, "accept", ports=fake)
+    text = read(logs_dir)
+    for line in ("command=start", "feature=short", "node po_spec start", "node po_spec done",
+                 "node gate_spec waits gate=spec task=None", "command=resume", "reply=rework",
+                 "reply=accept", "result status=running gate=tasks"):
+        assert line in text
+    assert all(f" thread={thread} " in line for line in text.splitlines())
+    assert "SECRET" not in text
+    assert not (logs_dir / "errors.log").exists()  # an interrupt is not an error
+
+
+def test_questions_and_answers_are_not_logged(capsys, logs_dir):
+    fake = FakePorts(agents={("po", "spec"): [asks("SECRET-QUESTION")]})
+    thread = call(capsys, "start", "/p", "short", "make it", ports=fake)["thread"]
+    call(capsys, "resume", thread, "answer", "SECRET-ANSWER", ports=fake)
+    text = read(logs_dir)
+    assert "reply=answer" in text and "SECRET" not in text
+
+
+def test_a_runtime_error_goes_to_both_logs_once(capsys, logs_dir):
+    fake = FakePorts(agents={("po", "spec"): [{"nope": 1}]})
+    with pytest.raises(ReplyError):
+        main(["start", "/p", "short", "make it"], ports=fake)
+    err = capsys.readouterr().err
+    thread = re.match(r"thread (\w+) failed", err)[1]
+    assert err == (f"thread {thread} failed; the state is saved. Fix the cause, then run: "
+                   f"python -m orchestrator retry {thread}\n")
+    errors = read(logs_dir, "errors.log")
+    assert errors.count(" ERROR ") == 1
+    assert f" ERROR thread={thread} " in errors
+    for part in ("Traceback", "ReplyError: bad reply from po/spec",
+                 "During task with name 'po_spec'"):
+        assert part in errors
+    debug = read(logs_dir)
+    assert "node po_spec failed" in debug and "Traceback" in debug
+
+
+def test_an_error_before_the_graph_runs_is_logged(logs_dir):
+    with pytest.raises(ValueError):
+        main(["start", "/p"], ports=FakePorts())
+    errors = read(logs_dir, "errors.log")
+    assert "Traceback" in errors and "ValueError" in errors
+
+
+def test_escalation_status_and_reason_are_logged(capsys, logs_dir):
+    call(capsys, "start", "/p", "short", "make it", ports=FakePorts(po_changed=[["app.py"]]))
+    text = read(logs_dir)
+    assert "po changed other files: ['app.py']" in text
+    assert "result status=escalated gate=None" in text
+
+
+def test_a_refused_command_is_logged(logs_dir):
+    assert main(["resume", "nope", "accept"], ports=FakePorts()) == 2
+    assert re.search(r"WARNING thread=nope .* refused: thread nope: nothing to resume",
+                     read(logs_dir))
+
+
+def test_handlers_are_removed_after_each_command(capsys, logs_dir):
+    logger = logging.getLogger("orchestrator")
+    for _ in range(2):
+        call(capsys, "status", "t1", ports=FakePorts())
+    with pytest.raises(ValueError):
+        main(["start", "/p"], ports=FakePorts())
+    assert [type(h) for h in logger.handlers] == [logging.NullHandler]
+    assert logger.propagate and logger.level == logging.NOTSET
+    assert read(logs_dir).count("command=status") == 2
+
+
+def test_failed_subprocess_logs_masked_stderr_and_no_stdout(tmp_path, logs_dir):
+    script = tmp_path / "fail.py"
+    script.write_text("import sys\n"
+                      "print('SECRET-STDOUT')\n"
+                      "print('fatal: https://me:hunter2@host/x', file=sys.stderr)\n"
+                      "sys.exit(3)\n")
+    with logs.to_files("t1"):
+        assert ports.run([sys.executable, str(script)], check=False).returncode == 3
+        assert not (logs_dir / "errors.log").exists()  # an expected failure
+        with pytest.raises(subprocess.CalledProcessError) as info:
+            ports.run([sys.executable, str(script)])
+    assert info.value.returncode == 3 and "hunter2" in info.value.stderr
+    debug, errors = read(logs_dir), read(logs_dir, "errors.log")
+    assert "run: " in debug and "exit 3 after" in debug
+    assert "https://***@host/x" in debug and "https://***@host/x" in errors
+    assert "hunter2" not in debug + errors and "SECRET-STDOUT" not in debug + errors
+
+
+def test_the_claude_prompt_is_not_logged(monkeypatch, logs_dir):
+    monkeypatch.setattr(ports.subprocess, "run",
+                        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "", ""))
+    with logs.to_files():
+        ports.run(["claude", "-p", "SECRET-PROMPT", "--tools", "Read"])
+    text = read(logs_dir)
+    assert "claude -p '<prompt>' --tools Read" in text and "SECRET" not in text
+
+
+def test_agent_run_is_logged_without_context_or_reply(tmp_path, monkeypatch, logs_dir):
+    raw = json.dumps({"subtype": "success", "result": '{"summary": "SECRET-SUMMARY"}',
+                      "usage": {"input_tokens": 3, "output_tokens": 4}})
+    monkeypatch.setattr(LocalPorts, "launch", lambda *a, **kw: raw)
+    with logs.to_files():
+        LocalPorts().run_agent("po", "spec", {"project": str(tmp_path),
+                                              "request": "SECRET-REQUEST"})
+    text = read(logs_dir)
+    assert f"agent start role=po stage=spec project={tmp_path}" in text
+    assert "agent done role=po stage=spec tokens=7 violations=[]" in text
+    assert "SECRET" not in text
+
+
+def test_test_mutation_and_path_results_are_logged(monkeypatch, logs_dir):
+    report = {"passed": 1, "failed": 0, "failures": ["SECRET-FAILURE"]}
+    monkeypatch.setattr(ports, "run", lambda cmd, **kw: subprocess.CompletedProcess(
+        cmd, 0, "M  a.py\0" if "status" in cmd else json.dumps(report), ""))
+    monkeypatch.setattr(LocalPorts, "_run_mutmut",
+                        lambda *a: (0.5, [{"name": "m", "diff": "SECRET-DIFF"}]))
+    local, task = LocalPorts(), {"id": "001", "sources": []}
+    with logs.to_files():
+        local.verify_code("/p", task)
+        local.mutation_score("/p", task)
+        local.surviving_mutants("/p", task)
+        local.changed_paths("/p")
+    text = read(logs_dir)
+    assert "make_tests project=/p passed=1 failed=0 error=None" in text
+    assert text.count("mutation task=001 score=0.5 survivors=1") == 1
+    assert "changed paths: ['a.py']" in text
+    assert "SECRET" not in text
+
+
+def folder_is_a_file(path):
+    path.write_text("")
+
+
+def parent_is_read_only(path):
+    path.parent.mkdir()
+    path.parent.chmod(0o500)
+
+
+def debug_log_is_unwritable(path):
+    (path / "debug.log").mkdir(parents=True)  # opening it fails, even for root
+
+
+@pytest.fixture
+def broken_logs(tmp_path, monkeypatch):
+    path = tmp_path / "parent" / "logs"
+
+    def make(break_it):
+        if break_it is not parent_is_read_only:
+            path.parent.mkdir()
+        break_it(path)
+        monkeypatch.setenv("FACTORY_LOGS_DIR", str(path))
+        return path
+    yield make
+    if path.parent.exists():
+        path.parent.chmod(0o700)
+
+
+def assert_one_warning(err, path):
+    assert err.startswith("warning: logging is unavailable: ") and err.count("\n") == 1
+    assert str(path) in err
+
+
+@pytest.mark.parametrize("break_it", [folder_is_a_file, parent_is_read_only,
+                                      debug_log_is_unwritable])
+def test_a_command_runs_when_logs_cannot_be_written(capsys, broken_logs, break_it):
+    path = broken_logs(break_it)
+    assert main(["status", "t1"], ports=FakePorts()) == 0
+    out = capsys.readouterr()
+    assert json.loads(out.out)["thread"] == "t1"
+    assert_one_warning(out.err, path)
+    with logs.to_files():
+        assert ports.run([sys.executable, "-c", "pass"]).returncode == 0
+    assert_one_warning(capsys.readouterr().err, path)  # one per to_files, not per record
+
+
+def test_an_unwritable_errors_log_keeps_the_original_error(capsys, broken_logs):
+    path = broken_logs(lambda path: (path / "errors.log").mkdir(parents=True))
+    fake = FakePorts(agents={("po", "spec"): [{"nope": 1}]})
+    with pytest.raises(ReplyError):
+        main(["start", "/p", "short", "make it"], ports=fake)
+    err = capsys.readouterr().err.splitlines()
+    assert len(err) == 2 and err[0].startswith("thread ")
+    assert_one_warning(err[1] + "\n", path)
+
+
+def test_a_removed_logs_folder_keeps_the_original_error(capsys, logs_dir):
+    with pytest.raises(KeyError, match="original"):
+        with logs.to_files():
+            shutil.rmtree(logs_dir)
+            raise KeyError("original")
+    assert_one_warning(capsys.readouterr().err, logs_dir)
+
+
+def test_a_failing_close_keeps_the_original_error(capsys, monkeypatch):
+    close = logging.FileHandler.close
+
+    def full_disk(handler):
+        close(handler)
+        raise OSError("disk is full")
+    monkeypatch.setattr(logging.FileHandler, "close", full_disk)
+    with pytest.raises(KeyError, match="original"):
+        with logs.to_files():
+            raise KeyError("original")
+    assert capsys.readouterr().err == "warning: logging is unavailable: disk is full\n"
+
+
+def test_records_stay_away_from_root_handlers():
+    seen = []
+    handler = logging.Handler()
+    handler.emit = seen.append
+    logging.getLogger().addHandler(handler)  # as MCPServer does, printing to stderr
+    try:
+        with logs.to_files():
+            logging.getLogger("orchestrator.cli").error("boom")
+    finally:
+        logging.getLogger().removeHandler(handler)
+    assert seen == []
+
+
+@pytest.mark.parametrize("changed, offending", [(["app.py"], "['app.py']"), ([], "[]")])
+def test_a_rejected_path_check_logs_only_the_offending_paths(capsys, logs_dir, changed,
+                                                             offending):
+    fake = FakePorts(changed=[changed], check=[(False, {"failures": ["SECRET-REPORT"]})])
+    thread = call(capsys, "start", "/p", "short", "make it", ports=fake)["thread"]
+    for _ in range(2):
+        out = call(capsys, "resume", thread, "accept", ports=fake)
+    assert out["interrupt"]["gate"] == "tests"
+    text = read(logs_dir)
+    assert re.search(r"node check_tests done .*'offending_paths': " + re.escape(offending), text)
+    assert text.count("offending_paths") == 1
+    assert "nothing was written" not in text and "SECRET" not in text
