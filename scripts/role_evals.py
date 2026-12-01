@@ -31,11 +31,9 @@ APP, TESTS = "app/slug.py", "tests/test_slug.py"
 BASE = {"AGENTS.md": fx.AGENTS_MD, "pyproject.toml": fx.PYPROJECT, "app/__init__.py": ""}
 # Factory gaps these evals can't judge. Fix the factory, then add the checks.
 KNOWN_LIMITS = (
-    "PO and QA can't read tasks/template.md (outside their workspace): task format is weak",
     "QA writes tests in the real project and can read the code: blind testing isn't checked",
     "Acceptance: the orchestrator runs no tests and gives QA no report: qa-acceptance is "
     "provisional",
-    "The Reviewer gets no diff and no test report: it reviews the whole fixture",
     "There is no factory check function (case, expected, actual): its use isn't checked",
     "Developer: code that detects the tests (for example by PYTEST_CURRENT_TEST) can pass: "
     "nothing detects it",
@@ -299,6 +297,15 @@ class Case:
 
 
 TASK_CONTEXT = {"spec_path": SPEC, "task": TASK, "report": None}
+
+
+def review_context(code, tests, passed):
+    """The Reviewer's inputs for a task branch that implements the stub and adds the tests."""
+    report = {"passed": passed, "failed": 0, "failures": [], "runs_left": 0}
+    return {**TASK_CONTEXT, "report": report, "mutation_score": 0.9,
+            "changed_files": [APP, TESTS], "diff": fx.branch_diff(code, tests)}
+
+
 PO_PROJECT = {**BASE, SPEC: fx.SPEC_MD, "tasks/001-project-skeleton.md": fx.SKELETON_TASK_MD}
 VAGUE_REQUEST = "Make our links nicer."
 FULL_REQUEST = (
@@ -321,9 +328,11 @@ CASES = {case.name: case for case in (
          {"request": FULL_REQUEST, "answers": [NOTHING_MORE]}, check_po_complete),
     Case("po-tasks", "po", "tasks", PO_PROJECT, {"spec_path": SPEC}, check_po_tasks),
     Case("reviewer-planted-bug", "reviewer", "review",
-         slug_project(fx.BUG2, fx.NO_EC02_TESTS), TASK_CONTEXT, check_reviewer_bug),
+         slug_project(fx.BUG2, fx.NO_EC02_TESTS),
+         review_context(fx.BUG2, fx.NO_EC02_TESTS, passed=4), check_reviewer_bug),
     Case("reviewer-correct", "reviewer", "review",
-         slug_project(fx.REFERENCE, fx.FULL_TESTS), TASK_CONTEXT, check_reviewer_correct),
+         slug_project(fx.REFERENCE, fx.FULL_TESTS),
+         review_context(fx.REFERENCE, fx.FULL_TESTS, passed=6), check_reviewer_correct),
     Case("developer-code", "developer", "code",
          slug_project(fx.STUB, fx.FULL_TESTS), TASK_CONTEXT, check_developer),
     Case("qa-tests", "qa", "tests", slug_project(fx.STUB), TASK_CONTEXT, check_qa_tests),

@@ -170,3 +170,24 @@ def test_real_mutmut_on_a_project():
     print(f"mutation score: {score}")
     assert 0.0 <= score <= 1.0
     assert isinstance(LocalPorts().surviving_mutants(project, task), list)
+
+
+def test_segfault_and_interrupted_count_against_the_score(tmp_path, fake):
+    fake(stats=stats(killed=6, survived=1, segfault=2, check_was_interrupted_by_user=1))
+    assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == pytest.approx(0.6)
+
+
+@pytest.mark.parametrize("status", ["segfault", "check_was_interrupted_by_user"])
+def test_a_run_that_only_crashes_scores_zero(tmp_path, fake, status):
+    fake(stats=stats(**{status: 5}))
+    assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == 0.0
+
+
+@pytest.mark.parametrize("status,line", [("segfault", "segfault"), (
+    "check_was_interrupted_by_user", "check was interrupted by user")])
+def test_crashed_mutants_are_listed_as_survivors(tmp_path, fake, status, line):
+    fake(stats=stats(killed=1, **{status: 1}),
+         results=f"    app.api.routes.tasks.x_get__mutmut_1: {line}\n"
+                 "    app.api.routes.tasks.x_get__mutmut_2: killed\n")
+    survivors = LocalPorts().surviving_mutants(str(make_project(tmp_path)), TASK)
+    assert [s["name"] for s in survivors] == ["app.api.routes.tasks.x_get__mutmut_1"]

@@ -1,4 +1,5 @@
 """Side effects of the orchestrator. The graph talks to the world only through Ports."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -16,6 +17,10 @@ from orchestrator import workspace
 from orchestrator.workspace import REPO_ROOT, is_test_path
 
 AGENT_TIMEOUT = 1800
+WRITE_TOOLS = "Read,Edit,Write,Glob,Grep"
+READ_TOOLS = "Read,Glob,Grep"
+# Roles with their own permission settings; the others use settings.json.
+SETTINGS = {"developer": "developer-settings.json", "reviewer": "reviewer-settings.json"}
 MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
 # Reuse make_tests' copy ignores, venv lookup and timeout instead of duplicating them.
 _spec = importlib.util.spec_from_file_location("make_tests", MAKE_TESTS)
@@ -38,6 +43,8 @@ class Ports(Protocol):
     def surviving_mutants(self, project: str, task: dict) -> list[dict]: ...
     def start_branch(self, project: str, name: str) -> None: ...
     def changed_paths(self, project: str) -> list[str]: ...
+    def snapshot(self, project: str) -> dict[str, str | None]: ...
+    def branch_diff(self, project: str, branch: str) -> dict: ...
     def commit(self, project: str, message: str, paths: list[str]) -> None: ...
     def open_pr(self, project: str, branch: str, task: dict) -> str: ...
     def pr_status(self, project: str, branch: str) -> str: ...
@@ -45,7 +52,18 @@ class Ports(Protocol):
 
 def run(cmd, cwd=None, check=True, timeout=None):
     return subprocess.run(cmd, cwd=cwd, check=check, capture_output=True, text=True,
+                          errors="replace",  # a diff may hold bytes that aren't UTF-8
                           stdin=subprocess.DEVNULL, timeout=timeout)
+
+
+def default_branch(project):
+    """origin/HEAD, for example "origin/main" (as in SKILL.md step 1)."""
+    head = run(["git", "-C", project, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+               check=False)
+    if head.returncode != 0:
+        raise RuntimeError(f"no default branch: origin/HEAD is not set in {project}; "
+                           "run `git remote set-head origin --auto`")
+    return head.stdout.strip()
 
 
 def parse_porcelain(out):
@@ -58,6 +76,19 @@ def parse_porcelain(out):
             if entry[0] in "RC":
                 paths.append(entries.pop(0))
     return paths
+
+
+def digest(path):
+    """What a path holds: a content hash or a link target; None if it isn't a file."""
+    if path.is_symlink():
+        return f"link:{os.readlink(path)}"
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
+
+
+def omit_binary(diff):
+    """`git diff --text` shows every file as text; drop the body of those holding NUL bytes."""
+    return "".join(part.split("\n", 1)[0] + "\n(binary content not shown)\n" if "\0" in part
+                   else part for part in re.split(r"(?m)^(?=diff --git )", diff))
 
 
 class AgentError(RuntimeError):
@@ -121,11 +152,18 @@ def mutmut_glob(path):
 NO_MUTANTS = "Filtered for specific mutants, but nothing matches"
 
 
+# Mutants whose run crashed or was cut off. Older mutmut versions don't report them.
+CRASHED = ("segfault", "check_was_interrupted_by_user")
+# `mutmut results` statuses that are shown to QA as survivors.
+SURVIVOR_STATUSES = ("survived", "no tests", "segfault", "check was interrupted by user")
+
+
 def mutmut_stats(path):
     try:
         found = json.loads(Path(path).read_text())
-        return {key: int(found[key]) for key in
-                ("killed", "survived", "timeout", "suspicious", "no_tests")}
+        return {**{key: int(found[key]) for key in
+                   ("killed", "survived", "timeout", "suspicious", "no_tests")},
+                **{key: int(found.get(key, 0)) for key in CRASHED}}
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise RuntimeError(f"could not read mutmut stats ({path}): {exc}. "
                            "Did `mutmut run` fail?") from exc
@@ -135,11 +173,11 @@ class LocalPorts:
     """Real ports on the host: git, gh, scripts/make_tests.py and `claude -p`."""
 
     def claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool=None,
-                       output_format="json"):
+                       output_format="json", tools=WRITE_TOOLS):
         # Launch checked manually on 2026-12-01 (design §14); scripts/step0_selftest.py repeats it.
         cmd = ["claude", "-p", prompt,
                "--restricted",
-               "--tools", "Read,Edit,Write,Glob,Grep",
+               "--tools", tools,
                "--strict-mcp-config", "--mcp-config", str(mcp_file),
                "--permission-mode", "dontAsk",
                "--settings", str(settings_file),
@@ -162,14 +200,15 @@ class LocalPorts:
         """
         run_dir = Path(run_dir)
         developer = role == "developer"
-        name = "developer-settings.json" if developer else "settings.json"
-        (run_dir / "context.md").write_text(context_text)
+        name = SETTINGS.get(role, "settings.json")
+        (run_dir / "context.md").write_text(context_text, encoding="utf-8", errors="replace")
         shutil.copy(REPO_ROOT / "config" / name, run_dir / name)
         (run_dir / "mcp.json").write_text(json.dumps(
             mcp_config(role, cwd, project, run_dir / "runs.json")))
         cmd = self.claude_command(prompt, run_dir / "context.md", run_dir / name,
                                   run_dir / "mcp.json",
-                                  "mcp__box__make_tests" if developer else None, output_format)
+                                  "mcp__box__make_tests" if developer else None, output_format,
+                                  READ_TOOLS if role == "reviewer" else WRITE_TOOLS)
         return run(cmd, cwd=cwd, check=False, timeout=AGENT_TIMEOUT).stdout
 
     def run_agent(self, role, stage, context):
@@ -265,38 +304,49 @@ class LocalPorts:
                 run([*mutmut, "export-cicd-stats"], cwd=copy, check=False,
                     timeout=make_tests.TIMEOUT)
                 found = mutmut_stats(copy / "mutants" / "mutmut-cicd-stats.json")
-                lost = found["survived"] + found["no_tests"]
+                lost = sum(found[key] for key in ("survived", "no_tests", *CRASHED))
                 survivors = (self._survivors(mutmut, copy) if lost else [])
             except subprocess.TimeoutExpired as exc:
                 raise RuntimeError(f"mutmut timed out after {exc.timeout}s") from exc
         # no_tests = no test reaches the mutant: untested code, counted as survived.
         # `total` is ignored: in a scoped run it counts mutants that were not run.
-        ran = (found["killed"] + found["survived"] + found["timeout"] + found["suspicious"]
-               + found["no_tests"])
+        ran = sum(found.values())  # a crashed mutant isn't killed either
         return (found["killed"] / ran if ran else 1.0), survivors
 
     def _survivors(self, mutmut, copy):
         out = run([*mutmut, "results", "--all", "true"], cwd=copy, check=False).stdout
+        ends = tuple(f": {status}" for status in SURVIVOR_STATUSES)
         names = [line.split(":")[0].strip() for line in out.splitlines()
-                 if line.strip().endswith((": survived", ": no tests"))]
+                 if line.strip().endswith(ends)]
         return [{"name": name,
                  "diff": run([*mutmut, "show", name], cwd=copy, check=False).stdout}
                 for name in names]
 
     def start_branch(self, project, name):
-        """New branch from the up-to-date default branch (origin/HEAD, as in SKILL.md step 1)."""
-        head = run(["git", "-C", project, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-                   check=False)
-        if head.returncode != 0:
-            raise RuntimeError(f"no default branch: origin/HEAD is not set in {project}; "
-                               "run `git remote set-head origin --auto`")
-        run(["git", "-C", project, "switch", head.stdout.strip().removeprefix("origin/")])
+        """New branch from the up-to-date default branch."""
+        run(["git", "-C", project, "switch", default_branch(project).removeprefix("origin/")])
         run(["git", "-C", project, "pull", "--ff-only"])
         run(["git", "-C", project, "switch", "-c", name])
 
     def changed_paths(self, project):
         proc = run(["git", "-C", project, "status", "--porcelain", "-z", "--untracked-files=all"])
         return parse_porcelain(proc.stdout)
+
+    def snapshot(self, project):
+        """{path: digest} of every changed, untracked and ignored file outside UNCHECKED_DIRS."""
+        proc = run(["git", "-C", project, "status", "--porcelain", "-z", "--untracked-files=all",
+                    "--ignored"])
+        return {path: digest(Path(project) / path) for path in parse_porcelain(proc.stdout)
+                if not workspace.UNCHECKED_DIRS & set(path.split("/")[:-1])}
+
+    def branch_diff(self, project, branch):
+        """What the task branch adds to the default branch, for the Reviewer."""
+        # --text: a .gitattributes must not hide source from the review.
+        diff = ["git", "-C", project, "diff", "--text", "--no-color", "--no-ext-diff",
+                "--no-textconv", "--no-renames", f"{default_branch(project)}...{branch}"]
+        names = run([*diff, "--name-only", "-z"]).stdout.split("\0")
+        return {"changed_files": [name for name in names if name],
+                "diff": omit_binary(run(diff).stdout)}
 
     def commit(self, project, message, paths):
         run(["git", "-C", project, "add", "-A", "--", *paths])

@@ -23,7 +23,11 @@
       "Edit(./pyproject.toml)",
       "Write(./pyproject.toml)",
       "Edit(./setup.cfg)",
-      "Write(./setup.cfg)"
+      "Write(./setup.cfg)",
+      "Edit(./.gitattributes)",
+      "Write(./.gitattributes)",
+      "Edit(./**/.gitattributes)",
+      "Write(./**/.gitattributes)"
     ]
   }
 }

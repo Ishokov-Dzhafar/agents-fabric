@@ -86,6 +86,7 @@ flowchart LR
 | "Rework" on the push gate | Developer, with the comment | nothing |
 | A stage changed paths it may not touch, or nothing | Same role | 1 of 3 attempts |
 | "Rework" on the PR | Developer, with the comments | nothing |
+| The PO changed anything but the spec and task files, or the Reviewer changed a file (files that were already there and stayed the same don't count) | Human (the run stops with the paths) | — |
 | Attempts exhausted or PR closed without merge | Human (branch, logs, hypothesis) | — |
 | Subscription limit hit | Pause, save state, resume after reset | nothing |
 

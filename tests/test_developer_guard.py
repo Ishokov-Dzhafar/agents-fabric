@@ -110,6 +110,7 @@ def test_pyproject_edit_denied_but_read_allowed(tmp_path):
 @pytest.mark.parametrize("name", [
     "setup.cfg", "AGENTS.md", "CLAUDE.md", ".mcp.json",
     ".git/config", ".github/workflows/ci.yml", ".claude/settings.json",
+    ".gitattributes", "app/.GitAttributes",
 ])
 def test_protected_files_write_denied(tmp_path, name):
     assert path_check("Write", tmp_path / name, tmp_path)

@@ -562,6 +562,24 @@ def test_po_tasks_case_fails_on_a_range_that_stops_short(tmp_path):
     assert status == "FAIL" and "EC-03" in detail
 
 
+# ---- reviewer inputs ----
+
+@pytest.mark.parametrize("name", ["reviewer-planted-bug", "reviewer-correct"])
+def test_reviewer_inputs_describe_the_case_fixture(tmp_path, name):
+    case = evals.CASES[name]
+    project = evals.make_project(tmp_path / name, case.files)
+    assert LocalPorts().verify_code(str(project), evals.TASK) == (True, case.context["report"])
+    assert case.context["changed_files"] == [APP, TESTS]
+    added = {line[1:] for line in case.context["diff"].splitlines() if line.startswith("+")}
+    new_code = set(case.files[APP].splitlines()) - set(fx.STUB.splitlines())
+    assert new_code | set(case.files[TESTS].splitlines()) <= added
+
+
+def test_closed_factory_gaps_are_not_listed_as_limits():
+    limits = " ".join(evals.KNOWN_LIMITS)
+    assert "template" not in limits and "no diff" not in limits
+
+
 # ---- drift from the graph ----
 
 def test_every_role_and_stage_has_a_case():

@@ -112,6 +112,14 @@ def diff(code):
         REFERENCE.splitlines(True), code.splitlines(True), "app/slug.py", "app/slug.py"))
 
 
+def branch_diff(code, tests):
+    """The task branch's diff: the stub implemented as `code`, and the tests file added."""
+    changes = [("app/slug.py", STUB, code, "app/slug.py"),
+               ("tests/test_slug.py", "", tests, "/dev/null")]
+    return "".join(line for path, old, new, before in changes for line in difflib.unified_diff(
+        old.splitlines(True), new.splitlines(True), before, path))
+
+
 _HEADER = """import pytest
 
 from app.slug import slugify

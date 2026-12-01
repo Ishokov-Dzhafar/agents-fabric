@@ -21,7 +21,7 @@ The [factory workflow](factory-workflow.md) contains flow diagrams and the retry
 
 - `agents/global.md` is the factory's global `AGENTS.md`, given to every role first.
 - `agents/*.md` contains role prompts.
-- `config/*settings.json` contains per-run permission settings. Developer gets its own.
+- `config/*settings.json` contains per-run permission settings. The Developer and the read-only Reviewer get their own.
 
 ## Prototype implementation
 

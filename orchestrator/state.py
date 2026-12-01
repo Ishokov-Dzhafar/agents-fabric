@@ -15,6 +15,9 @@ class State(TypedDict, total=False):
     committed: list[str]
     paths: list[str] | None
     sources: list[str]
+    code_report: dict
+    mutation_score: float
+    baseline: dict[str, str | None]
     attempts: dict[str, int]
     report: dict | None
     comment: str | None

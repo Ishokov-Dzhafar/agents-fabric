@@ -41,10 +41,13 @@ class FakePorts:
     """Scripted ports: each queue is consumed in order, then the happy default is used."""
 
     def __init__(self, agents=None, check=(), verify=(), mutation=(), pr=(), changed=(),
-                 invalid=()):
+                 invalid=(), po_changed=(), reviewer_changed=(), tree=None):
         self.agents = {key: list(value) for key, value in (agents or {}).items()}
         self.queues = {"check": list(check), "verify": list(verify),
-                       "mutation": list(mutation), "pr": list(pr), "changed": list(changed)}
+                       "mutation": list(mutation), "pr": list(pr), "changed": list(changed),
+                       "po": list(po_changed), "reviewer": list(reviewer_changed)}
+        self.snapshotted = set()
+        self.tree = dict(tree or {})  # what snapshot() sees: {path: content hash}
         self.calls = []
         self.commits = []
         self.contexts = defaultdict(list)
@@ -56,10 +59,27 @@ class FakePorts:
         queue = self.queues[name]
         return queue.pop(0) if queue else default
 
+    def _write(self, role):
+        """The next scripted writes of a PO or Reviewer run. "-path": it leaves the snapshot
+        (removed or restored); "!path": a committed file is deleted (listed without a hash)."""
+        for path in self._next(role, []) if role in ("po", "reviewer") else []:
+            if path.startswith("-"):
+                del self.tree[path[1:]]
+            elif path.startswith("!"):
+                self.tree[path[1:]] = None
+            else:
+                self.tree[path] = f"written by call {len(self.calls)}"
+
+    def snapshot(self, project):
+        self.calls.append("snapshot")
+        self.snapshotted.add(project)
+        return dict(self.tree)
+
     def run_agent(self, role, stage, context):
         self.calls.append(f"{role}/{stage}")
         self.contexts[f"{role}/{stage}"].append(context)
         self.last_role = role
+        self._write(role)
         queue = self.agents.get((role, stage))
         output = queue.pop(0) if queue else reply(role, stage)
         return AgentResult(output=output, tokens=10)
@@ -91,6 +111,11 @@ class FakePorts:
         self.calls.append("changed_paths")
         default = ["app.py"] if self.last_role == "developer" else ["tests/test_app.py"]
         return self._next("changed", default)
+
+    def branch_diff(self, project, branch):
+        self.calls.append("branch_diff")
+        self.diffed = (project, branch)
+        return {"changed_files": ["app.py"], "diff": "+x = 1"}
 
     def commit(self, project, message, paths):
         self.calls.append(f"commit {message}")
@@ -294,7 +319,7 @@ def test_tasks_run_in_blocked_by_order():
     ports = FakePorts(agents={("po", "tasks"): [two_tasks(first_blocked_by=["002"])]})
     state, _ = run(ports)
     assert state["status"] == "done"
-    branches = [call for call in ports.calls if call.startswith("branch")]
+    branches = [call for call in ports.calls if call.startswith("branch ")]
     assert branches == ["branch factory/short-002", "branch factory/short-001"]
     assert state["merged"] == ["002", "001"]
 
@@ -731,3 +756,160 @@ def test_bad_path_error_names_the_role_stage_and_reply():
     message = str(error.value)
     assert "po/spec" in message and '"summary": "done"' in message
     assert f"not a file in the project: {[SPEC]}" in message
+
+
+# ---- stages that may change nothing else ----
+
+TASK_FILE = TASK["path"]
+
+
+@pytest.mark.parametrize("stray", ["app.py", "tests/test_app.py",
+                                   "docs/factory/other/spec.md", "tasks/template.md"])
+def test_po_spec_changing_another_file_stops_the_run(stray):
+    ports = FakePorts(po_changed=[[SPEC, stray]])
+    state, gates = run(ports)
+    assert state["status"] == "escalated" and stray in state["reason"]
+    assert SPEC not in state["reason"]
+    assert gates == [] and ports.commits == []
+    assert state["usage"] == {"spec": 10}
+
+
+def test_po_asking_questions_may_not_change_files_either():
+    ports = FakePorts(agents={("po", "spec"): [asks("DB?")]}, po_changed=[["app.py"]])
+    state, gates = run(ports)
+    assert state["status"] == "escalated" and gates == []
+
+
+def test_po_tasks_changing_another_file_stops_the_run():
+    ports = FakePorts(po_changed=[[SPEC], [SPEC, TASK_FILE, "app.py"]])
+    state, gates = run(ports)
+    assert state["status"] == "escalated" and "app.py" in state["reason"]
+    assert gates == ["spec"] and ports.commits == []
+    assert state["usage"] == {"spec": 10, "tasks": 10}
+
+
+def test_po_may_change_the_spec_and_task_files():
+    ports = FakePorts(po_changed=[[SPEC], [SPEC, TASK_FILE, "tasks/002-more.md"]])
+    state, _ = run(ports)
+    assert state["status"] == "done"
+
+
+@pytest.mark.parametrize("review", [
+    reply("reviewer", "review"),
+    reply("reviewer", "review", verdict="changes_requested", blocking=["app.py:1 EC-01"]),
+], ids=["approve", "changes-requested"])
+def test_reviewer_changing_a_file_stops_the_run(review):
+    ports = FakePorts(agents={("reviewer", "review"): [review]},
+                      reviewer_changed=[["app/by_reviewer.py"]])
+    state, gates = run(ports)
+    assert state["status"] == "escalated" and "app/by_reviewer.py" in state["reason"]
+    assert "review" not in gates and "push" not in gates
+    assert count(ports, "developer/code") == 1
+    assert state["usage"]["review"] == 10
+    assert not any(call.startswith("pr ") for call in ports.calls)
+    last_commit = max(i for i, call in enumerate(ports.calls) if call.startswith("commit "))
+    assert last_commit < ports.calls.index("reviewer/review")
+
+
+# ---- reviewer inputs ----
+
+def test_reviewer_gets_the_code_report_score_and_branch_diff():
+    ports = FakePorts(verify=[(True, {"passed": 7})], mutation=[0.85])
+    run(ports)
+    context = ports.contexts["reviewer/review"][0]
+    assert context["report"] == {"passed": 7}
+    assert context["mutation_score"] == 0.85
+    assert context["changed_files"] == ["app.py"] and context["diff"] == "+x = 1"
+    assert ports.diffed == ("/p", "factory/short-001")
+    assert (context["spec_path"], context["task"]) == (SPEC, TASK)
+    assert ports.calls.index("commit 001: code") < ports.calls.index("branch_diff")
+
+
+def test_reviewer_gets_the_check_report_that_follows_the_mutation_tests():
+    ports = FakePorts(mutation=[0.5, 0.9], verify=[(True, {"passed": 1}), (True, {"passed": 2})])
+    run(ports)
+    context = ports.contexts["reviewer/review"][0]
+    assert context["report"] == {"passed": 2} and context["mutation_score"] == 0.9
+
+
+def test_reviewer_gets_the_report_of_the_latest_code_after_a_blocking_review():
+    blocked = reply("reviewer", "review", verdict="changes_requested", blocking=["a.py:1 EC-01"])
+    ports = FakePorts(agents={("reviewer", "review"): [blocked]},
+                      verify=[(True, {"passed": 1}), (True, {"passed": 2})])
+    run(ports)
+    reports = [context["report"] for context in ports.contexts["reviewer/review"]]
+    assert reports == [{"passed": 1}, {"passed": 2}]
+
+
+# ---- only what the PO or Reviewer changed counts ----
+
+LEFTOVERS = {"notes.txt": "human", "tests/e2e_one/test_e2e.py": "earlier feature", ".env": "key"}
+
+
+def test_files_that_were_there_before_do_not_stop_a_run():
+    ports = FakePorts(tree=LEFTOVERS)
+    state, _ = run(ports)
+    assert state["status"] == "done"
+
+
+@pytest.mark.parametrize("write", ["notes.txt", "-.env"], ids=["edited", "removed"])
+@pytest.mark.parametrize("role", ["po", "reviewer"])
+def test_changing_a_file_that_was_already_there_stops_the_run(role, write):
+    ports = FakePorts(tree=LEFTOVERS, **{f"{role}_changed": [[write]]})
+    state, _ = run(ports)
+    assert state["status"] == "escalated"
+    assert state["reason"] == f"{role} changed {'other ' if role == 'po' else ''}files: " \
+        f"['{write.lstrip('-')}']"
+
+
+def retry_after_bad_reply(ports):
+    """Accept every gate until a node fails, then run that node again, as `retry` does."""
+    graph = build_graph(ports, InMemorySaver())
+    config = {"configurable": {"thread_id": "t"}}
+    step = {"project": "/p", "feature": "short", "request": "make it"}
+    with pytest.raises(ReplyError):
+        for _ in range(10):
+            graph.invoke(step, config)
+            assert graph.get_state(config).interrupts, "the run ended before the bad reply"
+            step = Command(resume=ACCEPT)
+    return graph.invoke(None, config)
+
+
+@pytest.mark.parametrize("role,stage", [("po", "spec"), ("po", "tasks"),
+                                        ("reviewer", "review")])
+def test_retry_does_not_absorb_the_writes_of_the_failed_attempt(role, stage):
+    queue = [{}]  # a bad reply; the next one is good
+    writes = [["app/stray.py"], []]
+    if stage == "tasks":
+        writes = [[], ["app/stray.py"], []]
+    ports = FakePorts(agents={(role, stage): queue}, **{f"{role}_changed": writes})
+    state = retry_after_bad_reply(ports)
+    assert state["status"] == "escalated" and "app/stray.py" in state["reason"]
+    assert count(ports, f"{role}/{stage}") == 2
+
+
+@pytest.mark.parametrize("node", ["po_spec", "po_tasks", "reviewer"])
+def test_a_thread_saved_without_a_baseline_still_runs_the_stage(node):
+    ports = FakePorts(tree=LEFTOVERS)
+    graph = build_graph(ports, InMemorySaver())
+    start = {"project": "/p", "feature": "short", "request": "make it", "spec_path": SPEC,
+             "current": TASK, "branch": "factory/short-001", "attempts": {}, "baseline": None}
+    result = graph.invoke(Command(goto=node, update=start), {"configurable": {"thread_id": "t"}},
+                          interrupt_before=["gate_spec", "gate_tasks", "gate_review"])
+    assert result.get("status") != "escalated"
+    assert ports.snapshotted == {"/p"}
+
+
+@pytest.mark.parametrize("tree,write", [({}, "!app.py"), ({"app.py": None}, "-app.py")],
+                         ids=["deleted", "restored"])
+@pytest.mark.parametrize("role", ["po", "reviewer"])
+def test_deleting_or_restoring_a_committed_file_stops_the_run(role, tree, write):
+    ports = FakePorts(tree=tree, **{f"{role}_changed": [[write]]})
+    state, _ = run(ports)
+    assert state["status"] == "escalated" and "['app.py']" in state["reason"]
+
+
+def test_the_snapshots_are_of_the_project():
+    ports = FakePorts()
+    run(ports)
+    assert ports.snapshotted == {"/p"}

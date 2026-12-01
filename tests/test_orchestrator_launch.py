@@ -1,5 +1,6 @@
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -55,12 +56,33 @@ def test_developer_launch_has_make_tests_server_and_developer_settings(launched)
     assert arg(cmd, "--mcp-config") == str(run_dir / "mcp.json")
 
 
-@pytest.mark.parametrize("role", ["po", "qa", "reviewer"])
-def test_other_roles_get_no_mcp_server_and_no_allowed_tool(launched, role):
+@pytest.mark.parametrize("role,settings", [
+    ("po", "settings.json"), ("qa", "settings.json"), ("reviewer", "reviewer-settings.json")])
+def test_other_roles_get_no_mcp_server_and_no_allowed_tool(launched, role, settings):
     cmd, run_dir, _ = launched(role)
     assert json.loads((run_dir / "mcp.json").read_text()) == {"mcpServers": {}}
     assert "--allowedTools" not in cmd
-    assert arg(cmd, "--settings") == str(run_dir / "settings.json")
+    assert arg(cmd, "--settings") == str(run_dir / settings)
+
+
+def test_context_file_is_utf8_even_with_unprintable_characters(tmp_path, monkeypatch):
+    monkeypatch.setattr(ports, "run", lambda *a, **kw: SimpleNamespace(stdout=""))
+    LocalPorts().launch("po", "go", "заметка \udcff", tmp_path, tmp_path, str(tmp_path))
+    assert (tmp_path / "context.md").read_bytes() == "заметка ?".encode()
+
+
+def test_reviewer_is_launched_read_only(launched):
+    cmd, run_dir, _ = launched("reviewer")
+    assert arg(cmd, "--tools") == "Read,Glob,Grep"
+    mine = json.loads(Path(arg(cmd, "--settings")).read_text())["permissions"]
+    others = json.loads((REPO_ROOT / "config" / "settings.json").read_text())["permissions"]
+    assert mine["allow"] == ["Read", "Glob", "Grep"]
+    assert mine["deny"] == others["deny"]
+
+
+def test_po_keeps_its_write_tools(launched):
+    cmd, _, _ = launched("po")
+    assert arg(cmd, "--tools") == "Read,Edit,Write,Glob,Grep"
 
 
 @pytest.mark.parametrize("role", ["developer", "qa"])

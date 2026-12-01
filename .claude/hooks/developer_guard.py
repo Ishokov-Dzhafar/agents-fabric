@@ -8,7 +8,8 @@ ALLOWED_TOOLS = {"Read", "Edit", "Write", "Bash", "Glob", "Grep"}
 TEST_DIRS = {"tests", "test", "__pycache__", ".pytest_cache"}
 TEST_FILES = {"conftest.py", "pytest.ini", "tox.ini", "tests.py", "test.py",
               ".pytest.ini", "pytest.toml", ".pytest.toml"}
-PROTECTED_FILES = {"pyproject.toml", "setup.cfg", "agents.md", "claude.md", ".mcp.json"}
+PROTECTED_FILES = {"pyproject.toml", "setup.cfg", "agents.md", "claude.md", ".mcp.json",
+                   ".gitattributes"}
 PROTECTED_DIRS = {".git", ".github", ".claude"}
 INSTRUCTIONS = {os.path.join("agents", name) for name in ("global.md", "developer.md")}
 MAKE_TESTS = re.compile(r"python3 (/[A-Za-z0-9_./-]*) [A-Za-z0-9_./~][A-Za-z0-9_./~-]*")

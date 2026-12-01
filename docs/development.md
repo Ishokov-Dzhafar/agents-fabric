@@ -41,7 +41,7 @@ make evals CASE=reviewer-planted-bug    # one case
 - `FACTORY_MODEL=<model>` pins the model; the output shows which one is used. `EVAL_KEEP=1` keeps the temporary folder with every reply.
 - A bad reply or bad work is `FAIL`; no usable answer from `claude`, or any other exception in a case, is `ERROR`, and the other cases still run. An API status 429 stops the remaining cases: that a usage limit arrives this way is an assumption, not yet observed. Token totals exclude cache tokens and `ERROR` cases.
 - One run per case is a smoke test: read the saved reply before changing a prompt.
-- Known limits, from gaps in the factory (also printed by each run): PO and QA can't read `tasks/template.md`, so task format checks are weak; QA can read the code while writing tests; acceptance gets no test report, so `qa-acceptance` is provisional; the Reviewer gets no diff or report; there is no factory check function; Developer code that detects the tests (for example by `PYTEST_CURRENT_TEST`) can pass.
+- Known limits, from gaps in the factory (also printed by each run): QA can read the code while writing tests; acceptance gets no test report, so `qa-acceptance` is provisional; there is no factory check function; Developer code that detects the tests (for example by `PYTEST_CURRENT_TEST`) can pass.
 
 ## Prototype usage
 
@@ -64,6 +64,8 @@ Each wait takes only its own words, spelled exactly:
 | Merge | `accept` (check the PR again) |
 
 `accept` takes no further words, and `answer` takes exactly one non-blank quoted text. Anything else is refused and nothing changes. A thread saved by an older version that stopped with `KeyError: 'answer'` asks its questions again after `retry`; `resume <thread> answer "<text>"` does the same and drops that text, so answer once more.
+
+After the PO and the Reviewer, the run stops if they changed a file they may not. The orchestrator compares the changed, untracked and git-ignored files with a snapshot taken before the role ran, so files that were already there don't count. It doesn't look into `venv`, `.venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.ruff_cache`, `.mypy_cache` or `.git`.
 
 `retry` runs the unfinished step again after an error (for example a bad agent reply), with the saved state and the human's earlier answers.
 

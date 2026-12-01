@@ -16,7 +16,7 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 5. **Clean context per agent and per attempt.** Agents share only artifacts: the spec, tasks, code and reports.
 6. **The Developer never sees tests.** They are absent from the Developer's workspace and from the git history it can reach. The orchestrator adds tests to the PR.
 7. **Code runs only through `make_tests`,** in a Docker container with no network and no token. `/out` is untrusted: no symlinks are followed and size is capped.
-8. **Agents have no shell.** File tools work only in the role's workspace. `.claude/`, `.mcp.json`, `.git/` and `AGENTS.md` are read-only for agents.
+8. **Agents have no shell.** File tools work only in the role's workspace. `.claude/`, `.mcp.json`, `.git/`, `AGENTS.md` and `.gitattributes` are read-only for agents.
 9. **The subscription token never reaches an agent.** It stays in the Keychain of the host.
 10. **No personal setup leaks in.** The user's hooks, MCP servers, plugins and settings never reach agents. Subagents stay off in v1 unless the step 0 test proves they inherit every restriction.
 

@@ -199,4 +199,4 @@ def test_retry_is_refused_when_nothing_failed(tmp_path, monkeypatch, capsys):
     assert "resume" in cli(capsys, "retry", thread, ports=ports, code=2)
     assert "nothing" in cli(capsys, "retry", "unknown", ports=ports, code=2)
     assert "nothing" in cli(capsys, "resume", "unknown", "accept", ports=ports, code=2)
-    assert ports.calls == ["po/spec"]
+    assert ports.calls == ["snapshot", "po/spec", "snapshot"]
