@@ -1,11 +1,13 @@
 import json
 from collections import defaultdict
 
+import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
 from orchestrator.graph import build_graph
 from orchestrator.ports import AgentResult
+from orchestrator.replies import ReplyError
 
 TASK = {"id": "001", "path": "tasks/001-shorten.md", "blocked_by": []}
 SPEC = "docs/factory/short/spec.md"
@@ -118,6 +120,7 @@ def run(ports, replies=None):
         payload = result["__interrupt__"][0].value
         gate = payload.get("gate")
         gates.append(gate)
+        assert len(gates) < 50, f"stuck at a gate: {gates[-3:]}"
         ports.payloads.append(payload)
         queue = replies.get(gate)
         result = graph.invoke(Command(resume=queue.pop(0) if queue else ACCEPT), config)
@@ -143,6 +146,16 @@ def test_po_questions_loop_until_spec():
     ports = FakePorts(agents={("po", "spec"): [asks("Which DB?")]})
     state, gates = run(ports, {"questions": [{"answer": "SQLite"}]})
     assert gates[:2] == ["questions", "spec"]
+    assert count(ports, "po/spec") == 2
+    assert ports.contexts["po/spec"][1]["answers"] == [
+        {"questions": ["Which DB?"], "answer": "SQLite"}]
+    assert state["status"] == "done"
+
+
+def test_reply_without_an_answer_asks_the_questions_again():
+    ports = FakePorts(agents={("po", "spec"): [asks("Which DB?")]})
+    state, gates = run(ports, {"questions": [ACCEPT, {"answer": "SQLite"}]})
+    assert gates[:3] == ["questions", "questions", "spec"]
     assert count(ports, "po/spec") == 2
     assert ports.contexts["po/spec"][1]["answers"] == [
         {"questions": ["Which DB?"], "answer": "SQLite"}]
@@ -398,15 +411,49 @@ def test_push_gate_rework_goes_to_developer_without_attempt_cost():
     assert gates.count("push") == 2
 
 
-def test_nothing_is_pushed_before_push_gate_accept():
-    ports = FakePorts()
+def drive_to(ports, gate):
+    """Accept every gate up to `gate`. Returns (resume, the gate waiting after the resume)."""
     graph = build_graph(ports, InMemorySaver())
     config = {"configurable": {"thread_id": "t"}}
-    result = graph.invoke({"project": "/p", "feature": "short", "request": "r"}, config)
-    while result["__interrupt__"][0].value["gate"] != "push":
-        result = graph.invoke(Command(resume=ACCEPT), config)
+
+    def waiting(step):
+        return graph.invoke(step, config)["__interrupt__"][0].value["gate"]
+
+    def resume(value):
+        return waiting(Command(resume=value))
+
+    current = waiting({"project": "/p", "feature": "short", "request": "r"})
+    for _ in range(50):
+        if current == gate:
+            return resume
+        current = resume(ACCEPT)
+    raise AssertionError(f"gate {gate} not reached")
+
+
+def test_nothing_is_pushed_before_push_gate_accept():
+    ports = FakePorts()
+    resume = drive_to(ports, "push")
     assert not any(call.startswith("pr ") for call in ports.calls)
-    graph.invoke(Command(resume=ACCEPT), config)
+    resume(ACCEPT)
+    assert "pr factory/short-001" in ports.calls
+
+
+@pytest.mark.parametrize("typo", [{"decision": "rewrok"}, {"decision": "reject"},
+                                  {"decision": "Accept"}, {"answer": "x"}])
+def test_only_exact_accept_or_rework_leaves_a_gate(typo):
+    ports = FakePorts()
+    resume = drive_to(ports, "spec")
+    assert resume(typo) == "spec"
+    assert count(ports, "po/spec") == 1
+    assert resume(ACCEPT) == "tasks"
+
+
+def test_misspelled_reply_at_push_gate_opens_no_pr():
+    ports = FakePorts()
+    resume = drive_to(ports, "push")
+    assert resume({"decision": "rewrok", "comment": "split it"}) == "push"
+    assert not any(call.startswith("pr ") for call in ports.calls)
+    assert resume(ACCEPT) == "merge"
     assert "pr factory/short-001" in ports.calls
 
 
@@ -483,3 +530,204 @@ def test_sources_reset_per_task_and_union_over_code_commits():
                       changed=[["tests/t1.py"], ["one.py"], ["tests/t2.py"], ["two.py"]])
     run(ports)
     assert [t["sources"] for t in ports.mutation_tasks] == [["one.py"], ["two.py"]]
+
+
+REWORKS = {"spec": "po/spec", "tasks": "po/tasks", "tests": "qa/tests", "code": "developer/code",
+           "mutation_tests": "qa/mutation", "review": "reviewer/review", "push": "developer/code",
+           "acceptance": "qa/acceptance"}
+
+
+@pytest.mark.parametrize("gate, call", REWORKS.items())
+def test_rework_at_each_gate_reruns_that_stage_without_attempt_cost(gate, call):
+    ports = FakePorts(mutation=[0.5, 0.9])
+    state, gates = run(ports, {gate: [{"decision": "rework", "comment": "again"}]})
+    assert state["status"] == "done"
+    assert gates.count(gate) == 2
+    assert count(ports, call) == 2
+    assert ports.contexts[call][1]["comment"] == "again"
+    assert set(state["attempts"].values()) == {1}
+
+
+def test_rework_comment_is_not_passed_to_the_next_stage():
+    ports = FakePorts()
+    run(ports, {"spec": [{"decision": "rework", "comment": "shorter"}]})
+    assert ports.contexts["po/tasks"][0]["comment"] is None
+
+
+def test_rework_without_a_comment_passes_an_empty_one():
+    ports = FakePorts()
+    run(ports, {"spec": [{"decision": "rework"}]})
+    assert ports.contexts["po/spec"][1]["comment"] == ""
+
+
+def test_mutation_score_at_threshold_passes():
+    ports = FakePorts(mutation=[0.8])
+    state, _ = run(ports)
+    assert state["status"] == "done"
+    assert count(ports, "qa/mutation") == 0
+
+
+def test_tasks_run_in_id_order_whatever_the_reply_order():
+    tasks = two_tasks()["tasks"][::-1]
+    ports = FakePorts(agents={("po", "tasks"): [reply("po", "tasks", tasks=tasks)]})
+    state, _ = run(ports)
+    assert state["merged"] == ["001", "002"]
+
+
+def defects(*paths):
+    return reply("qa", "acceptance", defects=[{"path": p, "blocked_by": []} for p in paths])
+
+
+def test_each_branch_commits_only_uncommitted_docs():
+    ports = FakePorts(agents={("qa", "acceptance"): [
+        defects("tasks/002-bug.md"), defects("tasks/003-bug.md")]})
+    run(ports)
+    docs = [paths for message, paths in ports.commits if message == "short: spec and tasks"]
+    assert docs == [[SPEC, "tasks/001-shorten.md"], ["tasks/002-bug.md"], ["tasks/003-bug.md"]]
+
+
+def test_several_defects_get_consecutive_ids():
+    ports = FakePorts(agents={("qa", "acceptance"): [
+        defects("tasks/002-bug.md", "tasks/003-bug.md")]})
+    state, _ = run(ports)
+    assert [task["id"] for task in state["tasks"]] == ["001", "002", "003"]
+    assert state["merged"] == ["001", "002", "003"]
+
+
+def test_mutation_runs_on_sources_of_every_code_commit():
+    ports = FakePorts(
+        agents={("reviewer", "review"): [
+            reply("reviewer", "review", blocking=["x"], verdict="changes_requested")]},
+        changed=[["tests/t.py"], ["one.py"], ["two.py"]])
+    run(ports)
+    assert ports.mutation_tasks[-1]["sources"] == ["one.py", "two.py"]
+
+
+def test_developer_gets_the_report_of_a_failing_mutation_test():
+    ports = FakePorts(mutation=[0.5, 0.9],
+                      verify=[(True, {}), (False, {"failed": 1}), (True, {})])
+    run(ports)
+    assert ports.contexts["developer/code"][1]["report"] == {"failed": 1}
+
+
+def test_po_gets_the_request_and_all_earlier_answers():
+    ports = FakePorts(agents={("po", "spec"): [asks("A?"), asks("B?")]})
+    run(ports, {"questions": [{"answer": "a"}, {"answer": "b"}]})
+    first, _, last = ports.contexts["po/spec"]
+    assert (first["request"], first["answers"]) == ("make it", [])
+    assert last["answers"] == [{"questions": ["A?"], "answer": "a"},
+                               {"questions": ["B?"], "answer": "b"}]
+
+
+def test_gate_payloads_show_task_branch_and_check_report():
+    ports = FakePorts(mutation=[0.5, 0.9], check=[(True, {"failed": 3})],
+                      verify=[(True, {"passed": 1}), (True, {"passed": 2})])
+    run(ports)
+    shown = {p["gate"]: p for p in ports.payloads}
+    for gate, summary in (("tests", {"failed": 3}), ("code", {"passed": 1}),
+                          ("mutation_tests", {"passed": 2})):
+        assert shown[gate]["summary"] == summary
+        assert shown[gate]["task"] == "001"
+        assert shown[gate]["branch"] == "factory/short-001"
+    assert shown["spec"]["summary"] == reply("po", "spec")
+    assert shown["spec"]["task"] is None
+    assert shown["review"]["summary"] == reply("reviewer", "review")
+    assert shown["review"]["paths"] is None  # no path check here: no stale paths
+    assert shown["acceptance"]["task"] is None
+
+
+def test_questions_and_merge_payloads_show_questions_and_pr():
+    ports = FakePorts(agents={("po", "spec"): [asks("DB?")]})
+    run(ports, {"questions": [{"answer": "SQLite"}]})
+    shown = {p["gate"]: p for p in ports.payloads}
+    assert shown["questions"] == {"gate": "questions", "task": None, "questions": ["DB?"]}
+    assert shown["merge"] == {"gate": "merge", "task": "001",
+                              "pr": "https://github.com/x/y/pull/001"}
+
+
+def test_red_ci_and_closed_pr_name_the_pr():
+    url = "https://github.com/x/y/pull/001"
+    ports = FakePorts(pr=["ci_red", "closed"])
+    state, _ = run(ports)
+    assert ports.contexts["developer/code"][1]["report"] == {"ci": "red", "pr": url}
+    assert url in state["reason"]
+
+
+def test_blocked_escalation_names_the_blocked_tasks():
+    tasks = [{"id": "001", "path": "tasks/001-a.md", "blocked_by": ["009"]}]
+    ports = FakePorts(agents={("po", "tasks"): [reply("po", "tasks", tasks=tasks)]})
+    state, _ = run(ports)
+    assert "001" in state["reason"] and "blocked" in state["reason"]
+
+
+BLOCKING = reply("reviewer", "review", blocking=["x"], verdict="changes_requested")
+
+
+@pytest.mark.parametrize("script, stage, tokens", [
+    ({"check": [(False, {})] * 3}, "tests", 30),
+    ({"agents": {("developer", "code"): [
+        reply("developer", "code", violations=["tests/t.py"])] * 3}}, "code", 30),
+    ({"agents": {("developer", "code"): [
+        reply("developer", "code", dispute="wrong test")]}}, "code", 10),
+    ({"agents": {("reviewer", "review"): [BLOCKING] * 3}}, "review", 30),
+])
+def test_tokens_are_kept_when_the_run_escalates(script, stage, tokens):
+    state, _ = run(FakePorts(**script))
+    assert state["status"] == "escalated"
+    assert state["usage"][stage] == tokens
+
+
+def test_agents_get_the_project_spec_and_tasks():
+    ports = FakePorts()
+    run(ports)
+    assert all(c["project"] == "/p" for calls in ports.contexts.values() for c in calls)
+    assert ports.contexts["po/tasks"][0]["spec_path"] == SPEC
+    for call in ("qa/tests", "developer/code", "reviewer/review"):
+        context = ports.contexts[call][0]
+        assert context["spec_path"] == SPEC
+        assert context["task"]["id"] == "001"
+    acceptance = ports.contexts["qa/acceptance"][0]
+    assert (acceptance["spec_path"], acceptance["tasks"]) == (SPEC, [TASK])
+
+
+class RecordingPorts(FakePorts):
+    """Records the arguments of every port call that takes the project."""
+
+    def __init__(self, **script):
+        super().__init__(**script)
+        self.args = defaultdict(list)
+
+
+def recording(name):
+    def method(self, *args):
+        self.args[name].append(args)
+        return getattr(FakePorts, name)(self, *args)
+    return method
+
+
+PROJECT_PORTS = ("invalid_files", "check_new_tests_fail", "verify_code", "mutation_score",
+                 "surviving_mutants", "start_branch", "changed_paths", "commit", "open_pr",
+                 "pr_status")
+for _name in PROJECT_PORTS:
+    setattr(RecordingPorts, _name, recording(_name))
+
+
+def test_ports_get_the_project_branch_and_current_task():
+    ports = RecordingPorts(mutation=[0.5, 0.9])
+    run(ports)
+    assert set(ports.args) == set(PROJECT_PORTS)
+    assert {args[0] for calls in ports.args.values() for args in calls} == {"/p"}
+    for name in ("check_new_tests_fail", "verify_code"):
+        assert all(args[1] == TASK for args in ports.args[name])
+    for name in ("mutation_score", "surviving_mutants"):
+        assert all(args[1]["id"] == "001" for args in ports.args[name])
+    assert ports.args["open_pr"] == [("/p", "factory/short-001", TASK)]
+    assert ports.args["pr_status"] == [("/p", "factory/short-001")]
+
+
+def test_bad_path_error_names_the_role_stage_and_reply():
+    with pytest.raises(ReplyError) as error:
+        run(FakePorts(invalid=[SPEC]))
+    message = str(error.value)
+    assert "po/spec" in message and '"summary": "done"' in message
+    assert f"not a file in the project: {[SPEC]}" in message

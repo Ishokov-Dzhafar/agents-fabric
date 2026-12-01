@@ -4,7 +4,7 @@ Agents Fabric is a personal "dark factory". AI agents take a task from a Telegra
 
 ## Status
 
-Design phase. The orchestrator graph exists in `orchestrator/` and is tested with fake ports only. Real agents aren't wired in. Next is build step 0, the security self-test (design §12).
+Design phase. The orchestrator graph exists in `orchestrator/` and is tested with fake ports only. Real agents aren't wired in. Next is build step 0, the security self-test (design §12). Role evals (`make evals`) are written and tested offline; they haven't been run against a real model.
 
 ## Stack
 

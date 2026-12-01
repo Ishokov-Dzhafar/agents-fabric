@@ -31,5 +31,6 @@ Until the LangGraph orchestrator exists, the [/factory skill](../.claude/skills/
 - `.claude/hooks/developer_guard.py` keeps the Developer away from tests, test config and repo settings.
 - Tests for both are in `tests/`.
 - The LangGraph orchestrator is in `orchestrator/`. Tests run it with fake ports only, and `LocalPorts.run_agent` stays unverified until step 0.
+- `scripts/role_evals.py` (`make evals`) checks each role's work on a fixture project through `LocalPorts.run_agent` ([development reference](development.md#role-evals)).
 
 Code paths in this document are relative to the repository root.

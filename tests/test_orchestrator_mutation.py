@@ -27,8 +27,10 @@ def make_project(tmp_path, pyproject=CONFIG):
 
 
 class FakeMutmut:
-    def __init__(self, stats=None, installed=True, results=RESULTS, stats_text=None):
+    def __init__(self, stats=None, installed=True, results=RESULTS, stats_text=None,
+                 run_code=0, run_error=""):
         self.stats, self.installed, self.results = stats, installed, results
+        self.run_code, self.run_error = run_code, run_error
         self.stats_text = stats_text
         self.calls = []
 
@@ -44,7 +46,9 @@ class FakeMutmut:
                 with open(os.path.join(out, "mutmut-cicd-stats.json"), "w") as f:
                     f.write(self.stats_text or json.dumps(self.stats))
         stdout = {"results": self.results, "show": "- x = 1\n+ x = 2\n"}.get(sub, "")
-        return SimpleNamespace(returncode=0, stdout=stdout)
+        failed = sub == "run"
+        return SimpleNamespace(returncode=self.run_code if failed else 0, stdout=stdout,
+                               stderr=self.run_error if failed else "")
 
     def mutmut(self, *sub):
         return [c for c in self.calls if c[0][1:3] == ["-m", "mutmut"] and c[0][3] == sub[0]]
@@ -77,6 +81,19 @@ def test_score_counts_timeout_suspicious_and_no_tests_against(tmp_path, fake):
 
 def test_nothing_run_scores_one(tmp_path, fake):
     fake(stats=stats(total=50))
+    assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == 1.0
+
+
+def test_failed_mutmut_run_raises_instead_of_scoring_one(tmp_path, fake):
+    fake(stats=stats(total=50), run_code=1,
+         run_error="failed to collect stats. runner returned 1")
+    with pytest.raises(RuntimeError, match="failed to collect stats"):
+        LocalPorts().mutation_score(str(make_project(tmp_path)), TASK)
+
+
+def test_no_mutant_in_the_changed_sources_still_scores_one(tmp_path, fake):
+    fake(stats=stats(total=50), run_code=1,
+         run_error="AssertionError: Filtered for specific mutants, but nothing matches")
     assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == 1.0
 
 

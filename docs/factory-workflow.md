@@ -82,6 +82,7 @@ flowchart LR
 | Developer disputes a test | Human, task waits | nothing |
 | An agent reply doesn't match its format | Run stops with the reply text; human runs `retry` | nothing |
 | "Rework" on a stage gate | Same stage, with the comment | nothing |
+| A reply the gate doesn't take (a typo, a wrong word) | Nothing changes; the gate keeps waiting | nothing |
 | "Rework" on the push gate | Developer, with the comment | nothing |
 | A stage changed paths it may not touch, or nothing | Same role | 1 of 3 attempts |
 | "Rework" on the PR | Developer, with the comments | nothing |

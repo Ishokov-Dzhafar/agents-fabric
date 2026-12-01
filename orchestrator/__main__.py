@@ -20,6 +20,10 @@ USAGE = """usage:
   python -m orchestrator status <thread>"""
 
 
+# How each reply word is typed.
+FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<text>"'}
+
+
 def open_graph(ports):
     runs = Path(os.environ.get("FACTORY_RUNS_DIR", REPO_ROOT / ".runs"))
     runs.mkdir(parents=True, exist_ok=True)
@@ -27,13 +31,22 @@ def open_graph(ports):
     return build_graph(ports, SqliteSaver(conn))
 
 
-def refusal(command, thread, snapshot):
+def refusal(command, thread, snapshot, reply=()):
     """Why `resume` or `retry` can't act on this thread, or None."""
     if not snapshot.next:
         return f"thread {thread}: nothing to {command} (unknown or finished thread)"
     if command == "resume" and not snapshot.interrupts:
         return (f"thread {thread}: nothing waits for a reply, the last step did not finish. "
                 f"Run: python -m orchestrator retry {thread}")
+    if command == "resume":
+        gate = snapshot.interrupts[0].value["gate"]
+        allowed = {"questions": ("answer",), "merge": ("accept",)}.get(gate, ("accept", "rework"))
+        word, rest = (reply[0], reply[1:]) if reply else (None, [])
+        complete = {"accept": not rest, "rework": True,
+                    "answer": len(rest) == 1 and rest[0].strip()}
+        if word not in allowed or not complete[word]:
+            forms = " | ".join(FORMS[name] for name in allowed)
+            return f"thread {thread}: gate {gate} takes only {forms}. Nothing changed."
     if command == "retry" and snapshot.interrupts and not any(t.error for t in snapshot.tasks):
         return f"thread {thread}: nothing failed, it waits for you. Use resume (see status)"
     return None
@@ -56,7 +69,7 @@ def main(argv=None, ports=None):
         if args[0] == "start":
             step = start
         else:
-            problem = refusal(args[0], thread, graph.get_state(config))
+            problem = refusal(args[0], thread, graph.get_state(config), args[2:])
             if problem:
                 print(problem, file=sys.stderr)
                 return 2

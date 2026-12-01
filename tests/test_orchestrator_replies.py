@@ -181,8 +181,11 @@ def test_retry_reruns_a_failed_gate_node(tmp_path, monkeypatch, capsys):
     ports = GhDownOnce()
     out = cli(capsys, "start", "/p", "short", "make it", ports=ports)
     thread = out["thread"]
-    while out["interrupt"]["gate"] != "merge":
+    for _ in range(50):
+        if out["interrupt"]["gate"] == "merge":
+            break
         out = cli(capsys, "resume", thread, "accept", ports=ports)
+    assert out["interrupt"]["gate"] == "merge"
     with pytest.raises(RuntimeError, match="gh down"):
         main(["resume", thread, "accept"], ports=ports)
     capsys.readouterr()

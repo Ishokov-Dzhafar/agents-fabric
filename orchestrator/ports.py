@@ -117,6 +117,10 @@ def mutmut_glob(path):
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts) + ".*"
 
 
+# `mutmut run` fails with this when the changed sources hold nothing to mutate.
+NO_MUTANTS = "Filtered for specific mutants, but nothing matches"
+
+
 def mutmut_stats(path):
     try:
         found = json.loads(Path(path).read_text())
@@ -252,7 +256,12 @@ class LocalPorts:
                 make_tests.IGNORE(d, names) | ({"mutants"} & set(names))))
             mutmut = [python, "-m", "mutmut"]
             try:
-                run([*mutmut, "run", *globs], cwd=copy, check=False, timeout=make_tests.TIMEOUT)
+                proc = run([*mutmut, "run", *globs], cwd=copy, check=False,
+                           timeout=make_tests.TIMEOUT)
+                output = proc.stdout + proc.stderr
+                # Surviving mutants exit 0. After a failed run the stats are all zero.
+                if proc.returncode != 0 and NO_MUTANTS not in output:
+                    raise RuntimeError(f"mutmut run failed: {output[-2000:]}")
                 run([*mutmut, "export-cicd-stats"], cwd=copy, check=False,
                     timeout=make_tests.TIMEOUT)
                 found = mutmut_stats(copy / "mutants" / "mutmut-cicd-stats.json")

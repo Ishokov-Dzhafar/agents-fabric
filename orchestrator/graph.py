@@ -58,6 +58,8 @@ def build_graph(ports, checkpointer):
 
     def questions(state):
         reply = interrupt({"gate": "questions", "task": None, "questions": state["questions"]})
+        if "answer" not in reply:
+            return Command(goto="questions")  # ask again; raising here would wedge the thread
         answer = {"questions": state["questions"], "answer": reply["answer"]}
         return Command(goto="po_spec", update={"answers": [*state.get("answers", []), answer]})
 
@@ -183,7 +185,9 @@ def build_graph(ports, checkpointer):
                                "paths": state.get("paths"), "summary": state.get("summary")})
             if reply.get("decision") == "rework":
                 return Command(goto=rework_to, update={"comment": reply.get("comment", "")})
-            return accept(state)
+            if reply.get("decision") == "accept":
+                return accept(state)
+            return Command(goto=f"gate_{stage}")  # unknown reply: wait again, never raise
         return node
 
     builder = StateGraph(State)
