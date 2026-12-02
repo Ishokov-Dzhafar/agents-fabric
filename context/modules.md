@@ -5,7 +5,7 @@
 | File | Key interfaces | Responsibility |
 | --- | --- | --- |
 | [orchestrator/__init__.py](../orchestrator/__init__.py) | Package marker | Defines the orchestrator package. |
-| [orchestrator/__main__.py](../orchestrator/__main__.py) | `main`, `execute`, `open_graph`, `refusal` | CLI validation, checkpoint connection, gate replies and status output. |
+| [orchestrator/__main__.py](../orchestrator/__main__.py) | `main`, `execute`, `open_graph`, `refusal` | CLI validation, gate replies and status output. `open_graph` manages the SQLite checkpoint connection for the full command and closes it on return or error. |
 | [orchestrator/graph.py](../orchestrator/graph.py) | `build_graph`, `declare`, `attempt`, `StateError` | Fixed workflow, state contracts, gates, retry budgets and escalation. Nested stage functions live inside `build_graph`. |
 | [orchestrator/state.py](../orchestrator/state.py) | `State` | Optional-key `TypedDict` for persisted workflow state. |
 | [orchestrator/ports.py](../orchestrator/ports.py) | `Ports`, `LocalPorts`, `AgentResult`, `AgentError`, `parse_reply` | External operations, role launches, snapshots, test and mutation adapters, Git and PR operations. |
@@ -41,9 +41,10 @@ The [Developer guard](../.claude/hooks/developer_guard.py), excluded from the in
 | [tests/conftest.py](../tests/conftest.py) | Isolated log directories. |
 | [tests/test_developer_guard.py](../tests/test_developer_guard.py) | Tool restrictions, protected paths, aliases, symlinks and search traversal. |
 | [tests/test_graph_mutation.py](../tests/test_graph_mutation.py) | Mutation gate scope and threshold behavior. |
+| [tests/test_project_setup.py](../tests/test_project_setup.py) | Install command order, pip upgrade and project/dev-group installation. |
 | [tests/test_make_tests.py](../tests/test_make_tests.py) | Runner budgets, reports, interpreter selection, timeouts and original-project preservation. |
 | [tests/test_make_tests_server.py](../tests/test_make_tests_server.py) | MCP protocol, hidden tests, Developer edits and run limits. |
-| [tests/test_orchestrator_cli.py](../tests/test_orchestrator_cli.py) | Start/resume/status command shapes and gate refusal behavior. |
+| [tests/test_orchestrator_cli.py](../tests/test_orchestrator_cli.py) | Start/resume/status command shapes, gate refusal behavior and SQLite connection cleanup. |
 | [tests/test_orchestrator_graph.py](../tests/test_orchestrator_graph.py) | Fake-port workflow, task ordering, approval gates, retries, file checks and review inputs. |
 | [tests/test_orchestrator_launch.py](../tests/test_orchestrator_launch.py) | Agent flags, settings, MCP wiring and result parsing. |
 | [tests/test_orchestrator_logs.py](../tests/test_orchestrator_logs.py) | Correlated records, redaction boundaries and logging failure resilience. |

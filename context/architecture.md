@@ -42,7 +42,7 @@ graph TD
 4. Developer receives a test-free copy and a fresh role context. Up to five `make_tests` calls are available per run. The factory copies allowed edits back, verifies code and checks paths before the code approval gate and commit.
 5. Mutation testing targets changed Python sources. Scores below 80% send survivors to QA for stronger tests. Failing strengthened tests route back to Developer. Reviewer receives the latest report, mutation score and branch diff.
 6. Review and push gates precede `open_pr`. The factory waits for human merge acknowledgement, checks PR state and CI, then advances to the next task. Closed PRs escalate and red CI returns to Developer.
-7. QA acceptance can create further bug tasks. An accepted defect-free result sets status to `done`.
+7. QA acceptance can create further bug tasks. Their file numbers must continue consecutively from the highest task id, in reply order. Invalid numbering raises `ReplyError` before the gate so `retry` repeats QA. The gate checks again for saved states from older code and returns invalid numbering to QA with feedback. An accepted defect-free result sets status to `done`.
 
 ## Persistence and failure handling
 

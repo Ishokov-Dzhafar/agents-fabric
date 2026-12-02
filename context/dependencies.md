@@ -42,7 +42,7 @@ The development environment inspected during generation uses Python 3.15.2. Inst
 - `git` manages target-project branches, diffs and commits. `origin/HEAD` must identify the default branch for branch operations.
 - `gh` creates and inspects pull requests and CI status. Pushes and PR creation occur after the workflow push gate.
 - SQLite stores workflow checkpoints locally. `FACTORY_RUNS_DIR` selects the run directory.
-- Host pytest and mutmut operate on temporary project copies and use the target project's Python environment when available.
+- Host pytest and mutmut operate on temporary project copies and use the target project's Python environment when available. Mutation scope matches complete paths under configured `source_paths`, including an exact source file.
 - Docker execution and Telegram integration are design targets. The implemented test execution currently runs on the host.
 
 ## Extraction artifacts and limitations

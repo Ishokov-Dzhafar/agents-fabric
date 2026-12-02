@@ -1,4 +1,5 @@
 import json
+import sqlite3
 from types import SimpleNamespace
 
 import pytest
@@ -226,3 +227,46 @@ def test_resume_and_retry_forms_reach_the_thread(tmp_path, monkeypatch, capsys, 
     assert main(argv, ports=FakePorts()) == 2  # refused for the thread, not for the syntax
     assert capsys.readouterr().err == (
         f"thread {argv[1]}: nothing to {argv[0]} (unknown or finished thread)\n")
+
+
+@pytest.fixture
+def sqlite_connections(monkeypatch):
+    connections = []
+    connect = sqlite3.connect
+
+    def tracked_connect(*args, **kwargs):
+        conn = connect(*args, **kwargs)
+        connections.append(conn)
+        return conn
+
+    monkeypatch.setattr(sqlite3, "connect", tracked_connect)
+    return connections
+
+
+@pytest.mark.parametrize("argv, code", [
+    (["start", "/p", "short", "make it"], 0),
+    (["status", "unknown"], 0),
+    (["resume", "unknown", "accept"], 2),
+])
+def test_cli_closes_sqlite_after_each_command(tmp_path, monkeypatch, sqlite_connections,
+                                             argv, code):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    assert main(argv, ports=FakePorts()) == code
+    assert len(sqlite_connections) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        sqlite_connections[0].execute("SELECT 1")
+
+
+def test_cli_closes_sqlite_when_an_agent_fails(tmp_path, monkeypatch, sqlite_connections):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts()
+
+    def fail(*args):
+        raise RuntimeError("agent failed")
+
+    monkeypatch.setattr(ports, "run_agent", fail)
+    with pytest.raises(RuntimeError, match="agent failed"):
+        main(["start", "/p", "short", "make it"], ports=ports)
+    assert len(sqlite_connections) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        sqlite_connections[0].execute("SELECT 1")

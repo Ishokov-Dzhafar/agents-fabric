@@ -1,14 +1,14 @@
 {
-  "total_internal_edges": 49,
+  "total_internal_edges": 51,
   "entrypoints": [
     {
       "path": "tests/test_orchestrator_logs.py",
-      "out_degree": 6,
+      "out_degree": 7,
       "note": "Root orchestrator or CLI/service entry point"
     },
     {
       "path": "scripts/role_evals.py",
-      "out_degree": 5,
+      "out_degree": 4,
       "note": "Root orchestrator or CLI/service entry point"
     },
     {
@@ -22,7 +22,7 @@
       "note": "Root orchestrator or CLI/service entry point"
     },
     {
-      "path": "tests/test_orchestrator_workspace.py",
+      "path": "tests/test_role_evals.py",
       "out_degree": 3,
       "note": "Root orchestrator or CLI/service entry point"
     },
@@ -32,12 +32,12 @@
       "note": "Root orchestrator or CLI/service entry point"
     },
     {
-      "path": "tests/test_role_evals.py",
+      "path": "tests/test_orchestrator_workspace.py",
       "out_degree": 3,
       "note": "Root orchestrator or CLI/service entry point"
     },
     {
-      "path": "tests/test_orchestrator_stages.py",
+      "path": "scripts/graph_mutation.py",
       "out_degree": 2,
       "note": "Root orchestrator or CLI/service entry point"
     },
@@ -47,13 +47,13 @@
       "note": "Root orchestrator or CLI/service entry point"
     },
     {
-      "path": "scripts/graph_mutation.py",
+      "path": "tests/test_orchestrator_stages.py",
       "out_degree": 2,
       "note": "Root orchestrator or CLI/service entry point"
     },
     {
-      "path": "orchestrator/logs.py",
-      "out_degree": 1,
+      "path": "tests/test_orchestrator_launch.py",
+      "out_degree": 2,
       "note": "Root orchestrator or CLI/service entry point"
     },
     {
@@ -83,8 +83,8 @@
       "note": "Core shared component or utility hub"
     },
     {
-      "path": "tests/test_orchestrator_launch.py",
-      "in_degree": 10,
+      "path": "orchestrator/logs.py",
+      "in_degree": 11,
       "imported_by": [
         "orchestrator/__main__.py",
         "orchestrator/graph.py",
@@ -92,6 +92,7 @@
         "orchestrator/ports.py",
         "scripts/role_evals.py",
         "tests/test_make_tests_server.py",
+        "tests/test_orchestrator_launch.py",
         "tests/test_orchestrator_logs.py",
         "tests/test_orchestrator_mutation.py",
         "tests/test_orchestrator_workspace.py",
@@ -113,15 +114,14 @@
       "note": "Core shared component or utility hub"
     },
     {
-      "path": "orchestrator/replies.py",
-      "in_degree": 6,
+      "path": "scripts/eval_fixture.py",
+      "in_degree": 5,
       "imported_by": [
         "orchestrator/ports.py",
+        "orchestrator/replies.py",
         "orchestrator/workspace.py",
         "scripts/role_evals.py",
-        "tests/test_orchestrator_graph.py",
-        "tests/test_orchestrator_logs.py",
-        "tests/test_orchestrator_replies.py"
+        "tests/test_orchestrator_logs.py"
       ],
       "note": "Core shared component or utility hub"
     },
@@ -145,6 +145,16 @@
         "scripts/graph_mutation.py",
         "tests/test_orchestrator_graph.py",
         "tests/test_orchestrator_stages.py"
+      ],
+      "note": "Core shared component or utility hub"
+    },
+    {
+      "path": "orchestrator/replies.py",
+      "in_degree": 3,
+      "imported_by": [
+        "tests/test_orchestrator_graph.py",
+        "tests/test_orchestrator_logs.py",
+        "tests/test_orchestrator_replies.py"
       ],
       "note": "Core shared component or utility hub"
     },
@@ -184,118 +194,188 @@
     "xml"
   ],
   "internal_graph": {
-    "tests/test_orchestrator_launch.py": [
+    "scripts/eval_fixture.py": [],
+    "scripts/graph_mutation.py": [
+      "orchestrator/graph.py",
       "orchestrator/ports.py"
-    ],
-    "tests/test_orchestrator_stages.py": [
-      "tests/test_orchestrator_graph.py",
-      "orchestrator/graph.py"
-    ],
-    "tests/test_step0_selftest.py": [],
-    "orchestrator/workspace.py": [
-      "orchestrator/replies.py"
-    ],
-    "tests/test_orchestrator_logs.py": [
-      "orchestrator/replies.py",
-      "tests/test_orchestrator_graph.py",
-      "tests/test_orchestrator_launch.py",
-      "orchestrator/__main__.py",
-      "orchestrator/ports.py",
-      "orchestrator/workspace.py"
     ],
     "orchestrator/logs.py": [
       "orchestrator/workspace.py"
     ],
-    "tests/test_graph_mutation.py": [],
-    "orchestrator/replies.py": [],
-    "orchestrator/__init__.py": [],
-    "orchestrator/make_tests_server.py": [
-      "tests/test_orchestrator_launch.py",
-      "orchestrator/ports.py",
-      "orchestrator/workspace.py"
-    ],
-    "tests/test_make_tests.py": [],
-    "orchestrator/graph.py": [
-      "tests/test_orchestrator_launch.py",
-      "orchestrator/state.py",
-      "orchestrator/workspace.py"
-    ],
-    "tests/test_orchestrator_workspace.py": [
-      "tests/test_orchestrator_launch.py",
-      "orchestrator/ports.py",
-      "tests/test_developer_guard.py"
-    ],
     "orchestrator/state.py": [],
-    "orchestrator/ports.py": [
-      "orchestrator/replies.py",
-      "tests/test_orchestrator_launch.py",
+    "scripts/role_evals.py": [
+      "scripts/eval_fixture.py",
+      "orchestrator/logs.py",
+      "orchestrator/ports.py",
       "orchestrator/workspace.py"
     ],
-    "tests/conftest.py": [],
-    "tests/test_make_tests_server.py": [
-      "tests/test_orchestrator_launch.py"
+    "orchestrator/make_tests_server.py": [
+      "orchestrator/logs.py",
+      "orchestrator/ports.py",
+      "orchestrator/workspace.py"
     ],
-    "tests/test_orchestrator_mutation.py": [
-      "tests/test_orchestrator_launch.py",
-      "orchestrator/ports.py"
-    ],
-    "tests/test_orchestrator_cli.py": [
-      "tests/test_orchestrator_graph.py",
-      "orchestrator/__main__.py",
-      "orchestrator/ports.py"
-    ],
+    "scripts/make_tests.py": [],
     "tests/test_orchestrator_graph.py": [
       "orchestrator/graph.py",
       "orchestrator/ports.py",
       "orchestrator/replies.py"
     ],
-    "tests/test_developer_guard.py": [],
+    "orchestrator/graph.py": [
+      "orchestrator/logs.py",
+      "orchestrator/state.py",
+      "orchestrator/workspace.py"
+    ],
+    "tests/test_step0_selftest.py": [],
+    "orchestrator/replies.py": [
+      "scripts/eval_fixture.py"
+    ],
+    "tests/test_orchestrator_mutation.py": [
+      "orchestrator/logs.py",
+      "orchestrator/ports.py"
+    ],
     "tests/test_orchestrator_replies.py": [
       "tests/test_orchestrator_graph.py",
       "orchestrator/__main__.py",
       "orchestrator/ports.py",
       "orchestrator/replies.py"
     ],
-    "scripts/make_tests.py": [],
-    "scripts/graph_mutation.py": [
-      "orchestrator/graph.py",
-      "orchestrator/ports.py"
+    "tests/test_orchestrator_stages.py": [
+      "tests/test_orchestrator_graph.py",
+      "orchestrator/graph.py"
     ],
+    "orchestrator/ports.py": [
+      "scripts/eval_fixture.py",
+      "orchestrator/logs.py",
+      "orchestrator/workspace.py"
+    ],
+    "tests/test_make_tests.py": [],
     "tests/test_role_evals.py": [
       "tests/test_orchestrator_graph.py",
-      "tests/test_orchestrator_launch.py",
+      "orchestrator/logs.py",
       "orchestrator/ports.py"
     ],
+    "orchestrator/__init__.py": [],
     "orchestrator/__main__.py": [
-      "tests/test_orchestrator_launch.py",
+      "orchestrator/logs.py",
       "orchestrator/graph.py",
       "orchestrator/ports.py"
     ],
-    "scripts/role_evals.py": [
-      "orchestrator/replies.py",
-      "tests/test_orchestrator_launch.py",
-      "orchestrator/ports.py",
-      "orchestrator/workspace.py",
-      "scripts/make_tests.py"
+    "tests/test_graph_mutation.py": [],
+    "tests/test_orchestrator_launch.py": [
+      "orchestrator/logs.py",
+      "orchestrator/ports.py"
     ],
-    "scripts/step0_selftest.py": [],
-    "scripts/eval_fixture.py": []
+    "tests/test_orchestrator_logs.py": [
+      "scripts/eval_fixture.py",
+      "tests/test_orchestrator_graph.py",
+      "orchestrator/logs.py",
+      "orchestrator/__main__.py",
+      "orchestrator/ports.py",
+      "orchestrator/replies.py",
+      "orchestrator/workspace.py"
+    ],
+    "tests/test_developer_guard.py": [],
+    "tests/test_project_setup.py": [],
+    "tests/conftest.py": [],
+    "tests/test_make_tests_server.py": [
+      "orchestrator/logs.py"
+    ],
+    "orchestrator/workspace.py": [
+      "scripts/eval_fixture.py"
+    ],
+    "tests/test_orchestrator_cli.py": [
+      "tests/test_orchestrator_graph.py",
+      "orchestrator/__main__.py",
+      "orchestrator/ports.py"
+    ],
+    "tests/test_orchestrator_workspace.py": [
+      "orchestrator/logs.py",
+      "orchestrator/ports.py",
+      "tests/test_developer_guard.py"
+    ],
+    "scripts/step0_selftest.py": []
   },
   "reverse_graph": {
-    "tests/test_orchestrator_launch.py": [
+    "scripts/eval_fixture.py": [
+      "orchestrator/ports.py",
+      "orchestrator/replies.py",
+      "orchestrator/workspace.py",
+      "scripts/role_evals.py",
+      "tests/test_orchestrator_logs.py"
+    ],
+    "scripts/graph_mutation.py": [],
+    "orchestrator/logs.py": [
       "orchestrator/__main__.py",
       "orchestrator/graph.py",
       "orchestrator/make_tests_server.py",
       "orchestrator/ports.py",
       "scripts/role_evals.py",
       "tests/test_make_tests_server.py",
+      "tests/test_orchestrator_launch.py",
       "tests/test_orchestrator_logs.py",
       "tests/test_orchestrator_mutation.py",
       "tests/test_orchestrator_workspace.py",
       "tests/test_role_evals.py"
     ],
-    "tests/test_orchestrator_stages.py": [],
+    "orchestrator/state.py": [
+      "orchestrator/graph.py"
+    ],
+    "scripts/role_evals.py": [],
+    "orchestrator/make_tests_server.py": [],
+    "scripts/make_tests.py": [],
+    "tests/test_orchestrator_graph.py": [
+      "tests/test_orchestrator_cli.py",
+      "tests/test_orchestrator_logs.py",
+      "tests/test_orchestrator_replies.py",
+      "tests/test_orchestrator_stages.py",
+      "tests/test_role_evals.py"
+    ],
+    "orchestrator/graph.py": [
+      "orchestrator/__main__.py",
+      "scripts/graph_mutation.py",
+      "tests/test_orchestrator_graph.py",
+      "tests/test_orchestrator_stages.py"
+    ],
     "tests/test_step0_selftest.py": [],
+    "orchestrator/replies.py": [
+      "tests/test_orchestrator_graph.py",
+      "tests/test_orchestrator_logs.py",
+      "tests/test_orchestrator_replies.py"
+    ],
+    "tests/test_orchestrator_mutation.py": [],
+    "tests/test_orchestrator_replies.py": [],
+    "tests/test_orchestrator_stages.py": [],
+    "orchestrator/ports.py": [
+      "orchestrator/__main__.py",
+      "orchestrator/make_tests_server.py",
+      "scripts/graph_mutation.py",
+      "scripts/role_evals.py",
+      "tests/test_orchestrator_cli.py",
+      "tests/test_orchestrator_graph.py",
+      "tests/test_orchestrator_launch.py",
+      "tests/test_orchestrator_logs.py",
+      "tests/test_orchestrator_mutation.py",
+      "tests/test_orchestrator_replies.py",
+      "tests/test_orchestrator_workspace.py",
+      "tests/test_role_evals.py"
+    ],
+    "tests/test_make_tests.py": [],
+    "tests/test_role_evals.py": [],
+    "orchestrator/__init__.py": [],
+    "orchestrator/__main__.py": [
+      "tests/test_orchestrator_cli.py",
+      "tests/test_orchestrator_logs.py",
+      "tests/test_orchestrator_replies.py"
+    ],
+    "tests/test_graph_mutation.py": [],
+    "tests/test_orchestrator_launch.py": [],
+    "tests/test_orchestrator_logs.py": [],
+    "tests/test_developer_guard.py": [
+      "tests/test_orchestrator_workspace.py"
+    ],
+    "tests/test_project_setup.py": [],
+    "tests/conftest.py": [],
+    "tests/test_make_tests_server.py": [],
     "orchestrator/workspace.py": [
       "orchestrator/graph.py",
       "orchestrator/logs.py",
@@ -304,76 +384,59 @@
       "scripts/role_evals.py",
       "tests/test_orchestrator_logs.py"
     ],
-    "tests/test_orchestrator_logs.py": [],
-    "orchestrator/logs.py": [],
-    "tests/test_graph_mutation.py": [],
-    "orchestrator/replies.py": [
-      "orchestrator/ports.py",
-      "orchestrator/workspace.py",
-      "scripts/role_evals.py",
-      "tests/test_orchestrator_graph.py",
-      "tests/test_orchestrator_logs.py",
-      "tests/test_orchestrator_replies.py"
-    ],
-    "orchestrator/__init__.py": [],
-    "orchestrator/make_tests_server.py": [],
-    "tests/test_make_tests.py": [],
-    "orchestrator/graph.py": [
-      "orchestrator/__main__.py",
-      "scripts/graph_mutation.py",
-      "tests/test_orchestrator_graph.py",
-      "tests/test_orchestrator_stages.py"
-    ],
-    "tests/test_orchestrator_workspace.py": [],
-    "orchestrator/state.py": [
-      "orchestrator/graph.py"
-    ],
-    "orchestrator/ports.py": [
-      "orchestrator/__main__.py",
-      "orchestrator/make_tests_server.py",
-      "scripts/graph_mutation.py",
-      "scripts/role_evals.py",
-      "tests/test_orchestrator_cli.py",
-      "tests/test_orchestrator_graph.py",
-      "tests/test_orchestrator_launch.py",
-      "tests/test_orchestrator_logs.py",
-      "tests/test_orchestrator_mutation.py",
-      "tests/test_orchestrator_replies.py",
-      "tests/test_orchestrator_workspace.py",
-      "tests/test_role_evals.py"
-    ],
-    "tests/conftest.py": [],
-    "tests/test_make_tests_server.py": [],
-    "tests/test_orchestrator_mutation.py": [],
     "tests/test_orchestrator_cli.py": [],
-    "tests/test_orchestrator_graph.py": [
-      "tests/test_orchestrator_cli.py",
-      "tests/test_orchestrator_logs.py",
-      "tests/test_orchestrator_replies.py",
-      "tests/test_orchestrator_stages.py",
-      "tests/test_role_evals.py"
-    ],
-    "tests/test_developer_guard.py": [
-      "tests/test_orchestrator_workspace.py"
-    ],
-    "tests/test_orchestrator_replies.py": [],
-    "scripts/make_tests.py": [
-      "scripts/role_evals.py"
-    ],
-    "scripts/graph_mutation.py": [],
-    "tests/test_role_evals.py": [],
-    "orchestrator/__main__.py": [
-      "tests/test_orchestrator_cli.py",
-      "tests/test_orchestrator_logs.py",
-      "tests/test_orchestrator_replies.py"
-    ],
-    "scripts/role_evals.py": [],
-    "scripts/step0_selftest.py": [],
-    "scripts/eval_fixture.py": []
+    "tests/test_orchestrator_workspace.py": [],
+    "scripts/step0_selftest.py": []
   },
   "file_external_deps": {
-    "tests/test_orchestrator_launch.py": [
+    "scripts/eval_fixture.py": [
+      "difflib"
+    ],
+    "scripts/graph_mutation.py": [],
+    "orchestrator/logs.py": [
+      "logging",
+      "contextlib"
+    ],
+    "orchestrator/state.py": [],
+    "scripts/role_evals.py": [
+      "shutil",
+      "subprocess",
+      "tempfile",
+      "collections",
+      "dataclasses"
+    ],
+    "orchestrator/make_tests_server.py": [
+      "logging",
+      "shutil",
+      "subprocess",
+      "tempfile"
+    ],
+    "scripts/make_tests.py": [
+      "argparse",
+      "hashlib",
+      "shutil",
+      "subprocess",
+      "tempfile",
+      "xml"
+    ],
+    "tests/test_orchestrator_graph.py": [
+      "collections",
+      "pytest",
+      "langgraph"
+    ],
+    "orchestrator/graph.py": [
+      "functools",
+      "langgraph"
+    ],
+    "tests/test_step0_selftest.py": [
+      "importlib"
+    ],
+    "orchestrator/replies.py": [],
+    "tests/test_orchestrator_mutation.py": [
       "types",
+      "pytest"
+    ],
+    "tests/test_orchestrator_replies.py": [
       "pytest"
     ],
     "tests/test_orchestrator_stages.py": [
@@ -382,49 +445,6 @@
       "pytest",
       "langgraph"
     ],
-    "tests/test_step0_selftest.py": [
-      "importlib"
-    ],
-    "orchestrator/workspace.py": [
-      "hashlib",
-      "importlib",
-      "shutil"
-    ],
-    "tests/test_orchestrator_logs.py": [
-      "logging",
-      "shutil",
-      "subprocess",
-      "pytest"
-    ],
-    "orchestrator/logs.py": [
-      "logging",
-      "contextlib"
-    ],
-    "tests/test_graph_mutation.py": [
-      "importlib"
-    ],
-    "orchestrator/replies.py": [],
-    "orchestrator/__init__.py": [],
-    "orchestrator/make_tests_server.py": [
-      "logging",
-      "shutil",
-      "subprocess",
-      "tempfile"
-    ],
-    "tests/test_make_tests.py": [
-      "subprocess"
-    ],
-    "orchestrator/graph.py": [
-      "functools",
-      "langgraph"
-    ],
-    "tests/test_orchestrator_workspace.py": [
-      "hashlib",
-      "subprocess",
-      "types",
-      "pytest"
-    ],
-    "orchestrator/state.py": [],
     "orchestrator/ports.py": [
       "hashlib",
       "importlib",
@@ -436,43 +456,9 @@
       "tomllib",
       "dataclasses"
     ],
-    "tests/conftest.py": [
-      "pytest"
+    "tests/test_make_tests.py": [
+      "subprocess"
     ],
-    "tests/test_make_tests_server.py": [
-      "subprocess",
-      "pytest"
-    ],
-    "tests/test_orchestrator_mutation.py": [
-      "types",
-      "pytest"
-    ],
-    "tests/test_orchestrator_cli.py": [
-      "types",
-      "pytest"
-    ],
-    "tests/test_orchestrator_graph.py": [
-      "collections",
-      "pytest",
-      "langgraph"
-    ],
-    "tests/test_developer_guard.py": [
-      "importlib",
-      "subprocess",
-      "pytest"
-    ],
-    "tests/test_orchestrator_replies.py": [
-      "pytest"
-    ],
-    "scripts/make_tests.py": [
-      "argparse",
-      "hashlib",
-      "shutil",
-      "subprocess",
-      "tempfile",
-      "xml"
-    ],
-    "scripts/graph_mutation.py": [],
     "tests/test_role_evals.py": [
       "dataclasses",
       "importlib",
@@ -480,26 +466,62 @@
       "tempfile",
       "pytest"
     ],
+    "orchestrator/__init__.py": [],
     "orchestrator/__main__.py": [
       "logging",
-      "sqlite3",
       "uuid",
+      "contextlib",
       "langgraph"
     ],
-    "scripts/role_evals.py": [
+    "tests/test_graph_mutation.py": [
+      "importlib"
+    ],
+    "tests/test_orchestrator_launch.py": [
+      "types",
+      "pytest"
+    ],
+    "tests/test_orchestrator_logs.py": [
+      "logging",
       "shutil",
       "subprocess",
-      "tempfile",
-      "collections",
-      "dataclasses"
+      "pytest"
+    ],
+    "tests/test_developer_guard.py": [
+      "importlib",
+      "subprocess",
+      "pytest"
+    ],
+    "tests/test_project_setup.py": [
+      "subprocess",
+      "pytest"
+    ],
+    "tests/conftest.py": [
+      "pytest"
+    ],
+    "tests/test_make_tests_server.py": [
+      "subprocess",
+      "pytest"
+    ],
+    "orchestrator/workspace.py": [
+      "hashlib",
+      "importlib",
+      "shutil"
+    ],
+    "tests/test_orchestrator_cli.py": [
+      "sqlite3",
+      "types",
+      "pytest"
+    ],
+    "tests/test_orchestrator_workspace.py": [
+      "hashlib",
+      "subprocess",
+      "types",
+      "pytest"
     ],
     "scripts/step0_selftest.py": [
       "hashlib",
       "shutil",
       "tempfile"
-    ],
-    "scripts/eval_fixture.py": [
-      "difflib"
     ]
   }
 }

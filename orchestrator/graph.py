@@ -222,18 +222,30 @@ def build_graph(ports, checkpointer):
             return escalate(f"PR closed without merge: {state['pr']}")
         return Command(goto="wait_merge")
 
+    def defect_tasks(state, summary):
+        last = max((int(t["id"]) for t in state["tasks"]), default=0)
+        new = [{**d, "id": f"{last + i:03d}"}
+               for i, d in enumerate(summary.get("defects") or [], 1)]
+        if any(t["id"] != replies.TASK_PATH.fullmatch(t["path"])[1] for t in new):
+            raise replies.ReplyError("qa", "acceptance",
+                                     "number defect files consecutively after the highest task id",
+                                     summary)
+        return new
+
     @declare("project", "feature", "spec_path", "tasks")
     def acceptance(state):
-        _, update = agent(state, "qa", "acceptance",
+        out, update = agent(state, "qa", "acceptance",
                           {"spec_path": state["spec_path"], "tasks": state["tasks"]})
+        defect_tasks(state, out)
         return Command(goto="gate_acceptance", update=update)
 
     def after_acceptance(state):
-        defects = state["summary"].get("defects") or []
-        if not defects:
+        try:
+            new = defect_tasks(state, state["summary"])
+        except replies.ReplyError as exc:
+            return Command(goto="acceptance", update={"comment": str(exc)})
+        if not new:
             return Command(goto=END, update={"status": "done"})
-        last = max(int(t["id"]) for t in state["tasks"])
-        new = [{**d, "id": f"{last + i:03d}"} for i, d in enumerate(defects, 1)]
         return Command(goto="next_task", update={"tasks": [*state["tasks"], *new]})
 
     def checker(stage, allowed, retry):

@@ -619,6 +619,83 @@ def test_several_defects_get_consecutive_ids():
     assert state["merged"] == ["001", "002", "003"]
 
 
+@pytest.mark.parametrize("paths", [
+    ["tasks/003-gap.md"],
+    ["tasks/001-collision.md"],
+    ["tasks/003-first.md", "tasks/002-second.md"],
+    ["tasks/002-first.md", "tasks/002-second.md"],
+    ["tasks/002-first.md", "tasks/004-gap.md"],
+])
+def test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa(paths):
+    ports = FakePorts(agents={("qa", "acceptance"): [
+        defects(*paths), defects("tasks/002-first.md", "tasks/003-second.md")]})
+    graph = build_graph(ports, InMemorySaver())
+    config = {"configurable": {"thread_id": "t"}}
+    result = graph.invoke({"project": "/p", "feature": "short", "request": "make it"}, config)
+    with pytest.raises(ReplyError, match="qa/acceptance") as error:
+        while "__interrupt__" in result:
+            result = graph.invoke(Command(resume=ACCEPT), config)
+    assert paths[-1] in str(error.value)
+    snapshot = graph.get_state(config)
+    assert snapshot.values["tasks"] == [TASK]
+    assert snapshot.values["merged"] == ["001"]
+    assert snapshot.next == ("acceptance",)
+    assert count(ports, "qa/acceptance") == 1
+
+    result = graph.invoke(None, config)
+    assert result["__interrupt__"][0].value["gate"] == "acceptance"
+    assert count(ports, "qa/acceptance") == 2
+    while "__interrupt__" in result:
+        result = graph.invoke(Command(resume=ACCEPT), config)
+    assert result["merged"] == ["001", "002", "003"]
+
+
+@pytest.mark.parametrize("path", ["tasks/001-collision.md", "tasks/003-gap.md"])
+def test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa(path):
+    ports = FakePorts(agents={("qa", "acceptance"): [defects("tasks/002-fixed.md")]})
+    graph = build_graph(ports, InMemorySaver())
+    config = {"configurable": {"thread_id": "t"}}
+    graph.update_state(config, Command(goto="gate_acceptance", update={
+        "project": "/p", "feature": "short", "spec_path": SPEC,
+        "tasks": [TASK], "merged": ["001"], "summary": defects(path)}), as_node="acceptance")
+    graph.invoke(None, config)
+    result = graph.invoke(Command(resume=ACCEPT), config)
+    assert result["__interrupt__"][0].value["gate"] == "acceptance"
+    assert graph.get_state(config).values["tasks"] == [TASK]
+    assert graph.get_state(config).values["merged"] == ["001"]
+    assert count(ports, "qa/acceptance") == 1
+    assert path in ports.contexts["qa/acceptance"][0]["comment"]
+    while "__interrupt__" in result:
+        result = graph.invoke(Command(resume=ACCEPT), config)
+    assert result["tasks"] == [TASK, {
+        "id": "002", "path": "tasks/002-fixed.md", "blocked_by": []}]
+    assert result["merged"] == ["001", "002"]
+    assert result["status"] == "done"
+
+
+def test_saved_defect_free_acceptance_with_no_tasks_finishes():
+    graph = build_graph(FakePorts(), InMemorySaver())
+    config = {"configurable": {"thread_id": "t"}}
+    graph.update_state(config, Command(goto="gate_acceptance", update={
+        "tasks": [], "summary": defects()}), as_node="acceptance")
+    graph.invoke(None, config)
+    result = graph.invoke(Command(resume=ACCEPT), config)
+    assert result["status"] == "done"
+    assert result["tasks"] == []
+
+
+def test_defect_ids_follow_the_highest_task_and_preserve_dependencies():
+    tasks = [TASK, {"id": "007", "path": "tasks/007-other.md", "blocked_by": []}]
+    first = {"path": "tasks/008-first.md", "blocked_by": ["007"]}
+    second = {"path": "tasks/009-second.md", "blocked_by": ["008"]}
+    ports = FakePorts(agents={
+        ("po", "tasks"): [reply("po", "tasks", tasks=tasks)],
+        ("qa", "acceptance"): [reply("qa", "acceptance", defects=[first, second])]})
+    state, _ = run(ports)
+    assert state["tasks"] == [*tasks, {**first, "id": "008"}, {**second, "id": "009"}]
+    assert state["merged"] == ["001", "007", "008", "009"]
+
+
 def test_mutation_runs_on_sources_of_every_code_commit():
     ports = FakePorts(
         agents={("reviewer", "review"): [

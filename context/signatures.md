@@ -2,19 +2,17 @@
 
 Quick-reference catalog of function and method signatures, arguments, and return types.
 
-This generated index omits default values, keyword-only arguments and nested functions, including stages inside `build_graph`. Caller counts are heuristic. Hidden directories and dynamic imports are outside complete scan coverage. Confirm exact interfaces in the linked source. See [extraction limitations](dependencies.md#extraction-artifacts-and-limitations).
-
 ## [`orchestrator/__main__.py`](../orchestrator/__main__.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `open_graph` | `open_graph(ports)` | L36 | 1 |
-| `matches_usage` | `matches_usage(args)` | L43 | 1 |
-| `refusal` | `refusal(command, thread, snapshot, reply)` | L59 | 2 |
-| `trace` | `trace(event)` | L77 | 1 |
-| `main` | `main(argv, ports)` | L97 | 36 |
-| `execute` | `execute(args, thread, ports)` | L107 | 1 |
+| `open_graph` | `open_graph(ports)` | L37 | 1 |
+| `matches_usage` | `matches_usage(args)` | L44 | 1 |
+| `refusal` | `refusal(command, thread, snapshot, reply)` | L60 | 2 |
+| `trace` | `trace(event)` | L78 | 1 |
+| `main` | `main(argv, ports)` | L98 | 38 |
+| `execute` | `execute(args, thread, graph)` | L108 | 3 |
 
 ### Types & Interfaces
 - `type_alias USAGE` (L19)
@@ -35,7 +33,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `word` | `word(reply)` | L43 | 1 |
 | `escalate` | `escalate(reason)` | L48 | 2 |
 | `attempt` | `attempt(state, stage, report)` | L52 | 1 |
-| `build_graph` | `build_graph(ports, checkpointer)` | L62 | 6 |
+| `build_graph` | `build_graph(ports, checkpointer)` | L62 | 9 |
 
 ### Types & Interfaces
 - `type_alias LIMIT` (L15)
@@ -69,7 +67,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `runs_left` | `runs_left(runs_file, default)` | L25 | 1 |
 | `make_tests` | `make_tests() -> str` | L32 | 1 |
 | `run_tests` | `run_tests()` | L42 | 1 |
-| `main` | `main()` | L78 | 36 |
+| `main` | `main()` | L78 | 38 |
 
 ## [`orchestrator/ports.py`](../orchestrator/ports.py)
 
@@ -84,7 +82,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run` | `run(cmd, cwd, check, timeout)` | L58 | 113 |
+| `run` | `run(cmd, cwd, check, timeout)` | L58 | 115 |
 | `default_branch` | `default_branch(project)` | L77 | 2 |
 | `parse_porcelain` | `parse_porcelain(out)` | L87 | 3 |
 | `digest` | `digest(path)` | L99 | 1 |
@@ -98,7 +96,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `Ports.invalid_files` | `invalid_files(self, project: str, paths: list[str]) -> list[str]` | L44 | 3 |
 | `Ports.check_new_tests_fail` | `check_new_tests_fail(self, project: str, task: dict) -> tuple[bool, dict]` | L45 | 2 |
 | `Ports.verify_code` | `verify_code(self, project: str, task: dict) -> tuple[bool, dict]` | L46 | 6 |
-| `Ports.mutation_score` | `mutation_score(self, project: str, task: dict) -> float` | L47 | 18 |
+| `Ports.mutation_score` | `mutation_score(self, project: str, task: dict) -> float` | L47 | 19 |
 | `Ports.surviving_mutants` | `surviving_mutants(self, project: str, task: dict) -> list[dict]` | L48 | 6 |
 | `Ports.start_branch` | `start_branch(self, project: str, name: str) -> None` | L49 | 4 |
 | `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L50 | 10 |
@@ -115,18 +113,18 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `LocalPorts._make_tests` | `_make_tests(self, project)` | L276 | 2 |
 | `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L288 | 2 |
 | `LocalPorts.verify_code` | `verify_code(self, project, task)` | L292 | 6 |
-| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L297 | 18 |
+| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L297 | 19 |
 | `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L300 | 6 |
 | `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L304 | 2 |
 | `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L314 | 1 |
-| `LocalPorts._survivors` | `_survivors(self, mutmut, copy)` | L350 | 1 |
-| `LocalPorts.start_branch` | `start_branch(self, project, name)` | L359 | 4 |
-| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L365 | 10 |
-| `LocalPorts.snapshot` | `snapshot(self, project)` | L371 | 5 |
-| `LocalPorts.branch_diff` | `branch_diff(self, project, branch)` | L378 | 10 |
-| `LocalPorts.commit` | `commit(self, project, message, paths)` | L387 | 1 |
-| `LocalPorts.open_pr` | `open_pr(self, project, branch, task)` | L391 | 1 |
-| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L402 | 2 |
+| `LocalPorts._survivors` | `_survivors(self, mutmut, copy)` | L351 | 1 |
+| `LocalPorts.start_branch` | `start_branch(self, project, name)` | L360 | 4 |
+| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L366 | 10 |
+| `LocalPorts.snapshot` | `snapshot(self, project)` | L372 | 5 |
+| `LocalPorts.branch_diff` | `branch_diff(self, project, branch)` | L379 | 10 |
+| `LocalPorts.commit` | `commit(self, project, message, paths)` | L388 | 1 |
+| `LocalPorts.open_pr` | `open_pr(self, project, branch, task)` | L392 | 1 |
+| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L403 | 2 |
 
 ### Types & Interfaces
 - `type_alias AGENT_TIMEOUT` (L22)
@@ -225,7 +223,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(ports)` | L14 | 36 |
+| `main` | `main(ports)` | L14 | 38 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L5)
@@ -245,7 +243,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `first_line` | `first_line(text)` | L57 | 1 |
 | `summarize` | `summarize(report_path, returncode)` | L61 | 2 |
 | `developer_run` | `developer_run(project)` | L87 | 2 |
-| `main` | `main()` | L106 | 36 |
+| `main` | `main()` | L106 | 38 |
 
 ### Types & Interfaces
 - `type_alias REPO_ROOT` (L13)
@@ -262,7 +260,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 | :--- | :--- | :--- | :--- |
 | `write_files` | `write_files(root, files)` | L44 | 5 |
 | `drop_git_variables` | `drop_git_variables(env)` | L51 | 2 |
-| `make_project` | `make_project(root, files)` | L58 | 40 |
+| `make_project` | `make_project(root, files)` | L58 | 41 |
 | `prepare_environment` | `prepare_environment(sandbox)` | L69 | 3 |
 | `slug_project` | `slug_project(code, tests)` | L76 | 1 |
 | `verdict` | `verdict(problems)` | L84 | 9 |
@@ -285,7 +283,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `review_context` | `review_context(code, tests, passed)` | L302 | 1 |
 | `context_for` | `context_for(case, project)` | L348 | 2 |
 | `run_case` | `run_case(case, sandbox, ports)` | L353 | 2 |
-| `main` | `main(argv, ports)` | L369 | 36 |
+| `main` | `main(argv, ports)` | L369 | 38 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L19)
@@ -333,7 +331,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `check_counter` | `check_counter(events, runs_file, max_runs)` | L180 | 2 |
 | `check_context` | `check_context(events)` | L192 | 2 |
 | `build_sandbox` | `build_sandbox(root)` | L202 | 2 |
-| `main` | `main()` | L231 | 36 |
+| `main` | `main()` | L231 | 38 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L21)
@@ -442,7 +440,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `test_gate_fails_below_the_factory_threshold_and_prints_survivors` | `test_gate_fails_below_the_factory_threshold_and_prints_survivors(capsys)` | L31 | 0 |
 | `test_gate_passes_at_exactly_the_threshold` | `test_gate_passes_at_exactly_the_threshold()` | L39 | 0 |
 | `FakePorts.__init__` | `__init__(self, score, survivors)` | L12 | 4 |
-| `FakePorts.mutation_score` | `mutation_score(self, project, task)` | L15 | 18 |
+| `FakePorts.mutation_score` | `mutation_score(self, project, task)` | L15 | 19 |
 | `FakePorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L19 | 6 |
 
 ### Types & Interfaces
@@ -453,8 +451,8 @@ This generated index omits default values, keyword-only arguments and nested fun
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run` | `run(tmp_path)` | L10 | 113 |
-| `make_project` | `make_project(tmp_path, test_source)` | L18 | 40 |
+| `run` | `run(tmp_path)` | L10 | 115 |
+| `make_project` | `make_project(tmp_path, test_source)` | L18 | 41 |
 | `test_reset_prints_budget` | `test_reset_prints_budget(tmp_path)` | L29 | 0 |
 | `test_no_budget_is_refused` | `test_no_budget_is_refused(tmp_path)` | L36 | 0 |
 | `test_passing_project_reports_and_decrements` | `test_passing_project_reports_and_decrements(tmp_path)` | L43 | 0 |
@@ -514,41 +512,44 @@ This generated index omits default values, keyword-only arguments and nested fun
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `call` | `call(capsys)` | L11 | 20 |
-| `test_cli_start_resume_status` | `test_cli_start_resume_status(tmp_path, monkeypatch, capsys)` | L16 | 0 |
-| `test_cli_answer` | `test_cli_answer(tmp_path, monkeypatch, capsys)` | L36 | 0 |
-| `refused` | `refused(capsys, ports, thread, words, message)` | L45 | 5 |
-| `start` | `start(capsys, monkeypatch, tmp_path, ports)` | L55 | 8 |
-| `test_resume_refuses_a_word_the_gate_does_not_take` | `test_resume_refuses_a_word_the_gate_does_not_take(tmp_path, monkeypatch, capsys, words, message)` | L66 | 0 |
-| `test_resume_at_questions_takes_only_answer` | `test_resume_at_questions_takes_only_answer(tmp_path, monkeypatch, capsys, words)` | L76 | 0 |
-| `test_resume_without_word_or_answer_text_is_refused` | `test_resume_without_word_or_answer_text_is_refused(tmp_path, monkeypatch, capsys, asked, words)` | L85 | 0 |
-| `test_resume_at_merge_takes_only_accept` | `test_resume_at_merge_takes_only_accept(tmp_path, monkeypatch, capsys, words)` | L94 | 0 |
-| `test_resume_refuses_extra_words_and_a_blank_answer` | `test_resume_refuses_extra_words_and_a_blank_answer(tmp_path, monkeypatch, capsys, asked, words)` | L113 | 0 |
-| `test_refusal_takes_the_words_from_the_waiting_gate` | `test_refusal_takes_the_words_from_the_waiting_gate(reply, message)` | L125 | 0 |
-| `test_resume_rework_keeps_every_comment_word` | `test_resume_rework_keeps_every_comment_word(tmp_path, monkeypatch, capsys)` | L131 | 0 |
-| `test_resume_rework_needs_no_comment` | `test_resume_rework_needs_no_comment(tmp_path, monkeypatch, capsys)` | L138 | 0 |
-| `test_claude_command_is_restricted` | `test_claude_command_is_restricted(tmp_path)` | L145 | 0 |
-| `test_anything_but_usage_is_rejected_before_any_file` | `test_anything_but_usage_is_rejected_before_any_file(tmp_path, monkeypatch, capsys, argv)` | L182 | 0 |
-| `test_the_process_arguments_are_checked_too` | `test_the_process_arguments_are_checked_too(tmp_path, monkeypatch, capsys)` | L192 | 0 |
-| `test_start_and_status_forms_are_accepted` | `test_start_and_status_forms_are_accepted(tmp_path, monkeypatch, capsys, argv)` | L206 | 0 |
-| `test_resume_and_retry_forms_reach_the_thread` | `test_resume_and_retry_forms_reach_the_thread(tmp_path, monkeypatch, capsys, argv)` | L224 | 0 |
+| `call` | `call(capsys)` | L12 | 20 |
+| `test_cli_start_resume_status` | `test_cli_start_resume_status(tmp_path, monkeypatch, capsys)` | L17 | 0 |
+| `test_cli_answer` | `test_cli_answer(tmp_path, monkeypatch, capsys)` | L37 | 0 |
+| `refused` | `refused(capsys, ports, thread, words, message)` | L46 | 5 |
+| `start` | `start(capsys, monkeypatch, tmp_path, ports)` | L56 | 8 |
+| `test_resume_refuses_a_word_the_gate_does_not_take` | `test_resume_refuses_a_word_the_gate_does_not_take(tmp_path, monkeypatch, capsys, words, message)` | L67 | 0 |
+| `test_resume_at_questions_takes_only_answer` | `test_resume_at_questions_takes_only_answer(tmp_path, monkeypatch, capsys, words)` | L77 | 0 |
+| `test_resume_without_word_or_answer_text_is_refused` | `test_resume_without_word_or_answer_text_is_refused(tmp_path, monkeypatch, capsys, asked, words)` | L86 | 0 |
+| `test_resume_at_merge_takes_only_accept` | `test_resume_at_merge_takes_only_accept(tmp_path, monkeypatch, capsys, words)` | L95 | 0 |
+| `test_resume_refuses_extra_words_and_a_blank_answer` | `test_resume_refuses_extra_words_and_a_blank_answer(tmp_path, monkeypatch, capsys, asked, words)` | L114 | 0 |
+| `test_refusal_takes_the_words_from_the_waiting_gate` | `test_refusal_takes_the_words_from_the_waiting_gate(reply, message)` | L126 | 0 |
+| `test_resume_rework_keeps_every_comment_word` | `test_resume_rework_keeps_every_comment_word(tmp_path, monkeypatch, capsys)` | L132 | 0 |
+| `test_resume_rework_needs_no_comment` | `test_resume_rework_needs_no_comment(tmp_path, monkeypatch, capsys)` | L139 | 0 |
+| `test_claude_command_is_restricted` | `test_claude_command_is_restricted(tmp_path)` | L146 | 0 |
+| `test_anything_but_usage_is_rejected_before_any_file` | `test_anything_but_usage_is_rejected_before_any_file(tmp_path, monkeypatch, capsys, argv)` | L183 | 0 |
+| `test_the_process_arguments_are_checked_too` | `test_the_process_arguments_are_checked_too(tmp_path, monkeypatch, capsys)` | L193 | 0 |
+| `test_start_and_status_forms_are_accepted` | `test_start_and_status_forms_are_accepted(tmp_path, monkeypatch, capsys, argv)` | L207 | 0 |
+| `test_resume_and_retry_forms_reach_the_thread` | `test_resume_and_retry_forms_reach_the_thread(tmp_path, monkeypatch, capsys, argv)` | L225 | 0 |
+| `sqlite_connections` | `sqlite_connections(monkeypatch)` | L233 | 0 |
+| `test_cli_closes_sqlite_after_each_command` | `test_cli_closes_sqlite_after_each_command(tmp_path, monkeypatch, sqlite_connections, argv, code)` | L251 | 0 |
+| `test_cli_closes_sqlite_when_an_agent_fails` | `test_cli_closes_sqlite_when_an_agent_fails(tmp_path, monkeypatch, sqlite_connections)` | L260 | 0 |
 
 ## [`tests/test_orchestrator_graph.py`](../tests/test_orchestrator_graph.py)
 
 ### Classes
 - **`class FakePorts`** (L40)
   *Scripted ports: each queue is consumed in order, then the happy default is used.*
-- **`class RecordingPorts`** (L747)
+- **`class RecordingPorts`** (L824)
   *Records the arguments of every port call that takes the project.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `reply` | `reply(role, stage)` | L25 | 42 |
+| `reply` | `reply(role, stage)` | L25 | 43 |
 | `asks` | `asks()` | L30 | 15 |
 | `two_tasks` | `two_tasks(first_blocked_by)` | L34 | 5 |
-| `run` | `run(ports, replies)` | L136 | 114 |
-| `count` | `count(ports, call)` | L155 | 38 |
+| `run` | `run(ports, replies)` | L136 | 116 |
+| `count` | `count(ports, call)` | L155 | 40 |
 | `test_happy_path_single_task_done` | `test_happy_path_single_task_done()` | L159 | 0 |
 | `test_po_questions_loop_until_spec` | `test_po_questions_loop_until_spec()` | L170 | 0 |
 | `test_reply_without_an_answer_asks_the_questions_again` | `test_reply_without_an_answer_asks_the_questions_again()` | L180 | 0 |
@@ -597,39 +598,43 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `test_rework_without_a_comment_passes_an_empty_one` | `test_rework_without_a_comment_passes_an_empty_one()` | L582 | 0 |
 | `test_mutation_score_at_threshold_passes` | `test_mutation_score_at_threshold_passes()` | L588 | 0 |
 | `test_tasks_run_in_id_order_whatever_the_reply_order` | `test_tasks_run_in_id_order_whatever_the_reply_order()` | L595 | 0 |
-| `defects` | `defects()` | L602 | 5 |
+| `defects` | `defects()` | L602 | 8 |
 | `test_each_branch_commits_only_uncommitted_docs` | `test_each_branch_commits_only_uncommitted_docs()` | L606 | 0 |
 | `test_several_defects_get_consecutive_ids` | `test_several_defects_get_consecutive_ids()` | L614 | 0 |
-| `test_mutation_runs_on_sources_of_every_code_commit` | `test_mutation_runs_on_sources_of_every_code_commit()` | L622 | 0 |
-| `test_developer_gets_the_report_of_a_failing_mutation_test` | `test_developer_gets_the_report_of_a_failing_mutation_test()` | L631 | 0 |
-| `test_po_gets_the_request_and_all_earlier_answers` | `test_po_gets_the_request_and_all_earlier_answers()` | L638 | 0 |
-| `test_gate_payloads_show_task_branch_and_check_report` | `test_gate_payloads_show_task_branch_and_check_report()` | L647 | 0 |
-| `test_questions_and_merge_payloads_show_questions_and_pr` | `test_questions_and_merge_payloads_show_questions_and_pr()` | L664 | 0 |
-| `test_every_gate_payload_lists_the_words_it_takes` | `test_every_gate_payload_lists_the_words_it_takes()` | L674 | 0 |
-| `test_a_word_the_merge_gate_does_not_take_waits_again_without_polling` | `test_a_word_the_merge_gate_does_not_take_waits_again_without_polling(word)` | L686 | 0 |
-| `test_accept_at_the_questions_gate_waits_again` | `test_accept_at_the_questions_gate_waits_again()` | L695 | 0 |
-| `test_red_ci_and_closed_pr_name_the_pr` | `test_red_ci_and_closed_pr_name_the_pr()` | L702 | 0 |
-| `test_blocked_escalation_names_the_blocked_tasks` | `test_blocked_escalation_names_the_blocked_tasks()` | L710 | 0 |
-| `test_tokens_are_kept_when_the_run_escalates` | `test_tokens_are_kept_when_the_run_escalates(script, stage, tokens)` | L728 | 0 |
-| `test_agents_get_the_project_spec_and_tasks` | `test_agents_get_the_project_spec_and_tasks()` | L734 | 0 |
-| `recording` | `recording(name)` | L755 | 1 |
-| `test_ports_get_the_project_branch_and_current_task` | `test_ports_get_the_project_branch_and_current_task()` | L769 | 0 |
-| `test_bad_path_error_names_the_role_stage_and_reply` | `test_bad_path_error_names_the_role_stage_and_reply()` | L782 | 0 |
-| `test_po_spec_changing_another_file_stops_the_run` | `test_po_spec_changing_another_file_stops_the_run(stray)` | L797 | 0 |
-| `test_po_asking_questions_may_not_change_files_either` | `test_po_asking_questions_may_not_change_files_either()` | L806 | 0 |
-| `test_po_tasks_changing_another_file_stops_the_run` | `test_po_tasks_changing_another_file_stops_the_run()` | L812 | 0 |
-| `test_po_may_change_the_spec_and_task_files` | `test_po_may_change_the_spec_and_task_files()` | L820 | 0 |
-| `test_reviewer_changing_a_file_stops_the_run` | `test_reviewer_changing_a_file_stops_the_run(review)` | L830 | 0 |
-| `test_reviewer_gets_the_code_report_score_and_branch_diff` | `test_reviewer_gets_the_code_report_score_and_branch_diff()` | L845 | 0 |
-| `test_reviewer_gets_the_check_report_that_follows_the_mutation_tests` | `test_reviewer_gets_the_check_report_that_follows_the_mutation_tests()` | L857 | 0 |
-| `test_reviewer_gets_the_report_of_the_latest_code_after_a_blocking_review` | `test_reviewer_gets_the_report_of_the_latest_code_after_a_blocking_review()` | L864 | 0 |
-| `test_files_that_were_there_before_do_not_stop_a_run` | `test_files_that_were_there_before_do_not_stop_a_run()` | L878 | 0 |
-| `test_changing_a_file_that_was_already_there_stops_the_run` | `test_changing_a_file_that_was_already_there_stops_the_run(role, write)` | L886 | 0 |
-| `retry_after_bad_reply` | `retry_after_bad_reply(ports)` | L894 | 1 |
-| `test_retry_does_not_absorb_the_writes_of_the_failed_attempt` | `test_retry_does_not_absorb_the_writes_of_the_failed_attempt(role, stage)` | L909 | 0 |
-| `test_a_thread_saved_without_a_baseline_still_runs_the_stage` | `test_a_thread_saved_without_a_baseline_still_runs_the_stage(node)` | L921 | 0 |
-| `test_deleting_or_restoring_a_committed_file_stops_the_run` | `test_deleting_or_restoring_a_committed_file_stops_the_run(role, tree, write)` | L935 | 0 |
-| `test_the_snapshots_are_of_the_project` | `test_the_snapshots_are_of_the_project()` | L941 | 0 |
+| `test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa` | `test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa(paths)` | L629 | 0 |
+| `test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa` | `test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa(path)` | L654 | 0 |
+| `test_saved_defect_free_acceptance_with_no_tasks_finishes` | `test_saved_defect_free_acceptance_with_no_tasks_finishes()` | L676 | 0 |
+| `test_defect_ids_follow_the_highest_task_and_preserve_dependencies` | `test_defect_ids_follow_the_highest_task_and_preserve_dependencies()` | L687 | 0 |
+| `test_mutation_runs_on_sources_of_every_code_commit` | `test_mutation_runs_on_sources_of_every_code_commit()` | L699 | 0 |
+| `test_developer_gets_the_report_of_a_failing_mutation_test` | `test_developer_gets_the_report_of_a_failing_mutation_test()` | L708 | 0 |
+| `test_po_gets_the_request_and_all_earlier_answers` | `test_po_gets_the_request_and_all_earlier_answers()` | L715 | 0 |
+| `test_gate_payloads_show_task_branch_and_check_report` | `test_gate_payloads_show_task_branch_and_check_report()` | L724 | 0 |
+| `test_questions_and_merge_payloads_show_questions_and_pr` | `test_questions_and_merge_payloads_show_questions_and_pr()` | L741 | 0 |
+| `test_every_gate_payload_lists_the_words_it_takes` | `test_every_gate_payload_lists_the_words_it_takes()` | L751 | 0 |
+| `test_a_word_the_merge_gate_does_not_take_waits_again_without_polling` | `test_a_word_the_merge_gate_does_not_take_waits_again_without_polling(word)` | L763 | 0 |
+| `test_accept_at_the_questions_gate_waits_again` | `test_accept_at_the_questions_gate_waits_again()` | L772 | 0 |
+| `test_red_ci_and_closed_pr_name_the_pr` | `test_red_ci_and_closed_pr_name_the_pr()` | L779 | 0 |
+| `test_blocked_escalation_names_the_blocked_tasks` | `test_blocked_escalation_names_the_blocked_tasks()` | L787 | 0 |
+| `test_tokens_are_kept_when_the_run_escalates` | `test_tokens_are_kept_when_the_run_escalates(script, stage, tokens)` | L805 | 0 |
+| `test_agents_get_the_project_spec_and_tasks` | `test_agents_get_the_project_spec_and_tasks()` | L811 | 0 |
+| `recording` | `recording(name)` | L832 | 1 |
+| `test_ports_get_the_project_branch_and_current_task` | `test_ports_get_the_project_branch_and_current_task()` | L846 | 0 |
+| `test_bad_path_error_names_the_role_stage_and_reply` | `test_bad_path_error_names_the_role_stage_and_reply()` | L859 | 0 |
+| `test_po_spec_changing_another_file_stops_the_run` | `test_po_spec_changing_another_file_stops_the_run(stray)` | L874 | 0 |
+| `test_po_asking_questions_may_not_change_files_either` | `test_po_asking_questions_may_not_change_files_either()` | L883 | 0 |
+| `test_po_tasks_changing_another_file_stops_the_run` | `test_po_tasks_changing_another_file_stops_the_run()` | L889 | 0 |
+| `test_po_may_change_the_spec_and_task_files` | `test_po_may_change_the_spec_and_task_files()` | L897 | 0 |
+| `test_reviewer_changing_a_file_stops_the_run` | `test_reviewer_changing_a_file_stops_the_run(review)` | L907 | 0 |
+| `test_reviewer_gets_the_code_report_score_and_branch_diff` | `test_reviewer_gets_the_code_report_score_and_branch_diff()` | L922 | 0 |
+| `test_reviewer_gets_the_check_report_that_follows_the_mutation_tests` | `test_reviewer_gets_the_check_report_that_follows_the_mutation_tests()` | L934 | 0 |
+| `test_reviewer_gets_the_report_of_the_latest_code_after_a_blocking_review` | `test_reviewer_gets_the_report_of_the_latest_code_after_a_blocking_review()` | L941 | 0 |
+| `test_files_that_were_there_before_do_not_stop_a_run` | `test_files_that_were_there_before_do_not_stop_a_run()` | L955 | 0 |
+| `test_changing_a_file_that_was_already_there_stops_the_run` | `test_changing_a_file_that_was_already_there_stops_the_run(role, write)` | L963 | 0 |
+| `retry_after_bad_reply` | `retry_after_bad_reply(ports)` | L971 | 1 |
+| `test_retry_does_not_absorb_the_writes_of_the_failed_attempt` | `test_retry_does_not_absorb_the_writes_of_the_failed_attempt(role, stage)` | L986 | 0 |
+| `test_a_thread_saved_without_a_baseline_still_runs_the_stage` | `test_a_thread_saved_without_a_baseline_still_runs_the_stage(node)` | L998 | 0 |
+| `test_deleting_or_restoring_a_committed_file_stops_the_run` | `test_deleting_or_restoring_a_committed_file_stops_the_run(role, tree, write)` | L1012 | 0 |
+| `test_the_snapshots_are_of_the_project` | `test_the_snapshots_are_of_the_project()` | L1018 | 0 |
 | `FakePorts.__init__` | `__init__(self, agents, check, verify, mutation, pr, changed, invalid, po_changed, reviewer_changed, tree)` | L43 | 4 |
 | `FakePorts._next` | `_next(self, name, default)` | L58 | 6 |
 | `FakePorts._write` | `_write(self, role)` | L62 | 1 |
@@ -638,7 +643,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `FakePorts.invalid_files` | `invalid_files(self, project, paths)` | L87 | 3 |
 | `FakePorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L90 | 2 |
 | `FakePorts.verify_code` | `verify_code(self, project, task)` | L94 | 6 |
-| `FakePorts.mutation_score` | `mutation_score(self, project, task)` | L98 | 18 |
+| `FakePorts.mutation_score` | `mutation_score(self, project, task)` | L98 | 19 |
 | `FakePorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L103 | 6 |
 | `FakePorts.start_branch` | `start_branch(self, project, name)` | L107 | 4 |
 | `FakePorts.changed_paths` | `changed_paths(self, project)` | L110 | 10 |
@@ -646,7 +651,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `FakePorts.commit` | `commit(self, project, message, paths)` | L120 | 1 |
 | `FakePorts.open_pr` | `open_pr(self, project, branch, task)` | L124 | 1 |
 | `FakePorts.pr_status` | `pr_status(self, project, branch)` | L128 | 2 |
-| `RecordingPorts.__init__` | `__init__(self)` | L750 | 3 |
+| `RecordingPorts.__init__` | `__init__(self)` | L827 | 3 |
 
 ### Types & Interfaces
 - `type_alias TASK` (L12)
@@ -654,17 +659,17 @@ This generated index omits default values, keyword-only arguments and nested fun
 - `type_alias DEFAULTS` (L14)
 - `type_alias ACCEPT` (L133)
 - `type_alias REWORKS` (L560)
-- `type_alias BLOCKING` (L717)
-- `type_alias PROJECT_PORTS` (L762)
-- `type_alias TASK_FILE` (L792)
-- `type_alias LEFTOVERS` (L875)
+- `type_alias BLOCKING` (L794)
+- `type_alias PROJECT_PORTS` (L839)
+- `type_alias TASK_FILE` (L869)
+- `type_alias LEFTOVERS` (L952)
 
 ## [`tests/test_orchestrator_launch.py`](../tests/test_orchestrator_launch.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `reply` | `reply(result)` | L12 | 42 |
+| `reply` | `reply(result)` | L12 | 43 |
 | `launched` | `launched(tmp_path, monkeypatch)` | L18 | 6 |
 | `arg` | `arg(cmd, flag)` | L37 | 6 |
 | `test_developer_launch_has_make_tests_server_and_developer_settings` | `test_developer_launch_has_make_tests_server_and_developer_settings(launched, logs_dir)` | L41 | 0 |
@@ -725,9 +730,9 @@ This generated index omits default values, keyword-only arguments and nested fun
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `make_project` | `make_project(tmp_path, pyproject)` | L18 | 40 |
-| `stats` | `stats()` | L57 | 13 |
-| `fake` | `fake(monkeypatch)` | L63 | 16 |
+| `make_project` | `make_project(tmp_path, pyproject)` | L18 | 41 |
+| `stats` | `stats()` | L57 | 14 |
+| `fake` | `fake(monkeypatch)` | L63 | 17 |
 | `test_score_scoped_total_is_ignored` | `test_score_scoped_total_is_ignored(tmp_path, fake)` | L71 | 0 |
 | `test_score_counts_timeout_suspicious_and_no_tests_against` | `test_score_counts_timeout_suspicious_and_no_tests_against(tmp_path, fake)` | L77 | 0 |
 | `test_nothing_run_scores_one` | `test_nothing_run_scores_one(tmp_path, fake)` | L82 | 0 |
@@ -736,18 +741,19 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `test_no_changed_source_files_scores_one_without_running_mutmut` | `test_no_changed_source_files_scores_one_without_running_mutmut(tmp_path, fake)` | L100 | 0 |
 | `test_runs_in_a_copy_with_globs_and_timeout` | `test_runs_in_a_copy_with_globs_and_timeout(tmp_path, fake)` | L107 | 0 |
 | `test_package_init_and_several_files_become_globs` | `test_package_init_and_several_files_become_globs(tmp_path, fake)` | L119 | 0 |
-| `test_missing_mutmut_config_raises` | `test_missing_mutmut_config_raises(tmp_path, fake)` | L126 | 0 |
-| `test_mutmut_not_installed_raises` | `test_mutmut_not_installed_raises(tmp_path, fake)` | L134 | 0 |
-| `test_unparsable_stats_raise_clear_error` | `test_unparsable_stats_raise_clear_error(tmp_path, fake)` | L140 | 0 |
-| `test_missing_stats_file_raises` | `test_missing_stats_file_raises(tmp_path, fake)` | L146 | 0 |
-| `test_survivors_from_results_and_show` | `test_survivors_from_results_and_show(tmp_path, fake)` | L152 | 0 |
-| `test_real_mutmut_on_a_project` | `test_real_mutmut_on_a_project()` | L165 | 0 |
-| `test_segfault_and_interrupted_count_against_the_score` | `test_segfault_and_interrupted_count_against_the_score(tmp_path, fake)` | L175 | 0 |
-| `test_a_run_that_only_crashes_scores_zero` | `test_a_run_that_only_crashes_scores_zero(tmp_path, fake, status)` | L181 | 0 |
-| `test_crashed_mutants_are_listed_as_survivors` | `test_crashed_mutants_are_listed_as_survivors(tmp_path, fake, status, line)` | L188 | 0 |
+| `test_source_paths_match_whole_paths` | `test_source_paths_match_whole_paths(tmp_path, fake, configured, outside)` | L130 | 0 |
+| `test_missing_mutmut_config_raises` | `test_missing_mutmut_config_raises(tmp_path, fake)` | L138 | 0 |
+| `test_mutmut_not_installed_raises` | `test_mutmut_not_installed_raises(tmp_path, fake)` | L146 | 0 |
+| `test_unparsable_stats_raise_clear_error` | `test_unparsable_stats_raise_clear_error(tmp_path, fake)` | L152 | 0 |
+| `test_missing_stats_file_raises` | `test_missing_stats_file_raises(tmp_path, fake)` | L158 | 0 |
+| `test_survivors_from_results_and_show` | `test_survivors_from_results_and_show(tmp_path, fake)` | L164 | 0 |
+| `test_real_mutmut_on_a_project` | `test_real_mutmut_on_a_project()` | L177 | 0 |
+| `test_segfault_and_interrupted_count_against_the_score` | `test_segfault_and_interrupted_count_against_the_score(tmp_path, fake)` | L187 | 0 |
+| `test_a_run_that_only_crashes_scores_zero` | `test_a_run_that_only_crashes_scores_zero(tmp_path, fake, status)` | L193 | 0 |
+| `test_crashed_mutants_are_listed_as_survivors` | `test_crashed_mutants_are_listed_as_survivors(tmp_path, fake, status, line)` | L200 | 0 |
 | `FakeMutmut.__init__` | `__init__(self, stats, installed, results, stats_text, run_code, run_error)` | L30 | 4 |
 | `FakeMutmut.__call__` | `__call__(self, cmd, cwd, check, timeout)` | L37 | 0 |
-| `FakeMutmut.mutmut` | `mutmut(self)` | L53 | 3 |
+| `FakeMutmut.mutmut` | `mutmut(self)` | L53 | 4 |
 
 ### Types & Interfaces
 - `type_alias CONFIG` (L10)
@@ -812,7 +818,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `test_load_context_missing_global_fails_loud` | `test_load_context_missing_global_fails_loud(tmp_path, monkeypatch)` | L41 | 0 |
 | `test_global_agents_file_exists_and_is_short` | `test_global_agents_file_exists_and_is_short()` | L47 | 0 |
 | `test_path_rules_come_from_developer_guard` | `test_path_rules_come_from_developer_guard()` | L52 | 0 |
-| `make_project` | `make_project(root)` | L60 | 40 |
+| `make_project` | `make_project(root)` | L60 | 41 |
 | `tree` | `tree(root)` | L70 | 1 |
 | `test_copy_out_drops_git_tests_and_venv` | `test_copy_out_drops_git_tests_and_venv(tmp_path)` | L74 | 0 |
 | `test_copy_back_applies_allowed_changes` | `test_copy_back_applies_allowed_changes(tmp_path)` | L81 | 0 |
@@ -858,6 +864,16 @@ This generated index omits default values, keyword-only arguments and nested fun
 ### Types & Interfaces
 - `type_alias ROOT` (L14)
 - `type_alias TEMPLATE` (L221)
+
+## [`tests/test_project_setup.py`](../tests/test_project_setup.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `test_install_upgrades_pip_then_installs_project_and_dev_group` | `test_install_upgrades_pip_then_installs_project_and_dev_group(tmp_path, inherited_bin)` | L11 | 0 |
+
+### Types & Interfaces
+- `type_alias REPO` (L7)
 
 ## [`tests/test_role_evals.py`](../tests/test_role_evals.py)
 
@@ -909,7 +925,7 @@ This generated index omits default values, keyword-only arguments and nested fun
 | `test_qa_tests_case_fails_when_an_edge_case_is_not_referenced` | `test_qa_tests_case_fails_when_an_edge_case_is_not_referenced(tmp_path)` | L328 | 0 |
 | `test_qa_mutation_case_passes_when_both_survivors_are_killed` | `test_qa_mutation_case_passes_when_both_survivors_are_killed(tmp_path)` | L334 | 0 |
 | `test_qa_mutation_case_fails_on_bad_work` | `test_qa_mutation_case_fails_on_bad_work(tmp_path, files, reason)` | L350 | 0 |
-| `defects` | `defects()` | L360 | 5 |
+| `defects` | `defects()` | L360 | 8 |
 | `test_qa_acceptance_case_passes_when_the_defect_becomes_a_bug_task` | `test_qa_acceptance_case_passes_when_the_defect_becomes_a_bug_task(tmp_path)` | L365 | 0 |
 | `test_qa_acceptance_case_fails_on_bad_work` | `test_qa_acceptance_case_fails_on_bad_work(tmp_path, output, files, reason)` | L379 | 0 |
 | `chained` | `chained()` | L387 | 2 |

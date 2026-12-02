@@ -1,10 +1,10 @@
 {
-  "root": "/Users/jafar/.codex/worktrees/codebase-context/Agents-Fabric",
-  "total_files": 29,
-  "total_lines": 6662,
-  "total_symbols": 676,
+  "root": "/Users/jafar/.codex/worktrees/reviewer-fixes/Agents-Fabric",
+  "total_files": 30,
+  "total_lines": 6845,
+  "total_symbols": 686,
   "languages": {
-    "python": 29
+    "python": 30
   },
   "files": [
     {
@@ -29,7 +29,7 @@
       "language": "python",
       "extension": ".py",
       "lines": 155,
-      "size_bytes": 6381,
+      "size_bytes": 6410,
       "parser": "python_ast",
       "symbols": {
         "classes": [],
@@ -46,16 +46,16 @@
             "return_type": null,
             "callees": [
               "Path",
-              "SqliteSaver",
+              "SqliteSaver.from_conn_string",
               "build_graph",
               "os.environ.get",
               "runs.mkdir",
-              "sqlite3.connect"
+              "str"
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 36,
-            "line_end": 40
+            "line_start": 37,
+            "line_end": 41
           },
           {
             "name": "matches_usage",
@@ -73,8 +73,8 @@
             ],
             "is_async": false,
             "docstring": "Whether args are one of the forms in USAGE.",
-            "line_start": 43,
-            "line_end": 56
+            "line_start": 44,
+            "line_end": 57
           },
           {
             "name": "refusal",
@@ -104,8 +104,8 @@
             ],
             "is_async": false,
             "docstring": "Why `resume` or `retry` can't act on this thread, or None.",
-            "line_start": 59,
-            "line_end": 74
+            "line_start": 60,
+            "line_end": 75
           },
           {
             "name": "trace",
@@ -126,8 +126,8 @@
             ],
             "is_async": false,
             "docstring": "Log one event of `graph.stream(..., stream_mode=\"tasks\")`: a node starting or ending.",
-            "line_start": 77,
-            "line_end": 94
+            "line_start": 78,
+            "line_end": 95
           },
           {
             "name": "main",
@@ -144,20 +144,22 @@
             ],
             "return_type": null,
             "callees": [
+              "LocalPorts",
               "execute",
               "logs.to_files",
               "matches_usage",
+              "open_graph",
               "print",
               "uuid.uuid4"
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 97,
-            "line_end": 104
+            "line_start": 98,
+            "line_end": 105
           },
           {
             "name": "execute",
-            "signature": "execute(args, thread, ports)",
+            "signature": "execute(args, thread, graph)",
             "args": [
               {
                 "name": "args",
@@ -168,7 +170,7 @@
                 "type": null
               },
               {
-                "name": "ports",
+                "name": "graph",
                 "type": null
               }
             ],
@@ -176,7 +178,6 @@
             "callees": [
               "' '.join",
               "Command",
-              "LocalPorts",
               "Path",
               "Path(project).resolve",
               "graph.get_state",
@@ -186,7 +187,6 @@
               "log.info",
               "log.warning",
               "logs.one_line",
-              "open_graph",
               "print",
               "refusal",
               "snapshot.values.get",
@@ -195,7 +195,7 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 107,
+            "line_start": 108,
             "line_end": 150
           }
         ],
@@ -239,13 +239,6 @@
             "raw": "import os"
           },
           {
-            "source": "sqlite3",
-            "symbols": [
-              "sqlite3"
-            ],
-            "raw": "import sqlite3"
-          },
-          {
             "source": "sys",
             "symbols": [
               "sys"
@@ -258,6 +251,13 @@
               "uuid"
             ],
             "raw": "import uuid"
+          },
+          {
+            "source": "contextlib",
+            "symbols": [
+              "contextmanager"
+            ],
+            "raw": "from contextlib import contextmanager"
           },
           {
             "source": "pathlib",
@@ -316,8 +316,8 @@
       "path": "orchestrator/graph.py",
       "language": "python",
       "extension": ".py",
-      "lines": 320,
-      "size_bytes": 15766,
+      "lines": 332,
+      "size_bytes": 16321,
       "parser": "python_ast",
       "symbols": {
         "classes": [
@@ -459,6 +459,7 @@
               "agent",
               "all",
               "allowed",
+              "any",
               "attempt",
               "before.get",
               "before.keys",
@@ -470,6 +471,7 @@
               "checker",
               "committer",
               "declare",
+              "defect_tasks",
               "dict",
               "enumerate",
               "escalate",
@@ -506,8 +508,9 @@
               "snapshotter",
               "sorted",
               "state.get",
-              "state['summary'].get",
+              "str",
               "stray_paths",
+              "summary.get",
               "t.get",
               "task_context",
               "then",
@@ -518,7 +521,7 @@
             "is_async": false,
             "docstring": "",
             "line_start": 62,
-            "line_end": 319
+            "line_end": 331
           }
         ],
         "interfaces_and_types": [
@@ -1006,8 +1009,8 @@
       "path": "orchestrator/ports.py",
       "language": "python",
       "extension": ".py",
-      "lines": 412,
-      "size_bytes": 20209,
+      "lines": 413,
+      "size_bytes": 20258,
       "parser": "python_ast",
       "symbols": {
         "classes": [
@@ -1379,7 +1382,7 @@
             "bases": [],
             "docstring": "Real ports on the host: git, gh, scripts/make_tests.py and `claude -p`.",
             "line_start": 190,
-            "line_end": 411,
+            "line_end": 412,
             "methods": [
               {
                 "name": "claude_command",
@@ -1733,7 +1736,9 @@
                 "return_type": null,
                 "callees": [
                   "Path",
+                  "Path(p).is_relative_to",
                   "RuntimeError",
+                  "any",
                   "found.values",
                   "is_test_path",
                   "make_tests.IGNORE",
@@ -1742,7 +1747,6 @@
                   "mutmut_source_paths",
                   "mutmut_stats",
                   "p.endswith",
-                  "p.startswith",
                   "run",
                   "self._survivors",
                   "set",
@@ -1783,7 +1787,7 @@
                 ],
                 "is_async": false,
                 "docstring": "",
-                "line": 350
+                "line": 351
               },
               {
                 "name": "start_branch",
@@ -1810,7 +1814,7 @@
                 ],
                 "is_async": false,
                 "docstring": "New branch from the up-to-date default branch.",
-                "line": 359
+                "line": 360
               },
               {
                 "name": "changed_paths",
@@ -1833,7 +1837,7 @@
                 ],
                 "is_async": false,
                 "docstring": "",
-                "line": 365
+                "line": 366
               },
               {
                 "name": "snapshot",
@@ -1859,7 +1863,7 @@
                 ],
                 "is_async": false,
                 "docstring": "{path: digest} of every changed, untracked and ignored file outside UNCHECKED_DIRS.",
-                "line": 371
+                "line": 372
               },
               {
                 "name": "branch_diff",
@@ -1887,7 +1891,7 @@
                 ],
                 "is_async": false,
                 "docstring": "What the task branch adds to the default branch, for the Reviewer.",
-                "line": 378
+                "line": 379
               },
               {
                 "name": "commit",
@@ -1916,7 +1920,7 @@
                 ],
                 "is_async": false,
                 "docstring": "",
-                "line": 387
+                "line": 388
               },
               {
                 "name": "open_pr",
@@ -1949,7 +1953,7 @@
                 ],
                 "is_async": false,
                 "docstring": "",
-                "line": 391
+                "line": 392
               },
               {
                 "name": "pr_status",
@@ -1979,7 +1983,7 @@
                 ],
                 "is_async": false,
                 "docstring": "",
-                "line": 402
+                "line": 403
               }
             ]
           }
@@ -8157,8 +8161,8 @@
       "path": "tests/test_orchestrator_cli.py",
       "language": "python",
       "extension": ".py",
-      "lines": 229,
-      "size_bytes": 10176,
+      "lines": 273,
+      "size_bytes": 11664,
       "parser": "python_ast",
       "symbols": {
         "classes": [],
@@ -8181,8 +8185,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 11,
-            "line_end": 13
+            "line_start": 12,
+            "line_end": 14
           },
           {
             "name": "test_cli_start_resume_status",
@@ -8211,8 +8215,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 16,
-            "line_end": 33
+            "line_start": 17,
+            "line_end": 34
           },
           {
             "name": "test_cli_answer",
@@ -8241,8 +8245,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 36,
-            "line_end": 42
+            "line_start": 37,
+            "line_end": 43
           },
           {
             "name": "refused",
@@ -8278,8 +8282,8 @@
             ],
             "is_async": false,
             "docstring": "`resume` exits 2, prints the message and leaves the thread where it was.",
-            "line_start": 45,
-            "line_end": 52
+            "line_start": 46,
+            "line_end": 53
           },
           {
             "name": "start",
@@ -8310,8 +8314,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 55,
-            "line_end": 57
+            "line_start": 56,
+            "line_end": 58
           },
           {
             "name": "test_resume_refuses_a_word_the_gate_does_not_take",
@@ -8348,8 +8352,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 66,
-            "line_end": 72
+            "line_start": 67,
+            "line_end": 73
           },
           {
             "name": "test_resume_at_questions_takes_only_answer",
@@ -8383,8 +8387,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 76,
-            "line_end": 81
+            "line_start": 77,
+            "line_end": 82
           },
           {
             "name": "test_resume_without_word_or_answer_text_is_refused",
@@ -8421,8 +8425,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 85,
-            "line_end": 90
+            "line_start": 86,
+            "line_end": 91
           },
           {
             "name": "test_resume_at_merge_takes_only_accept",
@@ -8456,8 +8460,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 94,
-            "line_end": 104
+            "line_start": 95,
+            "line_end": 105
           },
           {
             "name": "test_resume_refuses_extra_words_and_a_blank_answer",
@@ -8494,8 +8498,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 113,
-            "line_end": 118
+            "line_start": 114,
+            "line_end": 119
           },
           {
             "name": "test_refusal_takes_the_words_from_the_waiting_gate",
@@ -8518,8 +8522,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 125,
-            "line_end": 128
+            "line_start": 126,
+            "line_end": 129
           },
           {
             "name": "test_resume_rework_keeps_every_comment_word",
@@ -8546,8 +8550,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 131,
-            "line_end": 135
+            "line_start": 132,
+            "line_end": 136
           },
           {
             "name": "test_resume_rework_needs_no_comment",
@@ -8574,8 +8578,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 138,
-            "line_end": 142
+            "line_start": 139,
+            "line_end": 143
           },
           {
             "name": "test_claude_command_is_restricted",
@@ -8594,8 +8598,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 145,
-            "line_end": 151
+            "line_start": 146,
+            "line_end": 152
           },
           {
             "name": "test_anything_but_usage_is_rejected_before_any_file",
@@ -8631,8 +8635,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 182,
-            "line_end": 189
+            "line_start": 183,
+            "line_end": 190
           },
           {
             "name": "test_the_process_arguments_are_checked_too",
@@ -8662,8 +8666,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 192,
-            "line_end": 196
+            "line_start": 193,
+            "line_end": 197
           },
           {
             "name": "test_start_and_status_forms_are_accepted",
@@ -8699,8 +8703,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 206,
-            "line_end": 211
+            "line_start": 207,
+            "line_end": 212
           },
           {
             "name": "test_resume_and_retry_forms_reach_the_thread",
@@ -8734,8 +8738,103 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 224,
-            "line_end": 228
+            "line_start": 225,
+            "line_end": 229
+          },
+          {
+            "name": "sqlite_connections",
+            "signature": "sqlite_connections(monkeypatch)",
+            "args": [
+              {
+                "name": "monkeypatch",
+                "type": null
+              }
+            ],
+            "return_type": null,
+            "callees": [
+              "connect",
+              "connections.append",
+              "monkeypatch.setattr"
+            ],
+            "is_async": false,
+            "docstring": "",
+            "line_start": 233,
+            "line_end": 243
+          },
+          {
+            "name": "test_cli_closes_sqlite_after_each_command",
+            "signature": "test_cli_closes_sqlite_after_each_command(tmp_path, monkeypatch, sqlite_connections, argv, code)",
+            "args": [
+              {
+                "name": "tmp_path",
+                "type": null
+              },
+              {
+                "name": "monkeypatch",
+                "type": null
+              },
+              {
+                "name": "sqlite_connections",
+                "type": null
+              },
+              {
+                "name": "argv",
+                "type": null
+              },
+              {
+                "name": "code",
+                "type": null
+              }
+            ],
+            "return_type": null,
+            "callees": [
+              "FakePorts",
+              "len",
+              "main",
+              "monkeypatch.setenv",
+              "pytest.mark.parametrize",
+              "pytest.raises",
+              "sqlite_connections[0].execute",
+              "str"
+            ],
+            "is_async": false,
+            "docstring": "",
+            "line_start": 251,
+            "line_end": 257
+          },
+          {
+            "name": "test_cli_closes_sqlite_when_an_agent_fails",
+            "signature": "test_cli_closes_sqlite_when_an_agent_fails(tmp_path, monkeypatch, sqlite_connections)",
+            "args": [
+              {
+                "name": "tmp_path",
+                "type": null
+              },
+              {
+                "name": "monkeypatch",
+                "type": null
+              },
+              {
+                "name": "sqlite_connections",
+                "type": null
+              }
+            ],
+            "return_type": null,
+            "callees": [
+              "FakePorts",
+              "RuntimeError",
+              "len",
+              "main",
+              "monkeypatch.setattr",
+              "monkeypatch.setenv",
+              "pytest.raises",
+              "sqlite_connections[0].execute",
+              "str"
+            ],
+            "is_async": false,
+            "docstring": "",
+            "line_start": 260,
+            "line_end": 272
           }
         ],
         "interfaces_and_types": [],
@@ -8746,6 +8845,13 @@
               "json"
             ],
             "raw": "import json"
+          },
+          {
+            "source": "sqlite3",
+            "symbols": [
+              "sqlite3"
+            ],
+            "raw": "import sqlite3"
           },
           {
             "source": "types",
@@ -8795,8 +8901,8 @@
       "path": "tests/test_orchestrator_graph.py",
       "language": "python",
       "extension": ".py",
-      "lines": 945,
-      "size_bytes": 37762,
+      "lines": 1022,
+      "size_bytes": 41518,
       "parser": "python_ast",
       "symbols": {
         "classes": [
@@ -9266,8 +9372,8 @@
               "FakePorts"
             ],
             "docstring": "Records the arguments of every port call that takes the project.",
-            "line_start": 747,
-            "line_end": 752,
+            "line_start": 824,
+            "line_end": 829,
             "methods": [
               {
                 "name": "__init__",
@@ -9286,7 +9392,7 @@
                 ],
                 "is_async": false,
                 "docstring": "",
-                "line": 750
+                "line": 827
               }
             ]
           }
@@ -10213,6 +10319,95 @@
             "line_end": 619
           },
           {
+            "name": "test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa",
+            "signature": "test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa(paths)",
+            "args": [
+              {
+                "name": "paths",
+                "type": null
+              }
+            ],
+            "return_type": null,
+            "callees": [
+              "Command",
+              "FakePorts",
+              "InMemorySaver",
+              "build_graph",
+              "count",
+              "defects",
+              "graph.get_state",
+              "graph.invoke",
+              "pytest.mark.parametrize",
+              "pytest.raises",
+              "str"
+            ],
+            "is_async": false,
+            "docstring": "",
+            "line_start": 629,
+            "line_end": 650
+          },
+          {
+            "name": "test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa",
+            "signature": "test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa(path)",
+            "args": [
+              {
+                "name": "path",
+                "type": null
+              }
+            ],
+            "return_type": null,
+            "callees": [
+              "Command",
+              "FakePorts",
+              "InMemorySaver",
+              "build_graph",
+              "count",
+              "defects",
+              "graph.get_state",
+              "graph.invoke",
+              "graph.update_state",
+              "pytest.mark.parametrize"
+            ],
+            "is_async": false,
+            "docstring": "",
+            "line_start": 654,
+            "line_end": 673
+          },
+          {
+            "name": "test_saved_defect_free_acceptance_with_no_tasks_finishes",
+            "signature": "test_saved_defect_free_acceptance_with_no_tasks_finishes()",
+            "args": [],
+            "return_type": null,
+            "callees": [
+              "Command",
+              "FakePorts",
+              "InMemorySaver",
+              "build_graph",
+              "defects",
+              "graph.invoke",
+              "graph.update_state"
+            ],
+            "is_async": false,
+            "docstring": "",
+            "line_start": 676,
+            "line_end": 684
+          },
+          {
+            "name": "test_defect_ids_follow_the_highest_task_and_preserve_dependencies",
+            "signature": "test_defect_ids_follow_the_highest_task_and_preserve_dependencies()",
+            "args": [],
+            "return_type": null,
+            "callees": [
+              "FakePorts",
+              "reply",
+              "run"
+            ],
+            "is_async": false,
+            "docstring": "",
+            "line_start": 687,
+            "line_end": 696
+          },
+          {
             "name": "test_mutation_runs_on_sources_of_every_code_commit",
             "signature": "test_mutation_runs_on_sources_of_every_code_commit()",
             "args": [],
@@ -10224,8 +10419,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 622,
-            "line_end": 628
+            "line_start": 699,
+            "line_end": 705
           },
           {
             "name": "test_developer_gets_the_report_of_a_failing_mutation_test",
@@ -10238,8 +10433,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 631,
-            "line_end": 635
+            "line_start": 708,
+            "line_end": 712
           },
           {
             "name": "test_po_gets_the_request_and_all_earlier_answers",
@@ -10253,8 +10448,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 638,
-            "line_end": 644
+            "line_start": 715,
+            "line_end": 721
           },
           {
             "name": "test_gate_payloads_show_task_branch_and_check_report",
@@ -10268,8 +10463,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 647,
-            "line_end": 661
+            "line_start": 724,
+            "line_end": 738
           },
           {
             "name": "test_questions_and_merge_payloads_show_questions_and_pr",
@@ -10283,8 +10478,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 664,
-            "line_end": 671
+            "line_start": 741,
+            "line_end": 748
           },
           {
             "name": "test_every_gate_payload_lists_the_words_it_takes",
@@ -10298,8 +10493,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 674,
-            "line_end": 681
+            "line_start": 751,
+            "line_end": 758
           },
           {
             "name": "test_a_word_the_merge_gate_does_not_take_waits_again_without_polling",
@@ -10320,8 +10515,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 686,
-            "line_end": 692
+            "line_start": 763,
+            "line_end": 769
           },
           {
             "name": "test_accept_at_the_questions_gate_waits_again",
@@ -10337,8 +10532,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 695,
-            "line_end": 699
+            "line_start": 772,
+            "line_end": 776
           },
           {
             "name": "test_red_ci_and_closed_pr_name_the_pr",
@@ -10351,8 +10546,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 702,
-            "line_end": 707
+            "line_start": 779,
+            "line_end": 784
           },
           {
             "name": "test_blocked_escalation_names_the_blocked_tasks",
@@ -10366,8 +10561,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 710,
-            "line_end": 714
+            "line_start": 787,
+            "line_end": 791
           },
           {
             "name": "test_tokens_are_kept_when_the_run_escalates",
@@ -10395,8 +10590,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 728,
-            "line_end": 731
+            "line_start": 805,
+            "line_end": 808
           },
           {
             "name": "test_agents_get_the_project_spec_and_tasks",
@@ -10411,8 +10606,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 734,
-            "line_end": 744
+            "line_start": 811,
+            "line_end": 821
           },
           {
             "name": "recording",
@@ -10431,8 +10626,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 755,
-            "line_end": 759
+            "line_start": 832,
+            "line_end": 836
           },
           {
             "name": "test_ports_get_the_project_branch_and_current_task",
@@ -10448,8 +10643,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 769,
-            "line_end": 779
+            "line_start": 846,
+            "line_end": 856
           },
           {
             "name": "test_bad_path_error_names_the_role_stage_and_reply",
@@ -10464,8 +10659,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 782,
-            "line_end": 787
+            "line_start": 859,
+            "line_end": 864
           },
           {
             "name": "test_po_spec_changing_another_file_stops_the_run",
@@ -10484,8 +10679,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 797,
-            "line_end": 803
+            "line_start": 874,
+            "line_end": 880
           },
           {
             "name": "test_po_asking_questions_may_not_change_files_either",
@@ -10499,8 +10694,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 806,
-            "line_end": 809
+            "line_start": 883,
+            "line_end": 886
           },
           {
             "name": "test_po_tasks_changing_another_file_stops_the_run",
@@ -10513,8 +10708,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 812,
-            "line_end": 817
+            "line_start": 889,
+            "line_end": 894
           },
           {
             "name": "test_po_may_change_the_spec_and_task_files",
@@ -10527,8 +10722,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 820,
-            "line_end": 823
+            "line_start": 897,
+            "line_end": 900
           },
           {
             "name": "test_reviewer_changing_a_file_stops_the_run",
@@ -10554,8 +10749,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 830,
-            "line_end": 840
+            "line_start": 907,
+            "line_end": 917
           },
           {
             "name": "test_reviewer_gets_the_code_report_score_and_branch_diff",
@@ -10569,8 +10764,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 845,
-            "line_end": 854
+            "line_start": 922,
+            "line_end": 931
           },
           {
             "name": "test_reviewer_gets_the_check_report_that_follows_the_mutation_tests",
@@ -10583,8 +10778,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 857,
-            "line_end": 861
+            "line_start": 934,
+            "line_end": 938
           },
           {
             "name": "test_reviewer_gets_the_report_of_the_latest_code_after_a_blocking_review",
@@ -10598,8 +10793,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 864,
-            "line_end": 870
+            "line_start": 941,
+            "line_end": 947
           },
           {
             "name": "test_files_that_were_there_before_do_not_stop_a_run",
@@ -10612,8 +10807,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 878,
-            "line_end": 881
+            "line_start": 955,
+            "line_end": 958
           },
           {
             "name": "test_changing_a_file_that_was_already_there_stops_the_run",
@@ -10637,8 +10832,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 886,
-            "line_end": 891
+            "line_start": 963,
+            "line_end": 968
           },
           {
             "name": "retry_after_bad_reply",
@@ -10661,8 +10856,8 @@
             ],
             "is_async": false,
             "docstring": "Accept every gate until a node fails, then run that node again, as `retry` does.",
-            "line_start": 894,
-            "line_end": 904
+            "line_start": 971,
+            "line_end": 981
           },
           {
             "name": "test_retry_does_not_absorb_the_writes_of_the_failed_attempt",
@@ -10686,8 +10881,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 909,
-            "line_end": 917
+            "line_start": 986,
+            "line_end": 994
           },
           {
             "name": "test_a_thread_saved_without_a_baseline_still_runs_the_stage",
@@ -10710,8 +10905,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 921,
-            "line_end": 929
+            "line_start": 998,
+            "line_end": 1006
           },
           {
             "name": "test_deleting_or_restoring_a_committed_file_stops_the_run",
@@ -10738,8 +10933,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 935,
-            "line_end": 938
+            "line_start": 1012,
+            "line_end": 1015
           },
           {
             "name": "test_the_snapshots_are_of_the_project",
@@ -10752,8 +10947,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 941,
-            "line_end": 944
+            "line_start": 1018,
+            "line_end": 1021
           }
         ],
         "interfaces_and_types": [
@@ -10785,22 +10980,22 @@
           {
             "name": "BLOCKING",
             "kind": "type_alias",
-            "line": 717
+            "line": 794
           },
           {
             "name": "PROJECT_PORTS",
             "kind": "type_alias",
-            "line": 762
+            "line": 839
           },
           {
             "name": "TASK_FILE",
             "kind": "type_alias",
-            "line": 792
+            "line": 869
           },
           {
             "name": "LEFTOVERS",
             "kind": "type_alias",
-            "line": 875
+            "line": 952
           }
         ],
         "imports": [
@@ -12216,8 +12411,8 @@
       "path": "tests/test_orchestrator_mutation.py",
       "language": "python",
       "extension": ".py",
-      "lines": 194,
-      "size_bytes": 8416,
+      "lines": 206,
+      "size_bytes": 9016,
       "parser": "python_ast",
       "symbols": {
         "classes": [
@@ -12608,6 +12803,44 @@
             "line_end": 123
           },
           {
+            "name": "test_source_paths_match_whole_paths",
+            "signature": "test_source_paths_match_whole_paths(tmp_path, fake, configured, outside)",
+            "args": [
+              {
+                "name": "tmp_path",
+                "type": null
+              },
+              {
+                "name": "fake",
+                "type": null
+              },
+              {
+                "name": "configured",
+                "type": null
+              },
+              {
+                "name": "outside",
+                "type": null
+              }
+            ],
+            "return_type": null,
+            "callees": [
+              "CONFIG.replace",
+              "LocalPorts",
+              "LocalPorts().mutation_score",
+              "fake",
+              "make_project",
+              "pytest.mark.parametrize",
+              "runner.mutmut",
+              "stats",
+              "str"
+            ],
+            "is_async": false,
+            "docstring": "",
+            "line_start": 130,
+            "line_end": 135
+          },
+          {
             "name": "test_missing_mutmut_config_raises",
             "signature": "test_missing_mutmut_config_raises(tmp_path, fake)",
             "args": [
@@ -12632,8 +12865,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 126,
-            "line_end": 131
+            "line_start": 138,
+            "line_end": 143
           },
           {
             "name": "test_mutmut_not_installed_raises",
@@ -12659,8 +12892,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 134,
-            "line_end": 137
+            "line_start": 146,
+            "line_end": 149
           },
           {
             "name": "test_unparsable_stats_raise_clear_error",
@@ -12686,8 +12919,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 140,
-            "line_end": 143
+            "line_start": 152,
+            "line_end": 155
           },
           {
             "name": "test_missing_stats_file_raises",
@@ -12713,8 +12946,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 146,
-            "line_end": 149
+            "line_start": 158,
+            "line_end": 161
           },
           {
             "name": "test_survivors_from_results_and_show",
@@ -12742,8 +12975,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 152,
-            "line_end": 160
+            "line_start": 164,
+            "line_end": 172
           },
           {
             "name": "test_real_mutmut_on_a_project",
@@ -12762,8 +12995,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 165,
-            "line_end": 172
+            "line_start": 177,
+            "line_end": 184
           },
           {
             "name": "test_segfault_and_interrupted_count_against_the_score",
@@ -12790,8 +13023,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 175,
-            "line_end": 177
+            "line_start": 187,
+            "line_end": 189
           },
           {
             "name": "test_a_run_that_only_crashes_scores_zero",
@@ -12822,8 +13055,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 181,
-            "line_end": 183
+            "line_start": 193,
+            "line_end": 195
           },
           {
             "name": "test_crashed_mutants_are_listed_as_survivors",
@@ -12858,8 +13091,8 @@
             ],
             "is_async": false,
             "docstring": "",
-            "line_start": 188,
-            "line_end": 193
+            "line_start": 200,
+            "line_end": 205
           }
         ],
         "interfaces_and_types": [
@@ -14800,6 +15033,93 @@
           "Path(__file__).resolve",
           "str",
           "sys.path.insert"
+        ],
+        "parser": "python_ast"
+      }
+    },
+    {
+      "path": "tests/test_project_setup.py",
+      "language": "python",
+      "extension": ".py",
+      "lines": 37,
+      "size_bytes": 1341,
+      "parser": "python_ast",
+      "symbols": {
+        "classes": [],
+        "functions": [
+          {
+            "name": "test_install_upgrades_pip_then_installs_project_and_dev_group",
+            "signature": "test_install_upgrades_pip_then_installs_project_and_dev_group(tmp_path, inherited_bin)",
+            "args": [
+              {
+                "name": "tmp_path",
+                "type": null
+              },
+              {
+                "name": "inherited_bin",
+                "type": null
+              }
+            ],
+            "return_type": null,
+            "callees": [
+              "calls.read_text",
+              "calls.read_text().splitlines",
+              "pip.chmod",
+              "pip.write_text",
+              "pytest.mark.parametrize",
+              "python.chmod",
+              "python.write_text",
+              "str",
+              "subprocess.run",
+              "tools.mkdir"
+            ],
+            "is_async": false,
+            "docstring": "",
+            "line_start": 11,
+            "line_end": 36
+          }
+        ],
+        "interfaces_and_types": [
+          {
+            "name": "REPO",
+            "kind": "type_alias",
+            "line": 7
+          }
+        ],
+        "imports": [
+          {
+            "source": "os",
+            "symbols": [
+              "os"
+            ],
+            "raw": "import os"
+          },
+          {
+            "source": "subprocess",
+            "symbols": [
+              "subprocess"
+            ],
+            "raw": "import subprocess"
+          },
+          {
+            "source": "pathlib",
+            "symbols": [
+              "Path"
+            ],
+            "raw": "from pathlib import Path"
+          },
+          {
+            "source": "pytest",
+            "symbols": [
+              "pytest"
+            ],
+            "raw": "import pytest"
+          }
+        ],
+        "exports": [],
+        "callees": [
+          "Path",
+          "Path(__file__).resolve"
         ],
         "parser": "python_ast"
       }

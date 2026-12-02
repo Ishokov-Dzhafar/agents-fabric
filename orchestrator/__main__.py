@@ -4,9 +4,9 @@ Logs: logs/debug.log and logs/errors.log.
 import json
 import logging
 import os
-import sqlite3
 import sys
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -33,11 +33,12 @@ TRACED = ("status", "reason", "current", "branch", "attempts", "paths", "mutatio
 log = logging.getLogger("orchestrator.cli")  # not __name__: it is "__main__" under -m
 
 
+@contextmanager
 def open_graph(ports):
     runs = Path(os.environ.get("FACTORY_RUNS_DIR", REPO_ROOT / ".runs"))
     runs.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(runs / "orchestrator.sqlite", check_same_thread=False)
-    return build_graph(ports, SqliteSaver(conn))
+    with SqliteSaver.from_conn_string(str(runs / "orchestrator.sqlite")) as saver:
+        yield build_graph(ports, saver)
 
 
 def matches_usage(args):
@@ -100,13 +101,12 @@ def main(argv=None, ports=None):
         print(USAGE, file=sys.stderr)
         return 2
     thread = uuid.uuid4().hex[:8] if args[0] == "start" else args[1]
-    with logs.to_files(thread):
-        return execute(args, thread, ports)
+    with logs.to_files(thread), open_graph(ports or LocalPorts()) as graph:
+        return execute(args, thread, graph)
 
 
-def execute(args, thread, ports):
+def execute(args, thread, graph):
     log.info("command=%s", args[0])
-    graph = open_graph(ports or LocalPorts())
     if args[0] == "start":
         project, feature, request = args[1:4]
         start = {"project": str(Path(project).resolve()), "feature": feature, "request": request}

@@ -1,12 +1,12 @@
 {
-  "total_symbols": 742,
+  "total_symbols": 752,
   "symbols": {
     "orchestrator/__main__.py::open_graph": {
       "id": "orchestrator/__main__.py::open_graph",
       "name": "open_graph",
       "kind": "function",
       "path": "orchestrator/__main__.py",
-      "line": 36,
+      "line": 37,
       "signature": "open_graph(ports)",
       "args": [
         {
@@ -18,14 +18,14 @@
       "docstring": "",
       "callees": [
         "Path",
-        "SqliteSaver",
+        "SqliteSaver.from_conn_string",
         "build_graph",
         "os.environ.get",
         "runs.mkdir",
-        "sqlite3.connect"
+        "str"
       ],
       "callers": [
-        "orchestrator/__main__.py::execute"
+        "orchestrator/__main__.py::main"
       ]
     },
     "orchestrator/__main__.py::matches_usage": {
@@ -33,7 +33,7 @@
       "name": "matches_usage",
       "kind": "function",
       "path": "orchestrator/__main__.py",
-      "line": 43,
+      "line": 44,
       "signature": "matches_usage(args)",
       "args": [
         {
@@ -56,7 +56,7 @@
       "name": "refusal",
       "kind": "function",
       "path": "orchestrator/__main__.py",
-      "line": 59,
+      "line": 60,
       "signature": "refusal(command, thread, snapshot, reply)",
       "args": [
         {
@@ -92,7 +92,7 @@
       "name": "trace",
       "kind": "function",
       "path": "orchestrator/__main__.py",
-      "line": 77,
+      "line": 78,
       "signature": "trace(event)",
       "args": [
         {
@@ -118,7 +118,7 @@
       "name": "main",
       "kind": "function",
       "path": "orchestrator/__main__.py",
-      "line": 97,
+      "line": 98,
       "signature": "main(argv, ports)",
       "args": [
         {
@@ -133,9 +133,11 @@
       "return_type": null,
       "docstring": "",
       "callees": [
+        "LocalPorts",
         "execute",
         "logs.to_files",
         "matches_usage",
+        "open_graph",
         "print",
         "uuid.uuid4"
       ],
@@ -149,6 +151,8 @@
         "tests/test_orchestrator_cli.py::test_the_process_arguments_are_checked_too",
         "tests/test_orchestrator_cli.py::test_start_and_status_forms_are_accepted",
         "tests/test_orchestrator_cli.py::test_resume_and_retry_forms_reach_the_thread",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_after_each_command",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_when_an_agent_fails",
         "tests/test_orchestrator_logs.py::call",
         "tests/test_orchestrator_logs.py::test_debug_log_traces_a_thread",
         "tests/test_orchestrator_logs.py::test_questions_and_answers_are_logged",
@@ -183,8 +187,8 @@
       "name": "execute",
       "kind": "function",
       "path": "orchestrator/__main__.py",
-      "line": 107,
-      "signature": "execute(args, thread, ports)",
+      "line": 108,
+      "signature": "execute(args, thread, graph)",
       "args": [
         {
           "name": "args",
@@ -195,7 +199,7 @@
           "type": null
         },
         {
-          "name": "ports",
+          "name": "graph",
           "type": null
         }
       ],
@@ -204,7 +208,6 @@
       "callees": [
         "' '.join",
         "Command",
-        "LocalPorts",
         "Path",
         "Path(project).resolve",
         "graph.get_state",
@@ -214,7 +217,6 @@
         "log.info",
         "log.warning",
         "logs.one_line",
-        "open_graph",
         "print",
         "refusal",
         "snapshot.values.get",
@@ -222,7 +224,9 @@
         "trace"
       ],
       "callers": [
-        "orchestrator/__main__.py::main"
+        "orchestrator/__main__.py::main",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_after_each_command",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_when_an_agent_fails"
       ]
     },
     "orchestrator/__main__.py::USAGE": {
@@ -413,6 +417,7 @@
         "agent",
         "all",
         "allowed",
+        "any",
         "attempt",
         "before.get",
         "before.keys",
@@ -424,6 +429,7 @@
         "checker",
         "committer",
         "declare",
+        "defect_tasks",
         "dict",
         "enumerate",
         "escalate",
@@ -460,8 +466,9 @@
         "snapshotter",
         "sorted",
         "state.get",
-        "state['summary'].get",
+        "str",
         "stray_paths",
+        "summary.get",
         "t.get",
         "task_context",
         "then",
@@ -473,6 +480,9 @@
         "orchestrator/__main__.py::open_graph",
         "tests/test_orchestrator_graph.py::run",
         "tests/test_orchestrator_graph.py::drive_to",
+        "tests/test_orchestrator_graph.py::test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa",
+        "tests/test_orchestrator_graph.py::test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa",
+        "tests/test_orchestrator_graph.py::test_saved_defect_free_acceptance_with_no_tasks_finishes",
         "tests/test_orchestrator_graph.py::retry_after_bad_reply",
         "tests/test_orchestrator_graph.py::test_a_thread_saved_without_a_baseline_still_runs_the_stage",
         "tests/test_orchestrator_stages.py::registered_nodes"
@@ -851,6 +861,8 @@
         "tests/test_orchestrator_cli.py::test_the_process_arguments_are_checked_too",
         "tests/test_orchestrator_cli.py::test_start_and_status_forms_are_accepted",
         "tests/test_orchestrator_cli.py::test_resume_and_retry_forms_reach_the_thread",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_after_each_command",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_when_an_agent_fails",
         "tests/test_orchestrator_logs.py::call",
         "tests/test_orchestrator_logs.py::test_debug_log_traces_a_thread",
         "tests/test_orchestrator_logs.py::test_questions_and_answers_are_logged",
@@ -997,6 +1009,7 @@
         "tests/test_orchestrator_graph.py::test_tasks_run_in_id_order_whatever_the_reply_order",
         "tests/test_orchestrator_graph.py::test_each_branch_commits_only_uncommitted_docs",
         "tests/test_orchestrator_graph.py::test_several_defects_get_consecutive_ids",
+        "tests/test_orchestrator_graph.py::test_defect_ids_follow_the_highest_task_and_preserve_dependencies",
         "tests/test_orchestrator_graph.py::test_mutation_runs_on_sources_of_every_code_commit",
         "tests/test_orchestrator_graph.py::test_developer_gets_the_report_of_a_failing_mutation_test",
         "tests/test_orchestrator_graph.py::test_po_gets_the_request_and_all_earlier_answers",
@@ -1029,6 +1042,7 @@
         "tests/test_orchestrator_replies.py::test_returned_path_must_be_a_file_in_the_project",
         "tests/test_orchestrator_workspace.py::test_start_branch_on_real_repo_with_local_origin",
         "tests/test_orchestrator_workspace.py::git",
+        "tests/test_project_setup.py::test_install_upgrades_pip_then_installs_project_and_dev_group",
         "tests/test_role_evals.py::other_repo",
         "tests/test_role_evals.py::test_eval_context_matches_what_the_graph_passes"
       ]
@@ -1476,6 +1490,7 @@
         "tests/test_orchestrator_mutation.py::test_no_changed_source_files_scores_one_without_running_mutmut",
         "tests/test_orchestrator_mutation.py::test_runs_in_a_copy_with_globs_and_timeout",
         "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs",
+        "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
         "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises",
         "tests/test_orchestrator_mutation.py::test_mutmut_not_installed_raises",
         "tests/test_orchestrator_mutation.py::test_unparsable_stats_raise_clear_error",
@@ -1806,7 +1821,7 @@
       "docstring": "Real ports on the host: git, gh, scripts/make_tests.py and `claude -p`.",
       "callees": [],
       "callers": [
-        "orchestrator/__main__.py::execute",
+        "orchestrator/__main__.py::main",
         "scripts/graph_mutation.py::main",
         "scripts/role_evals.py::main",
         "scripts/step0_selftest.py::main",
@@ -1823,6 +1838,7 @@
         "tests/test_orchestrator_mutation.py::test_no_changed_source_files_scores_one_without_running_mutmut",
         "tests/test_orchestrator_mutation.py::test_runs_in_a_copy_with_globs_and_timeout",
         "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs",
+        "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
         "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises",
         "tests/test_orchestrator_mutation.py::test_mutmut_not_installed_raises",
         "tests/test_orchestrator_mutation.py::test_unparsable_stats_raise_clear_error",
@@ -2195,6 +2211,7 @@
         "tests/test_orchestrator_mutation.py::test_no_changed_source_files_scores_one_without_running_mutmut",
         "tests/test_orchestrator_mutation.py::test_runs_in_a_copy_with_globs_and_timeout",
         "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs",
+        "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
         "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises",
         "tests/test_orchestrator_mutation.py::test_mutmut_not_installed_raises",
         "tests/test_orchestrator_mutation.py::test_unparsable_stats_raise_clear_error",
@@ -2303,7 +2320,9 @@
       "docstring": "",
       "callees": [
         "Path",
+        "Path(p).is_relative_to",
         "RuntimeError",
+        "any",
         "found.values",
         "is_test_path",
         "make_tests.IGNORE",
@@ -2312,7 +2331,6 @@
         "mutmut_source_paths",
         "mutmut_stats",
         "p.endswith",
-        "p.startswith",
         "run",
         "self._survivors",
         "set",
@@ -2329,7 +2347,7 @@
       "name": "LocalPorts._survivors",
       "kind": "method",
       "path": "orchestrator/ports.py",
-      "line": 350,
+      "line": 351,
       "signature": "_survivors(self, mutmut, copy)",
       "args": [
         {
@@ -2365,7 +2383,7 @@
       "name": "LocalPorts.start_branch",
       "kind": "method",
       "path": "orchestrator/ports.py",
-      "line": 359,
+      "line": 360,
       "signature": "start_branch(self, project, name)",
       "args": [
         {
@@ -2400,7 +2418,7 @@
       "name": "LocalPorts.changed_paths",
       "kind": "method",
       "path": "orchestrator/ports.py",
-      "line": 365,
+      "line": 366,
       "signature": "changed_paths(self, project)",
       "args": [
         {
@@ -2437,7 +2455,7 @@
       "name": "LocalPorts.snapshot",
       "kind": "method",
       "path": "orchestrator/ports.py",
-      "line": 371,
+      "line": 372,
       "signature": "snapshot(self, project)",
       "args": [
         {
@@ -2472,7 +2490,7 @@
       "name": "LocalPorts.branch_diff",
       "kind": "method",
       "path": "orchestrator/ports.py",
-      "line": 378,
+      "line": 379,
       "signature": "branch_diff(self, project, branch)",
       "args": [
         {
@@ -2514,7 +2532,7 @@
       "name": "LocalPorts.commit",
       "kind": "method",
       "path": "orchestrator/ports.py",
-      "line": 387,
+      "line": 388,
       "signature": "commit(self, project, message, paths)",
       "args": [
         {
@@ -2548,7 +2566,7 @@
       "name": "LocalPorts.open_pr",
       "kind": "method",
       "path": "orchestrator/ports.py",
-      "line": 391,
+      "line": 392,
       "signature": "open_pr(self, project, branch, task)",
       "args": [
         {
@@ -2586,7 +2604,7 @@
       "name": "LocalPorts.pr_status",
       "kind": "method",
       "path": "orchestrator/ports.py",
-      "line": 402,
+      "line": 403,
       "signature": "pr_status(self, project, branch)",
       "args": [
         {
@@ -3756,6 +3774,8 @@
         "tests/test_orchestrator_cli.py::test_the_process_arguments_are_checked_too",
         "tests/test_orchestrator_cli.py::test_start_and_status_forms_are_accepted",
         "tests/test_orchestrator_cli.py::test_resume_and_retry_forms_reach_the_thread",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_after_each_command",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_when_an_agent_fails",
         "tests/test_orchestrator_logs.py::call",
         "tests/test_orchestrator_logs.py::test_debug_log_traces_a_thread",
         "tests/test_orchestrator_logs.py::test_questions_and_answers_are_logged",
@@ -4096,6 +4116,8 @@
         "tests/test_orchestrator_cli.py::test_the_process_arguments_are_checked_too",
         "tests/test_orchestrator_cli.py::test_start_and_status_forms_are_accepted",
         "tests/test_orchestrator_cli.py::test_resume_and_retry_forms_reach_the_thread",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_after_each_command",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_when_an_agent_fails",
         "tests/test_orchestrator_logs.py::call",
         "tests/test_orchestrator_logs.py::test_debug_log_traces_a_thread",
         "tests/test_orchestrator_logs.py::test_questions_and_answers_are_logged",
@@ -4273,6 +4295,7 @@
         "tests/test_orchestrator_mutation.py::test_no_changed_source_files_scores_one_without_running_mutmut",
         "tests/test_orchestrator_mutation.py::test_runs_in_a_copy_with_globs_and_timeout",
         "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs",
+        "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
         "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises",
         "tests/test_orchestrator_mutation.py::test_mutmut_not_installed_raises",
         "tests/test_orchestrator_mutation.py::test_unparsable_stats_raise_clear_error",
@@ -5062,6 +5085,8 @@
         "tests/test_orchestrator_cli.py::test_the_process_arguments_are_checked_too",
         "tests/test_orchestrator_cli.py::test_start_and_status_forms_are_accepted",
         "tests/test_orchestrator_cli.py::test_resume_and_retry_forms_reach_the_thread",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_after_each_command",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_when_an_agent_fails",
         "tests/test_orchestrator_logs.py::call",
         "tests/test_orchestrator_logs.py::test_debug_log_traces_a_thread",
         "tests/test_orchestrator_logs.py::test_questions_and_answers_are_logged",
@@ -5958,6 +5983,8 @@
         "tests/test_orchestrator_cli.py::test_the_process_arguments_are_checked_too",
         "tests/test_orchestrator_cli.py::test_start_and_status_forms_are_accepted",
         "tests/test_orchestrator_cli.py::test_resume_and_retry_forms_reach_the_thread",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_after_each_command",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_when_an_agent_fails",
         "tests/test_orchestrator_logs.py::call",
         "tests/test_orchestrator_logs.py::test_debug_log_traces_a_thread",
         "tests/test_orchestrator_logs.py::test_questions_and_answers_are_logged",
@@ -8032,6 +8059,8 @@
         "tests/test_orchestrator_cli.py::test_the_process_arguments_are_checked_too",
         "tests/test_orchestrator_cli.py::test_start_and_status_forms_are_accepted",
         "tests/test_orchestrator_cli.py::test_resume_and_retry_forms_reach_the_thread",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_after_each_command",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_when_an_agent_fails",
         "tests/test_orchestrator_graph.py::test_happy_path_single_task_done",
         "tests/test_orchestrator_graph.py::test_po_questions_loop_until_spec",
         "tests/test_orchestrator_graph.py::test_reply_without_an_answer_asks_the_questions_again",
@@ -8081,6 +8110,10 @@
         "tests/test_orchestrator_graph.py::test_tasks_run_in_id_order_whatever_the_reply_order",
         "tests/test_orchestrator_graph.py::test_each_branch_commits_only_uncommitted_docs",
         "tests/test_orchestrator_graph.py::test_several_defects_get_consecutive_ids",
+        "tests/test_orchestrator_graph.py::test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa",
+        "tests/test_orchestrator_graph.py::test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa",
+        "tests/test_orchestrator_graph.py::test_saved_defect_free_acceptance_with_no_tasks_finishes",
+        "tests/test_orchestrator_graph.py::test_defect_ids_follow_the_highest_task_and_preserve_dependencies",
         "tests/test_orchestrator_graph.py::test_mutation_runs_on_sources_of_every_code_commit",
         "tests/test_orchestrator_graph.py::test_developer_gets_the_report_of_a_failing_mutation_test",
         "tests/test_orchestrator_graph.py::test_po_gets_the_request_and_all_earlier_answers",
@@ -8199,6 +8232,7 @@
         "tests/test_orchestrator_mutation.py::test_no_changed_source_files_scores_one_without_running_mutmut",
         "tests/test_orchestrator_mutation.py::test_runs_in_a_copy_with_globs_and_timeout",
         "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs",
+        "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
         "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises",
         "tests/test_orchestrator_mutation.py::test_mutmut_not_installed_raises",
         "tests/test_orchestrator_mutation.py::test_unparsable_stats_raise_clear_error",
@@ -8355,6 +8389,7 @@
         "tests/test_orchestrator_graph.py::test_tasks_run_in_id_order_whatever_the_reply_order",
         "tests/test_orchestrator_graph.py::test_each_branch_commits_only_uncommitted_docs",
         "tests/test_orchestrator_graph.py::test_several_defects_get_consecutive_ids",
+        "tests/test_orchestrator_graph.py::test_defect_ids_follow_the_highest_task_and_preserve_dependencies",
         "tests/test_orchestrator_graph.py::test_mutation_runs_on_sources_of_every_code_commit",
         "tests/test_orchestrator_graph.py::test_developer_gets_the_report_of_a_failing_mutation_test",
         "tests/test_orchestrator_graph.py::test_po_gets_the_request_and_all_earlier_answers",
@@ -8387,6 +8422,7 @@
         "tests/test_orchestrator_replies.py::test_returned_path_must_be_a_file_in_the_project",
         "tests/test_orchestrator_workspace.py::test_start_branch_on_real_repo_with_local_origin",
         "tests/test_orchestrator_workspace.py::git",
+        "tests/test_project_setup.py::test_install_upgrades_pip_then_installs_project_and_dev_group",
         "tests/test_role_evals.py::other_repo",
         "tests/test_role_evals.py::test_eval_context_matches_what_the_graph_passes"
       ]
@@ -8442,6 +8478,7 @@
         "tests/test_orchestrator_mutation.py::test_no_changed_source_files_scores_one_without_running_mutmut",
         "tests/test_orchestrator_mutation.py::test_runs_in_a_copy_with_globs_and_timeout",
         "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs",
+        "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
         "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises",
         "tests/test_orchestrator_mutation.py::test_mutmut_not_installed_raises",
         "tests/test_orchestrator_mutation.py::test_unparsable_stats_raise_clear_error",
@@ -9436,7 +9473,7 @@
       "name": "call",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 11,
+      "line": 12,
       "signature": "call(capsys)",
       "args": [
         {
@@ -9480,7 +9517,7 @@
       "name": "test_cli_start_resume_status",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 16,
+      "line": 17,
       "signature": "test_cli_start_resume_status(tmp_path, monkeypatch, capsys)",
       "args": [
         {
@@ -9512,7 +9549,7 @@
       "name": "test_cli_answer",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 36,
+      "line": 37,
       "signature": "test_cli_answer(tmp_path, monkeypatch, capsys)",
       "args": [
         {
@@ -9544,7 +9581,7 @@
       "name": "refused",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 45,
+      "line": 46,
       "signature": "refused(capsys, ports, thread, words, message)",
       "args": [
         {
@@ -9589,7 +9626,7 @@
       "name": "start",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 55,
+      "line": 56,
       "signature": "start(capsys, monkeypatch, tmp_path, ports)",
       "args": [
         {
@@ -9632,7 +9669,7 @@
       "name": "test_resume_refuses_a_word_the_gate_does_not_take",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 66,
+      "line": 67,
       "signature": "test_resume_refuses_a_word_the_gate_does_not_take(tmp_path, monkeypatch, capsys, words, message)",
       "args": [
         {
@@ -9672,7 +9709,7 @@
       "name": "test_resume_at_questions_takes_only_answer",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 76,
+      "line": 77,
       "signature": "test_resume_at_questions_takes_only_answer(tmp_path, monkeypatch, capsys, words)",
       "args": [
         {
@@ -9709,7 +9746,7 @@
       "name": "test_resume_without_word_or_answer_text_is_refused",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 85,
+      "line": 86,
       "signature": "test_resume_without_word_or_answer_text_is_refused(tmp_path, monkeypatch, capsys, asked, words)",
       "args": [
         {
@@ -9749,7 +9786,7 @@
       "name": "test_resume_at_merge_takes_only_accept",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 94,
+      "line": 95,
       "signature": "test_resume_at_merge_takes_only_accept(tmp_path, monkeypatch, capsys, words)",
       "args": [
         {
@@ -9786,7 +9823,7 @@
       "name": "test_resume_refuses_extra_words_and_a_blank_answer",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 113,
+      "line": 114,
       "signature": "test_resume_refuses_extra_words_and_a_blank_answer(tmp_path, monkeypatch, capsys, asked, words)",
       "args": [
         {
@@ -9826,7 +9863,7 @@
       "name": "test_refusal_takes_the_words_from_the_waiting_gate",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 125,
+      "line": 126,
       "signature": "test_refusal_takes_the_words_from_the_waiting_gate(reply, message)",
       "args": [
         {
@@ -9852,7 +9889,7 @@
       "name": "test_resume_rework_keeps_every_comment_word",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 131,
+      "line": 132,
       "signature": "test_resume_rework_keeps_every_comment_word(tmp_path, monkeypatch, capsys)",
       "args": [
         {
@@ -9882,7 +9919,7 @@
       "name": "test_resume_rework_needs_no_comment",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 138,
+      "line": 139,
       "signature": "test_resume_rework_needs_no_comment(tmp_path, monkeypatch, capsys)",
       "args": [
         {
@@ -9912,7 +9949,7 @@
       "name": "test_claude_command_is_restricted",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 145,
+      "line": 146,
       "signature": "test_claude_command_is_restricted(tmp_path)",
       "args": [
         {
@@ -9934,7 +9971,7 @@
       "name": "test_anything_but_usage_is_rejected_before_any_file",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 182,
+      "line": 183,
       "signature": "test_anything_but_usage_is_rejected_before_any_file(tmp_path, monkeypatch, capsys, argv)",
       "args": [
         {
@@ -9973,7 +10010,7 @@
       "name": "test_the_process_arguments_are_checked_too",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 192,
+      "line": 193,
       "signature": "test_the_process_arguments_are_checked_too(tmp_path, monkeypatch, capsys)",
       "args": [
         {
@@ -10006,7 +10043,7 @@
       "name": "test_start_and_status_forms_are_accepted",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 206,
+      "line": 207,
       "signature": "test_start_and_status_forms_are_accepted(tmp_path, monkeypatch, capsys, argv)",
       "args": [
         {
@@ -10045,7 +10082,7 @@
       "name": "test_resume_and_retry_forms_reach_the_thread",
       "kind": "function",
       "path": "tests/test_orchestrator_cli.py",
-      "line": 224,
+      "line": 225,
       "signature": "test_resume_and_retry_forms_reach_the_thread(tmp_path, monkeypatch, capsys, argv)",
       "args": [
         {
@@ -10073,6 +10110,107 @@
         "main",
         "monkeypatch.setenv",
         "pytest.mark.parametrize",
+        "str"
+      ],
+      "callers": []
+    },
+    "tests/test_orchestrator_cli.py::sqlite_connections": {
+      "id": "tests/test_orchestrator_cli.py::sqlite_connections",
+      "name": "sqlite_connections",
+      "kind": "function",
+      "path": "tests/test_orchestrator_cli.py",
+      "line": 233,
+      "signature": "sqlite_connections(monkeypatch)",
+      "args": [
+        {
+          "name": "monkeypatch",
+          "type": null
+        }
+      ],
+      "return_type": null,
+      "docstring": "",
+      "callees": [
+        "connect",
+        "connections.append",
+        "monkeypatch.setattr"
+      ],
+      "callers": []
+    },
+    "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_after_each_command": {
+      "id": "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_after_each_command",
+      "name": "test_cli_closes_sqlite_after_each_command",
+      "kind": "function",
+      "path": "tests/test_orchestrator_cli.py",
+      "line": 251,
+      "signature": "test_cli_closes_sqlite_after_each_command(tmp_path, monkeypatch, sqlite_connections, argv, code)",
+      "args": [
+        {
+          "name": "tmp_path",
+          "type": null
+        },
+        {
+          "name": "monkeypatch",
+          "type": null
+        },
+        {
+          "name": "sqlite_connections",
+          "type": null
+        },
+        {
+          "name": "argv",
+          "type": null
+        },
+        {
+          "name": "code",
+          "type": null
+        }
+      ],
+      "return_type": null,
+      "docstring": "",
+      "callees": [
+        "FakePorts",
+        "len",
+        "main",
+        "monkeypatch.setenv",
+        "pytest.mark.parametrize",
+        "pytest.raises",
+        "sqlite_connections[0].execute",
+        "str"
+      ],
+      "callers": []
+    },
+    "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_when_an_agent_fails": {
+      "id": "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_when_an_agent_fails",
+      "name": "test_cli_closes_sqlite_when_an_agent_fails",
+      "kind": "function",
+      "path": "tests/test_orchestrator_cli.py",
+      "line": 260,
+      "signature": "test_cli_closes_sqlite_when_an_agent_fails(tmp_path, monkeypatch, sqlite_connections)",
+      "args": [
+        {
+          "name": "tmp_path",
+          "type": null
+        },
+        {
+          "name": "monkeypatch",
+          "type": null
+        },
+        {
+          "name": "sqlite_connections",
+          "type": null
+        }
+      ],
+      "return_type": null,
+      "docstring": "",
+      "callees": [
+        "FakePorts",
+        "RuntimeError",
+        "len",
+        "main",
+        "monkeypatch.setattr",
+        "monkeypatch.setenv",
+        "pytest.raises",
+        "sqlite_connections[0].execute",
         "str"
       ],
       "callers": []
@@ -10109,6 +10247,7 @@
         "tests/test_orchestrator_graph.py::test_defect_task_files_are_committed_on_their_branch",
         "tests/test_orchestrator_graph.py::test_tasks_run_in_id_order_whatever_the_reply_order",
         "tests/test_orchestrator_graph.py::defects",
+        "tests/test_orchestrator_graph.py::test_defect_ids_follow_the_highest_task_and_preserve_dependencies",
         "tests/test_orchestrator_graph.py::test_mutation_runs_on_sources_of_every_code_commit",
         "tests/test_orchestrator_graph.py::test_gate_payloads_show_task_branch_and_check_report",
         "tests/test_orchestrator_graph.py::test_blocked_escalation_names_the_blocked_tasks",
@@ -10315,6 +10454,7 @@
         "tests/test_orchestrator_graph.py::test_tasks_run_in_id_order_whatever_the_reply_order",
         "tests/test_orchestrator_graph.py::test_each_branch_commits_only_uncommitted_docs",
         "tests/test_orchestrator_graph.py::test_several_defects_get_consecutive_ids",
+        "tests/test_orchestrator_graph.py::test_defect_ids_follow_the_highest_task_and_preserve_dependencies",
         "tests/test_orchestrator_graph.py::test_mutation_runs_on_sources_of_every_code_commit",
         "tests/test_orchestrator_graph.py::test_developer_gets_the_report_of_a_failing_mutation_test",
         "tests/test_orchestrator_graph.py::test_po_gets_the_request_and_all_earlier_answers",
@@ -10347,6 +10487,7 @@
         "tests/test_orchestrator_replies.py::test_returned_path_must_be_a_file_in_the_project",
         "tests/test_orchestrator_workspace.py::test_start_branch_on_real_repo_with_local_origin",
         "tests/test_orchestrator_workspace.py::git",
+        "tests/test_project_setup.py::test_install_upgrades_pip_then_installs_project_and_dev_group",
         "tests/test_role_evals.py::other_repo",
         "tests/test_role_evals.py::test_eval_context_matches_what_the_graph_passes"
       ]
@@ -10402,6 +10543,8 @@
         "tests/test_orchestrator_graph.py::test_survivors_are_fetched_only_when_below_threshold",
         "tests/test_orchestrator_graph.py::test_rework_at_each_gate_reruns_that_stage_without_attempt_cost",
         "tests/test_orchestrator_graph.py::test_mutation_score_at_threshold_passes",
+        "tests/test_orchestrator_graph.py::test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa",
+        "tests/test_orchestrator_graph.py::test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa",
         "tests/test_orchestrator_graph.py::test_a_word_the_merge_gate_does_not_take_waits_again_without_polling",
         "tests/test_orchestrator_graph.py::test_accept_at_the_questions_gate_waits_again",
         "tests/test_orchestrator_graph.py::test_reviewer_changing_a_file_stops_the_run",
@@ -11301,6 +11444,9 @@
       "callers": [
         "tests/test_orchestrator_graph.py::test_each_branch_commits_only_uncommitted_docs",
         "tests/test_orchestrator_graph.py::test_several_defects_get_consecutive_ids",
+        "tests/test_orchestrator_graph.py::test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa",
+        "tests/test_orchestrator_graph.py::test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa",
+        "tests/test_orchestrator_graph.py::test_saved_defect_free_acceptance_with_no_tasks_finishes",
         "tests/test_role_evals.py::test_qa_acceptance_case_passes_when_the_defect_becomes_a_bug_task",
         "tests/test_role_evals.py::test_qa_acceptance_case_fails_on_bad_work",
         "tests/test_role_evals.py::test_qa_acceptance_case_fails_on_wrong_defect_tasks"
@@ -11340,12 +11486,109 @@
       ],
       "callers": []
     },
+    "tests/test_orchestrator_graph.py::test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa": {
+      "id": "tests/test_orchestrator_graph.py::test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa",
+      "name": "test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa",
+      "kind": "function",
+      "path": "tests/test_orchestrator_graph.py",
+      "line": 629,
+      "signature": "test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa(paths)",
+      "args": [
+        {
+          "name": "paths",
+          "type": null
+        }
+      ],
+      "return_type": null,
+      "docstring": "",
+      "callees": [
+        "Command",
+        "FakePorts",
+        "InMemorySaver",
+        "build_graph",
+        "count",
+        "defects",
+        "graph.get_state",
+        "graph.invoke",
+        "pytest.mark.parametrize",
+        "pytest.raises",
+        "str"
+      ],
+      "callers": []
+    },
+    "tests/test_orchestrator_graph.py::test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa": {
+      "id": "tests/test_orchestrator_graph.py::test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa",
+      "name": "test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa",
+      "kind": "function",
+      "path": "tests/test_orchestrator_graph.py",
+      "line": 654,
+      "signature": "test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa(path)",
+      "args": [
+        {
+          "name": "path",
+          "type": null
+        }
+      ],
+      "return_type": null,
+      "docstring": "",
+      "callees": [
+        "Command",
+        "FakePorts",
+        "InMemorySaver",
+        "build_graph",
+        "count",
+        "defects",
+        "graph.get_state",
+        "graph.invoke",
+        "graph.update_state",
+        "pytest.mark.parametrize"
+      ],
+      "callers": []
+    },
+    "tests/test_orchestrator_graph.py::test_saved_defect_free_acceptance_with_no_tasks_finishes": {
+      "id": "tests/test_orchestrator_graph.py::test_saved_defect_free_acceptance_with_no_tasks_finishes",
+      "name": "test_saved_defect_free_acceptance_with_no_tasks_finishes",
+      "kind": "function",
+      "path": "tests/test_orchestrator_graph.py",
+      "line": 676,
+      "signature": "test_saved_defect_free_acceptance_with_no_tasks_finishes()",
+      "args": [],
+      "return_type": null,
+      "docstring": "",
+      "callees": [
+        "Command",
+        "FakePorts",
+        "InMemorySaver",
+        "build_graph",
+        "defects",
+        "graph.invoke",
+        "graph.update_state"
+      ],
+      "callers": []
+    },
+    "tests/test_orchestrator_graph.py::test_defect_ids_follow_the_highest_task_and_preserve_dependencies": {
+      "id": "tests/test_orchestrator_graph.py::test_defect_ids_follow_the_highest_task_and_preserve_dependencies",
+      "name": "test_defect_ids_follow_the_highest_task_and_preserve_dependencies",
+      "kind": "function",
+      "path": "tests/test_orchestrator_graph.py",
+      "line": 687,
+      "signature": "test_defect_ids_follow_the_highest_task_and_preserve_dependencies()",
+      "args": [],
+      "return_type": null,
+      "docstring": "",
+      "callees": [
+        "FakePorts",
+        "reply",
+        "run"
+      ],
+      "callers": []
+    },
     "tests/test_orchestrator_graph.py::test_mutation_runs_on_sources_of_every_code_commit": {
       "id": "tests/test_orchestrator_graph.py::test_mutation_runs_on_sources_of_every_code_commit",
       "name": "test_mutation_runs_on_sources_of_every_code_commit",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 622,
+      "line": 699,
       "signature": "test_mutation_runs_on_sources_of_every_code_commit()",
       "args": [],
       "return_type": null,
@@ -11362,7 +11605,7 @@
       "name": "test_developer_gets_the_report_of_a_failing_mutation_test",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 631,
+      "line": 708,
       "signature": "test_developer_gets_the_report_of_a_failing_mutation_test()",
       "args": [],
       "return_type": null,
@@ -11378,7 +11621,7 @@
       "name": "test_po_gets_the_request_and_all_earlier_answers",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 638,
+      "line": 715,
       "signature": "test_po_gets_the_request_and_all_earlier_answers()",
       "args": [],
       "return_type": null,
@@ -11395,7 +11638,7 @@
       "name": "test_gate_payloads_show_task_branch_and_check_report",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 647,
+      "line": 724,
       "signature": "test_gate_payloads_show_task_branch_and_check_report()",
       "args": [],
       "return_type": null,
@@ -11412,7 +11655,7 @@
       "name": "test_questions_and_merge_payloads_show_questions_and_pr",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 664,
+      "line": 741,
       "signature": "test_questions_and_merge_payloads_show_questions_and_pr()",
       "args": [],
       "return_type": null,
@@ -11429,7 +11672,7 @@
       "name": "test_every_gate_payload_lists_the_words_it_takes",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 674,
+      "line": 751,
       "signature": "test_every_gate_payload_lists_the_words_it_takes()",
       "args": [],
       "return_type": null,
@@ -11446,7 +11689,7 @@
       "name": "test_a_word_the_merge_gate_does_not_take_waits_again_without_polling",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 686,
+      "line": 763,
       "signature": "test_a_word_the_merge_gate_does_not_take_waits_again_without_polling(word)",
       "args": [
         {
@@ -11470,7 +11713,7 @@
       "name": "test_accept_at_the_questions_gate_waits_again",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 695,
+      "line": 772,
       "signature": "test_accept_at_the_questions_gate_waits_again()",
       "args": [],
       "return_type": null,
@@ -11489,7 +11732,7 @@
       "name": "test_red_ci_and_closed_pr_name_the_pr",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 702,
+      "line": 779,
       "signature": "test_red_ci_and_closed_pr_name_the_pr()",
       "args": [],
       "return_type": null,
@@ -11505,7 +11748,7 @@
       "name": "test_blocked_escalation_names_the_blocked_tasks",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 710,
+      "line": 787,
       "signature": "test_blocked_escalation_names_the_blocked_tasks()",
       "args": [],
       "return_type": null,
@@ -11522,7 +11765,7 @@
       "name": "test_tokens_are_kept_when_the_run_escalates",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 728,
+      "line": 805,
       "signature": "test_tokens_are_kept_when_the_run_escalates(script, stage, tokens)",
       "args": [
         {
@@ -11553,7 +11796,7 @@
       "name": "test_agents_get_the_project_spec_and_tasks",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 734,
+      "line": 811,
       "signature": "test_agents_get_the_project_spec_and_tasks()",
       "args": [],
       "return_type": null,
@@ -11571,7 +11814,7 @@
       "name": "recording",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 755,
+      "line": 832,
       "signature": "recording(name)",
       "args": [
         {
@@ -11595,7 +11838,7 @@
       "name": "test_ports_get_the_project_branch_and_current_task",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 769,
+      "line": 846,
       "signature": "test_ports_get_the_project_branch_and_current_task()",
       "args": [],
       "return_type": null,
@@ -11614,7 +11857,7 @@
       "name": "test_bad_path_error_names_the_role_stage_and_reply",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 782,
+      "line": 859,
       "signature": "test_bad_path_error_names_the_role_stage_and_reply()",
       "args": [],
       "return_type": null,
@@ -11632,7 +11875,7 @@
       "name": "test_po_spec_changing_another_file_stops_the_run",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 797,
+      "line": 874,
       "signature": "test_po_spec_changing_another_file_stops_the_run(stray)",
       "args": [
         {
@@ -11654,7 +11897,7 @@
       "name": "test_po_asking_questions_may_not_change_files_either",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 806,
+      "line": 883,
       "signature": "test_po_asking_questions_may_not_change_files_either()",
       "args": [],
       "return_type": null,
@@ -11671,7 +11914,7 @@
       "name": "test_po_tasks_changing_another_file_stops_the_run",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 812,
+      "line": 889,
       "signature": "test_po_tasks_changing_another_file_stops_the_run()",
       "args": [],
       "return_type": null,
@@ -11687,7 +11930,7 @@
       "name": "test_po_may_change_the_spec_and_task_files",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 820,
+      "line": 897,
       "signature": "test_po_may_change_the_spec_and_task_files()",
       "args": [],
       "return_type": null,
@@ -11703,7 +11946,7 @@
       "name": "test_reviewer_changing_a_file_stops_the_run",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 830,
+      "line": 907,
       "signature": "test_reviewer_changing_a_file_stops_the_run(review)",
       "args": [
         {
@@ -11732,7 +11975,7 @@
       "name": "test_reviewer_gets_the_code_report_score_and_branch_diff",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 845,
+      "line": 922,
       "signature": "test_reviewer_gets_the_code_report_score_and_branch_diff()",
       "args": [],
       "return_type": null,
@@ -11749,7 +11992,7 @@
       "name": "test_reviewer_gets_the_check_report_that_follows_the_mutation_tests",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 857,
+      "line": 934,
       "signature": "test_reviewer_gets_the_check_report_that_follows_the_mutation_tests()",
       "args": [],
       "return_type": null,
@@ -11765,7 +12008,7 @@
       "name": "test_reviewer_gets_the_report_of_the_latest_code_after_a_blocking_review",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 864,
+      "line": 941,
       "signature": "test_reviewer_gets_the_report_of_the_latest_code_after_a_blocking_review()",
       "args": [],
       "return_type": null,
@@ -11782,7 +12025,7 @@
       "name": "test_files_that_were_there_before_do_not_stop_a_run",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 878,
+      "line": 955,
       "signature": "test_files_that_were_there_before_do_not_stop_a_run()",
       "args": [],
       "return_type": null,
@@ -11798,7 +12041,7 @@
       "name": "test_changing_a_file_that_was_already_there_stops_the_run",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 886,
+      "line": 963,
       "signature": "test_changing_a_file_that_was_already_there_stops_the_run(role, write)",
       "args": [
         {
@@ -11825,7 +12068,7 @@
       "name": "retry_after_bad_reply",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 894,
+      "line": 971,
       "signature": "retry_after_bad_reply(ports)",
       "args": [
         {
@@ -11853,7 +12096,7 @@
       "name": "test_retry_does_not_absorb_the_writes_of_the_failed_attempt",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 909,
+      "line": 986,
       "signature": "test_retry_does_not_absorb_the_writes_of_the_failed_attempt(role, stage)",
       "args": [
         {
@@ -11880,7 +12123,7 @@
       "name": "test_a_thread_saved_without_a_baseline_still_runs_the_stage",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 921,
+      "line": 998,
       "signature": "test_a_thread_saved_without_a_baseline_still_runs_the_stage(node)",
       "args": [
         {
@@ -11906,7 +12149,7 @@
       "name": "test_deleting_or_restoring_a_committed_file_stops_the_run",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 935,
+      "line": 1012,
       "signature": "test_deleting_or_restoring_a_committed_file_stops_the_run(role, tree, write)",
       "args": [
         {
@@ -11936,7 +12179,7 @@
       "name": "test_the_snapshots_are_of_the_project",
       "kind": "function",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 941,
+      "line": 1018,
       "signature": "test_the_snapshots_are_of_the_project()",
       "args": [],
       "return_type": null,
@@ -11974,6 +12217,8 @@
         "tests/test_orchestrator_cli.py::test_the_process_arguments_are_checked_too",
         "tests/test_orchestrator_cli.py::test_start_and_status_forms_are_accepted",
         "tests/test_orchestrator_cli.py::test_resume_and_retry_forms_reach_the_thread",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_after_each_command",
+        "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_when_an_agent_fails",
         "tests/test_orchestrator_graph.py::test_happy_path_single_task_done",
         "tests/test_orchestrator_graph.py::test_po_questions_loop_until_spec",
         "tests/test_orchestrator_graph.py::test_reply_without_an_answer_asks_the_questions_again",
@@ -12023,6 +12268,10 @@
         "tests/test_orchestrator_graph.py::test_tasks_run_in_id_order_whatever_the_reply_order",
         "tests/test_orchestrator_graph.py::test_each_branch_commits_only_uncommitted_docs",
         "tests/test_orchestrator_graph.py::test_several_defects_get_consecutive_ids",
+        "tests/test_orchestrator_graph.py::test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa",
+        "tests/test_orchestrator_graph.py::test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa",
+        "tests/test_orchestrator_graph.py::test_saved_defect_free_acceptance_with_no_tasks_finishes",
+        "tests/test_orchestrator_graph.py::test_defect_ids_follow_the_highest_task_and_preserve_dependencies",
         "tests/test_orchestrator_graph.py::test_mutation_runs_on_sources_of_every_code_commit",
         "tests/test_orchestrator_graph.py::test_developer_gets_the_report_of_a_failing_mutation_test",
         "tests/test_orchestrator_graph.py::test_po_gets_the_request_and_all_earlier_answers",
@@ -12415,6 +12664,7 @@
         "tests/test_orchestrator_mutation.py::test_no_changed_source_files_scores_one_without_running_mutmut",
         "tests/test_orchestrator_mutation.py::test_runs_in_a_copy_with_globs_and_timeout",
         "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs",
+        "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
         "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises",
         "tests/test_orchestrator_mutation.py::test_mutmut_not_installed_raises",
         "tests/test_orchestrator_mutation.py::test_unparsable_stats_raise_clear_error",
@@ -12673,7 +12923,7 @@
       "name": "RecordingPorts",
       "kind": "class",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 747,
+      "line": 824,
       "signature": "class RecordingPorts",
       "bases": [
         "FakePorts"
@@ -12689,7 +12939,7 @@
       "name": "RecordingPorts.__init__",
       "kind": "method",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 750,
+      "line": 827,
       "signature": "__init__(self)",
       "args": [
         {
@@ -12775,7 +13025,7 @@
       "name": "BLOCKING",
       "kind": "type_alias",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 717,
+      "line": 794,
       "signature": "type_alias BLOCKING",
       "args": [],
       "docstring": "",
@@ -12787,7 +13037,7 @@
       "name": "PROJECT_PORTS",
       "kind": "type_alias",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 762,
+      "line": 839,
       "signature": "type_alias PROJECT_PORTS",
       "args": [],
       "docstring": "",
@@ -12799,7 +13049,7 @@
       "name": "TASK_FILE",
       "kind": "type_alias",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 792,
+      "line": 869,
       "signature": "type_alias TASK_FILE",
       "args": [],
       "docstring": "",
@@ -12811,7 +13061,7 @@
       "name": "LEFTOVERS",
       "kind": "type_alias",
       "path": "tests/test_orchestrator_graph.py",
-      "line": 875,
+      "line": 952,
       "signature": "type_alias LEFTOVERS",
       "args": [],
       "docstring": "",
@@ -12848,6 +13098,7 @@
         "tests/test_orchestrator_graph.py::test_defect_task_files_are_committed_on_their_branch",
         "tests/test_orchestrator_graph.py::test_tasks_run_in_id_order_whatever_the_reply_order",
         "tests/test_orchestrator_graph.py::defects",
+        "tests/test_orchestrator_graph.py::test_defect_ids_follow_the_highest_task_and_preserve_dependencies",
         "tests/test_orchestrator_graph.py::test_mutation_runs_on_sources_of_every_code_commit",
         "tests/test_orchestrator_graph.py::test_gate_payloads_show_task_branch_and_check_report",
         "tests/test_orchestrator_graph.py::test_blocked_escalation_names_the_blocked_tasks",
@@ -14240,6 +14491,7 @@
         "tests/test_orchestrator_mutation.py::test_no_changed_source_files_scores_one_without_running_mutmut",
         "tests/test_orchestrator_mutation.py::test_runs_in_a_copy_with_globs_and_timeout",
         "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs",
+        "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
         "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises",
         "tests/test_orchestrator_mutation.py::test_mutmut_not_installed_raises",
         "tests/test_orchestrator_mutation.py::test_unparsable_stats_raise_clear_error",
@@ -14278,6 +14530,7 @@
         "tests/test_orchestrator_mutation.py::test_no_changed_source_files_scores_one_without_running_mutmut",
         "tests/test_orchestrator_mutation.py::test_runs_in_a_copy_with_globs_and_timeout",
         "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs",
+        "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
         "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises",
         "tests/test_orchestrator_mutation.py::test_survivors_from_results_and_show",
         "tests/test_orchestrator_mutation.py::test_segfault_and_interrupted_count_against_the_score",
@@ -14313,6 +14566,7 @@
         "tests/test_orchestrator_mutation.py::test_no_changed_source_files_scores_one_without_running_mutmut",
         "tests/test_orchestrator_mutation.py::test_runs_in_a_copy_with_globs_and_timeout",
         "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs",
+        "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
         "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises",
         "tests/test_orchestrator_mutation.py::test_mutmut_not_installed_raises",
         "tests/test_orchestrator_mutation.py::test_unparsable_stats_raise_clear_error",
@@ -14562,12 +14816,52 @@
       ],
       "callers": []
     },
+    "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths": {
+      "id": "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
+      "name": "test_source_paths_match_whole_paths",
+      "kind": "function",
+      "path": "tests/test_orchestrator_mutation.py",
+      "line": 130,
+      "signature": "test_source_paths_match_whole_paths(tmp_path, fake, configured, outside)",
+      "args": [
+        {
+          "name": "tmp_path",
+          "type": null
+        },
+        {
+          "name": "fake",
+          "type": null
+        },
+        {
+          "name": "configured",
+          "type": null
+        },
+        {
+          "name": "outside",
+          "type": null
+        }
+      ],
+      "return_type": null,
+      "docstring": "",
+      "callees": [
+        "CONFIG.replace",
+        "LocalPorts",
+        "LocalPorts().mutation_score",
+        "fake",
+        "make_project",
+        "pytest.mark.parametrize",
+        "runner.mutmut",
+        "stats",
+        "str"
+      ],
+      "callers": []
+    },
     "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises": {
       "id": "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises",
       "name": "test_missing_mutmut_config_raises",
       "kind": "function",
       "path": "tests/test_orchestrator_mutation.py",
-      "line": 126,
+      "line": 138,
       "signature": "test_missing_mutmut_config_raises(tmp_path, fake)",
       "args": [
         {
@@ -14597,7 +14891,7 @@
       "name": "test_mutmut_not_installed_raises",
       "kind": "function",
       "path": "tests/test_orchestrator_mutation.py",
-      "line": 134,
+      "line": 146,
       "signature": "test_mutmut_not_installed_raises(tmp_path, fake)",
       "args": [
         {
@@ -14626,7 +14920,7 @@
       "name": "test_unparsable_stats_raise_clear_error",
       "kind": "function",
       "path": "tests/test_orchestrator_mutation.py",
-      "line": 140,
+      "line": 152,
       "signature": "test_unparsable_stats_raise_clear_error(tmp_path, fake)",
       "args": [
         {
@@ -14655,7 +14949,7 @@
       "name": "test_missing_stats_file_raises",
       "kind": "function",
       "path": "tests/test_orchestrator_mutation.py",
-      "line": 146,
+      "line": 158,
       "signature": "test_missing_stats_file_raises(tmp_path, fake)",
       "args": [
         {
@@ -14684,7 +14978,7 @@
       "name": "test_survivors_from_results_and_show",
       "kind": "function",
       "path": "tests/test_orchestrator_mutation.py",
-      "line": 152,
+      "line": 164,
       "signature": "test_survivors_from_results_and_show(tmp_path, fake)",
       "args": [
         {
@@ -14715,7 +15009,7 @@
       "name": "test_real_mutmut_on_a_project",
       "kind": "function",
       "path": "tests/test_orchestrator_mutation.py",
-      "line": 165,
+      "line": 177,
       "signature": "test_real_mutmut_on_a_project()",
       "args": [],
       "return_type": null,
@@ -14737,7 +15031,7 @@
       "name": "test_segfault_and_interrupted_count_against_the_score",
       "kind": "function",
       "path": "tests/test_orchestrator_mutation.py",
-      "line": 175,
+      "line": 187,
       "signature": "test_segfault_and_interrupted_count_against_the_score(tmp_path, fake)",
       "args": [
         {
@@ -14767,7 +15061,7 @@
       "name": "test_a_run_that_only_crashes_scores_zero",
       "kind": "function",
       "path": "tests/test_orchestrator_mutation.py",
-      "line": 181,
+      "line": 193,
       "signature": "test_a_run_that_only_crashes_scores_zero(tmp_path, fake, status)",
       "args": [
         {
@@ -14801,7 +15095,7 @@
       "name": "test_crashed_mutants_are_listed_as_survivors",
       "kind": "function",
       "path": "tests/test_orchestrator_mutation.py",
-      "line": 188,
+      "line": 200,
       "signature": "test_crashed_mutants_are_listed_as_survivors(tmp_path, fake, status, line)",
       "args": [
         {
@@ -14957,6 +15251,7 @@
       "callers": [
         "tests/test_orchestrator_mutation.py::test_runs_in_a_copy_with_globs_and_timeout",
         "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs",
+        "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
         "tests/test_orchestrator_mutation.py::test_survivors_from_results_and_show"
       ]
     },
@@ -15842,6 +16137,7 @@
         "tests/test_orchestrator_mutation.py::test_no_changed_source_files_scores_one_without_running_mutmut",
         "tests/test_orchestrator_mutation.py::test_runs_in_a_copy_with_globs_and_timeout",
         "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs",
+        "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths",
         "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises",
         "tests/test_orchestrator_mutation.py::test_mutmut_not_installed_raises",
         "tests/test_orchestrator_mutation.py::test_unparsable_stats_raise_clear_error",
@@ -16935,6 +17231,51 @@
       "callees": [],
       "callers": []
     },
+    "tests/test_project_setup.py::test_install_upgrades_pip_then_installs_project_and_dev_group": {
+      "id": "tests/test_project_setup.py::test_install_upgrades_pip_then_installs_project_and_dev_group",
+      "name": "test_install_upgrades_pip_then_installs_project_and_dev_group",
+      "kind": "function",
+      "path": "tests/test_project_setup.py",
+      "line": 11,
+      "signature": "test_install_upgrades_pip_then_installs_project_and_dev_group(tmp_path, inherited_bin)",
+      "args": [
+        {
+          "name": "tmp_path",
+          "type": null
+        },
+        {
+          "name": "inherited_bin",
+          "type": null
+        }
+      ],
+      "return_type": null,
+      "docstring": "",
+      "callees": [
+        "calls.read_text",
+        "calls.read_text().splitlines",
+        "pip.chmod",
+        "pip.write_text",
+        "pytest.mark.parametrize",
+        "python.chmod",
+        "python.write_text",
+        "str",
+        "subprocess.run",
+        "tools.mkdir"
+      ],
+      "callers": []
+    },
+    "tests/test_project_setup.py::REPO": {
+      "id": "tests/test_project_setup.py::REPO",
+      "name": "REPO",
+      "kind": "type_alias",
+      "path": "tests/test_project_setup.py",
+      "line": 7,
+      "signature": "type_alias REPO",
+      "args": [],
+      "docstring": "",
+      "callees": [],
+      "callers": []
+    },
     "tests/test_role_evals.py::isolated_environment": {
       "id": "tests/test_role_evals.py::isolated_environment",
       "name": "isolated_environment",
@@ -17992,6 +18333,9 @@
       "callers": [
         "tests/test_orchestrator_graph.py::test_each_branch_commits_only_uncommitted_docs",
         "tests/test_orchestrator_graph.py::test_several_defects_get_consecutive_ids",
+        "tests/test_orchestrator_graph.py::test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa",
+        "tests/test_orchestrator_graph.py::test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa",
+        "tests/test_orchestrator_graph.py::test_saved_defect_free_acceptance_with_no_tasks_finishes",
         "tests/test_role_evals.py::test_qa_acceptance_case_passes_when_the_defect_becomes_a_bug_task",
         "tests/test_role_evals.py::test_qa_acceptance_case_fails_on_bad_work",
         "tests/test_role_evals.py::test_qa_acceptance_case_fails_on_wrong_defect_tasks"
@@ -20406,7 +20750,8 @@
       "tests/test_orchestrator_graph.py::FakePorts.surviving_mutants"
     ],
     "REPO": [
-      "tests/test_graph_mutation.py::REPO"
+      "tests/test_graph_mutation.py::REPO",
+      "tests/test_project_setup.py::REPO"
     ],
     "test_reset_prints_budget": [
       "tests/test_make_tests.py::test_reset_prints_budget"
@@ -20582,6 +20927,15 @@
     "test_resume_and_retry_forms_reach_the_thread": [
       "tests/test_orchestrator_cli.py::test_resume_and_retry_forms_reach_the_thread"
     ],
+    "sqlite_connections": [
+      "tests/test_orchestrator_cli.py::sqlite_connections"
+    ],
+    "test_cli_closes_sqlite_after_each_command": [
+      "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_after_each_command"
+    ],
+    "test_cli_closes_sqlite_when_an_agent_fails": [
+      "tests/test_orchestrator_cli.py::test_cli_closes_sqlite_when_an_agent_fails"
+    ],
     "reply": [
       "tests/test_orchestrator_graph.py::reply",
       "tests/test_orchestrator_launch.py::reply"
@@ -20748,6 +21102,18 @@
     ],
     "test_several_defects_get_consecutive_ids": [
       "tests/test_orchestrator_graph.py::test_several_defects_get_consecutive_ids"
+    ],
+    "test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa": [
+      "tests/test_orchestrator_graph.py::test_bad_defect_numbers_leave_tasks_unchanged_and_retry_qa"
+    ],
+    "test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa": [
+      "tests/test_orchestrator_graph.py::test_saved_acceptance_gate_returns_bad_defect_numbers_to_qa"
+    ],
+    "test_saved_defect_free_acceptance_with_no_tasks_finishes": [
+      "tests/test_orchestrator_graph.py::test_saved_defect_free_acceptance_with_no_tasks_finishes"
+    ],
+    "test_defect_ids_follow_the_highest_task_and_preserve_dependencies": [
+      "tests/test_orchestrator_graph.py::test_defect_ids_follow_the_highest_task_and_preserve_dependencies"
     ],
     "test_mutation_runs_on_sources_of_every_code_commit": [
       "tests/test_orchestrator_graph.py::test_mutation_runs_on_sources_of_every_code_commit"
@@ -21067,6 +21433,9 @@
     "test_package_init_and_several_files_become_globs": [
       "tests/test_orchestrator_mutation.py::test_package_init_and_several_files_become_globs"
     ],
+    "test_source_paths_match_whole_paths": [
+      "tests/test_orchestrator_mutation.py::test_source_paths_match_whole_paths"
+    ],
     "test_missing_mutmut_config_raises": [
       "tests/test_orchestrator_mutation.py::test_missing_mutmut_config_raises"
     ],
@@ -21354,6 +21723,9 @@
     ],
     "TEMPLATE": [
       "tests/test_orchestrator_workspace.py::TEMPLATE"
+    ],
+    "test_install_upgrades_pip_then_installs_project_and_dev_group": [
+      "tests/test_project_setup.py::test_install_upgrades_pip_then_installs_project_and_dev_group"
     ],
     "isolated_environment": [
       "tests/test_role_evals.py::isolated_environment"
