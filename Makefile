@@ -1,7 +1,7 @@
 VENV := venv
 BIN := $(VENV)/bin
 
-.PHONY: install lint test cov check mutation selftest evals
+.PHONY: install lint test cov check mutation selftest evals context-refresh context-verify
 
 install:
 	python3 -m venv $(VENV)
@@ -33,3 +33,10 @@ selftest:
 # One case: make evals CASE=reviewer-planted-bug
 evals:
 	$(BIN)/python scripts/role_evals.py $(CASE)
+
+# SKILL_DIR is the installed codebase-context-generator directory.
+context-refresh:
+	SKILL_DIR="$(SKILL_DIR)" $(BIN)/python scripts/context.py refresh
+
+context-verify:
+	SKILL_DIR="$(SKILL_DIR)" $(BIN)/python scripts/context.py verify

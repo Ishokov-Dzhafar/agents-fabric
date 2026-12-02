@@ -58,17 +58,11 @@ Keep agent nodes separate from interrupt gates. Preserve hidden-test isolation, 
 
 ## Generated context maintenance
 
-After code changes, refresh the manifests and signatures, update affected context pages, and run the verifier. Locate the installed `codebase-context-generator` skill scripts on the current machine. On the generating machine they are in `/Users/jafar/.codex/skills/skills/codebase-context-generator/scripts`.
+After code changes, refresh the context, update affected prose pages, and verify it. Set `SKILL_DIR` to the installed `codebase-context-generator` skill directory, or provide the default through `CODEBASE_CONTEXT_SKILL_DIR`.
 
 ```bash
-SKILL_DIR=/Users/jafar/.codex/skills/skills/codebase-context-generator
-python3 "$SKILL_DIR/scripts/ast_scanner.py" --root . --summary && \
-python3 "$SKILL_DIR/scripts/dependency_graph.py" --manifest .context_cache/ast_manifest.json && \
-python3 "$SKILL_DIR/scripts/symbol_graph.py" \
-  --manifest .context_cache/ast_manifest.json \
-  --save-graph .context_cache/symbol_graph.json \
-  --export-signatures context/signatures.md && \
-python3 "$SKILL_DIR/scripts/verify_context.py" --root .
+make context-refresh SKILL_DIR=/path/to/codebase-context-generator
+make context-verify SKILL_DIR=/path/to/codebase-context-generator
 ```
 
-The scripts are external skill resources. Adjust `SKILL_DIR` when the skill is installed elsewhere. Review heuristic graph output against source, including dynamic imports and files under hidden directories.
+`.context_cache/` holds ignored local extraction artifacts. Track `context/signatures.md` for production code under `orchestrator/`, `scripts/` and `.claude/hooks/developer_guard.py`. `context-verify` checks signatures against current sources and validates context links. Review prose freshness, dynamic imports and heuristic call relationships manually.

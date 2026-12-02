@@ -10,3 +10,4 @@ mutants/
 venv/
 .venv/
 .ruff_cache/
+.context_cache/

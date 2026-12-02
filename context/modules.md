@@ -14,12 +14,13 @@
 | [orchestrator/make_tests_server.py](../orchestrator/make_tests_server.py) | `make_tests`, `run_tests`, `runs_left`, `main` | Developer MCP tool, hidden-test assembly and run budget. |
 | [orchestrator/logs.py](../orchestrator/logs.py) | `to_files`, `folder`, `one_line`, `LogFile` | Per-thread logging and resilient file handlers. |
 
-`ports.py`, `workspace.py`, `replies.py` and `graph.py` form the main production hubs. Source imports establish their relationships. The generated graph also labels tests as hubs and contains false edges, as detailed in [dependencies](dependencies.md).
+`ports.py`, `workspace.py`, `replies.py` and `graph.py` form the main production hubs. Source imports establish their relationships. Generated dependency and call graphs use heuristic matching, as detailed in [dependencies](dependencies.md).
 
 ## Executable helpers
 
 | File | Key interfaces | Responsibility |
 | --- | --- | --- |
+| [scripts/context.py](../scripts/context.py) | `main` | Refreshes production context and verifies current source signatures and context structure/links using the installed skill. |
 | [scripts/make_tests.py](../scripts/make_tests.py) | `developer_run`, `run_pytest`, `summarize`, `python_for`, `main` | Prototype test runner, project interpreter selection, temporary copies, concise JUnit reports and budget files. |
 | [scripts/graph_mutation.py](../scripts/graph_mutation.py) | `main` | Runs the factory mutation gate for `orchestrator/graph.py`. |
 | [scripts/step0_selftest.py](../scripts/step0_selftest.py) | `build_sandbox`, `check_tools`, `check_tests_hidden`, `main` | Real-agent security checks for permissions, hidden tests, tool limits and context. |
@@ -30,7 +31,7 @@ Self-tests and role evaluations make real `claude -p` calls. Their offline test 
 
 ## Security and prompt configuration
 
-The [Developer guard](../.claude/hooks/developer_guard.py), excluded from the initial AST scan, supplies `is_test_path`, `is_protected`, `check_path` and `check_search`. It handles protected paths, case folding, symlinks and bounded search scopes. `workspace.py` imports its path predicates dynamically so the graph and workspace share those rules.
+The [Developer guard](../.claude/hooks/developer_guard.py), included in the production signature index, supplies `is_test_path`, `is_protected`, `check_path` and `check_search`. It handles protected paths, case folding, symlinks and bounded search scopes. `workspace.py` imports its path predicates dynamically so the graph and workspace share those rules.
 
 [Global rules](../agents/global.md), [PO](../agents/po.md), [QA](../agents/qa.md), [Developer](../agents/developer.md) and [Reviewer](../agents/reviewer.md) prompts define role behavior. [General](../config/settings.json), [Developer](../config/developer-settings.json) and [Reviewer](../config/reviewer-settings.json) settings restrict tools. The [prototype factory skill](../.claude/skills/factory/SKILL.md) coordinates Claude Code subagents. [Task template](../tasks/template.md) is supplied to task-writing stages.
 
@@ -39,6 +40,7 @@ The [Developer guard](../.claude/hooks/developer_guard.py), excluded from the in
 | File | Coverage focus |
 | --- | --- |
 | [tests/conftest.py](../tests/conftest.py) | Isolated log directories. |
+| [tests/test_context.py](../tests/test_context.py) | Portable skill lookup, production scan scope, signature freshness and context verification. |
 | [tests/test_developer_guard.py](../tests/test_developer_guard.py) | Tool restrictions, protected paths, aliases, symlinks and search traversal. |
 | [tests/test_graph_mutation.py](../tests/test_graph_mutation.py) | Mutation gate scope and threshold behavior. |
 | [tests/test_project_setup.py](../tests/test_project_setup.py) | Install command order, pip upgrade and project/dev-group installation. |
