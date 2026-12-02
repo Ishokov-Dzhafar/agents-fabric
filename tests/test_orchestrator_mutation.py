@@ -123,6 +123,18 @@ def test_package_init_and_several_files_become_globs(tmp_path, fake):
     assert runner.mutmut("run")[0][0][4:] == ["app.models.*", "app.db.store.*", "app.b.*"]
 
 
+@pytest.mark.parametrize("configured, outside", [
+    ("app", "app_extra.py"), ("app/", "app_extra.py"), ("./app", "app_extra.py"),
+    ("app/api/routes/tasks.py", "app/api/routes/tasks.py_extra.py"),
+])
+def test_source_paths_match_whole_paths(tmp_path, fake, configured, outside):
+    runner = fake(stats=stats(killed=1))
+    project = make_project(tmp_path, CONFIG.replace('"app/"', f'"{configured}"'))
+    task = {**TASK, "sources": ["app/api/routes/tasks.py", outside]}
+    LocalPorts().mutation_score(str(project), task)
+    assert runner.mutmut("run")[0][0][4:] == ["app.api.routes.tasks.*"]
+
+
 def test_missing_mutmut_config_raises(tmp_path, fake):
     fake(stats=stats())
     with pytest.raises(RuntimeError, match=r"\[tool.mutmut\]"):

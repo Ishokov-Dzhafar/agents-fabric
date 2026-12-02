@@ -317,7 +317,8 @@ class LocalPorts:
             return 1.0, []  # nothing to mutate
         python = make_tests.python_for(project)
         configured = mutmut_source_paths(project)
-        globs = [mutmut_glob(p) for p in sources if p.startswith(configured)]
+        globs = [mutmut_glob(p) for p in sources
+                 if any(Path(p).is_relative_to(root) for root in configured)]
         if not globs:
             return 1.0, []  # changed code is outside mutmut's source_paths
         if run([python, "-c", "import mutmut"], check=False).returncode != 0:

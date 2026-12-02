@@ -31,10 +31,10 @@ make check
 
 The Makefile declares no separate build or type-check target. `make install` creates an environment and installs dependencies, requiring the approval specified by repository rules. `make selftest` and `make evals` invoke real `claude -p` calls and spend subscription tokens. They are separate from `make check`.
 
-For this worktree, the existing environment can be reused without setup changes.
+An existing environment can be selected with `VENV`.
 
 ```bash
-make check VENV=/Users/jafar/Documents/projects/Agents-Fabric/venv
+make check VENV=/path/to/existing/venv
 ```
 
 ## Critical invariants
