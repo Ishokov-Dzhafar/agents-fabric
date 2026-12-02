@@ -5,7 +5,8 @@ BIN := $(VENV)/bin
 
 install:
 	python3 -m venv $(VENV)
-	$(BIN)/pip install --group dev "langgraph>=1.2" "langgraph-checkpoint-sqlite>=3.1" "mcp>=2"
+	$(BIN)/pip install -U pip
+	$(BIN)/pip install -e . --group dev
 
 lint:
 	$(BIN)/ruff check .

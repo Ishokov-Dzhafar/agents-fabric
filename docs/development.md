@@ -9,7 +9,7 @@
 
 ## Setup
 
-`make install` creates `venv/` and installs the `dev` group from `pyproject.toml` (pytest, ruff, pytest-cov, mutmut) and LangGraph. Run it once, after obtaining the environment-change approval required by [AGENTS.md](../AGENTS.md).
+`make install` creates `venv/`, upgrades pip for dependency-group support, and installs the project in editable mode with its runtime dependencies and the `dev` group from `pyproject.toml` (pytest, ruff, pytest-cov, mutmut). Run it once, after obtaining the environment-change approval required by [AGENTS.md](../AGENTS.md).
 
 ## Checks
 
