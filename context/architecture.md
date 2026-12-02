@@ -1,0 +1,53 @@
+# System Architecture
+
+## Overview
+
+A CLI-driven LangGraph workflow coordinates PO, QA, Developer and Reviewer stages. Graph state is checkpointed in SQLite. A `Ports` protocol separates orchestration from agent launches, project files, tests, mutation analysis, Git and GitHub operations.
+
+The [design specification](../docs/dark-factory-design.md) describes the intended factory. The implemented adapters execute on the host. Docker isolation, Telegram entry and earned auto-approval remain planned. Actual `claude -p` adapters exist, while the full real-agent workflow remains unverified.
+
+```mermaid
+graph TD
+    Human[Human CLI commands] --> CLI[orchestrator.__main__]
+    CLI --> Graph[LangGraph workflow]
+    CLI --> SQLite[SQLite checkpoints]
+    Graph --> Ports[Ports protocol]
+    Ports --> Local[LocalPorts host adapters]
+    Local --> Agent[claude -p role process]
+    Local --> Git[git and gh]
+    Local --> Checks[pytest and mutmut]
+    Local --> Workspace[Test-free Developer workspace]
+    Workspace --> MCP[make_tests MCP server]
+    MCP --> Hidden[Temporary copy with hidden project tests]
+    Agent --> Replies[Strict JSON reply validation]
+    Replies --> Graph
+```
+
+## Subsystems
+
+- [CLI](../orchestrator/__main__.py) validates command shapes, selects a thread, opens checkpoints, streams stage events and prints JSON status. `resume` supplies a gate reply. `retry` reruns a failed pending node.
+- [Graph](../orchestrator/graph.py) fixes stage order, declares state requirements, routes retries and escalations, and keeps agent execution separate from interrupt gates.
+- [State](../orchestrator/state.py) stores project and feature identity, task dependencies, current branch, checked paths, committed sources, reports, mutation score, attempts, usage and terminal status.
+- [Ports](../orchestrator/ports.py) defines the side-effect boundary. `LocalPorts` launches agents, verifies project files, runs tests and mutation checks, manages branches and commits, pushes and opens PRs.
+- [Workspace](../orchestrator/workspace.py) constructs role context, copies a project without tests or Git metadata for the Developer, and applies permitted changes back. It dynamically imports the shared [Developer guard](../.claude/hooks/developer_guard.py).
+- [Replies](../orchestrator/replies.py) defines exact JSON keys for each role/stage and validates types, task paths and verdict consistency.
+- [MCP test server](../orchestrator/make_tests_server.py) exposes a parameterless `make_tests` tool. It combines Developer code with hidden project tests in a temporary copy and returns a bounded report.
+- [Logging](../orchestrator/logs.py) writes thread-correlated debug and error logs. Logging failures warn without replacing the original operation outcome.
+
+## Lifecycle
+
+1. `start` records the request and project path. PO clarifies questions until it writes a specification. Human gates approve the specification and task list.
+2. Tasks are selected in ID order once their `blocked_by` dependencies have merged. Each task starts a branch from the updated default branch. Specification and task files are committed when needed.
+3. QA writes tests. The factory checks that they fail before implementation, validates changed paths, and waits for approval before committing them.
+4. Developer receives a test-free copy and a fresh role context. Up to five `make_tests` calls are available per run. The factory copies allowed edits back, verifies code and checks paths before the code approval gate and commit.
+5. Mutation testing targets changed Python sources. Scores below 80% send survivors to QA for stronger tests. Failing strengthened tests route back to Developer. Reviewer receives the latest report, mutation score and branch diff.
+6. Review and push gates precede `open_pr`. The factory waits for human merge acknowledgement, checks PR state and CI, then advances to the next task. Closed PRs escalate and red CI returns to Developer.
+7. QA acceptance can create further bug tasks. An accepted defect-free result sets status to `done`.
+
+## Persistence and failure handling
+
+Checkpoints live in `.runs/orchestrator.sqlite`, overridden by `FACTORY_RUNS_DIR`. Gate payloads advertise their accepted reply words. Agent nodes and gate nodes stay separate because LangGraph restarts an interrupted node when resuming.
+
+The graph allows three attempts per bounded stage. Human rework reruns the stage without consuming an additional attempt. Protocol and missing-state failures leave a pending node for CLI `retry`. PO and Reviewer snapshots detect writes outside their permitted scope, including changes to already-dirty files.
+
+Current `verify_code` runs pytest. Target lint, type and build checks described by the design remain future integration work.
