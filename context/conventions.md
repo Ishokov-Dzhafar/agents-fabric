@@ -1,0 +1,54 @@
+# Engineering Conventions & Invariants
+
+## Source authority
+
+[AGENTS.md](../AGENTS.md) defines required development rules. The Russian [design specification](../docs/dark-factory-design.md) is the source of truth for intended behavior. Generated context describes the implementation and identifies pending design integrations.
+
+## Style and change scope
+
+Python modules and functions use snake_case. Types use PascalCase and constants use uppercase names. Ruff checks `E`, `F`, `W` and `I` with a 100-character line limit. Match the existing code style and make surgical changes.
+
+Side effects belong behind `Ports`. The graph uses `Command` updates and routing. `State` is a partial `TypedDict`, with stage requirements checked by `declare`. Role replies are JSON objects with exact keys validated by `replies.check`.
+
+## Error handling
+
+`StateError` identifies missing or blank stage state. `ReplyError` records malformed role/stage replies. `AgentError` represents failed `claude -p` runs and unusable result payloads. Failures remain checkpointed so the human can correct their cause and invoke `retry`.
+
+Budget exhaustion, forbidden changes, disputes and dependency requests can produce explicit escalation status. Unknown gate replies keep the gate waiting. Logging errors issue a warning while preserving the operation's behavior.
+
+## Tests and verification
+
+Write a failing test under `tests/` before production code. Graph tests use scripted fake ports. Adapter and CLI tests use temporary projects, monkeypatching and controlled subprocess responses. Tests override log destinations through a shared fixture.
+
+```bash
+make lint
+make test
+venv/bin/pytest tests/test_orchestrator_graph.py
+make check
+```
+
+`make check` runs Ruff and the whole pytest suite, requiring 100% line and branch coverage for `orchestrator/graph.py`. Run `make mutation` after graph or graph-test changes. The graph mutation threshold is 80%.
+
+The Makefile declares no separate build or type-check target. `make install` creates an environment and installs dependencies, requiring the approval specified by repository rules. `make selftest` and `make evals` invoke real `claude -p` calls and spend subscription tokens. They are separate from `make check`.
+
+For this worktree, the existing environment can be reused without setup changes.
+
+```bash
+make check VENV=/Users/jafar/Documents/projects/Agents-Fabric/venv
+```
+
+## Critical invariants
+
+- Keep stage order in orchestration code. Gate nodes must never launch agents because interrupt resumption reruns the node.
+- Preserve human approval gates, including approval before push. Merge and deployment remain human actions.
+- Keep Developer code and context isolated from hidden tests. Return bounded reports and keep surviving mutant details within QA context.
+- Share test/protected path predicates through the Developer guard. Respect symlink and case-folded path handling.
+- Validate changed paths before approval. Commit exactly the approved paths. Track all committed source changes for scoped mutation analysis.
+- Keep PO writes within specification/task files and Reviewer read-only behavior enforced through snapshots.
+- Preserve three-attempt limits and five Developer test calls per run. Human rework does not consume a new attempt.
+- Keep specification, factory rules, workflow, prompts and permission settings consistent whenever a behavior change touches them.
+- Obtain approval before deleting files, changing environments or pushing Git changes. Ask before adding a factory role.
+
+## Operational data
+
+Checkpoint files default to `.runs/`. Logs default to `logs/debug.log` and `logs/errors.log`, with `FACTORY_LOGS_DIR` overriding their directory. Logs can include requests, answers, replies and test details. The Developer's test-free workspace is distinct from factory logs and checkpoint storage.
