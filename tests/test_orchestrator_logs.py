@@ -90,11 +90,19 @@ def test_a_runtime_error_goes_to_both_logs_once(capsys, logs_dir):
     assert "node po_spec failed" in debug and "Traceback" in debug
 
 
-def test_an_error_before_the_graph_runs_is_logged(logs_dir):
-    with pytest.raises(ValueError):
-        main(["start", "/p"], ports=FakePorts())
+def break_runs_dir(tmp_path, monkeypatch):
+    """The next command raises before the graph runs: its runs folder is a file."""
+    path = tmp_path / "not-a-folder"
+    path.write_text("")
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(path))
+
+
+def test_an_error_before_the_graph_runs_is_logged(tmp_path, monkeypatch, logs_dir):
+    break_runs_dir(tmp_path, monkeypatch)
+    with pytest.raises(FileExistsError):
+        main(["start", "/p", "short", "make it"], ports=FakePorts())
     errors = read(logs_dir, "errors.log")
-    assert "Traceback" in errors and "ValueError" in errors
+    assert "Traceback" in errors and "FileExistsError" in errors
 
 
 def test_escalation_status_and_reason_are_logged(capsys, logs_dir):
@@ -110,12 +118,13 @@ def test_a_refused_command_is_logged(logs_dir):
                      read(logs_dir))
 
 
-def test_handlers_are_removed_after_each_command(capsys, logs_dir):
+def test_handlers_are_removed_after_each_command(tmp_path, monkeypatch, capsys, logs_dir):
     logger = logging.getLogger("orchestrator")
     for _ in range(2):
         call(capsys, "status", "t1", ports=FakePorts())
-    with pytest.raises(ValueError):
-        main(["start", "/p"], ports=FakePorts())
+    break_runs_dir(tmp_path, monkeypatch)
+    with pytest.raises(FileExistsError):
+        main(["start", "/p", "short", "make it"], ports=FakePorts())
     assert [type(h) for h in logger.handlers] == [logging.NullHandler]
     assert logger.propagate and logger.level == logging.NOTSET
     assert read(logs_dir).count("command=status") == 2

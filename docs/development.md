@@ -55,7 +55,7 @@ python -m orchestrator retry <thread>
 python -m orchestrator status <thread>
 ```
 
-Each wait takes only its own words, spelled exactly:
+Each wait takes only its own words, spelled exactly (the waiting gate lists them as `takes` in `status`):
 
 | Waiting at | `resume <thread> …` |
 |---|---|
@@ -68,6 +68,8 @@ Each wait takes only its own words, spelled exactly:
 After the PO and the Reviewer, the run stops if they changed a file they may not. The orchestrator compares the changed, untracked and git-ignored files with a snapshot taken before the role ran, so files that were already there don't count. It doesn't look into `venv`, `.venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.ruff_cache`, `.mypy_cache` or `.git`.
 
 `retry` runs the unfinished step again after an error (for example a bad agent reply), with the saved state and the human's earlier answers.
+
+Every stage in `orchestrator/graph.py` declares with `@declare(...)` the state keys it needs and, if it waits for a human, the reply words it takes. A stage whose needed key is missing or blank fails before it runs (`StateError` naming the stage and the keys; the state is saved). That is a bug or a damaged or old thread, not an agent error: `retry` runs the same stage on the same state and fails again. A thread saved by code older than this check, waiting at a gate, has no `takes` in its payload: `resume` on it fails with `KeyError: 'takes'` until it is started again.
 
 ### Logs
 
