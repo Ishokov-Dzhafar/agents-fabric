@@ -1,0 +1,54 @@
+# Factory rules
+
+The rules the factory never breaks. Source: [dark-factory-design.md](dark-factory-design.md).
+
+This file is for the human and for the orchestrator code. Agents don't receive it; what an agent needs is in its role file under `agents/`.
+
+## Control
+
+1. **The human merges and deploys.** It's never automated. Nothing is pushed without the human's yes.
+2. **One task at a time.**
+3. **The orchestrator sets the stage order in code.** Agents don't choose the next stage or call each other.
+4. **Gates.** Until a stage earns auto-approval, it waits for the human: "accept" or "rework".
+
+## Isolation
+
+5. **Clean context per agent and per attempt.** Agents share only artifacts: the spec, tasks, code and reports.
+6. **The Developer never sees tests.** They are absent from the Developer's workspace and from the git history it can reach. The orchestrator adds tests to the PR.
+7. **Code runs only through `make_tests`,** in a Docker container with no network and no token. `/out` is untrusted: no symlinks are followed and size is capped.
+8. **Agents have no shell.** File tools work only in the role's workspace. `.claude/`, `.mcp.json`, `.git/`, `AGENTS.md` and `.gitattributes` are read-only for agents.
+9. **The subscription token never reaches an agent.** It stays in the Keychain of the host.
+10. **No personal setup leaks in.** The user's hooks, MCP servers, plugins and settings never reach agents. Subagents stay off in v1 unless the step 0 test proves they inherit every restriction.
+
+## Quality
+
+11. **Tests come first.** QA writes them from the contract, before the code exists. New tests must fail on behavior.
+12. **No stage starts without its DoR.** If the DoR isn't met, the task goes back with a list of the missing items. The DoD of one stage covers the DoR of the next.
+13. **Gate order:** tests green → linter, types, build → mutation testing ≥ 80% on the changed code → review → PR.
+
+## Limits
+
+14. **Developer:** 3 attempts, 5 `make_tests` runs each. A failed linter, type check or build, a review rejection and a red CI each cost an attempt; "rework" and a subscription limit don't.
+15. **QA:** 3 attempts per check.
+16. **Subscription limit hit:** the factory saves state, tells the human, and resumes after the reset.
+
+## Escalation to the human
+
+17. Escalate on: exhausted attempts, a disputed test, an `already_implemented` mark, a new dependency, a PR closed without merge, or any switch to the paid API.
+18. **Every escalation and every bug after merge gets a root cause and one factory change** (prompt, test, check or environment). The human accepts it, and past tasks are re-run.
+
+## Agent context
+
+19. **Priority, highest first:** global `AGENTS.md` → project `AGENTS.md` → technical restrictions → role instruction → DoR/DoD. Technical restrictions are enforced by code and flags, so no text can lift them.
+20. **`AGENTS.md` must not contradict a role**, for example by telling the Developer to write tests.
+
+## Auto-approval
+
+21. A stage auto-approves after **5 approvals in a row without edits** (configurable per stage). The count is kept per *(stage, prompt, model, effort)*.
+22. **Resets:** a DoR/DoD template change resets that stage. An `AGENTS.md` change resets every stage. Merge is never auto-approved.
+
+## Operations
+
+23. **Telegram:** only the owner's ID is accepted.
+24. **GitHub:** one branch per task. The factory can't push to `main`.
+25. **Token usage** is logged per stage from day one.

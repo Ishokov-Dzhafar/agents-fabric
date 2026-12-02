@@ -1,2 +1,12 @@
 .env
 .idea
+.runs/
+/logs/
+__pycache__/
+.pytest_cache/
+mutants/
+.coverage
+.coverage.*
+venv/
+.venv/
+.ruff_cachec

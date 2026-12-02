@@ -1,0 +1,29 @@
+[project]
+name = "agents-fabric"
+version = "0.1.0"
+description = "Dark factory: AI agents take a task from a Telegram message to a pull request."
+requires-python = ">=3.12"
+dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1", "mcp>=2"]
+
+[dependency-groups]
+dev = ["pytest>=9", "ruff>=0.15", "pytest-cov>=7", "mutmut>=3.9"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]
+
+[tool.mutmut]
+# The whole package must exist in mutmut's copy, but only graph.py is mutated.
+source_paths = ["orchestrator/"]
+only_mutate = ["orchestrator/graph.py"]
+also_copy = ["scripts/", ".claude/hooks/"]  # loaded when orchestrator/ is imported
+pytest_add_cli_args_test_selection = ["tests/test_orchestrator_graph.py",
+    "tests/test_orchestrator_cli.py", "tests/test_orchestrator_replies.py"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]

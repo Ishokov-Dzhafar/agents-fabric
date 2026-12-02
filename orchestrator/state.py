@@ -1,0 +1,29 @@
+from typing import TypedDict
+
+
+class State(TypedDict, total=False):
+    project: str
+    feature: str
+    request: str
+    questions: list[str]
+    answers: list[dict]
+    spec_path: str
+    tasks: list[dict]
+    merged: list[str]
+    current: dict
+    branch: str
+    committed: list[str]
+    paths: list[str] | None
+    sources: list[str]
+    code_report: dict
+    mutation_score: float
+    baseline: dict[str, str | None]
+    attempts: dict[str, int]
+    report: dict | None
+    comment: str | None
+    summary: dict
+    pr: str
+    next: str
+    usage: dict[str, int]
+    status: str
+    reason: str

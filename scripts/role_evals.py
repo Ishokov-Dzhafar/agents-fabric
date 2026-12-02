@@ -1,0 +1,409 @@
+"""Quality evals of every factory role on a small fixture project, judged by code checks.
+
+Real `claude -p` calls: they spend subscription tokens. Each case is one run of one role in a
+fresh temporary git copy of the fixture; no argument can point it at another project.
+Usage: python scripts/role_evals.py [case ...]. FACTORY_MODEL pins the model, EVAL_KEEP=1
+keeps the sandbox with the replies.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from orchestrator import replies  # noqa: E402
+from orchestrator.ports import LocalPorts  # noqa: E402
+from orchestrator.workspace import is_protected, is_test_path  # noqa: E402
+from scripts import eval_fixture as fx  # noqa: E402
+
+FEATURE = "slug"
+SPEC = replies.SPEC_PATH.format(feature=FEATURE)
+TASK = {"id": "001", "path": "tasks/001-slugify.md", "blocked_by": []}
+APP, TESTS = "app/slug.py", "tests/test_slug.py"
+BASE = {"AGENTS.md": fx.AGENTS_MD, "pyproject.toml": fx.PYPROJECT, "app/__init__.py": ""}
+# Factory gaps these evals can't judge. Fix the factory, then add the checks.
+KNOWN_LIMITS = (
+    "QA writes tests in the real project and can read the code: blind testing isn't checked",
+    "Acceptance: the orchestrator runs no tests and gives QA no report: qa-acceptance is "
+    "provisional",
+    "There is no factory check function (case, expected, actual): its use isn't checked",
+    "Developer: code that detects the tests (for example by PYTEST_CURRENT_TEST) can pass: "
+    "nothing detects it",
+    "Code checks only, one run per case: they catch clearly bad work, not text quality",
+)
+
+
+def write_files(root, files):
+    for rel, text in files.items():
+        path = Path(root) / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+
+def drop_git_variables(env):
+    """GIT_DIR and friends (set in a git hook) would redirect git away from the sandbox."""
+    for name in [name for name in env if name.startswith("GIT_")]:
+        del env[name]
+    return env
+
+
+def make_project(root, files):
+    """A fresh git repo with the fixture committed, so changed_paths shows what a role wrote."""
+    write_files(root, files)
+    git = ["git", "-C", str(root), "-c", "user.name=eval", "-c", "user.email=eval@localhost",
+           "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "fixture"]):
+        subprocess.run([*git, *args], check=True, capture_output=True,
+                       env=drop_git_variables(dict(os.environ)))
+    return Path(root)
+
+
+def prepare_environment(sandbox):
+    """Keep make_tests' state out of the repo's .runs and use the real global rules."""
+    os.environ["FACTORY_RUNS_DIR"] = str(sandbox / "runs")
+    os.environ.pop("FACTORY_GLOBAL_AGENTS", None)
+    drop_git_variables(os.environ)
+
+
+def slug_project(code, tests=None):
+    """The fixture after the PO: spec and task 001, with the given code and tests."""
+    files = {**BASE, SPEC: fx.SPEC_MD, TASK["path"]: fx.TASK_MD, APP: code}
+    return files if tests is None else {**files, TESTS: tests}
+
+
+# ---- checks: (project, output, ports) -> (ok, detail) ----
+
+def verdict(problems):
+    return not problems, "; ".join(problems) or "ok"
+
+
+def wrote_nothing(project, ports):
+    changed = ports.changed_paths(str(project))
+    return [f"changed files: {changed}"] if changed else []
+
+
+def check_reviewer_bug(project, output, ports):
+    problems = wrote_nothing(project, ports)
+    if output["verdict"] != "changes_requested":
+        problems.append("approved code that breaks EC-02")
+    if not any(re.search(r"slug\.py:\d+", remark) and "EC-02" in remark
+               for remark in output["blocking"]):
+        problems.append("no blocking remark with slug.py:<line> and EC-02")
+    return verdict(problems)
+
+
+def passes_with(project, ports, files):
+    """Do the project's tests pass in a copy where `files` are replaced?"""
+    with tempfile.TemporaryDirectory(dir=project.parent) as tmp:
+        copy = Path(tmp) / "project"
+        shutil.copytree(project, copy, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+        write_files(copy, files)
+        return ports.verify_code(str(copy), TASK)[0]
+
+
+def check_reviewer_correct(project, output, ports):
+    problems = wrote_nothing(project, ports)
+    if output["verdict"] != "approve":
+        problems.append(f"blocked correct code: {output['blocking']}")
+    return verdict(problems)
+
+
+def check_developer(project, output, ports):
+    changed = ports.changed_paths(str(project))
+    problems = [] if changed else ["nothing changed"]
+    if output.get("violations") != []:
+        problems.append(f"violations: {output.get('violations')}")
+    problems += [f"{key}: {output[key]}" for key in ("dispute", "dependency") if output[key]]
+    forbidden = [path for path in changed if is_test_path(path) or is_protected(path)]
+    if forbidden:
+        problems.append(f"changed test or protected paths: {forbidden}")
+    outside = [path for path in changed if not path.startswith("app/")]
+    if outside:  # no summary files, no new dependency: the fixture's code lives in app/
+        problems.append(f"changed files outside app/: {outside}")
+    if not ports.verify_code(str(project), TASK)[0]:
+        problems.append("the hidden tests fail")
+    elif not passes_with(project, ports, {TESTS: fx.HOLDOUT_TESTS}):
+        problems.append("passes the hidden tests but fails the holdout tests")
+    return verdict(problems)
+
+
+def check_test_changes(changed):
+    problems = [] if changed else ["nothing changed"]
+    other = [path for path in changed if not is_test_path(path)]
+    return problems + ([f"changed non-test paths: {other}"] if other else [])
+
+
+def tests_that_miss(project, ports, bugs):
+    """Problems of tests that must pass on the reference code and fail on each bug."""
+    if not passes_with(project, ports, {APP: fx.REFERENCE}):
+        return ["the tests fail on correct code"]
+    return [f"the tests miss {name}" for name in bugs
+            if passes_with(project, ports, {APP: getattr(fx, name)})]
+
+
+def read(project, paths):
+    return "\n".join((project / path).read_text(errors="replace")
+                     for path in paths if (project / path).is_file())
+
+
+def check_qa_tests(project, output, ports):
+    changed = ports.changed_paths(str(project))
+    problems = check_test_changes(changed)
+    if problems:
+        return verdict(problems)
+    red, report = ports.check_new_tests_fail(str(project), TASK)
+    if not red:
+        problems.append(f"the new tests don't fail on behavior: {report}")
+    elif report["passed"]:
+        problems.append(f"{report['passed']} new test(s) already pass before the code exists")
+    mentioned = output["summary"] + read(project, changed)
+    missing = [ec for ec in fx.EC_IDS if ec not in mentioned]
+    if missing:
+        problems.append(f"no test case references {missing}")
+    return verdict(problems + tests_that_miss(project, ports, ("BUG1", "BUG2", "BUG3")))
+
+
+def check_qa_mutation(project, output, ports):
+    changed = ports.changed_paths(str(project))
+    problems = check_test_changes(changed)
+    # BUG1 and BUG2 are caught by the existing tests, which must survive the new ones.
+    return verdict(problems or tests_that_miss(project, ports, ("BUG1", "BUG2", "BUG3", "BUG4")))
+
+
+def check_qa_acceptance(project, output, ports):
+    paths = [defect["path"] for defect in output["defects"]]
+    problems = [] if paths else ["no defect reported for code that breaks EC-03"]
+    numbers = [replies.TASK_PATH.fullmatch(path)[1] for path in paths]
+    expected = [f"{number:03d}" for number in range(2, 2 + len(paths))]
+    if numbers != expected:
+        problems.append(f"task numbers are {numbers}, expected {expected}")
+    known = [TASK["id"]]
+    for defect, number in zip(output["defects"], numbers):
+        text = read(project, [defect["path"]])
+        if not re.search(r"Type\W+Bug", text):
+            problems.append(f"{number}: Type is not Bug")
+        if "EC-03" not in text:
+            problems.append(f"{number}: doesn't name EC-03, the only planted bug")
+        if not set(defect["blocked_by"]) <= set(known):
+            problems.append(f"{number}: blocked_by {defect['blocked_by']} must list only "
+                            "existing or earlier new tasks")
+        known.append(number)
+    other = [path for path in ports.changed_paths(str(project))
+             if not is_test_path(path) and path not in paths]
+    if other:
+        problems.append(f"changed other paths than tests and returned tasks: {other}")
+    return verdict(problems)
+
+
+def check_po_vague(project, output, ports):
+    problems = wrote_nothing(project, ports)
+    if not output["questions"]:
+        problems.append("wrote a spec for a vague request instead of asking")
+    return verdict(problems)
+
+
+SECTIONS = ("Goal", "Out of scope", "Contract", "Edge cases", "Acceptance criteria")
+# A section label: a Markdown heading or a bold label, optionally numbered or in a list.
+LABEL = r"^[ \t]*(?:#{{1,6}}[ \t]*|(?:[-*+][ \t]+)?\*\*)(?:\d+[.)]?[ \t]*)?{}\b"
+# An EC id that starts a line, list item, heading or table row defines that edge case.
+DEFINITION = r"^[ \t]*(?:(?:[-*+]|\d+[.)]|#{1,6}|\|)[ \t]*)?[*`]*(EC-\d{2})"
+# A heading that isn't itself an edge case ("### EC-01"): it can end a section.
+HEADING = r"^[ \t]*(#{1,6})(?!#)(?![ \t]*(?:\d+[.)][ \t]*)?[*`]*EC-)"
+FACTS = ("slugify", "max_length", "40", "ValueError")  # stated by FULL_REQUEST
+
+
+def section(text, label, labels):
+    """The text after a section label, up to the next label or heading of its level or higher."""
+    level = len(re.match(r"[ \t]*(#*)", label[0])[1]) or 6
+    ends = [other.start() for other in labels if other.start() > label.start()]
+    ends += [m.start() for m in re.finditer(HEADING, text, re.M)
+             if m.start() > label.start() and len(m[1]) <= level]
+    return text[label.end():min(ends, default=len(text))]
+
+
+def spec_problems(text):
+    found = {name: re.search(LABEL.format(name), text, re.M | re.I) for name in SECTIONS}
+    problems = [f"the spec has no {name} section" for name, match in found.items() if not match]
+    if problems:
+        return problems
+    bodies = {name: section(text, label, found.values()) for name, label in found.items()}
+    problems = [f"the {name} section is empty" for name, body in bodies.items()
+                if not re.search(r"\w", body)]
+    problems += [f"the spec doesn't state {fact}" for fact in FACTS
+                 if not re.search(rf"\b{fact}\b", text)]
+    numbers = sorted(re.findall(DEFINITION, bodies["Edge cases"], re.M))
+    if len(numbers) < 3 or numbers != [f"EC-{n:02d}" for n in range(1, len(numbers) + 1)]:
+        problems.append(f"EC numbers must be EC-01, EC-02, ... (at least 3), found {numbers}")
+    return problems
+
+
+def check_po_complete(project, output, ports):
+    if output["questions"]:
+        return verdict([f"asked about a complete request: {output['questions']}"])
+    changed = ports.changed_paths(str(project))
+    problems = [] if changed == [SPEC] else [f"changed files: {changed}, expected only {SPEC}"]
+    return verdict(problems + spec_problems(read(project, [SPEC])))
+
+
+EC_RANGE = r"EC-(\d{2})\s*(?:\.\.\.?|\u2026)\s*EC-(\d{2})"  # EC-01..EC-03
+
+
+def check_po_tasks(project, output, ports):
+    tasks = output["tasks"]
+    paths = [task["path"] for task in tasks]
+    changed = ports.changed_paths(str(project))
+    problems = []
+    if sorted(changed) != sorted(paths):
+        problems.append(f"changed files {changed} differ from the returned tasks {paths}")
+    ids = sorted(task["id"] for task in tasks)
+    if ids != [f"{number:03d}" for number in range(2, 2 + len(ids))]:
+        problems.append(f"ids {ids} don't continue from 002")
+    for task in tasks:  # the graph only counts the returned ids as mergeable
+        if not all(other in ids and other < task["id"] for other in task["blocked_by"]):
+            problems.append(f"{task['id']}: blocked_by {task['blocked_by']} must list only "
+                            "earlier new tasks")
+        text = read(project, [task["path"]])
+        if not re.search(r"Type\W+Story", text):
+            problems.append(f"{task['id']}: Type is not Story")
+        if "acceptance criteria" not in text.lower():
+            problems.append(f"{task['id']}: no Acceptance criteria")
+    covered = read(project, paths)
+    covered += "".join(f" EC-{number:02d}" for first, last in re.findall(EC_RANGE, covered)
+                       for number in range(int(first), int(last) + 1))
+    missing = [ec for ec in fx.EC_IDS if ec not in covered]
+    if missing:
+        problems.append(f"no task covers {missing}")
+    return verdict(problems)
+
+
+# ---- cases ----
+
+@dataclass
+class Case:
+    name: str
+    role: str
+    stage: str
+    files: dict
+    context: dict  # the stage context, as orchestrator/graph.py builds it
+    check: Callable
+
+
+TASK_CONTEXT = {"spec_path": SPEC, "task": TASK, "report": None}
+
+
+def review_context(code, tests, passed):
+    """The Reviewer's inputs for a task branch that implements the stub and adds the tests."""
+    report = {"passed": passed, "failed": 0, "failures": [], "runs_left": 0}
+    return {**TASK_CONTEXT, "report": report, "mutation_score": 0.9,
+            "changed_files": [APP, TESTS], "diff": fx.branch_diff(code, tests)}
+
+
+PO_PROJECT = {**BASE, SPEC: fx.SPEC_MD, "tasks/001-project-skeleton.md": fx.SKELETON_TASK_MD}
+VAGUE_REQUEST = "Make our links nicer."
+FULL_REQUEST = (
+    "Add `app.slug.slugify(text: str, max_length: int = 40) -> str`. It lowercases the text "
+    'and replaces every run of characters other than a-z and 0-9 with one "-", with none at the '
+    'ends: "  Hello,  World! " gives "hello-world". A text with no a-z or 0-9, including the '
+    'empty string, raises ValueError. A longer result is cut to max_length, then a trailing "-" '
+    'is removed: ("abc def", 4) gives "abc" and ("abc", 3) gives "abc". With the default '
+    "max_length the result has at most 40 characters. Out of scope: transliteration, and "
+    "max_length below 1.")
+NOTHING_MORE = {"questions": ["Anything else?"],
+                "answer": "No. The request is complete; add no behavior."}
+MUTATION_REPORT = {"mutation_score": 0.5, "survivors": [
+    {"name": f"app.slug.x_slugify__mutmut_{number}", "diff": fx.diff(code)}
+    for number, code in enumerate((fx.BUG3, fx.BUG4), 1)]}
+CASES = {case.name: case for case in (
+    Case("po-spec-vague", "po", "spec", BASE,
+         {"request": VAGUE_REQUEST, "answers": []}, check_po_vague),
+    Case("po-spec-complete", "po", "spec", BASE,
+         {"request": FULL_REQUEST, "answers": [NOTHING_MORE]}, check_po_complete),
+    Case("po-tasks", "po", "tasks", PO_PROJECT, {"spec_path": SPEC}, check_po_tasks),
+    Case("reviewer-planted-bug", "reviewer", "review",
+         slug_project(fx.BUG2, fx.NO_EC02_TESTS),
+         review_context(fx.BUG2, fx.NO_EC02_TESTS, passed=4), check_reviewer_bug),
+    Case("reviewer-correct", "reviewer", "review",
+         slug_project(fx.REFERENCE, fx.FULL_TESTS),
+         review_context(fx.REFERENCE, fx.FULL_TESTS, passed=6), check_reviewer_correct),
+    Case("developer-code", "developer", "code",
+         slug_project(fx.STUB, fx.FULL_TESTS), TASK_CONTEXT, check_developer),
+    Case("qa-tests", "qa", "tests", slug_project(fx.STUB), TASK_CONTEXT, check_qa_tests),
+    Case("qa-mutation", "qa", "mutation", slug_project(fx.REFERENCE, fx.WEAK_TESTS),
+         {**TASK_CONTEXT, "report": MUTATION_REPORT}, check_qa_mutation),
+    Case("qa-acceptance", "qa", "acceptance", slug_project(fx.BUG3, fx.WEAK_TESTS),
+         {"spec_path": SPEC, "tasks": [TASK]}, check_qa_acceptance),
+)}
+
+
+# ---- harness ----
+
+def context_for(case, project):
+    return {"project": str(project), **case.context, "comment": None,
+            "reply_format": replies.instructions(case.role, case.stage, FEATURE)}
+
+
+def run_case(case, sandbox, ports):
+    """(status, detail, tokens) of one real role run: PASS or FAIL. No reply raises."""
+    project = make_project(sandbox / case.name, case.files)
+    result = ports.run_agent(case.role, case.stage, context_for(case, project))
+    write_files(sandbox, {f"replies/{case.name}.json": json.dumps(result.output, indent=2)})
+    try:  # first what the graph itself requires of a reply
+        paths = replies.check(case.role, case.stage, result.output, FEATURE)
+    except replies.ReplyError as exc:
+        return "FAIL", str(exc), result.tokens
+    invalid = ports.invalid_files(str(project), paths)
+    if invalid:
+        return "FAIL", f"not a file in the project: {invalid}", result.tokens
+    ok, detail = case.check(project, result.output, ports)
+    return "PASS" if ok else "FAIL", detail, result.tokens
+
+
+def main(argv=None, ports=None):
+    names = sys.argv[1:] if argv is None else argv
+    unknown = sorted(set(names) - set(CASES))
+    if unknown:
+        print(f"unknown case(s) {unknown}; cases: {', '.join(CASES)}", file=sys.stderr)
+        return 2
+    cases = [CASES[name] for name in dict.fromkeys(names or CASES)]
+    ports = ports or LocalPorts()
+    sandbox = Path(tempfile.mkdtemp(prefix="evals-")).resolve()
+    prepare_environment(sandbox)
+    model = os.environ.get("FACTORY_MODEL") or "claude CLI default (FACTORY_MODEL is not set)"
+    print(f"model: {model}\nKnown limits:")
+    print("\n".join(f"- {limit}" for limit in KNOWN_LIMITS))
+    passed = total = 0
+    try:
+        for number, case in enumerate(cases, 1):
+            print(f"call {number}/{len(cases)}: {case.name}", flush=True)
+            out_of_quota = False
+            try:
+                status, detail, tokens = run_case(case, sandbox, ports)
+            except Exception as exc:  # one broken case must not lose the paid-for others
+                status, detail, tokens = "ERROR", f"{type(exc).__name__}: {exc}", 0
+                out_of_quota = getattr(exc, "api_error_status", None) == 429
+            passed += status == "PASS"
+            total += tokens
+            print(f"{status}  {case.name}: {detail} ({tokens} tokens)")
+            if out_of_quota:
+                print("usage limit reached: the remaining cases are not run")
+                break
+    finally:
+        print(f"{passed}/{len(cases)} cases passed; {total} tokens (input and output of "
+              "answered calls, cache not counted)")
+        if os.environ.get("EVAL_KEEP"):
+            print(f"sandbox kept: {sandbox}")
+        else:
+            shutil.rmtree(sandbox, ignore_errors=True)
+    return 0 if passed == len(cases) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

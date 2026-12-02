@@ -1,0 +1,319 @@
+"""The factory graph. Stage order is fixed here; every side effect goes through `ports`.
+
+Agent nodes and gate nodes are separate: interrupt() re-runs its node from the top on
+resume, so a gate node must never call an agent (design §8).
+"""
+import functools
+
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
+
+from orchestrator import replies
+from orchestrator.state import State
+from orchestrator.workspace import is_protected, is_test_path
+
+LIMIT = 3
+MUTATION_MIN = 0.80
+
+
+class StateError(Exception):
+    """A stage found a state key it needs missing or blank. The node fails (CLI: retry)."""
+
+
+def blank(value):
+    return value is None or isinstance(value, str) and not value.strip()
+
+
+def declare(*needs, takes=None):
+    """Declare a stage next to its code: the state keys it reads with state[...] (the others
+    are optional) and, if it waits for a human, the reply words it takes. The stage checks its
+    keys before its body runs; `node.needs` and `node.takes` show the declaration."""
+    def wrap(node):
+        @functools.wraps(node)
+        def checked(state):
+            missing = [key for key in needs if blank(state.get(key))]
+            if missing:
+                raise StateError(f"stage {checked.__name__}: missing or blank state {missing}")
+            return node(state)
+        checked.needs, checked.takes = needs, takes
+        return checked
+    return wrap
+
+
+def word(reply):
+    """The word of a resume value: `answer` for an answer, else its decision."""
+    return "answer" if "answer" in reply else reply.get("decision")
+
+
+def escalate(reason, **update):
+    return Command(goto=END, update={**update, "status": "escalated", "reason": reason})
+
+
+def attempt(state, stage, report=None, **update):
+    """Start a new attempt of `stage` with a clean context, or escalate after LIMIT."""
+    attempts = dict(state["attempts"])
+    if attempts.get(stage, 0) >= LIMIT:
+        return escalate(f"{stage}: {LIMIT} attempts exhausted", **update)
+    attempts[stage] = attempts.get(stage, 0) + 1
+    return Command(goto=stage, update={**update, "attempts": attempts, "report": report,
+                                       "comment": None})
+
+
+def build_graph(ports, checkpointer):
+    def agent(state, role, stage, context):
+        """Run a role and check its reply; a bad reply fails the node (CLI: retry)."""
+        reply_format = replies.instructions(role, stage, state["feature"])
+        result = ports.run_agent(role, stage, {"project": state["project"], **context,
+                                                 "comment": state.get("comment"),
+                                                 "reply_format": reply_format})
+        paths = replies.check(role, stage, result.output, state["feature"])
+        invalid = ports.invalid_files(state["project"], paths)
+        if invalid:
+            raise replies.ReplyError(role, stage, f"not a file in the project: {invalid}",
+                                     result.output)
+        usage = dict(state.get("usage") or {})
+        usage[stage] = usage.get(stage, 0) + result.tokens
+        return result.output, {"usage": usage, "comment": None, "summary": result.output,
+                               "paths": None}
+
+    def tree_before(state):
+        """The baseline of stray_paths. A thread saved by older code has none, so take it now."""
+        before = state.get("baseline")
+        return ports.snapshot(state["project"]) if before is None else before
+
+    def stray_paths(state, before, allowed=lambda path: False):
+        """What a stage without a path check before a gate (PO, Reviewer) changed."""
+        after = ports.snapshot(state["project"])
+        return sorted(p for p in before.keys() | after.keys()
+                      if before.get(p, "") != after.get(p, "") and not allowed(p))
+
+    def po_paths(state):
+        spec = replies.SPEC_PATH.format(feature=state["feature"])
+        return lambda path: path == spec or bool(replies.TASK_PATH.fullmatch(path))
+
+    def task_context(state):
+        return {"spec_path": state["spec_path"], "task": state["current"],
+                "report": state.get("report")}
+
+    @declare("project", "feature", "request")
+    def po_spec(state):
+        before = tree_before(state)
+        out, update = agent(state, "po", "spec",
+                            {"request": state["request"], "answers": state.get("answers", [])})
+        if bad := stray_paths(state, before, po_paths(state)):
+            return escalate(f"po changed other files: {bad}", **update)
+        if out.get("questions"):
+            return Command(goto="questions", update={**update, "questions": out["questions"]})
+        return Command(goto="gate_spec", update={**update, "spec_path": out["spec_path"]})
+
+    @declare("questions", takes=("answer",))
+    def questions(state):
+        reply = interrupt({"gate": "questions", "task": None, "questions": state["questions"],
+                           "takes": list(questions.takes)})
+        if word(reply) not in questions.takes:
+            return Command(goto="questions")  # ask again; raising here would wedge the thread
+        answer = {"questions": state["questions"], "answer": reply["answer"]}
+        answers = [*state.get("answers", []), answer]
+        return Command(goto="snapshot_po_spec", update={"answers": answers})
+
+    @declare("project", "feature", "spec_path")
+    def po_tasks(state):
+        before = tree_before(state)
+        out, update = agent(state, "po", "tasks", {"spec_path": state["spec_path"]})
+        if bad := stray_paths(state, before, po_paths(state)):
+            return escalate(f"po changed other files: {bad}", **update)
+        return Command(goto="gate_tasks", update={**update, "tasks": out["tasks"], "merged": []})
+
+    @declare("project", "feature", "spec_path", "tasks", "merged")
+    def next_task(state):
+        merged = state["merged"]
+        left = sorted((t for t in state["tasks"] if t["id"] not in merged), key=lambda t: t["id"])
+        if not left:
+            return Command(goto="acceptance", update={"current": None})
+        ready = [t for t in left if all(b in merged for b in t.get("blocked_by", []))]
+        if not ready:
+            return escalate(f"no task is ready: {[t['id'] for t in left]} are blocked")
+        task = ready[0]
+        branch = f"factory/{state['feature']}-{task['id']}"
+        ports.start_branch(state["project"], branch)
+        committed = state.get("committed", [])
+        docs = [p for p in [state["spec_path"], *(t["path"] for t in state["tasks"])]
+                if p not in committed]
+        if docs:
+            ports.commit(state["project"], f"{state['feature']}: spec and tasks", docs)
+        return attempt({"attempts": {}}, "qa_tests", current=task, branch=branch,
+                       committed=[*committed, *docs], sources=[])
+
+    @declare("project", "feature", "spec_path", "current", "attempts")
+    def qa_tests(state):
+        _, update = agent(state, "qa", "tests", task_context(state))
+        ok, report = ports.check_new_tests_fail(state["project"], state["current"])
+        if not ok:
+            return attempt(state, "qa_tests", report, **update)
+        return Command(goto="check_tests", update={**update, "summary": report})
+
+    @declare("project", "feature", "spec_path", "current", "attempts")
+    def developer(state):
+        out, update = agent(state, "developer", "code", task_context(state))
+        for key in ("dispute", "dependency"):
+            if out.get(key):
+                return escalate(f"developer {key}: {out[key]}", **update)
+        if out.get("violations"):
+            return attempt(state, "developer", {"violations": out["violations"]}, **update)
+        ok, report = ports.verify_code(state["project"], state["current"])
+        if not ok:
+            return attempt(state, "developer", report, **update)
+        return Command(goto="check_code",
+                       update={**update, "summary": report, "code_report": report})
+
+    @declare("project", "current", "attempts")
+    def mutation(state):
+        task = {**state["current"], "sources": state.get("sources", [])}
+        score = ports.mutation_score(state["project"], task)
+        if score >= MUTATION_MIN:
+            return Command(goto="snapshot_reviewer", update={"mutation_score": score})
+        survivors = ports.surviving_mutants(state["project"], task)  # for QA only
+        return attempt(state, "qa_mutation", {"mutation_score": score, "survivors": survivors})
+
+    @declare("project", "feature", "spec_path", "current")
+    def qa_mutation(state):
+        _, update = agent(state, "qa", "mutation", task_context(state))
+        ok, report = ports.verify_code(state["project"], state["current"])
+        return Command(goto="check_mutation_tests", update={
+            **update, "summary": report, "code_report": report,
+            "next": "mutation" if ok else "developer"})
+
+    def after_mutation_tests(state):
+        if state["next"] == "mutation":
+            return Command(goto="mutation")
+        return attempt(state, "developer", state["summary"])
+
+    @declare("project", "feature", "spec_path", "current", "branch", "attempts")
+    def reviewer(state):
+        before = tree_before(state)
+        context = {**task_context(state), "report": state.get("code_report"),
+                   "mutation_score": state.get("mutation_score"),
+                   **ports.branch_diff(state["project"], state["branch"])}
+        out, update = agent(state, "reviewer", "review", context)
+        if bad := stray_paths(state, before):
+            return escalate(f"reviewer changed files: {bad}", **update)
+        if out.get("blocking"):
+            return attempt(state, "developer", {"blocking": out["blocking"]}, **update)
+        return Command(goto="gate_review", update=update)
+
+    @declare("project", "branch", "current")
+    def open_pr(state):
+        url = ports.open_pr(state["project"], state["branch"], state["current"])
+        return Command(goto="wait_merge", update={"pr": url})
+
+    @declare("project", "branch", "current", "pr", "merged", "attempts", takes=("accept",))
+    def wait_merge(state):
+        task_id = state["current"]["id"]
+        reply = interrupt({"gate": "merge", "task": task_id, "pr": state["pr"],
+                           "takes": list(wait_merge.takes)})
+        if word(reply) not in wait_merge.takes:
+            return Command(goto="wait_merge")
+        status = ports.pr_status(state["project"], state["branch"])
+        if status == "merged":
+            return Command(goto="next_task", update={"merged": [*state["merged"], task_id]})
+        if status == "ci_red":
+            return attempt(state, "developer", {"ci": "red", "pr": state["pr"]})
+        if status == "closed":
+            return escalate(f"PR closed without merge: {state['pr']}")
+        return Command(goto="wait_merge")
+
+    @declare("project", "feature", "spec_path", "tasks")
+    def acceptance(state):
+        _, update = agent(state, "qa", "acceptance",
+                          {"spec_path": state["spec_path"], "tasks": state["tasks"]})
+        return Command(goto="gate_acceptance", update=update)
+
+    def after_acceptance(state):
+        defects = state["summary"].get("defects") or []
+        if not defects:
+            return Command(goto=END, update={"status": "done"})
+        last = max(int(t["id"]) for t in state["tasks"])
+        new = [{**d, "id": f"{last + i:03d}"} for i, d in enumerate(defects, 1)]
+        return Command(goto="next_task", update={"tasks": [*state["tasks"], *new]})
+
+    def checker(stage, allowed, retry):
+        """Before the gate: the stage may change all changed paths, and changed something."""
+        @declare("project", "attempts")
+        def node(state):
+            paths = ports.changed_paths(state["project"])
+            bad = [p for p in paths if not allowed(p)]
+            if bad or not paths:
+                report = {"offending_paths": bad} if paths else {
+                    "offending_paths": [], "error": "nothing was written"}
+                return attempt(state, retry, report)
+            return Command(goto=f"gate_{stage}", update={"paths": paths})
+        return node
+
+    def snapshotter(stage):
+        """Its own node, so that a retry of `stage` compares with the tree before attempt one."""
+        @declare("project")
+        def node(state):
+            return Command(goto=stage, update={"baseline": ports.snapshot(state["project"])})
+        return node
+
+    def committer(message, then, *needs):
+        """After the gate accept: commit exactly the checked paths, once. `needs`: what `then`
+        reads."""
+        @declare("project", "current", "paths", *needs)
+        def node(state):
+            ports.commit(state["project"], f"{state['current']['id']}: {message}", state["paths"])
+            return then(state)
+        return node
+
+    def gate(stage, rework_to, accept, *needs):
+        """`needs`: what `accept` reads."""
+        @declare(*needs, takes=("accept", "rework"))
+        def node(state):
+            task = (state.get("current") or {}).get("id")
+            reply = interrupt({"gate": stage, "task": task, "branch": state.get("branch"),
+                               "paths": state.get("paths"), "summary": state.get("summary"),
+                               "takes": list(node.takes)})
+            if word(reply) not in node.takes:
+                return Command(goto=f"gate_{stage}")  # unknown reply: wait again, never raise
+            if reply["decision"] == "rework":
+                return Command(goto=rework_to, update={"comment": reply.get("comment", "")})
+            return accept(state)
+        return node
+
+    builder = StateGraph(State)
+
+    def add(name, node):
+        node.__name__ = name  # a StateError names the stage as the graph does
+        builder.add_node(name, node)
+
+    for node in (po_spec, questions, po_tasks, next_task, qa_tests, developer, mutation,
+                 qa_mutation, reviewer, open_pr, wait_merge, acceptance):
+        add(node.__name__, node)
+    for stage in ("po_spec", "po_tasks", "reviewer"):
+        add(f"snapshot_{stage}", snapshotter(stage))
+    # Gates only route. The path check runs before the gate, the commit once per accept.
+    def code_path(path):
+        return not (is_test_path(path) or is_protected(path))
+    add("check_tests", checker("tests", is_test_path, "qa_tests"))
+    add("check_code", checker("code", code_path, "developer"))
+    add("check_mutation_tests", checker("mutation_tests", is_test_path, "qa_mutation"))
+    add("commit_tests", committer("tests", lambda s: attempt(s, "developer"), "attempts"))
+    add("commit_code", committer("code", lambda s: Command(
+        goto="mutation", update={"sources": sorted({*s.get("sources", []), *s["paths"]})})))
+    add("commit_mutation_tests", committer("mutation tests", after_mutation_tests,
+                                           "attempts", "next", "summary"))
+    gates = {
+        "spec": ("snapshot_po_spec", "snapshot_po_tasks"),
+        "tasks": ("snapshot_po_tasks", "next_task"),
+        "tests": ("qa_tests", "commit_tests"),
+        "code": ("developer", "commit_code"),
+        "mutation_tests": ("qa_mutation", "commit_mutation_tests"),
+        "review": ("snapshot_reviewer", "gate_push"),
+        "push": ("developer", "open_pr"),
+        "acceptance": ("acceptance", after_acceptance, "summary", "tasks"),
+    }
+    for stage, (rework_to, accept, *needs) in gates.items():
+        then = accept if callable(accept) else (lambda s, goto=accept: Command(goto=goto))
+        add(f"gate_{stage}", gate(stage, rework_to, then, *needs))
+    builder.add_edge(START, "snapshot_po_spec")
+    return builder.compile(checkpointer=checkpointer)
