@@ -9,4 +9,4 @@ mutants/
 .coverage.*
 venv/
 .venv/
-.ruff_cache/c
+.ruff_cachec
