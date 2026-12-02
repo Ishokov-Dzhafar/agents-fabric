@@ -665,9 +665,38 @@ def test_questions_and_merge_payloads_show_questions_and_pr():
     ports = FakePorts(agents={("po", "spec"): [asks("DB?")]})
     run(ports, {"questions": [{"answer": "SQLite"}]})
     shown = {p["gate"]: p for p in ports.payloads}
-    assert shown["questions"] == {"gate": "questions", "task": None, "questions": ["DB?"]}
+    assert shown["questions"] == {"gate": "questions", "task": None, "questions": ["DB?"],
+                                  "takes": ["answer"]}
     assert shown["merge"] == {"gate": "merge", "task": "001",
-                              "pr": "https://github.com/x/y/pull/001"}
+                              "pr": "https://github.com/x/y/pull/001", "takes": ["accept"]}
+
+
+def test_every_gate_payload_lists_the_words_it_takes():
+    ports = FakePorts(mutation=[0.5, 0.9], agents={("po", "spec"): [asks("DB?")]})
+    run(ports, {"questions": [{"answer": "SQLite"}]})
+    takes = {p["gate"]: p["takes"] for p in ports.payloads}
+    stage_gates = ["spec", "tasks", "tests", "code", "mutation_tests", "review", "push",
+                   "acceptance"]
+    assert takes == {"questions": ["answer"], "merge": ["accept"],
+                     **{gate: ["accept", "rework"] for gate in stage_gates}}
+
+
+@pytest.mark.parametrize("word", [{"decision": "rework", "comment": "again"},
+                                  {"decision": "reject"}, {"answer": "x"}])
+def test_a_word_the_merge_gate_does_not_take_waits_again_without_polling(word):
+    ports = FakePorts()
+    resume = drive_to(ports, "merge")
+    assert resume(word) == "merge"
+    assert count(ports, "pr_status") == 0
+    assert resume(ACCEPT) == "acceptance"
+    assert count(ports, "pr_status") == 1
+
+
+def test_accept_at_the_questions_gate_waits_again():
+    ports = FakePorts(agents={("po", "spec"): [asks("DB?")]})
+    resume = drive_to(ports, "questions")
+    assert resume(ACCEPT) == "questions"
+    assert count(ports, "po/spec") == 1
 
 
 def test_red_ci_and_closed_pr_name_the_pr():

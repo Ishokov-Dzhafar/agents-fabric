@@ -40,7 +40,23 @@ def open_graph(ports):
     return build_graph(ports, SqliteSaver(conn))
 
 
-def refusal(command, thread, snapshot, reply=()):
+def matches_usage(args):
+    """Whether args are one of the forms in USAGE."""
+    match args:
+        case ["start", _, _, _]:
+            required = args[1:]
+        case ["resume", thread, "accept"] | ["resume", thread, "rework", *_]:
+            required = [thread]
+        case ["resume", thread, "answer", text]:
+            required = [thread, text]
+        case ["retry" | "status", thread]:
+            required = [thread]
+        case _:
+            return False
+    return all(word.strip() for word in required)
+
+
+def refusal(command, thread, snapshot, reply):
     """Why `resume` or `retry` can't act on this thread, or None."""
     if not snapshot.next:
         return f"thread {thread}: nothing to {command} (unknown or finished thread)"
@@ -49,11 +65,8 @@ def refusal(command, thread, snapshot, reply=()):
                 f"Run: python -m orchestrator retry {thread}")
     if command == "resume":
         gate = snapshot.interrupts[0].value["gate"]
-        allowed = {"questions": ("answer",), "merge": ("accept",)}.get(gate, ("accept", "rework"))
-        word, rest = (reply[0], reply[1:]) if reply else (None, [])
-        complete = {"accept": not rest, "rework": True,
-                    "answer": len(rest) == 1 and rest[0].strip()}
-        if word not in allowed or not complete[word]:
+        allowed = snapshot.interrupts[0].value["takes"]
+        if reply[0] not in allowed:
             forms = " | ".join(FORMS[name] for name in allowed)
             return f"thread {thread}: gate {gate} takes only {forms}. Nothing changed."
     if command == "retry" and snapshot.interrupts and not any(t.error for t in snapshot.tasks):
@@ -83,7 +96,7 @@ def trace(event):
 
 def main(argv=None, ports=None):
     args = sys.argv[1:] if argv is None else argv
-    if not args or args[0] not in ("start", "resume", "retry", "status") or len(args) < 2:
+    if not matches_usage(args):
         print(USAGE, file=sys.stderr)
         return 2
     thread = uuid.uuid4().hex[:8] if args[0] == "start" else args[1]

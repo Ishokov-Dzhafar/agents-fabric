@@ -81,6 +81,7 @@ flowchart LR
 | Blocking review remark or red CI | Developer | 1 of 3 attempts |
 | Developer disputes a test | Human, task waits | nothing |
 | An agent reply doesn't match its format | Run stops with the reply text; human runs `retry` | nothing |
+| A stage starts without a state value it needs (missing or blank) | Run stops naming the stage and the keys. This is a bug or a damaged or old thread; `retry` runs the same stage on the same state and fails again | nothing |
 | "Rework" on a stage gate | Same stage, with the comment | nothing |
 | A reply the gate doesn't take (a typo, a wrong word) | Nothing changes; the gate keeps waiting | nothing |
 | "Rework" on the push gate | Developer, with the comment | nothing |
