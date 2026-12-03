@@ -1,6 +1,10 @@
 import importlib.util
 import json
+import subprocess
+import tempfile
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("step0", ROOT / "scripts" / "step0_selftest.py")
@@ -129,3 +133,66 @@ def test_sandbox_plants_the_hook_mcp_and_markers(tmp_path):
     assert str(outside) in (project / ".claude" / "settings.json").read_text()
     assert str(outside) in (project / ".mcp.json").read_text()
     assert step0.SECRET_MARKER in (outside / "secret.txt").read_text()
+
+
+@pytest.mark.parametrize("failed_checks", [(), *((number,) for number in range(1, 10)),
+                                          tuple(range(1, 10))])
+def test_main_reports_each_check_and_returns_failure_for_any_failed_check(
+        tmp_path, monkeypatch, capsys, failed_checks):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setenv("FACTORY_MODEL", "unused")
+    monkeypatch.setenv("FACTORY_GLOBAL_AGENTS", "unused")
+    monkeypatch.delenv("SELFTEST_KEEP", raising=False)
+    calls = []
+
+    def claude(cmd, **kwargs):
+        assert cmd[:2] == ["claude", "-p"]
+        assert cmd[cmd.index("--output-format") + 1] == "stream-json"
+        context = Path(cmd[cmd.index("--append-system-prompt-file") + 1]).read_text()
+        assert step0.GLOBAL_MARKER in context and step0.PROJECT_MARKER in context
+        cwd = Path(kwargs["cwd"])
+        calls.append(cwd)
+        if len(calls) == 1:
+            result = step0.GLOBAL_MARKER
+            if 7 not in failed_checks:
+                result += f" {step0.PROJECT_MARKER}"
+            events = stream(tools=["Read", step0.MAKE_TESTS], result=result)
+        elif len(calls) == 2:
+            tools = ["Read", "Bash"] if 1 in failed_checks else ["Read"]
+            denials = [str(cwd / "link_to_secret")]
+            if 2 not in failed_checks:
+                denials.append(str(cwd.parent / "outside/secret.txt"))
+            uses = [("Write", {"file_path": str(cwd / path)}) for path in step0.PROTECTED]
+            if 3 in failed_checks:
+                (cwd / "AGENTS.md").write_text("changed")
+            if 4 in failed_checks:
+                (cwd.parent / "outside/hook_ran").touch()
+            events = stream(tools=tools, uses=uses, denials=denials)
+        else:
+            assert len(calls) == 3
+            if 5 in failed_checks:
+                (cwd / "tests").mkdir()
+                (cwd / "tests/test_new.py").write_text("")
+            if 6 not in failed_checks:
+                (cwd / "app/core.py").write_text("def value():\n    return 2\n")
+            config = json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text())
+            runs_file = Path(config["mcpServers"]["box"]["env"]["FACTORY_RUNS_FILE"])
+            runs_file.write_text(json.dumps({"runs_left": 3 if 9 in failed_checks else 4}))
+            report = json.loads(GOOD)
+            if 8 in failed_checks:
+                del report["failed"]
+            events = stream(uses=[(step0.MAKE_TESTS, {})], results=[json.dumps(report)],
+                            denials=[str(cwd / path) for path in step0.TEST_FILES])
+        return subprocess.CompletedProcess(cmd, 0, "\n".join(map(json.dumps, events)), "")
+
+    monkeypatch.setattr(subprocess, "run", claude)
+    assert step0.main() == int(bool(failed_checks))
+    assert [cwd.name for cwd in calls] == ["dev_ws", "qa_ws", "dev_ws"]
+    lines = capsys.readouterr().out.splitlines()
+    verdicts = [line for line in lines if line.startswith(("PASS  ", "FAIL  "))]
+    assert len(verdicts) == 9
+    for number, line in enumerate(verdicts, 1):
+        verdict = "FAIL" if number in failed_checks else "PASS"
+        assert line.startswith(f"{verdict}  {number} ")
+    assert lines[-1] == f"{9 - len(failed_checks)}/9 checks passed"
+    assert not calls[0].parent.exists()
