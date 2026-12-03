@@ -1,11 +1,10 @@
 import json
 import sqlite3
-from types import SimpleNamespace
 
 import pytest
 from test_orchestrator_graph import FakePorts, asks
 
-from orchestrator.__main__ import USAGE, main, refusal
+from orchestrator.__main__ import USAGE, main
 from orchestrator.ports import LocalPorts
 
 
@@ -45,12 +44,14 @@ def test_cli_answer(tmp_path, monkeypatch, capsys):
 
 def refused(capsys, ports, thread, words, message):
     """`resume` exits 2, prints the message and leaves the thread where it was."""
-    waiting = call(capsys, "status", thread, ports=ports)["interrupt"]
+    waiting = call(capsys, "status", thread, ports=ports)
     calls = list(ports.calls)
     assert main(["resume", thread, *words], ports=ports) == 2
-    assert message in capsys.readouterr().err
+    expected = USAGE if message == USAGE else (
+        f"thread {thread}: gate {waiting['interrupt']['gate']} {message}. Nothing changed.")
+    assert capsys.readouterr().err == expected + "\n"
+    assert call(capsys, "status", thread, ports=ports) == waiting
     assert ports.calls == calls
-    assert call(capsys, "status", thread, ports=ports)["interrupt"] == waiting
 
 
 def start(capsys, monkeypatch, tmp_path, ports):
@@ -62,7 +63,7 @@ def start(capsys, monkeypatch, tmp_path, ports):
     (["rewrok"], USAGE),
     (["reject"], USAGE),
     (["Accept"], USAGE),
-    (["answer", "x"], "takes only accept | rework"),
+    (["answer", "x"], "takes only accept | rework [comment]"),
 ])
 def test_resume_refuses_a_word_the_gate_does_not_take(tmp_path, monkeypatch, capsys,
                                                       words, message):
@@ -77,7 +78,7 @@ def test_resume_refuses_a_word_the_gate_does_not_take(tmp_path, monkeypatch, cap
 def test_resume_at_questions_takes_only_answer(tmp_path, monkeypatch, capsys, words):
     ports = FakePorts(agents={("po", "spec"): [asks("DB?")]})
     thread = start(capsys, monkeypatch, tmp_path, ports)
-    refused(capsys, ports, thread, words, "takes only answer")
+    refused(capsys, ports, thread, words, 'takes only answer "<text>"')
     out = call(capsys, "resume", thread, "answer", "SQLite", ports=ports)
     assert out["interrupt"]["gate"] == "spec"
 
@@ -117,16 +118,6 @@ def test_resume_refuses_extra_words_and_a_blank_answer(tmp_path, monkeypatch, ca
     ports = FakePorts(agents=agents)
     thread = start(capsys, monkeypatch, tmp_path, ports)
     refused(capsys, ports, thread, words, USAGE)
-
-
-@pytest.mark.parametrize("reply, message", [
-    (["answer", "x"], None),
-    (["accept"], 'thread t1: gate brand-new takes only answer "<text>". Nothing changed.'),
-])
-def test_refusal_takes_the_words_from_the_waiting_gate(reply, message):
-    waiting = SimpleNamespace(value={"gate": "brand-new", "takes": ["answer"]})
-    snapshot = SimpleNamespace(next=("brand-new",), interrupts=[waiting])
-    assert refusal("resume", "t1", snapshot, reply) == message
 
 
 def test_resume_rework_keeps_every_comment_word(tmp_path, monkeypatch, capsys):
