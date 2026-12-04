@@ -124,6 +124,12 @@ def execute(args, thread, graph):
                 return 2
             if args[0] == "resume":
                 log.info("reply=%s", args[2])
+            if args[0] == "resume" and any(t.error for t in graph.get_state(config).tasks):
+                # LangGraph would give the failed stage its old reply again: fork the
+                # checkpoint without it, so this reply is the one applied.
+                graph.update_state(config, None, as_node="__copy__")
+                for event in graph.stream(None, config, stream_mode="tasks"):
+                    trace(event)  # the gate asks again, so a new failure keeps it waiting
             if args[0] == "retry":
                 step = None  # LangGraph: run the pending node again from the saved state
             elif args[2] == "answer":

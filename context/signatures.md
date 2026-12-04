@@ -101,24 +101,24 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Classes
 - **`class AgentResult`** (L37)
 - **`class Ports`** (L42)
-- **`class AgentError`** (L112)
+- **`class AgentError`** (L113)
   *`claude -p` failed or its reply isn't one JSON object (for example a usage limit).*
-- **`class LocalPorts`** (L190)
+- **`class LocalPorts`** (L191)
   *Real ports on the host: git, gh, scripts/make_tests.py and `claude -p`.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run` | `run(cmd, cwd, check, timeout)` | L58 | 15 |
-| `default_branch` | `default_branch(project)` | L77 | 2 |
-| `parse_porcelain` | `parse_porcelain(out)` | L87 | 2 |
-| `digest` | `digest(path)` | L99 | 1 |
-| `omit_binary` | `omit_binary(diff)` | L106 | 1 |
-| `mcp_config` | `mcp_config(role, workspace_dir, project, runs_file)` | L120 | 1 |
-| `parse_reply` | `parse_reply(stdout)` | L130 | 1 |
-| `mutmut_source_paths` | `mutmut_source_paths(project)` | L152 | 1 |
-| `mutmut_glob` | `mutmut_glob(path)` | L163 | 1 |
-| `mutmut_stats` | `mutmut_stats(path)` | L179 | 1 |
+| `run` | `run(cmd, cwd, check, timeout)` | L59 | 16 |
+| `default_branch` | `default_branch(project)` | L78 | 2 |
+| `parse_porcelain` | `parse_porcelain(out)` | L88 | 2 |
+| `digest` | `digest(path)` | L100 | 1 |
+| `omit_binary` | `omit_binary(diff)` | L107 | 1 |
+| `mcp_config` | `mcp_config(role, workspace_dir, project, runs_file)` | L121 | 1 |
+| `parse_reply` | `parse_reply(stdout)` | L131 | 1 |
+| `mutmut_source_paths` | `mutmut_source_paths(project)` | L153 | 1 |
+| `mutmut_glob` | `mutmut_glob(path)` | L164 | 1 |
+| `mutmut_stats` | `mutmut_stats(path)` | L180 | 1 |
 | `Ports.run_agent` | `run_agent(self, role: str, stage: str, context: dict) -> AgentResult` | L43 | 2 |
 | `Ports.invalid_files` | `invalid_files(self, project: str, paths: list[str]) -> list[str]` | L44 | 2 |
 | `Ports.check_new_tests_fail` | `check_new_tests_fail(self, project: str, task: dict) -> tuple[bool, dict]` | L45 | 2 |
@@ -126,32 +126,34 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Ports.mutation_score` | `mutation_score(self, project: str, task: dict) -> float` | L47 | 2 |
 | `Ports.surviving_mutants` | `surviving_mutants(self, project: str, task: dict) -> list[dict]` | L48 | 2 |
 | `Ports.start_branch` | `start_branch(self, project: str, name: str) -> None` | L49 | 1 |
-| `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L50 | 8 |
-| `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L51 | 1 |
-| `Ports.branch_diff` | `branch_diff(self, project: str, branch: str) -> dict` | L52 | 2 |
-| `Ports.commit` | `commit(self, project: str, message: str, paths: list[str]) -> None` | L53 | 1 |
-| `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict) -> str` | L54 | 1 |
-| `Ports.pr_status` | `pr_status(self, project: str, branch: str) -> str` | L55 | 1 |
-| `AgentError.__init__` | `__init__(self, message, subtype, api_error_status)` | L115 | 2 |
-| `LocalPorts.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, tools)` | L193 | 1 |
-| `LocalPorts.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format)` | L213 | 2 |
-| `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L232 | 2 |
-| `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L267 | 2 |
-| `LocalPorts._make_tests` | `_make_tests(self, project)` | L276 | 2 |
-| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L288 | 2 |
-| `LocalPorts.verify_code` | `verify_code(self, project, task)` | L292 | 3 |
-| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L297 | 2 |
-| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L300 | 2 |
-| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L304 | 2 |
-| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L314 | 1 |
-| `LocalPorts._survivors` | `_survivors(self, mutmut, copy)` | L351 | 1 |
-| `LocalPorts.start_branch` | `start_branch(self, project, name)` | L360 | 1 |
-| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L366 | 8 |
-| `LocalPorts.snapshot` | `snapshot(self, project)` | L372 | 1 |
-| `LocalPorts.branch_diff` | `branch_diff(self, project, branch)` | L379 | 2 |
-| `LocalPorts.commit` | `commit(self, project, message, paths)` | L388 | 1 |
-| `LocalPorts.open_pr` | `open_pr(self, project, branch, task)` | L392 | 1 |
-| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L403 | 1 |
+| `Ports.switch_branch` | `switch_branch(self, project: str, name: str) -> None` | L50 | 1 |
+| `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L51 | 8 |
+| `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L52 | 1 |
+| `Ports.branch_diff` | `branch_diff(self, project: str, branch: str) -> dict` | L53 | 2 |
+| `Ports.commit` | `commit(self, project: str, message: str, paths: list[str]) -> None` | L54 | 1 |
+| `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict) -> str` | L55 | 1 |
+| `Ports.pr_status` | `pr_status(self, project: str, branch: str) -> str` | L56 | 1 |
+| `AgentError.__init__` | `__init__(self, message, subtype, api_error_status)` | L116 | 2 |
+| `LocalPorts.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, tools)` | L194 | 1 |
+| `LocalPorts.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format)` | L214 | 2 |
+| `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L233 | 2 |
+| `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L268 | 2 |
+| `LocalPorts._make_tests` | `_make_tests(self, project)` | L277 | 2 |
+| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L289 | 2 |
+| `LocalPorts.verify_code` | `verify_code(self, project, task)` | L293 | 3 |
+| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L298 | 2 |
+| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L301 | 2 |
+| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L305 | 2 |
+| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L315 | 1 |
+| `LocalPorts._survivors` | `_survivors(self, mutmut, copy)` | L352 | 1 |
+| `LocalPorts.start_branch` | `start_branch(self, project, name)` | L361 | 1 |
+| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L367 | 1 |
+| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L371 | 8 |
+| `LocalPorts.snapshot` | `snapshot(self, project)` | L377 | 1 |
+| `LocalPorts.branch_diff` | `branch_diff(self, project, branch)` | L384 | 2 |
+| `LocalPorts.commit` | `commit(self, project, message, paths)` | L393 | 1 |
+| `LocalPorts.open_pr` | `open_pr(self, project, branch, task)` | L397 | 1 |
+| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L411 | 1 |
 
 ### Types & Interfaces
 - `type_alias AGENT_TIMEOUT` (L22)
@@ -159,9 +161,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias READ_TOOLS` (L24)
 - `type_alias SETTINGS` (L26)
 - `type_alias MAKE_TESTS` (L27)
-- `type_alias NO_MUTANTS` (L170)
-- `type_alias CRASHED` (L174)
-- `type_alias SURVIVOR_STATUSES` (L176)
+- `type_alias NO_MUTANTS` (L171)
+- `type_alias CRASHED` (L175)
+- `type_alias SURVIVOR_STATUSES` (L177)
 
 ## [`orchestrator/replies.py`](../orchestrator/replies.py)
 

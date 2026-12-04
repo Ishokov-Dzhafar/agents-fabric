@@ -72,6 +72,7 @@ The new tests must fail on **behavior**, as assertion failures, not collection o
 1. **Gate (push):** show the branch and the commits, then ask "may I push?". "Rework" sends the comment to the Developer (step c, no attempt cost). Only after a yes: `git push -u origin <branch>` and `gh pr create` (body: task, spec link, test/mutation/review summary).
 2. Ask the human to merge. Check with `gh pr view --json state,mergeStateStatus`:
    - CI red → step c (a new attempt; the CI log stays with you).
+   - Rework on the PR → switch to the task branch, step c with the comments (no attempt cost); pull the branch first with `git pull --ff-only` (diverged → ask the human); then push to the same PR after the usual gates, only if it is still open. A PR already merged or closed is handled as on accept, and the comments are dropped.
    - Closed without merge → escalate.
    - Merged → switch to the default branch, `git pull`, next task.
 

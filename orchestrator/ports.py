@@ -47,6 +47,7 @@ class Ports(Protocol):
     def mutation_score(self, project: str, task: dict) -> float: ...
     def surviving_mutants(self, project: str, task: dict) -> list[dict]: ...
     def start_branch(self, project: str, name: str) -> None: ...
+    def switch_branch(self, project: str, name: str) -> None: ...
     def changed_paths(self, project: str) -> list[str]: ...
     def snapshot(self, project: str) -> dict[str, str | None]: ...
     def branch_diff(self, project: str, branch: str) -> dict: ...
@@ -363,6 +364,10 @@ class LocalPorts:
         run(["git", "-C", project, "pull", "--ff-only"])
         run(["git", "-C", project, "switch", "-c", name])
 
+    def switch_branch(self, project, name):
+        run(["git", "-C", project, "switch", name])
+        run(["git", "-C", project, "pull", "--ff-only"])  # commits added on GitHub
+
     def changed_paths(self, project):
         proc = run(["git", "-C", project, "status", "--porcelain", "-z", "--untracked-files=all"])
         paths = parse_porcelain(proc.stdout)
@@ -390,11 +395,14 @@ class LocalPorts:
         run(["git", "-C", project, "commit", "-m", message])
 
     def open_pr(self, project, branch, task):
-        run(["git", "-C", project, "push", "-u", "origin", branch])
-        existing = run(["gh", "pr", "view", branch, "--json", "url", "-q", ".url"],
+        existing = run(["gh", "pr", "view", branch, "--json", "url,state"],
                        cwd=project, check=False)
-        if existing.returncode == 0:
-            return existing.stdout.strip()
+        pr = json.loads(existing.stdout) if existing.returncode == 0 else None
+        if pr and pr["state"] != "OPEN":  # a push there would reach no review
+            raise RuntimeError(f"{pr['url']} is {pr['state'].lower()}: nothing pushed")
+        run(["git", "-C", project, "push", "-u", "origin", branch])
+        if pr:
+            return pr["url"]
         title = f"{task['id']}: {Path(task['path']).stem}"
         proc = run(["gh", "pr", "create", "--head", branch, "--title", title,
                     "--body", f"Task: {task['path']}"], cwd=project)

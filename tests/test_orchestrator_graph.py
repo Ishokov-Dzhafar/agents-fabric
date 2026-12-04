@@ -107,6 +107,9 @@ class FakePorts:
     def start_branch(self, project, name):
         self.calls.append(f"branch {name}")
 
+    def switch_branch(self, project, name):
+        self.calls.append(f"switch {name}")
+
     def changed_paths(self, project):
         self.calls.append("changed_paths")
         default = ["app.py"] if self.last_role == "developer" else ["tests/test_app.py"]
@@ -306,6 +309,51 @@ def test_open_pr_waits_again():
     assert state["status"] == "done"
     assert gates.count("merge") == 2
     assert count(ports, "developer/code") == 1
+
+
+REWORK = {"decision": "rework", "comment": "rename it"}
+
+
+def test_rework_on_the_pr_returns_to_the_developer_on_the_task_branch():
+    ports = FakePorts(pr=["open", "merged"])
+    state, gates = run(ports, {"merge": [REWORK]})
+    assert state["status"] == "done"
+    assert gates.count("merge") == 2
+    first, second = ports.contexts["developer/code"]
+    assert (first.get("comment"), second["comment"], second["report"]) == (None, "rename it", None)
+    assert state["attempts"]["developer"] == 1
+    again = ports.calls[ports.calls.index("pr_status"):]
+    assert again.index("switch factory/short-001") < again.index("developer/code")
+    for check in ("verify", "mutation", "reviewer/review", "pr factory/short-001"):
+        assert count(ports, check) == 2
+    assert count(ports, "branch factory/short-001") == 1
+
+
+@pytest.mark.parametrize("status, done", [("merged", "done"), ("closed", "escalated")])
+def test_rework_of_a_finished_pr_does_what_accept_does(status, done):
+    ports = FakePorts(pr=[status])
+    state, _ = run(ports, {"merge": [REWORK]})
+    assert state["status"] == done
+    assert count(ports, "developer/code") == 1
+    assert not [call for call in ports.calls if call.startswith("switch")]
+
+
+def test_rework_of_a_red_pr_gives_the_developer_the_ci_report():
+    ports = FakePorts(pr=["ci_red", "merged"])
+    state, _ = run(ports, {"merge": [REWORK]})
+    assert state["status"] == "done"
+    context = ports.contexts["developer/code"][1]
+    assert context["comment"] == "rename it"
+    assert context["report"] == {"ci": "red", "pr": "https://github.com/x/y/pull/001"}
+    assert state["attempts"]["developer"] == 1
+
+
+def test_rework_on_the_pr_works_after_the_last_developer_attempt():
+    ports = FakePorts(verify=[(False, {}), (False, {})], pr=["open", "merged"])
+    state, _ = run(ports, {"merge": [REWORK]})
+    assert state["status"] == "done"
+    assert count(ports, "developer/code") == 4
+    assert state["attempts"]["developer"] == 3
 
 
 def test_closed_pr_escalates():
@@ -745,7 +793,8 @@ def test_questions_and_merge_payloads_show_questions_and_pr():
     assert shown["questions"] == {"gate": "questions", "task": None, "questions": ["DB?"],
                                   "takes": ["answer"]}
     assert shown["merge"] == {"gate": "merge", "task": "001",
-                              "pr": "https://github.com/x/y/pull/001", "takes": ["accept"]}
+                              "pr": "https://github.com/x/y/pull/001",
+                              "takes": ["accept", "rework"]}
 
 
 def test_every_gate_payload_lists_the_words_it_takes():
@@ -753,13 +802,12 @@ def test_every_gate_payload_lists_the_words_it_takes():
     run(ports, {"questions": [{"answer": "SQLite"}]})
     takes = {p["gate"]: p["takes"] for p in ports.payloads}
     stage_gates = ["spec", "tasks", "tests", "code", "mutation_tests", "review", "push",
-                   "acceptance"]
-    assert takes == {"questions": ["answer"], "merge": ["accept"],
+                   "merge", "acceptance"]
+    assert takes == {"questions": ["answer"],
                      **{gate: ["accept", "rework"] for gate in stage_gates}}
 
 
-@pytest.mark.parametrize("word", [{"decision": "rework", "comment": "again"},
-                                  {"decision": "reject"}, {"answer": "x"}])
+@pytest.mark.parametrize("word", [{"decision": "reject"}, {"answer": "x"}])
 def test_a_word_the_merge_gate_does_not_take_waits_again_without_polling(word):
     ports = FakePorts()
     resume = drive_to(ports, "merge")

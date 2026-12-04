@@ -25,7 +25,7 @@ graph TD
 
 ## Subsystems
 
-- [CLI](../orchestrator/__main__.py) validates command shapes, selects a thread, opens checkpoints, streams stage events and prints JSON status. `resume` supplies a gate reply. `retry` reruns a failed pending node. `status` of an unknown thread exits 2 with `thread <id>: not found`.
+- [CLI](../orchestrator/__main__.py) validates command shapes, selects a thread, opens checkpoints, streams stage events and prints JSON status. `resume` supplies a gate reply (after a failed gate step it first forks the checkpoint, so LangGraph does not replay the old reply). `retry` reruns a failed pending node. `status` of an unknown thread exits 2 with `thread <id>: not found`.
 - [Graph](../orchestrator/graph.py) fixes stage order, declares state requirements, routes retries and escalations, and keeps agent execution separate from interrupt gates.
 - [State](../orchestrator/state.py) stores project and feature identity, task dependencies, current branch, checked paths, committed sources, reports, mutation score, attempts, usage and terminal status.
 - [Ports](../orchestrator/ports.py) defines the side-effect boundary. `LocalPorts` launches agents, verifies project files, runs tests and mutation checks, manages branches and commits, pushes and opens PRs.
