@@ -8,8 +8,12 @@
 | [orchestrator/__main__.py](../orchestrator/__main__.py) | `main`, `execute`, `open_graph`, `refusal` | CLI validation, gate replies and status output. `open_graph` manages the SQLite checkpoint connection for the full command and closes it on return or error. |
 | [orchestrator/graph.py](../orchestrator/graph.py) | `build_graph`, `declare`, `attempt`, `StateError` | Fixed workflow, state contracts, gates, retry budgets and escalation. Nested stage functions live inside `build_graph`. |
 | [orchestrator/state.py](../orchestrator/state.py) | `State` | Optional-key `TypedDict` for persisted workflow state. |
-| [orchestrator/ports.py](../orchestrator/ports.py) | `Ports`, `LocalPorts`, `AgentResult`, `AgentError`, `parse_reply` | External operations, role launches, snapshots, test and mutation adapters, Git and PR operations. |
-| [orchestrator/workspace.py](../orchestrator/workspace.py) | `build_context`, `load_context`, `copy_out`, `copy_back`, `files`, `diff_block` | Context ordering, test-free copies, file digests and guarded copy-back. |
+| [orchestrator/ports.py](../orchestrator/ports.py) | `Ports`, `LocalPorts` | Host adapters for snapshots, tests, mutation analysis, Git and PR operations. Inherits LLM execution and re-exports its result types and parser for existing callers. |
+| [orchestrator/llm/__init__.py](../orchestrator/llm/__init__.py) | `AgentResult`, `AgentError` | Shared LLM result and execution error types. |
+| [orchestrator/llm/claude.py](../orchestrator/llm/claude.py) | `ClaudeAgent`, `mcp_config`, `parse_reply` | Claude CLI commands, launch permissions, MCP configuration, role execution and response decoding. |
+| [orchestrator/llm/context.py](../orchestrator/llm/context.py) | `build_context`, `load_context`, `diff_block` | Ordered prompt assembly from factory rules, project rules, role prompts and stage inputs. |
+| [orchestrator/process.py](../orchestrator/process.py) | `run` | Logged subprocess execution shared by LLM and host adapters. |
+| [orchestrator/workspace.py](../orchestrator/workspace.py) | `copy_out`, `copy_back`, `files` | Test-free copies, file digests and guarded copy-back. Re-exports context helpers for existing callers. |
 | [orchestrator/replies.py](../orchestrator/replies.py) | `formats`, `instructions`, `check`, `ReplyError` | Exact role/stage reply schemas and referenced task-file validation. |
 | [orchestrator/make_tests_server.py](../orchestrator/make_tests_server.py) | `make_tests`, `run_tests`, `runs_left`, `main` | Developer MCP tool, hidden-test assembly and run budget. |
 | [orchestrator/logs.py](../orchestrator/logs.py) | `to_files`, `folder`, `one_line`, `LogFile` | Per-thread logging and resilient file handlers. |
@@ -44,6 +48,7 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | [tests/test_developer_guard.py](../tests/test_developer_guard.py) | Tool restrictions, protected paths, aliases, symlinks and search traversal. |
 | [tests/test_graph_mutation.py](../tests/test_graph_mutation.py) | Mutation gate scope and threshold behavior. |
 | [tests/test_project_setup.py](../tests/test_project_setup.py) | Install command order, pip upgrade and project/dev-group installation. |
+| [tests/test_llm.py](../tests/test_llm.py) | Standalone LLM execution and compatibility of result types and context helpers. |
 | [tests/test_make_tests.py](../tests/test_make_tests.py) | Runner budgets, reports, interpreter selection, timeouts and original-project preservation. |
 | [tests/test_make_tests_server.py](../tests/test_make_tests_server.py) | MCP protocol, hidden tests, Developer edits and run limits. |
 | [tests/test_orchestrator_cli.py](../tests/test_orchestrator_cli.py) | Start/resume/status command shapes, gate refusal behavior and SQLite connection cleanup. |

@@ -12,6 +12,13 @@ graph TD
     Graph --> Workspace[workspace.py]
     Ports --> Workspace
     Ports --> Logs
+    Ports --> LLM[llm/claude.py]
+    Ports --> Process[process.py]
+    LLM --> Process
+    LLM --> Context[llm/context.py]
+    LLM --> Workspace
+    LLM --> Logs
+    Workspace --> Context
     Ports --> Runner[scripts/make_tests.py]
     Workspace --> Guard[.claude/hooks/developer_guard.py]
     Server[make_tests_server.py] --> Ports
