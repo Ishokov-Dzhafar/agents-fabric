@@ -4,9 +4,11 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 from test_orchestrator_graph import FakePorts, asks
+from test_orchestrator_mutation import TASK, FakeMutmut, make_project, stats
 
 from orchestrator import logs, ports
 from orchestrator.__main__ import main
@@ -118,16 +120,33 @@ def test_a_refused_command_is_logged(logs_dir):
                      read(logs_dir))
 
 
-def test_handlers_are_removed_after_each_command(tmp_path, monkeypatch, capsys, logs_dir):
-    logger = logging.getLogger("orchestrator")
-    for _ in range(2):
-        call(capsys, "status", "t1", ports=FakePorts())
-    break_runs_dir(tmp_path, monkeypatch)
-    with pytest.raises(FileExistsError):
-        main(["start", "/p", "short", "make it"], ports=FakePorts())
-    assert [type(h) for h in logger.handlers] == [logging.NullHandler]
-    assert logger.propagate and logger.level == logging.NOTSET
-    assert read(logs_dir).count("command=status") == 2
+def test_commands_log_once_without_leaking_records_after_success_or_failure(
+        tmp_path, monkeypatch, capsys, logs_dir):
+    seen = []
+    handler = logging.Handler()
+    handler.emit = seen.append
+    logging.getLogger().addHandler(handler)
+    try:
+        for _ in range(2):
+            assert main(["status", "t1"], ports=FakePorts()) == 2
+            assert capsys.readouterr() == ("", "thread t1: not found\n")
+        break_runs_dir(tmp_path, monkeypatch)
+        with pytest.raises(FileExistsError):
+            main(["start", "/p", "short", "make it"], ports=FakePorts())
+        assert capsys.readouterr().err == ""
+        monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "after"))
+        assert main(["status", "t1"], ports=FakePorts()) == 2
+        assert capsys.readouterr() == ("", "thread t1: not found\n")
+        assert seen == []
+        debug, errors = read(logs_dir), read(logs_dir, "errors.log")
+        assert debug.count("command=status") == 3
+        assert errors.count(" ERROR ") == 1
+        logging.getLogger("orchestrator").warning("outside-command")
+        assert read(logs_dir) == debug
+        assert read(logs_dir, "errors.log") == errors
+        assert [record.getMessage() for record in seen] == ["outside-command"]
+    finally:
+        logging.getLogger().removeHandler(handler)
 
 
 def test_failed_subprocess_logs_masked_stderr_and_no_stdout(tmp_path, logs_dir):
@@ -169,9 +188,18 @@ def run_po(tmp_path):
 
 def test_agent_run_and_reply_are_logged_without_context(tmp_path, monkeypatch, capsys, logs_dir):
     raw = claude_reply('{"summary": "первая\\nвторая"}')
-    monkeypatch.setattr(LocalPorts, "launch", lambda *a, **kw: raw)
+
+    def claude(cmd, **kwargs):
+        assert cmd[:2] == ["claude", "-p"]
+        assert kwargs["cwd"] == tmp_path
+        context = Path(cmd[cmd.index("--append-system-prompt-file") + 1])
+        assert "SECRET-CONTEXT" in context.read_text()
+        return subprocess.CompletedProcess(cmd, 0, raw, "")
+    monkeypatch.setattr(subprocess, "run", claude)
     with logs.to_files():
-        run_po(tmp_path)
+        result = run_po(tmp_path)
+    assert result.output == {"summary": "первая\nвторая"}
+    assert result.tokens == 7
     text = read(logs_dir)
     assert f"agent start role=po stage=spec project={tmp_path}" in text
     assert "agent done role=po stage=spec tokens=7 violations=[]" in text
@@ -188,7 +216,8 @@ def test_agent_run_and_reply_are_logged_without_context(tmp_path, monkeypatch, c
     (claude_reply(None), TypeError),
     (json.dumps({"subtype": "success", "result": "{}", "usage": None}), AttributeError)])
 def test_an_unusable_agent_reply_is_logged_whole(tmp_path, monkeypatch, logs_dir, raw, error):
-    monkeypatch.setattr(LocalPorts, "launch", lambda *a, **kw: raw)
+    monkeypatch.setattr(subprocess, "run",
+                        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, raw, ""))
     with logs.to_files():
         with pytest.raises(error):
             run_po(tmp_path)
@@ -197,26 +226,33 @@ def test_an_unusable_agent_reply_is_logged_whole(tmp_path, monkeypatch, logs_dir
     assert not (logs_dir / "errors.log").exists()
 
 
-def test_test_mutation_and_path_results_are_logged(monkeypatch, logs_dir):
+def test_test_mutation_and_path_results_are_logged(tmp_path, monkeypatch, logs_dir):
     report = {"passed": 1, "failed": 1,
               "failures": [{"case": "test_a", "message": "первая\nвторая"}]}
-    monkeypatch.setattr(ports, "run", lambda cmd, **kw: subprocess.CompletedProcess(
-        cmd, 0, "M  a.py\0" if "status" in cmd else json.dumps(report), ""))
-    monkeypatch.setattr(LocalPorts, "_run_mutmut",
-                        lambda *a: (0.5, [{"name": "m", "diff": "SECRET-DIFF"}]))
-    local, task = LocalPorts(), {"id": "001", "sources": []}
+    runner = FakeMutmut(stats=stats(killed=1, survived=1), results="SECRET-MUTANT: survived\n")
+
+    def run(cmd, **kw):
+        if cmd[1:3] in (["-c", "import mutmut"], ["-m", "mutmut"]):
+            return runner(cmd, **kw)
+        return subprocess.CompletedProcess(
+            cmd, 0, "M  a.py\0" if "status" in cmd else json.dumps(report), "")
+    monkeypatch.setattr(ports, "run", run)
+    local, project = LocalPorts(), str(make_project(tmp_path))
     with logs.to_files():
-        local.verify_code("/p", task)
-        local.mutation_score("/p", task)
-        local.surviving_mutants("/p", task)
-        local.changed_paths("/p")
+        assert local.verify_code(project, TASK) == (False, report)
+        assert local.mutation_score(project, TASK) == 0.5
+        assert local.surviving_mutants(project, TASK) == [
+            {"name": "SECRET-MUTANT", "diff": "- x = 1\n+ x = 2\n"}]
+        assert local.changed_paths(project) == ["a.py"]
     text = read(logs_dir)
-    assert "make_tests project=/p passed=1 failed=1 error=None" in text
-    assert re.search(r' DEBUG .* make_tests failures project=/p \[\{"case": "test_a", '
+    assert f"make_tests project={project} passed=1 failed=1 error=None" in text
+    assert re.search(r' DEBUG .* make_tests failures project=' + re.escape(project) +
+                     r' \[\{"case": "test_a", '
                      r'"message": "первая\\nвторая"\}\]$', text, re.M)
     assert text.count("mutation task=001 score=0.5 survivors=1") == 1
+    assert len(runner.mutmut("run")) == 1
     assert "changed paths: ['a.py']" in text
-    assert "SECRET" not in text
+    assert "SECRET" not in text and "- x = 1" not in text and "+ x = 2" not in text
     assert not (logs_dir / "errors.log").exists()
 
 
@@ -257,10 +293,11 @@ def assert_one_warning(err, path):
                                       debug_log_is_unwritable])
 def test_a_command_runs_when_logs_cannot_be_written(capsys, broken_logs, break_it):
     path = broken_logs(break_it)
-    assert main(["status", "t1"], ports=FakePorts()) == 0
+    assert main(["status", "t1"], ports=FakePorts()) == 2  # as with logging: not found
     out = capsys.readouterr()
-    assert json.loads(out.out)["thread"] == "t1"
-    assert_one_warning(out.err, path)
+    warning, message = out.err.splitlines(keepends=True)
+    assert (out.out, message) == ("", "thread t1: not found\n")
+    assert_one_warning(warning, path)
     with logs.to_files():
         assert ports.run([sys.executable, "-c", "pass"]).returncode == 0
     assert_one_warning(capsys.readouterr().err, path)  # one per to_files, not per record

@@ -27,7 +27,7 @@
 | [scripts/role_evals.py](../scripts/role_evals.py) | `Case`, `run_case`, `context_for`, `main` | Real-agent behavioral evaluations against controlled fixture projects. |
 | [scripts/eval_fixture.py](../scripts/eval_fixture.py) | `diff`, `branch_diff` | Reference fixture and planted bug variants used by role evaluations. |
 
-Self-tests and role evaluations make real `claude -p` calls. Their offline test modules validate helpers without invoking a real model.
+Self-tests and role evaluations make real `claude -p` calls. Their offline test modules exercise helpers and harness entrypoints with controlled agent responses.
 
 ## Security and prompt configuration
 
@@ -47,15 +47,17 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | [tests/test_make_tests.py](../tests/test_make_tests.py) | Runner budgets, reports, interpreter selection, timeouts and original-project preservation. |
 | [tests/test_make_tests_server.py](../tests/test_make_tests_server.py) | MCP protocol, hidden tests, Developer edits and run limits. |
 | [tests/test_orchestrator_cli.py](../tests/test_orchestrator_cli.py) | Start/resume/status command shapes, gate refusal behavior and SQLite connection cleanup. |
+| [tests/test_orchestrator_cli_properties.py](../tests/test_orchestrator_cli_properties.py) | Hypothesis properties: malformed command lines print usage with no side effects. |
+| [tests/test_orchestrator_cli_state_properties.py](../tests/test_orchestrator_cli_state_properties.py) | Hypothesis state machine: each thread takes only the actions its state allows; refusals call no ports and change no saved state. |
 | [tests/test_orchestrator_graph.py](../tests/test_orchestrator_graph.py) | Fake-port workflow, task ordering, approval gates, retries, file checks and review inputs. |
 | [tests/test_orchestrator_launch.py](../tests/test_orchestrator_launch.py) | Agent flags, settings, MCP wiring and result parsing. |
-| [tests/test_orchestrator_logs.py](../tests/test_orchestrator_logs.py) | Correlated records, redaction boundaries and logging failure resilience. |
+| [tests/test_orchestrator_logs.py](../tests/test_orchestrator_logs.py) | Correlated records, mutation cache reuse, redaction and observable logging cleanup after success or failure. |
 | [tests/test_orchestrator_mutation.py](../tests/test_orchestrator_mutation.py) | Scoped mutation execution, statistics and survivor handling. |
 | [tests/test_orchestrator_replies.py](../tests/test_orchestrator_replies.py) | JSON reply schemas and malformed reply recovery. |
-| [tests/test_orchestrator_stages.py](../tests/test_orchestrator_stages.py) | Stage declarations, missing state and retry semantics. |
+| [tests/test_orchestrator_stages.py](../tests/test_orchestrator_stages.py) | Compiled-graph stage execution, required-state validation and minimum-state contracts. |
 | [tests/test_orchestrator_workspace.py](../tests/test_orchestrator_workspace.py) | Context assembly, copy-back boundaries, Git diffs and snapshots. |
 | [tests/test_role_evals.py](../tests/test_role_evals.py) | Fixture validity, case judgments and offline evaluation harness behavior. |
-| [tests/test_step0_selftest.py](../tests/test_step0_selftest.py) | Offline security-check parsing and sandbox fixtures. |
+| [tests/test_step0_selftest.py](../tests/test_step0_selftest.py) | Offline security-check parsing, sandbox fixtures and harness verdict/exit-status aggregation. |
 
 ## Signature navigation
 

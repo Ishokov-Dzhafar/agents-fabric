@@ -1,11 +1,10 @@
 import json
 import sqlite3
-from types import SimpleNamespace
 
 import pytest
 from test_orchestrator_graph import FakePorts, asks
 
-from orchestrator.__main__ import USAGE, main, refusal
+from orchestrator.__main__ import USAGE, main
 from orchestrator.ports import LocalPorts
 
 
@@ -34,6 +33,28 @@ def test_cli_start_resume_status(tmp_path, monkeypatch, capsys):
     assert out["status"] == "running"
 
 
+def test_status_of_an_unknown_thread_says_not_found(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts()
+    assert main(["status", "nope"], ports=ports) == 2
+    assert capsys.readouterr() == ("", "thread nope: not found\n")
+    assert ports.calls == []
+
+
+def test_status_of_a_thread_whose_first_step_failed(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts()
+
+    def boom(*args):
+        raise RuntimeError("boom")
+
+    ports.snapshot = ports.run_agent = boom
+    with pytest.raises(RuntimeError):
+        main(["start", "/p", "short", "make it"], ports=ports)
+    thread = capsys.readouterr().err.split()[1]
+    assert call(capsys, "status", thread, ports=ports)["status"] == "running"
+
+
 def test_cli_answer(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
     ports = FakePorts(agents={("po", "spec"): [asks("DB?")]})
@@ -45,12 +66,14 @@ def test_cli_answer(tmp_path, monkeypatch, capsys):
 
 def refused(capsys, ports, thread, words, message):
     """`resume` exits 2, prints the message and leaves the thread where it was."""
-    waiting = call(capsys, "status", thread, ports=ports)["interrupt"]
+    waiting = call(capsys, "status", thread, ports=ports)
     calls = list(ports.calls)
     assert main(["resume", thread, *words], ports=ports) == 2
-    assert message in capsys.readouterr().err
+    expected = USAGE if message == USAGE else (
+        f"thread {thread}: gate {waiting['interrupt']['gate']} {message}. Nothing changed.")
+    assert capsys.readouterr().err == expected + "\n"
+    assert call(capsys, "status", thread, ports=ports) == waiting
     assert ports.calls == calls
-    assert call(capsys, "status", thread, ports=ports)["interrupt"] == waiting
 
 
 def start(capsys, monkeypatch, tmp_path, ports):
@@ -62,7 +85,7 @@ def start(capsys, monkeypatch, tmp_path, ports):
     (["rewrok"], USAGE),
     (["reject"], USAGE),
     (["Accept"], USAGE),
-    (["answer", "x"], "takes only accept | rework"),
+    (["answer", "x"], "takes only accept | rework [comment]"),
 ])
 def test_resume_refuses_a_word_the_gate_does_not_take(tmp_path, monkeypatch, capsys,
                                                       words, message):
@@ -77,7 +100,7 @@ def test_resume_refuses_a_word_the_gate_does_not_take(tmp_path, monkeypatch, cap
 def test_resume_at_questions_takes_only_answer(tmp_path, monkeypatch, capsys, words):
     ports = FakePorts(agents={("po", "spec"): [asks("DB?")]})
     thread = start(capsys, monkeypatch, tmp_path, ports)
-    refused(capsys, ports, thread, words, "takes only answer")
+    refused(capsys, ports, thread, words, 'takes only answer "<text>"')
     out = call(capsys, "resume", thread, "answer", "SQLite", ports=ports)
     assert out["interrupt"]["gate"] == "spec"
 
@@ -117,16 +140,6 @@ def test_resume_refuses_extra_words_and_a_blank_answer(tmp_path, monkeypatch, ca
     ports = FakePorts(agents=agents)
     thread = start(capsys, monkeypatch, tmp_path, ports)
     refused(capsys, ports, thread, words, USAGE)
-
-
-@pytest.mark.parametrize("reply, message", [
-    (["answer", "x"], None),
-    (["accept"], 'thread t1: gate brand-new takes only answer "<text>". Nothing changed.'),
-])
-def test_refusal_takes_the_words_from_the_waiting_gate(reply, message):
-    waiting = SimpleNamespace(value={"gate": "brand-new", "takes": ["answer"]})
-    snapshot = SimpleNamespace(next=("brand-new",), interrupts=[waiting])
-    assert refusal("resume", "t1", snapshot, reply) == message
 
 
 def test_resume_rework_keeps_every_comment_word(tmp_path, monkeypatch, capsys):
@@ -201,15 +214,20 @@ def test_the_process_arguments_are_checked_too(tmp_path, monkeypatch, capsys):
     ["start", "/p", "short", "make it"],
     ["start", "p", "f", "r"],
     ["start", " /no such/path ", "Not A Slug!", " first\nsecond "],
-    ["status", "t"],
-    ["status", " t1 "],
 ])
-def test_start_and_status_forms_are_accepted(tmp_path, monkeypatch, capsys, argv):
+def test_start_forms_are_accepted(tmp_path, monkeypatch, capsys, argv):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
     ports = FakePorts(agents={("po", "spec"): [asks("DB?")]})  # a reply that fits any slug
     assert main(argv, ports=ports) == 0
     out = capsys.readouterr()
     assert out.err == "" and json.loads(out.out)["thread"]
+
+
+@pytest.mark.parametrize("thread", ["t", " t1 "])
+def test_status_forms_reach_the_thread(tmp_path, monkeypatch, capsys, thread):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    assert main(["status", thread], ports=FakePorts()) == 2  # unknown thread, not bad syntax
+    assert capsys.readouterr().err == f"thread {thread}: not found\n"
 
 
 @pytest.mark.parametrize("argv", [
@@ -245,7 +263,7 @@ def sqlite_connections(monkeypatch):
 
 @pytest.mark.parametrize("argv, code", [
     (["start", "/p", "short", "make it"], 0),
-    (["status", "unknown"], 0),
+    (["status", "unknown"], 2),
     (["resume", "unknown", "accept"], 2),
 ])
 def test_cli_closes_sqlite_after_each_command(tmp_path, monkeypatch, sqlite_connections,

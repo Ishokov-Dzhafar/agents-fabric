@@ -9,7 +9,7 @@
 
 ## Setup
 
-`make install` creates `venv/`, upgrades pip for dependency-group support, and installs the project in editable mode with its runtime dependencies and the `dev` group from `pyproject.toml` (pytest, ruff, pytest-cov, mutmut). Run it once, after obtaining the environment-change approval required by [AGENTS.md](../AGENTS.md).
+`make install` creates `venv/`, upgrades pip for dependency-group support, and installs the project in editable mode with its runtime dependencies and the `dev` group from `pyproject.toml` (pytest, ruff, pytest-cov, mutmut, hypothesis). Run it once, after obtaining the environment-change approval required by [AGENTS.md](../AGENTS.md).
 
 ## Checks
 
@@ -67,7 +67,7 @@ Each wait takes only its own words, spelled exactly (the waiting gate lists them
 
 After the PO and the Reviewer, the run stops if they changed a file they may not. The orchestrator compares the changed, untracked and git-ignored files with a snapshot taken before the role ran, so files that were already there don't count. It doesn't look into `venv`, `.venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.ruff_cache`, `.mypy_cache` or `.git`.
 
-`retry` runs the unfinished step again after an error (for example a bad agent reply), with the saved state and the human's earlier answers.
+`retry` runs the unfinished step again after an error (for example a bad agent reply), with the saved state and the human's earlier answers. After a failed merge check, both `retry` and `resume <thread> accept` check the PR again. `status` of an unknown thread prints `thread <id>: not found` and exits 2.
 
 Every stage in `orchestrator/graph.py` declares with `@declare(...)` the state keys it needs and, if it waits for a human, the reply words it takes. A stage whose needed key is missing or blank fails before it runs (`StateError` naming the stage and the keys; the state is saved). That is a bug or a damaged or old thread, not an agent error: `retry` runs the same stage on the same state and fails again. A thread saved by code older than this check, waiting at a gate, has no `takes` in its payload: `resume` on it fails with `KeyError: 'takes'` until it is started again.
 
