@@ -33,6 +33,7 @@ The project requires Python 3.12 or newer. Dependencies use lower bounds and hav
 | `ruff` | `>=0.15` | Lint and import checks. |
 | `pytest-cov` | `>=7` | Graph line and branch coverage gate. |
 | `mutmut` | `>=3.9` | Scoped mutation testing. |
+| `hypothesis` | `>=6` | Property-based tests of CLI input. |
 
 ## Tools and integrations
 

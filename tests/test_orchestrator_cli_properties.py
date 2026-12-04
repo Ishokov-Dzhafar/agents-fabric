@@ -1,0 +1,145 @@
+"""Property-based tests of the command line: only the forms in USAGE get past the format check."""
+import io
+import tempfile
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
+from orchestrator import __main__ as cli
+
+# The grammar, restated from USAGE and design §12 on purpose: not read from the code under test.
+COMMANDS = ["start", "resume", "retry", "status"]
+REPLIES = ["accept", "rework", "answer"]
+# Every character str.isspace() takes: Unicode White_Space and the separators U+001C..U+001F.
+SPACES = ("\t\n\v\f\r\x1c\x1d\x1e\x1f \x85\xa0       "
+          "         　")
+
+# derandomize: the same code and versions try the same inputs, so a red build can be repeated.
+# deadline=None: a slow disk must not fail a test.
+SETTINGS = settings(derandomize=True, deadline=None)
+
+anything = st.text(max_size=8)
+blank = st.text(alphabet=SPACES, max_size=4)
+# A non-blank argument: at least one letter, digit, punctuation mark or symbol.
+word = st.builds("{}{}{}".format, anything,
+                 st.characters(categories=("L", "N", "P", "S")), anything)
+
+
+def not_one_of(words):
+    """Any argument but these words, their wrong-case and padded spellings included."""
+    near = [changed for w in words
+            for changed in (w.upper(), w.title(), f" {w}", f"{w} ", f"{w}\n", f"{w}\0",
+                            w[:-1], w + w[-1], f"--{w}")]
+    return st.one_of(st.sampled_from(near), anything).filter(lambda s: s not in words)
+
+
+def form(*parts):
+    return st.tuples(*(st.just(p) if isinstance(p, str) else p for p in parts)).map(list)
+
+
+fixed_length = st.one_of(  # forms that take no further words
+    form("start", word, word, word),
+    form("resume", word, "accept"),
+    form("resume", word, "answer", word),
+    form(st.sampled_from(["retry", "status"]), word),
+)
+rework = st.builds(lambda thread, comment: ["resume", thread, "rework", *comment],
+                   word, st.lists(anything, max_size=4))
+well_formed = st.one_of(fixed_length, rework)
+
+
+@st.composite
+def blanked(draw):
+    """A well-formed command with one required argument blank."""
+    argv = draw(well_formed)
+    if argv[0] == "start":
+        required = [1, 2, 3]
+    elif argv[0] == "resume" and argv[2] == "answer":
+        required = [1, 3]
+    else:
+        required = [1]
+    argv[draw(st.sampled_from(required))] = draw(blank)
+    return argv
+
+
+@st.composite
+def truncated(draw):
+    """A well-formed command cut short of its required arguments."""
+    argv = draw(well_formed)
+    needed = 3 if argv[0] == "resume" and argv[2] != "answer" else len(argv)
+    return argv[:draw(st.integers(0, needed - 1))]
+
+
+malformed = st.one_of(
+    st.just([]),
+    st.builds(lambda first, rest: [first, *rest],
+              not_one_of(COMMANDS), st.lists(anything, max_size=5)),
+    well_formed.flatmap(lambda argv: not_one_of(COMMANDS).map(lambda c: [c, *argv[1:]])),
+    st.builds(lambda thread, reply, rest: ["resume", thread, reply, *rest],
+              word, not_one_of(REPLIES), st.lists(anything, max_size=3)),
+    st.builds(lambda argv, extra: argv + extra,
+              fixed_length, st.lists(anything, min_size=1, max_size=3)),
+    truncated(),
+    blanked(),
+)
+
+
+class UntouchablePorts:
+    """Records every use: a rejected command must not get as far as asking for a method."""
+
+    def __init__(self):
+        self.used = []
+
+    def __getattr__(self, name):
+        self.used.append(name)
+        raise AssertionError(f"ports.{name} used")
+
+
+def run(argv, ports):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = cli.main(argv, ports=ports)
+    return code, out.getvalue(), err.getvalue()
+
+
+# pytest's function-scoped fixtures are shared by all examples of a test, so each example makes
+# its own directory and patches instead of using tmp_path, monkeypatch and capsys.
+@settings(SETTINGS, max_examples=500)
+@given(argv=malformed, pass_ports=st.booleans())
+def test_malformed_command_prints_usage_and_does_nothing(argv, pass_ports):
+    with tempfile.TemporaryDirectory() as tmp, pytest.MonkeyPatch.context() as patch:
+        root = Path(tmp)
+        cwd = root / "cwd"
+        cwd.mkdir()
+        patch.chdir(cwd)
+        patch.setenv("FACTORY_RUNS_DIR", str(root / "runs"))
+        patch.setenv("FACTORY_LOGS_DIR", str(root / "logs"))
+        ports, built = UntouchablePorts(), []
+        patch.setattr(cli, "LocalPorts", lambda: built.append(True) or ports)
+
+        result = run(argv, ports if pass_ports else None)
+
+        assert result == (2, "", cli.USAGE + "\n")
+        assert list(root.iterdir()) == [cwd]  # neither the runs nor the logs directory
+        assert list(cwd.iterdir()) == []
+        assert built == []
+        assert ports.used == []
+
+
+@SETTINGS
+@given(argv=well_formed)
+def test_well_formed_command_passes_the_format_check(argv):
+    with tempfile.TemporaryDirectory() as tmp, pytest.MonkeyPatch.context() as patch:
+        patch.setenv("FACTORY_RUNS_DIR", str(Path(tmp) / "runs"))
+        patch.setenv("FACTORY_LOGS_DIR", str(Path(tmp) / "logs"))
+        reached = []
+        # Stop right after the check: what a command then does is tested elsewhere.
+        patch.setattr(cli, "execute", lambda args, thread, graph: reached.append(args) or 0)
+
+        result = run(argv, object())
+
+        assert result == (0, "", "")
+        assert reached == [argv]

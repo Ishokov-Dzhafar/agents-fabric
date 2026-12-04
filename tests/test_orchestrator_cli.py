@@ -33,6 +33,28 @@ def test_cli_start_resume_status(tmp_path, monkeypatch, capsys):
     assert out["status"] == "running"
 
 
+def test_status_of_an_unknown_thread_says_not_found(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts()
+    assert main(["status", "nope"], ports=ports) == 2
+    assert capsys.readouterr() == ("", "thread nope: not found\n")
+    assert ports.calls == []
+
+
+def test_status_of_a_thread_whose_first_step_failed(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts()
+
+    def boom(*args):
+        raise RuntimeError("boom")
+
+    ports.snapshot = ports.run_agent = boom
+    with pytest.raises(RuntimeError):
+        main(["start", "/p", "short", "make it"], ports=ports)
+    thread = capsys.readouterr().err.split()[1]
+    assert call(capsys, "status", thread, ports=ports)["status"] == "running"
+
+
 def test_cli_answer(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
     ports = FakePorts(agents={("po", "spec"): [asks("DB?")]})
@@ -192,15 +214,20 @@ def test_the_process_arguments_are_checked_too(tmp_path, monkeypatch, capsys):
     ["start", "/p", "short", "make it"],
     ["start", "p", "f", "r"],
     ["start", " /no such/path ", "Not A Slug!", " first\nsecond "],
-    ["status", "t"],
-    ["status", " t1 "],
 ])
-def test_start_and_status_forms_are_accepted(tmp_path, monkeypatch, capsys, argv):
+def test_start_forms_are_accepted(tmp_path, monkeypatch, capsys, argv):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
     ports = FakePorts(agents={("po", "spec"): [asks("DB?")]})  # a reply that fits any slug
     assert main(argv, ports=ports) == 0
     out = capsys.readouterr()
     assert out.err == "" and json.loads(out.out)["thread"]
+
+
+@pytest.mark.parametrize("thread", ["t", " t1 "])
+def test_status_forms_reach_the_thread(tmp_path, monkeypatch, capsys, thread):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    assert main(["status", thread], ports=FakePorts()) == 2  # unknown thread, not bad syntax
+    assert capsys.readouterr().err == f"thread {thread}: not found\n"
 
 
 @pytest.mark.parametrize("argv", [
@@ -236,7 +263,7 @@ def sqlite_connections(monkeypatch):
 
 @pytest.mark.parametrize("argv, code", [
     (["start", "/p", "short", "make it"], 0),
-    (["status", "unknown"], 0),
+    (["status", "unknown"], 2),
     (["resume", "unknown", "accept"], 2),
 ])
 def test_cli_closes_sqlite_after_each_command(tmp_path, monkeypatch, sqlite_connections,
