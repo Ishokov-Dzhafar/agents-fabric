@@ -1,7 +1,7 @@
 VENV := venv
 BIN := $(VENV)/bin
 
-.PHONY: install lint test cov check mutation selftest evals context-refresh context-verify
+.PHONY: install lint test cov check mutation mutation-llm selftest evals context-refresh context-verify
 
 install:
 	python3 -m venv $(VENV)
@@ -24,6 +24,10 @@ check: lint cov
 # Slow (mutmut, graph.py only), so not part of `make check`.
 mutation:
 	$(BIN)/python scripts/graph_mutation.py
+
+# LLM adapters and prompt assembly, with the same factory mutation threshold.
+mutation-llm:
+	$(BIN)/python scripts/llm_mutation.py
 
 # Real `claude` calls: spends subscription tokens. Not part of `make check`.
 selftest:

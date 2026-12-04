@@ -5,25 +5,22 @@ import json
 import logging
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import tomllib
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from orchestrator import logs, workspace
+from orchestrator.llm import AgentError as AgentError
+from orchestrator.llm import AgentResult as AgentResult
+from orchestrator.llm.claude import ClaudeAgent
+from orchestrator.llm.claude import parse_reply as parse_reply
+from orchestrator.process import run
 from orchestrator.workspace import REPO_ROOT, is_test_path
 
-AGENT_TIMEOUT = 1800
-WRITE_TOOLS = "Read,Edit,Write,Glob,Grep"
-READ_TOOLS = "Read,Glob,Grep"
-# Roles with their own permission settings; the others use settings.json.
-SETTINGS = {"developer": "developer-settings.json", "reviewer": "reviewer-settings.json"}
 MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
 # Reuse make_tests' copy ignores, venv lookup and timeout instead of duplicating them.
 _spec = importlib.util.spec_from_file_location("make_tests", MAKE_TESTS)
@@ -31,12 +28,6 @@ make_tests = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(make_tests)
 
 log = logging.getLogger("orchestrator.ports")
-
-
-@dataclass
-class AgentResult:
-    output: dict
-    tokens: int
 
 
 class Ports(Protocol):
@@ -54,25 +45,6 @@ class Ports(Protocol):
     def commit(self, project: str, message: str, paths: list[str]) -> None: ...
     def open_pr(self, project: str, branch: str, task: dict) -> str: ...
     def pr_status(self, project: str, branch: str) -> str: ...
-
-
-def run(cmd, cwd=None, check=True, timeout=None):
-    """subprocess.run, logged. The claude prompt and stdout (replies, diffs) stay out of it."""
-    shown = [*cmd[:2], "<prompt>", *cmd[3:]] if cmd[0] == "claude" else cmd
-    shown = shlex.join(map(str, shown))
-    log.debug("run: %s (cwd=%s)", shown, cwd)
-    started = time.monotonic()
-    proc = subprocess.run(cmd, cwd=cwd, check=False, capture_output=True, text=True,
-                          errors="replace",  # a diff may hold bytes that aren't UTF-8
-                          stdin=subprocess.DEVNULL, timeout=timeout)
-    log.debug("exit %s after %.1fs: %s", proc.returncode, time.monotonic() - started, shown)
-    if proc.returncode:
-        # CalledProcessError's traceback leaves stderr out. Mask URL credentials, then cut.
-        stderr = re.sub(r"://[^/\s]+@", "://***@", proc.stderr)[-2000:]
-        log.log(logging.ERROR if check else logging.DEBUG, "stderr of %s: %s", shown, stderr)
-    if check:
-        proc.check_returncode()
-    return proc
 
 
 def default_branch(project):
@@ -108,46 +80,6 @@ def omit_binary(diff):
     """`git diff --text` shows every file as text; drop the body of those holding NUL bytes."""
     return "".join(part.split("\n", 1)[0] + "\n(binary content not shown)\n" if "\0" in part
                    else part for part in re.split(r"(?m)^(?=diff --git )", diff))
-
-
-class AgentError(RuntimeError):
-    """`claude -p` failed or its reply isn't one JSON object (for example a usage limit)."""
-
-    def __init__(self, message, subtype=None, api_error_status=None):
-        super().__init__(message)
-        self.subtype, self.api_error_status = subtype, api_error_status
-
-
-def mcp_config(role, workspace_dir, project, runs_file):
-    if role != "developer":
-        return {"mcpServers": {}}
-    env = {"FACTORY_WORKSPACE": str(workspace_dir), "FACTORY_PROJECT": str(project),
-           "FACTORY_RUNS_FILE": str(runs_file), "FACTORY_MAX_RUNS": "5",
-           "PYTHONPATH": str(REPO_ROOT), "FACTORY_LOGS_DIR": str(logs.folder())}
-    return {"mcpServers": {"box": {"command": sys.executable,
-                                   "args": ["-m", "orchestrator.make_tests_server"], "env": env}}}
-
-
-def parse_reply(stdout):
-    """(output dict, tokens) from `claude -p --output-format json`; AgentError on any failure."""
-    try:
-        reply = json.loads(stdout)
-        text = reply["result"]
-    except (ValueError, KeyError, TypeError) as exc:
-        raise AgentError(f"claude reply is not JSON with a result: {stdout[:300]!r}") from exc
-    subtype, status = reply.get("subtype"), reply.get("api_error_status")
-    if reply.get("is_error") or subtype != "success":
-        raise AgentError(f"claude failed (subtype={subtype}, api_error_status={status}): {text}",
-                         subtype, status)
-    fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
-    try:
-        output = json.loads(fenced.group(1) if fenced else text)
-        if not isinstance(output, dict):
-            raise ValueError("not an object")
-    except ValueError as exc:
-        raise AgentError(f"the agent's result is not one JSON object: {text!r}") from exc
-    usage = reply.get("usage", {})
-    return output, usage.get("input_tokens", 0) + usage.get("output_tokens", 0)
 
 
 def mutmut_source_paths(project):
@@ -188,82 +120,8 @@ def mutmut_stats(path):
                            "Did `mutmut run` fail?") from exc
 
 
-class LocalPorts:
+class LocalPorts(ClaudeAgent):
     """Real ports on the host: git, gh, scripts/make_tests.py and `claude -p`."""
-
-    def claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool=None,
-                       output_format="json", tools=WRITE_TOOLS):
-        # Launch checked manually on 2026-12-01 (design §14); scripts/step0_selftest.py repeats it.
-        cmd = ["claude", "-p", prompt,
-               "--restricted",
-               "--tools", tools,
-               "--strict-mcp-config", "--mcp-config", str(mcp_file),
-               "--permission-mode", "dontAsk",
-               "--settings", str(settings_file),
-               "--append-system-prompt-file", str(context_file),
-               "--output-format", output_format,
-               "--no-session-persistence"]
-        if output_format == "stream-json":
-            cmd.append("--verbose")
-        if allowed_tool:
-            cmd += ["--allowedTools", allowed_tool]
-        if os.environ.get("FACTORY_MODEL"):
-            cmd += ["--model", os.environ["FACTORY_MODEL"]]
-        return cmd
-
-    def launch(self, role, prompt, context_text, run_dir, cwd, project, output_format="json"):
-        """One `claude -p` in a clean session; returns its stdout. The per-run files go in run_dir.
-
-        Settings and mcp.json are per-run copies the agent can't change. Only the Developer gets
-        the make_tests server, which tests `project` against the code in `cwd`.
-        """
-        run_dir = Path(run_dir)
-        developer = role == "developer"
-        name = SETTINGS.get(role, "settings.json")
-        (run_dir / "context.md").write_text(context_text, encoding="utf-8", errors="replace")
-        shutil.copy(REPO_ROOT / "config" / name, run_dir / name)
-        (run_dir / "mcp.json").write_text(json.dumps(
-            mcp_config(role, cwd, project, run_dir / "runs.json")))
-        cmd = self.claude_command(prompt, run_dir / "context.md", run_dir / name,
-                                  run_dir / "mcp.json",
-                                  "mcp__box__make_tests" if developer else None, output_format,
-                                  READ_TOOLS if role == "reviewer" else WRITE_TOOLS)
-        return run(cmd, cwd=cwd, check=False, timeout=AGENT_TIMEOUT).stdout
-
-    def run_agent(self, role, stage, context):
-        """Run one role in a clean `claude -p` session and return its JSON reply.
-
-        Context: agents/global.md -> project AGENTS.md -> role prompt -> stage context.
-        The Developer runs in a copy without .git and tests; only allowed changes come back,
-        the rest is returned in output["violations"]. Launch flags and permission rules were
-        checked manually on 2026-12-01 (design §14); the end-to-end run is not done yet.
-        """
-        project = Path(context["project"])
-        log.info("agent start role=%s stage=%s project=%s", role, stage, project)
-        with tempfile.TemporaryDirectory() as run_dir:
-            run_dir = Path(run_dir)
-            cwd, before = project, None
-            if role == "developer":
-                cwd = run_dir / "workspace"
-                before = workspace.copy_out(project, cwd)
-                context = {**context, "project": str(cwd)}
-            prompt = (f"Do the {stage} stage. Reply with one JSON object only, as "
-                      "reply_format in the stage context says.")
-            stdout = self.launch(role, prompt,
-                                 workspace.load_context(role, stage, context, project),
-                                 run_dir, cwd, project)
-            try:
-                output, tokens = parse_reply(stdout)
-            except Exception:  # AgentError, or a TypeError or AttributeError on a null field
-                log.debug("unusable agent reply role=%s stage=%s %s", role, stage,
-                          logs.one_line(stdout))
-                raise
-            log.debug("agent reply role=%s stage=%s %s", role, stage, logs.one_line(output))
-            if before is not None:
-                output["violations"] = workspace.copy_back(cwd, project, before)
-        log.info("agent done role=%s stage=%s tokens=%s violations=%s", role, stage, tokens,
-                 output.get("violations", []))
-        return AgentResult(output=output, tokens=tokens)
 
     def invalid_files(self, project, paths):
         """The paths that aren't a file inside the project, with symlinks resolved."""
