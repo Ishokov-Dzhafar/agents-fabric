@@ -195,8 +195,14 @@ def test_retry_reruns_a_failed_gate_node(tmp_path, monkeypatch, capsys):
 def test_retry_is_refused_when_nothing_failed(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
     ports = FakePorts()
-    thread = cli(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
-    assert "resume" in cli(capsys, "retry", thread, ports=ports, code=2)
-    assert "nothing" in cli(capsys, "retry", "unknown", ports=ports, code=2)
-    assert "nothing" in cli(capsys, "resume", "unknown", "accept", ports=ports, code=2)
-    assert ports.calls == ["snapshot", "po/spec", "snapshot"]
+    started = cli(capsys, "start", "/p", "short", "make it", ports=ports)
+    thread = started["thread"]
+    calls = list(ports.calls)
+    for argv, message in [
+        (["retry", thread], "resume"),
+        (["retry", "unknown"], "nothing"),
+        (["resume", "unknown", "accept"], "nothing"),
+    ]:
+        assert message in cli(capsys, *argv, ports=ports, code=2)
+        assert cli(capsys, "status", thread, ports=ports) == started
+        assert ports.calls == calls

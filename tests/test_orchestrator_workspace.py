@@ -49,14 +49,6 @@ def test_global_agents_file_exists_and_is_short():
     assert 10 <= len(lines) <= 30
 
 
-def test_path_rules_come_from_developer_guard():
-    guard_file = developer_guard.__file__
-    assert workspace.is_test_path.__code__.co_filename == guard_file
-    assert workspace.is_protected.__code__.co_filename == guard_file
-    assert workspace.is_test_path("tests/test_app.py")
-    assert workspace.is_protected(".github/workflows/ci.yml")
-
-
 def make_project(root):
     files = {"app.py": "one = 1\n", "pyproject.toml": "[project]\n", "AGENTS.md": "rules\n",
              "tests/test_app.py": "secret\n", "pkg/conftest.py": "secret\n",

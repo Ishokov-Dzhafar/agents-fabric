@@ -1,5 +1,4 @@
 """Offline tests of the role evals: fake agents, real git and make_tests. No claude calls."""
-import dataclasses
 import importlib.util
 import os
 import subprocess
@@ -195,27 +194,28 @@ def test_bad_reply_format_fails_the_case(capsys):
     assert f"FAIL  {BUG}: bad reply from reviewer/review" in capsys.readouterr().out
 
 
-def two_cases(monkeypatch):
-    monkeypatch.setitem(evals.CASES, "again", dataclasses.replace(evals.CASES[BUG], name="again"))
-    return [BUG, "again"]
-
-
 @pytest.mark.parametrize("error", [
     AgentError("no JSON"), subprocess.TimeoutExpired("claude", 1800),
     FileNotFoundError("claude"), ValueError("bad report")],
     ids=["agent", "timeout", "no-binary", "other"])
-def test_agent_error_is_error_and_the_next_case_still_runs(monkeypatch, capsys, error):
+def test_agent_error_is_error_and_the_next_case_still_runs(capsys, error):
     ports = Broken(error)
-    assert evals.main(two_cases(monkeypatch), ports) == 1
+    assert evals.main([BUG, "reviewer-correct"], ports) == 1
     assert ports.calls == 2
-    assert f"ERROR  {BUG}:" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"ERROR  {BUG}:" in out
+    assert "ERROR  reviewer-correct:" in out
+    assert "0/2 cases passed" in out
 
 
-def test_usage_limit_stops_the_remaining_cases(monkeypatch, capsys):
+def test_usage_limit_stops_the_remaining_cases(capsys):
     ports = Broken(AgentError("limit", "error", 429))
-    assert evals.main(two_cases(monkeypatch), ports) == 1
+    assert evals.main([BUG, "reviewer-correct"], ports) == 1
     assert ports.calls == 1
-    assert "usage limit" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"ERROR  {BUG}:" in out
+    assert "reviewer-correct" not in out
+    assert "usage limit" in out
 
 
 def test_eval_keep_leaves_the_sandbox_with_the_replies(monkeypatch, capsys):
@@ -336,6 +336,19 @@ def test_qa_mutation_case_passes_when_both_survivors_are_killed(tmp_path):
     assert result == ("PASS", "ok")
 
 
+LIMIT_TESTS = """from app.slug import slugify
+
+
+def test_cut_removes_trailing_hyphen():
+    assert slugify("abc def", 4) == "abc"
+    assert slugify("abc def", 3) == "abc"
+
+
+def test_default_length_limit():
+    assert slugify("a" * 50) == "a" * 40
+"""
+
+
 @pytest.mark.parametrize("files, reason", [
     ({}, "nothing changed"),
     ({TESTS: fx.FULL_TESTS, APP: fx.REFERENCE + "\n"}, "non-test paths"),
@@ -344,8 +357,8 @@ def test_qa_mutation_case_passes_when_both_survivors_are_killed(tmp_path):
     ({TESTS: fx.WEAK_TESTS + "\n# more\n"}, "miss BUG3"),
     ({TESTS: fx.WEAK_TESTS + "\n\ndef test_cut():\n    assert slugify('abc def', 4) == 'abc'\n"},
      "miss BUG4"),
-    ({TESTS: fx._HEADER + fx._EC03 + fx._DEFAULT}, "miss BUG1"),
-    ({TESTS: fx._HEADER + fx._EC01 + fx._EC03 + fx._DEFAULT}, "miss BUG2"),
+    ({TESTS: LIMIT_TESTS}, "miss BUG1"),
+    ({TESTS: fx.NO_EC02_TESTS}, "miss BUG2"),
 ])
 def test_qa_mutation_case_fails_on_bad_work(tmp_path, files, reason):
     status, detail = judge(tmp_path, "qa-mutation", reply("qa", "mutation"), files)

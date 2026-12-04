@@ -468,10 +468,13 @@ def test_writing_inside_factory_through_alias_denied(tmp_path):
     assert path_check("Write", tmp_path / "tool\u017f" / "x.py", tmp_path, tmp_path / "tools")
 
 
-def test_relative_to_handles_folding_that_changes_length():
-    assert guard.relative_to("/a/\ufb06/src/app.py", "/a/st") == "src/app.py"
-    assert guard.relative_to("/a/st/src/app.py", "/a/\ufb06") == "src/app.py"
-    assert guard.relative_to("/a/stx/app.py", "/a/st") is None
+@pytest.mark.parametrize("project_name,path_name", [("st", "\ufb06"), ("\ufb06", "st")])
+@pytest.mark.parametrize("tool", ["Read", "Edit", "Write"])
+def test_project_path_folding_preserves_access_decisions(tmp_path, project_name, path_name, tool):
+    project = tmp_path / project_name
+    assert path_check(tool, tmp_path / path_name / "src/app.py", project) is None
+    assert path_check(tool, tmp_path / path_name / "tests/test_app.py", project)
+    assert path_check(tool, tmp_path / f"{path_name}x" / "app.py", project)
 
 
 GIT_PATHS = [".git", ".git/index", ".git/COMMIT_EDITMSG", ".git/logs/HEAD", ".GIT/config",
