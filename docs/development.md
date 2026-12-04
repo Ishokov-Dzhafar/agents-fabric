@@ -62,13 +62,21 @@ Each wait takes only its own words, spelled exactly (the waiting gate lists them
 |---|---|
 | A stage gate, including push | `accept`, or `rework [comment]` |
 | PO questions | `answer "<text>"` |
-| Merge | `accept` (check the PR again) |
+| Merge | `accept` (check the PR again), or `rework [comment]` (back to the Developer on the task branch; the same PR is updated) |
+
+`rework` at the merge gate switches the project to the task branch first; if git refuses (for example uncommitted changes in the way), fix that and `retry`. After the switch it takes the commits added to that branch on GitHub (`git pull --ff-only`); the factory's path check and mutation testing don't cover them. If the PR is already merged or closed, nothing is switched: it does what `accept` does and the comment is dropped. A thread already waiting at the merge gate when you update the factory lists only `accept`: send `accept` while the PR is open and it asks again with both words.
+
+Recovering a stopped push or branch update (the factory never rebases, merges or force-pushes):
+
+- **The branch diverged** (the pull before `rework` fails, or the later push is rejected): in the project, `git switch <branch>`, then `git pull --rebase` and resolve any conflicts, then `retry <thread>`.
+- **`... is closed: nothing pushed`**: reopen the PR (`gh pr reopen <url>`), then `retry <thread>`.
+- **`... is merged: nothing pushed`** (merged while the Developer was reworking): `retry` alone fails the same way every time. The rework commits exist only in the local task branch. Either push it and open a new PR by hand (`git push origin <branch>`, `gh pr create --head <branch>`), then `retry <thread>` so the thread waits for that PR; or abandon the thread and carry the commits over yourself. After a squash merge the new PR may conflict. An abandoned thread does not run the remaining tasks.
 
 `accept` takes no further words, and `answer` takes exactly one non-blank quoted text. Anything else is refused and nothing changes. A thread saved by an older version that stopped with `KeyError: 'answer'` asks its questions again after `retry`; `resume <thread> answer "<text>"` does the same and drops that text, so answer once more.
 
 After the PO and the Reviewer, the run stops if they changed a file they may not. The orchestrator compares the changed, untracked and git-ignored files with a snapshot taken before the role ran, so files that were already there don't count. It doesn't look into `venv`, `.venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.ruff_cache`, `.mypy_cache` or `.git`.
 
-`retry` runs the unfinished step again after an error (for example a bad agent reply), with the saved state and the human's earlier answers. After a failed merge check, both `retry` and `resume <thread> accept` check the PR again. `status` of an unknown thread prints `thread <id>: not found` and exits 2.
+`retry` runs the unfinished step again after an error (for example a bad agent reply), with the saved state and the human's earlier answers. After a failed merge check, `retry` repeats the same reply and `resume <thread> accept|rework` applies the new one. `status` of an unknown thread prints `thread <id>: not found` and exits 2.
 
 Every stage in `orchestrator/graph.py` declares with `@declare(...)` the state keys it needs and, if it waits for a human, the reply words it takes. A stage whose needed key is missing or blank fails before it runs (`StateError` naming the stage and the keys; the state is saved). That is a bug or a damaged or old thread, not an agent error: `retry` runs the same stage on the same state and fails again. A thread saved by code older than this check, waiting at a gate, has no `takes` in its payload: `resume` on it fails with `KeyError: 'takes'` until it is started again.
 

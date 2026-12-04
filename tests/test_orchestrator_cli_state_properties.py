@@ -28,13 +28,13 @@ from orchestrator import __main__ as cli
 # Attempt limits are modelled but not verified here: test_orchestrator_graph.py does that.
 STAGE = ("accept", "rework")
 TAKES = {"spec": STAGE, "questions": ("answer",), "tasks": STAGE, "tests": STAGE, "code": STAGE,
-         "mutation_tests": STAGE, "review": STAGE, "push": STAGE, "merge": ("accept",),
+         "mutation_tests": STAGE, "review": STAGE, "push": STAGE, "merge": STAGE,
          "acceptance": STAGE}
 FINISHED = ("done", "escalated")
 FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<text>"'}
 OPERATIONS = ("snapshot", "run_agent", "invalid_files", "check_new_tests_fail", "verify_code",
               "mutation_score", "surviving_mutants", "start_branch", "changed_paths",
-              "branch_diff", "commit", "open_pr", "pr_status")
+              "branch_diff", "commit", "open_pr", "pr_status", "switch_branch")
 
 
 @dataclass(frozen=True)
@@ -101,6 +101,9 @@ def after_reply(model, word, world):
     if gate == "questions":
         return po_spec(model, world)
     if gate == "merge":
+        # Rework on a PR not yet merged or closed: the Developer, no attempt spent.
+        if word == "rework" and world.pr in ("open", "ci_red"):
+            return developer(model, world)
         return merge_check(model, world)
     if word == "rework":  # the same stage; the push gate sends it to the Developer
         stage = {"spec": po_spec, "tests": qa_tests, "code": developer, "push": developer,
@@ -173,7 +176,7 @@ class Thread:
     model: Model
     # (model, world) a retry leads to, if the last step failed.
     pending: tuple = None
-    # The merge check itself failed: the gate still waits, so `resume` works as well as `retry`.
+    # The merge gate's own step failed: the gate still waits, so `resume` works as well as `retry`.
     at_gate: bool = False
 
 
@@ -263,7 +266,8 @@ class FactoryMachine(RuleBasedStateMachine):
         """Move the model after a command that ran, and compare it with `status`."""
         thread = self.threads[name]
         if failed:
-            thread.pending, thread.at_gate = (model, world), failed == "pr_status"
+            thread.pending = (model, world)
+            thread.at_gate = failed in ("pr_status", "switch_branch")
         else:
             thread.model, thread.pending, thread.at_gate = model, None, False
         self.check_status(name)
@@ -303,7 +307,8 @@ class FactoryMachine(RuleBasedStateMachine):
             self.refused(name, f"thread {name}: gate {gate} takes only {forms}. Nothing changed.",
                          *argv)
         else:
-            # After a failed merge check both `accept` and `retry` check again (design §8).
+            # After a failed merge check `retry` repeats the reply and `resume` applies the new
+            # one (design §8).
             model = after_reply(thread.model, word, world)
             failed, _ = self.run(thread, world, fail_at, *argv)
             self.settle(name, failed, model, world)
@@ -438,6 +443,37 @@ def test_a_failed_merge_check_takes_accept_and_retry(machine):
     probe(machine, name)
     machine.answer(name, "accept", World(pr="open"), None)
     assert (thread.model.gate, thread.pending) == ("merge", None)
+    machine.answer(name, "accept", World(), 0)
+    machine.again(name, None)
+    assert walk(machine, name) == ["acceptance"]
+
+
+@pytest.mark.parametrize("fail_at", [0, 1])  # reading the PR state, switching the branch
+def test_rework_at_merge_returns_to_the_developer_even_after_a_failure(machine, fail_at):
+    name = start(machine)
+    assert walk(machine, name, *TO_MERGE)[-1] == "merge"
+    thread = machine.threads[name]
+    machine.answer(name, "rework", World(pr="open"), fail_at)
+    assert thread.at_gate
+    probe(machine, name)
+    machine.answer(name, "rework", World(pr="open"), None)
+    assert (thread.model.gate, thread.model.developer) == ("code", 1)
+    assert walk(machine, name, *[ACCEPT] * 4)[-1] == "acceptance"
+
+
+@pytest.mark.parametrize("between", ["resume", "retry"])
+def test_the_merge_gate_survives_repeated_failures(machine, between):
+    name = start(machine)
+    assert walk(machine, name, *TO_MERGE)[-1] == "merge"
+    thread = machine.threads[name]
+    machine.answer(name, "accept", World(), 0)
+    if between == "retry":
+        machine.again(name, 0)
+    else:
+        machine.answer(name, "accept", World(), 0)
+    machine.check_status(name)
+    assert thread.at_gate
+    probe(machine, name)
     machine.answer(name, "accept", World(), 0)
     machine.again(name, None)
     assert walk(machine, name) == ["acceptance"]

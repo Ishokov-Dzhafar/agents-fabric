@@ -206,7 +206,8 @@ def build_graph(ports, checkpointer):
         url = ports.open_pr(state["project"], state["branch"], state["current"])
         return Command(goto="wait_merge", update={"pr": url})
 
-    @declare("project", "branch", "current", "pr", "merged", "attempts", takes=("accept",))
+    @declare("project", "branch", "current", "pr", "merged", "attempts",
+             takes=("accept", "rework"))
     def wait_merge(state):
         task_id = state["current"]["id"]
         reply = interrupt({"gate": "merge", "task": task_id, "pr": state["pr"],
@@ -214,10 +215,15 @@ def build_graph(ports, checkpointer):
         if word(reply) not in wait_merge.takes:
             return Command(goto="wait_merge")
         status = ports.pr_status(state["project"], state["branch"])
+        ci_report = {"ci": "red", "pr": state["pr"]} if status == "ci_red" else None
+        if reply["decision"] == "rework" and status in ("open", "ci_red"):
+            ports.switch_branch(state["project"], state["branch"])
+            return Command(goto="developer", update={"report": ci_report,
+                                                     "comment": reply.get("comment", "")})
         if status == "merged":
             return Command(goto="next_task", update={"merged": [*state["merged"], task_id]})
         if status == "ci_red":
-            return attempt(state, "developer", {"ci": "red", "pr": state["pr"]})
+            return attempt(state, "developer", ci_report)
         if status == "closed":
             return escalate(f"PR closed without merge: {state['pr']}")
         return Command(goto="wait_merge")

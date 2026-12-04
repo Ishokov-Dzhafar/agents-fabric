@@ -425,3 +425,92 @@ def test_snapshot_skips_venvs_and_caches(tmp_path, monkeypatch):
         put(project, f"{folder}/file", "x\n")
     put(project, "app/venv.py", "x\n")
     assert list(LocalPorts().snapshot(str(project))) == ["app/venv.py"]
+
+
+def pr_repo(tmp_path):
+    """A clone on main whose factory/x-001 is pushed to a bare origin, and a second clone."""
+    git(tmp_path, "init", "--bare", "-b", "main", "origin.git")
+    work, other = tmp_path / "work", tmp_path / "other"
+    for clone in (work, other):
+        git(tmp_path, "clone", "origin.git", clone.name)
+        git(clone, "config", "user.name", "t")
+        git(clone, "config", "user.email", "t@t")
+        if clone == work:
+            git(work, "commit", "--allow-empty", "-m", "one")
+            git(work, "push", "-u", "origin", "main")
+            git(work, "switch", "-c", "factory/x-001")
+            git(work, "commit", "--allow-empty", "-m", "task")
+            git(work, "push", "-u", "origin", "factory/x-001")
+            git(work, "switch", "main")
+    git(other, "switch", "factory/x-001")
+    return work, other
+
+
+def tip(repo, ref="factory/x-001"):
+    return subprocess.run(["git", "-C", str(repo), "log", "-1", "--format=%s", ref],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def test_switch_branch_takes_the_commits_added_on_the_remote(tmp_path):
+    work, other = pr_repo(tmp_path)
+    git(other, "commit", "--allow-empty", "-m", "from github")
+    git(other, "push")
+    LocalPorts().switch_branch(str(work), "factory/x-001")
+    assert tip(work, "HEAD") == "from github"
+
+
+def test_switch_branch_fails_on_a_diverged_branch_and_keeps_local_commits(tmp_path):
+    work, other = pr_repo(tmp_path)
+    git(other, "commit", "--allow-empty", "-m", "from github")
+    git(other, "push")
+    git(work, "switch", "factory/x-001")
+    git(work, "commit", "--allow-empty", "-m", "local only")
+    with pytest.raises(subprocess.CalledProcessError):
+        LocalPorts().switch_branch(str(work), "factory/x-001")
+    assert tip(work, "HEAD") == "local only"
+
+
+PR_URL = "https://github.com/x/y/pull/7"
+
+
+def fake_gh(monkeypatch, state):
+    """Real git; `gh` answers for a branch whose PR is in `state` (None: there is no PR)."""
+    created, real = [], ports.run
+
+    def run(cmd, cwd=None, check=True, timeout=None):
+        if cmd[0] != "gh":
+            return real(cmd, cwd=cwd, check=check, timeout=timeout)
+        if cmd[2] == "create":
+            created.append(cmd)
+            return SimpleNamespace(returncode=0, stdout=f"{PR_URL}\n")
+        if state is None:
+            return SimpleNamespace(returncode=1, stdout="")
+        return SimpleNamespace(returncode=0, stdout=json.dumps({"url": PR_URL, "state": state}))
+    monkeypatch.setattr(ports, "run", run)
+    return created
+
+
+def open_pr_with_a_new_commit(work):
+    git(work, "switch", "factory/x-001")
+    git(work, "commit", "--allow-empty", "-m", "rework")
+    task = {"id": "001", "path": "tasks/001-a.md"}
+    return LocalPorts().open_pr(str(work), "factory/x-001", task)
+
+
+@pytest.mark.parametrize("state, creations", [("OPEN", 0), (None, 1)])
+def test_open_pr_pushes_and_returns_the_url(tmp_path, monkeypatch, state, creations):
+    work, _ = pr_repo(tmp_path)
+    created = fake_gh(monkeypatch, state)
+    assert open_pr_with_a_new_commit(work) == PR_URL
+    assert tip(tmp_path / "origin.git") == "rework"
+    assert len(created) == creations
+
+
+@pytest.mark.parametrize("state", ["MERGED", "CLOSED"])
+def test_open_pr_refuses_a_finished_pr_without_pushing(tmp_path, monkeypatch, state):
+    work, _ = pr_repo(tmp_path)
+    created = fake_gh(monkeypatch, state)
+    with pytest.raises(RuntimeError, match=f"{PR_URL} is {state.lower()}"):
+        open_pr_with_a_new_commit(work)
+    assert tip(tmp_path / "origin.git") == "task"
+    assert created == []

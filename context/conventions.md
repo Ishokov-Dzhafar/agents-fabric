@@ -49,7 +49,7 @@ make check VENV=/path/to/existing/venv
 - Share test/protected path predicates through the Developer guard. Respect symlink and case-folded path handling.
 - Validate changed paths before approval. Commit exactly the approved paths. Track all committed source changes for scoped mutation analysis.
 - Keep PO writes within specification/task files and Reviewer read-only behavior enforced through snapshots.
-- Preserve three-attempt limits and five Developer test calls per run. Human rework does not consume a new attempt.
+- Preserve three-attempt limits and five Developer test calls per run. Human rework, including on an open PR at the merge gate, does not consume a new attempt.
 - Keep specification, factory rules, workflow, prompts and permission settings consistent whenever a behavior change touches them.
 - Obtain approval before deleting files, changing environments or pushing Git changes. Ask before adding a factory role.
 

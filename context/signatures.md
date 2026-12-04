@@ -147,19 +147,19 @@ Quick-reference catalog of function and method signatures, arguments, and return
 
 ### Classes
 - **`class Ports`** (L33)
-- **`class LocalPorts`** (L122)
+- **`class LocalPorts`** (L123)
   *Real ports on the host: git, gh, scripts/make_tests.py and `claude -p`.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `default_branch` | `default_branch(project)` | L49 | 2 |
-| `parse_porcelain` | `parse_porcelain(out)` | L59 | 2 |
-| `digest` | `digest(path)` | L71 | 1 |
-| `omit_binary` | `omit_binary(diff)` | L78 | 1 |
-| `mutmut_source_paths` | `mutmut_source_paths(project)` | L84 | 1 |
-| `mutmut_glob` | `mutmut_glob(path)` | L95 | 1 |
-| `mutmut_stats` | `mutmut_stats(path)` | L111 | 1 |
+| `default_branch` | `default_branch(project)` | L50 | 2 |
+| `parse_porcelain` | `parse_porcelain(out)` | L60 | 2 |
+| `digest` | `digest(path)` | L72 | 1 |
+| `omit_binary` | `omit_binary(diff)` | L79 | 1 |
+| `mutmut_source_paths` | `mutmut_source_paths(project)` | L85 | 1 |
+| `mutmut_glob` | `mutmut_glob(path)` | L96 | 1 |
+| `mutmut_stats` | `mutmut_stats(path)` | L112 | 1 |
 | `Ports.run_agent` | `run_agent(self, role: str, stage: str, context: dict) -> AgentResult` | L34 | 2 |
 | `Ports.invalid_files` | `invalid_files(self, project: str, paths: list[str]) -> list[str]` | L35 | 2 |
 | `Ports.check_new_tests_fail` | `check_new_tests_fail(self, project: str, task: dict) -> tuple[bool, dict]` | L36 | 2 |
@@ -167,41 +167,43 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Ports.mutation_score` | `mutation_score(self, project: str, task: dict) -> float` | L38 | 3 |
 | `Ports.surviving_mutants` | `surviving_mutants(self, project: str, task: dict) -> list[dict]` | L39 | 3 |
 | `Ports.start_branch` | `start_branch(self, project: str, name: str) -> None` | L40 | 1 |
-| `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L41 | 8 |
-| `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L42 | 1 |
-| `Ports.branch_diff` | `branch_diff(self, project: str, branch: str) -> dict` | L43 | 2 |
-| `Ports.commit` | `commit(self, project: str, message: str, paths: list[str]) -> None` | L44 | 1 |
-| `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict) -> str` | L45 | 1 |
-| `Ports.pr_status` | `pr_status(self, project: str, branch: str) -> str` | L46 | 1 |
-| `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L125 | 2 |
-| `LocalPorts._make_tests` | `_make_tests(self, project)` | L134 | 2 |
-| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L146 | 2 |
-| `LocalPorts.verify_code` | `verify_code(self, project, task)` | L150 | 3 |
-| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L155 | 3 |
-| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L158 | 3 |
-| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L162 | 2 |
-| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L172 | 1 |
-| `LocalPorts._survivors` | `_survivors(self, mutmut, copy)` | L209 | 1 |
-| `LocalPorts.start_branch` | `start_branch(self, project, name)` | L218 | 1 |
-| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L224 | 8 |
-| `LocalPorts.snapshot` | `snapshot(self, project)` | L230 | 1 |
-| `LocalPorts.branch_diff` | `branch_diff(self, project, branch)` | L237 | 2 |
-| `LocalPorts.commit` | `commit(self, project, message, paths)` | L246 | 1 |
-| `LocalPorts.open_pr` | `open_pr(self, project, branch, task)` | L250 | 1 |
-| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L261 | 1 |
+| `Ports.switch_branch` | `switch_branch(self, project: str, name: str) -> None` | L41 | 1 |
+| `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L42 | 8 |
+| `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L43 | 1 |
+| `Ports.branch_diff` | `branch_diff(self, project: str, branch: str) -> dict` | L44 | 2 |
+| `Ports.commit` | `commit(self, project: str, message: str, paths: list[str]) -> None` | L45 | 1 |
+| `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict) -> str` | L46 | 1 |
+| `Ports.pr_status` | `pr_status(self, project: str, branch: str) -> str` | L47 | 1 |
+| `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L126 | 2 |
+| `LocalPorts._make_tests` | `_make_tests(self, project)` | L135 | 2 |
+| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L147 | 2 |
+| `LocalPorts.verify_code` | `verify_code(self, project, task)` | L151 | 3 |
+| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L156 | 3 |
+| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L159 | 3 |
+| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L163 | 2 |
+| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L173 | 1 |
+| `LocalPorts._survivors` | `_survivors(self, mutmut, copy)` | L210 | 1 |
+| `LocalPorts.start_branch` | `start_branch(self, project, name)` | L219 | 1 |
+| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L225 | 1 |
+| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L229 | 8 |
+| `LocalPorts.snapshot` | `snapshot(self, project)` | L235 | 1 |
+| `LocalPorts.branch_diff` | `branch_diff(self, project, branch)` | L242 | 2 |
+| `LocalPorts.commit` | `commit(self, project, message, paths)` | L251 | 1 |
+| `LocalPorts.open_pr` | `open_pr(self, project, branch, task)` | L255 | 1 |
+| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L269 | 1 |
 
 ### Types & Interfaces
 - `type_alias MAKE_TESTS` (L24)
-- `type_alias NO_MUTANTS` (L102)
-- `type_alias CRASHED` (L106)
-- `type_alias SURVIVOR_STATUSES` (L108)
+- `type_alias NO_MUTANTS` (L103)
+- `type_alias CRASHED` (L107)
+- `type_alias SURVIVOR_STATUSES` (L109)
 
 ## [`orchestrator/process.py`](../orchestrator/process.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run` | `run(cmd, cwd, check, timeout)` | L11 | 15 |
+| `run` | `run(cmd, cwd, check, timeout)` | L11 | 16 |
 
 ## [`orchestrator/replies.py`](../orchestrator/replies.py)
 

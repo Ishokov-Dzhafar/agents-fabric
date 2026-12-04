@@ -43,6 +43,7 @@ flowchart TD
     PR --> CI{"CI green?"}
     CI -- "no: next attempt" --> D
     CI -- yes --> H(["Human merges ✋ always"])
+    H -- rework --> D
 ```
 
 - A stage's gate (✋) comes after its automatic DoD checks, so the human reviews only work that already passes the machine checks.
@@ -83,12 +84,14 @@ flowchart LR
 | An agent reply doesn't match its format (including acceptance defect file numbers that do not continue consecutively from the highest task id) | Run stops with the reply text; human runs `retry` to repeat the role | nothing |
 | A saved acceptance gate from older code has invalid defect file numbers | QA repeats acceptance with the numbering error as feedback | nothing |
 | A stage starts without a state value it needs (missing or blank) | Run stops naming the stage and the keys. This is a bug or a damaged or old thread; `retry` runs the same stage on the same state and fails again | nothing |
-| The merge check fails (the PR state can't be read after `accept`) | The merge gate keeps waiting; human runs `retry` or `resume <thread> accept`, both check again | nothing |
+| The merge check fails (after a reply at the merge gate the PR state can't be read, or the task branch can't be checked out) | The merge gate keeps waiting; `retry` repeats the same reply, `resume <thread> accept\|rework` applies the new one | nothing |
 | "Rework" on a stage gate | Same stage, with the comment | nothing |
 | A reply the gate doesn't take (a typo, a wrong word) | Nothing changes; the gate keeps waiting | nothing |
 | "Rework" on the push gate | Developer, with the comment | nothing |
 | A stage changed paths it may not touch, or nothing | Same role | 1 of 3 attempts |
-| "Rework" on the PR | Developer, with the comments | nothing |
+| "Rework" on the PR (`resume <thread> rework "<remarks>"`) | Developer, with the comments (and the red CI report, if red), on the task branch; all checks and gates run again and the push updates the same PR. A PR already merged or closed is handled as on `accept` and the comments are dropped | nothing |
+| Before "rework" on the PR, the task branch has diverged from GitHub (new commits there are pulled with `--ff-only`) | The merge gate keeps waiting; human reconciles the branch, then `retry` | nothing |
+| The branch's PR is already merged or closed when the factory is about to push | Run stops, nothing is pushed. Closed: human reopens it, then `retry`. Merged: `retry` alone keeps failing; human pushes and opens a new PR by hand, then `retry`, or abandons the thread | nothing |
 | The PO changed anything but the spec and task files, or the Reviewer changed a file (files that were already there and stayed the same don't count) | Human (the run stops with the paths) | — |
 | Attempts exhausted or PR closed without merge | Human (branch, logs, hypothesis) | — |
 | Subscription limit hit | Pause, save state, resume after reset | nothing |

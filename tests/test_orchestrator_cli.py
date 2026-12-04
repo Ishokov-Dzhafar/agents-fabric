@@ -114,18 +114,95 @@ def test_resume_without_word_or_answer_text_is_refused(tmp_path, monkeypatch, ca
     refused(capsys, ports, thread, words, USAGE)
 
 
-@pytest.mark.parametrize("words", [["rework", "fix"], ["answer", "x"]])
-def test_resume_at_merge_takes_only_accept(tmp_path, monkeypatch, capsys, words):
-    ports = FakePorts()
+def to_merge(capsys, monkeypatch, tmp_path, ports):
     thread = start(capsys, monkeypatch, tmp_path, ports)
     for _ in range(50):
-        out = call(capsys, "status", thread, ports=ports)
-        if out["interrupt"]["gate"] == "merge":
-            break
+        if call(capsys, "status", thread, ports=ports)["interrupt"]["gate"] == "merge":
+            return thread
         call(capsys, "resume", thread, "accept", ports=ports)
-    refused(capsys, ports, thread, words, "takes only accept")
+    raise AssertionError("never reached the merge gate")
+
+
+def test_resume_at_merge_refuses_an_answer(tmp_path, monkeypatch, capsys):
+    ports = FakePorts()
+    thread = to_merge(capsys, monkeypatch, tmp_path, ports)
+    refused(capsys, ports, thread, ["answer", "x"], "takes only accept | rework [comment]")
     out = call(capsys, "resume", thread, "accept", ports=ports)
     assert out["interrupt"]["gate"] == "acceptance"
+
+
+def test_resume_rework_at_merge_sends_the_remarks_to_the_developer(tmp_path, monkeypatch,
+                                                                   capsys):
+    ports = FakePorts(pr=["open"])
+    thread = to_merge(capsys, monkeypatch, tmp_path, ports)
+    out = call(capsys, "resume", thread, "rework", "rename it", ports=ports)
+    assert out["interrupt"]["gate"] == "code"
+    assert ports.contexts["developer/code"][1]["comment"] == "rename it"
+
+
+@pytest.mark.parametrize("failed, then, gate", [
+    (["accept"], ["rework", "x"], "code"),
+    (["rework", "x"], ["accept"], "merge"),
+])
+def test_the_reply_after_a_failed_merge_check_is_the_one_applied(tmp_path, monkeypatch, capsys,
+                                                                 failed, then, gate):
+    ports = FakePorts(pr=["open"])
+    thread = to_merge(capsys, monkeypatch, tmp_path, ports)
+    check = ports.pr_status
+
+    def broken(project, branch):
+        raise RuntimeError("gh is down")
+
+    ports.pr_status = broken
+    with pytest.raises(RuntimeError):
+        main(["resume", thread, *failed], ports=ports)
+    capsys.readouterr()
+    ports.pr_status = check
+    out = call(capsys, "resume", thread, *then, ports=ports)
+    assert out["interrupt"]["gate"] == gate
+
+
+@pytest.mark.parametrize("commands", [
+    [("resume", "accept"), ("resume", "accept")],
+    [("resume", "rework"), ("retry",), ("resume", "accept")],
+])
+def test_the_merge_gate_still_waits_after_repeated_failures(tmp_path, monkeypatch, capsys,
+                                                            commands):
+    ports = FakePorts(pr=["open"])
+    thread = to_merge(capsys, monkeypatch, tmp_path, ports)
+    check = ports.pr_status
+
+    def broken(project, branch):
+        raise RuntimeError("gh is down")
+
+    ports.pr_status = broken
+    for command, *words in commands:
+        with pytest.raises(RuntimeError):
+            main([command, thread, *words], ports=ports)
+        capsys.readouterr()
+        assert call(capsys, "status", thread, ports=ports)["interrupt"]["gate"] == "merge"
+    ports.pr_status = check
+    out = call(capsys, "resume", thread, "rework", "x", ports=ports)
+    assert out["interrupt"]["gate"] == "code"
+
+
+def test_resume_after_a_failed_step_without_a_gate_still_asks_for_retry(tmp_path, monkeypatch,
+                                                                        capsys):
+    ports = FakePorts()
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    run_agent = ports.run_agent
+
+    def broken(*args):
+        raise RuntimeError("boom")
+
+    ports.run_agent = broken
+    with pytest.raises(RuntimeError):
+        main(["resume", thread, "accept"], ports=ports)
+    capsys.readouterr()
+    assert main(["resume", thread, "accept"], ports=ports) == 2
+    assert "nothing waits for a reply" in capsys.readouterr().err
+    ports.run_agent = run_agent
+    assert call(capsys, "retry", thread, ports=ports)["interrupt"]["gate"] == "tasks"
 
 
 @pytest.mark.parametrize("asked, words", [

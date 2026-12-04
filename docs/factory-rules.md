@@ -28,7 +28,7 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 
 ## Limits
 
-14. **Developer:** 3 attempts, 5 `make_tests` runs each. A failed linter, type check or build, a review rejection and a red CI each cost an attempt; "rework" and a subscription limit don't.
+14. **Developer:** 3 attempts, 5 `make_tests` runs each. A failed linter, type check or build, a review rejection and a red CI each cost an attempt; "rework" and a subscription limit don't. "Rework" on a PR with red CI spends no attempt either.
 15. **QA:** 3 attempts per check.
 16. **Subscription limit hit:** the factory saves state, tells the human, and resumes after the reset.
 
