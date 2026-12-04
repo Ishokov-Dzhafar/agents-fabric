@@ -1,7 +1,7 @@
 import pytest
 from hypothesis import settings
 
-settings.register_profile("project", max_examples=150, derandomize=False)
+settings.register_profile("project", max_examples=200, derandomize=True)
 settings.load_profile("project")
 
 

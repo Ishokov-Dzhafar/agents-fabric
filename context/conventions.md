@@ -31,7 +31,7 @@ make check
 
 `make mutation-llm` applies the same 80% threshold to LLM modules and the shared process runner. Hypothesis properties for LLM contracts are part of the ordinary pytest suite.
 
-`tests/conftest.py` loads the shared Hypothesis `project` profile with `max_examples=150` and `derandomize=False`. A local `@settings(max_examples=...)` overrides the example limit and inherits the other profile settings.
+`tests/conftest.py` loads the shared Hypothesis `project` profile with `max_examples=200` and `derandomize=True`. A local `@settings(max_examples=...)` overrides the example limit and inherits the other profile settings. Generation is deterministic until the test, Python or Hypothesis changes, and `derandomize=True` disables the example database.
 
 The Makefile declares no separate build or type-check target. `make install` creates an environment and installs dependencies, requiring the approval specified by repository rules. `make selftest` and `make evals` invoke real `claude -p` calls and spend subscription tokens. They are separate from `make check`.
 
