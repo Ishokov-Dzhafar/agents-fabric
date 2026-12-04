@@ -11,3 +11,5 @@ venv/
 .venv/
 .ruff_cache/
 .context_cache/
+.hypothesis/
+*.egg-info/
