@@ -48,6 +48,7 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | [tests/test_context.py](../tests/test_context.py) | Portable skill lookup, production scan scope, signature freshness and context verification. |
 | [tests/test_developer_guard.py](../tests/test_developer_guard.py) | Tool restrictions, protected paths, aliases, symlinks and search traversal. |
 | [tests/test_graph_mutation.py](../tests/test_graph_mutation.py) | Mutation gate scope and threshold behavior. |
+| [tests/test_hypothesis_settings.py](../tests/test_hypothesis_settings.py) | Shared Hypothesis defaults and inheritance for local overrides. |
 | [tests/test_project_setup.py](../tests/test_project_setup.py) | Install command order, pip upgrade and project/dev-group installation. |
 | [tests/test_llm.py](../tests/test_llm.py) | Standalone LLM execution and compatibility of result types and context helpers. |
 | [tests/test_llm_properties.py](../tests/test_llm_properties.py) | Hypothesis properties for JSON responses, prompt assembly, diff fences and launch arguments. |

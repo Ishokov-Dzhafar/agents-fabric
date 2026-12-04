@@ -11,3 +11,5 @@
 `LocalPorts` наследует `ClaudeAgent`. Прежние импорты типов из `ports.py` и функций контекста из `workspace.py` поддерживаются.
 
 Тесты находятся в `tests/test_llm.py` и `tests/test_llm_properties.py`. Hypothesis проверяет JSON-ответы, промпты и параметры запуска на генерируемых данных. `make mutation-llm` запускает mutmut для этой папки и общего `process.py`, требует минимум 80% и показывает выжившие мутации.
+
+Общие настройки Hypothesis находятся в `tests/conftest.py`. Профиль `project` задаёт `max_examples=150` и `derandomize=False`. Для отдельного теста можно задать, например, `@settings(max_examples=300)` из `hypothesis`, остальные настройки он унаследует. Новая случайная генерация дополняет повторяемые граничные и сохранённые примеры.

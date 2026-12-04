@@ -1,4 +1,8 @@
 import pytest
+from hypothesis import settings
+
+settings.register_profile("project", max_examples=150, derandomize=False)
+settings.load_profile("project")
 
 
 @pytest.fixture(autouse=True)
