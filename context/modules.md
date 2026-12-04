@@ -27,6 +27,7 @@
 | [scripts/context.py](../scripts/context.py) | `main` | Refreshes production context and verifies current source signatures and context structure/links using the installed skill. |
 | [scripts/make_tests.py](../scripts/make_tests.py) | `developer_run`, `run_pytest`, `summarize`, `python_for`, `main` | Prototype test runner, project interpreter selection, temporary copies, concise JUnit reports and budget files. |
 | [scripts/graph_mutation.py](../scripts/graph_mutation.py) | `main` | Runs the factory mutation gate for `orchestrator/graph.py`. |
+| [scripts/llm_mutation.py](../scripts/llm_mutation.py) | `main` | Runs the factory mutation gate for LLM modules and the shared process runner. |
 | [scripts/step0_selftest.py](../scripts/step0_selftest.py) | `build_sandbox`, `check_tools`, `check_tests_hidden`, `main` | Real-agent security checks for permissions, hidden tests, tool limits and context. |
 | [scripts/role_evals.py](../scripts/role_evals.py) | `Case`, `run_case`, `context_for`, `main` | Real-agent behavioral evaluations against controlled fixture projects. |
 | [scripts/eval_fixture.py](../scripts/eval_fixture.py) | `diff`, `branch_diff` | Reference fixture and planted bug variants used by role evaluations. |
@@ -49,6 +50,8 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | [tests/test_graph_mutation.py](../tests/test_graph_mutation.py) | Mutation gate scope and threshold behavior. |
 | [tests/test_project_setup.py](../tests/test_project_setup.py) | Install command order, pip upgrade and project/dev-group installation. |
 | [tests/test_llm.py](../tests/test_llm.py) | Standalone LLM execution and compatibility of result types and context helpers. |
+| [tests/test_llm_properties.py](../tests/test_llm_properties.py) | Hypothesis properties for JSON responses, prompt assembly, diff fences and launch arguments. |
+| [tests/test_llm_mutation.py](../tests/test_llm_mutation.py) | LLM mutation gate scope, threshold and survivor reporting. |
 | [tests/test_make_tests.py](../tests/test_make_tests.py) | Runner budgets, reports, interpreter selection, timeouts and original-project preservation. |
 | [tests/test_make_tests_server.py](../tests/test_make_tests_server.py) | MCP protocol, hidden tests, Developer edits and run limits. |
 | [tests/test_orchestrator_cli.py](../tests/test_orchestrator_cli.py) | Start/resume/status command shapes, gate refusal behavior and SQLite connection cleanup. |

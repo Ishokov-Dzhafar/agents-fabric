@@ -15,7 +15,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_path` | `check_path(tool_name, raw, factory_dir, project)` | L75 | 2 |
 | `check_search` | `check_search(tool_name, tool_input, factory_dir, project)` | L93 | 1 |
 | `active_project` | `active_project(factory_dir)` | L117 | 1 |
-| `main` | `main()` | L130 | 8 |
+| `main` | `main()` | L130 | 9 |
 
 ### Types & Interfaces
 - `type_alias ALLOWED_TOOLS` (L7)
@@ -38,7 +38,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `matches_usage` | `matches_usage(args)` | L44 | 1 |
 | `refusal` | `refusal(command, thread, snapshot, reply)` | L60 | 1 |
 | `trace` | `trace(event)` | L78 | 1 |
-| `main` | `main(argv, ports)` | L98 | 8 |
+| `main` | `main(argv, ports)` | L98 | 9 |
 | `execute` | `execute(args, thread, graph)` | L108 | 1 |
 
 ### Types & Interfaces
@@ -81,7 +81,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`orchestrator/llm/claude.py`](../orchestrator/llm/claude.py)
 
 ### Classes
-- **`class ClaudeAgent`** (L58)
+- **`class ClaudeAgent`** (L66)
   *Run factory roles through the Claude CLI.*
 
 ### Functions & Methods
@@ -89,9 +89,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `mcp_config` | `mcp_config(role, workspace_dir, project, runs_file)` | L25 | 1 |
 | `parse_reply` | `parse_reply(stdout)` | L35 | 1 |
-| `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, tools)` | L61 | 1 |
-| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format)` | L81 | 2 |
-| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L100 | 2 |
+| `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, tools)` | L69 | 1 |
+| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format)` | L89 | 2 |
+| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L108 | 2 |
 
 ### Types & Interfaces
 - `type_alias AGENT_TIMEOUT` (L16)
@@ -141,7 +141,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `runs_left` | `runs_left(runs_file, default)` | L25 | 1 |
 | `make_tests` | `make_tests() -> str` | L32 | 0 |
 | `run_tests` | `run_tests()` | L42 | 1 |
-| `main` | `main()` | L78 | 8 |
+| `main` | `main()` | L78 | 9 |
 
 ## [`orchestrator/ports.py`](../orchestrator/ports.py)
 
@@ -164,8 +164,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Ports.invalid_files` | `invalid_files(self, project: str, paths: list[str]) -> list[str]` | L35 | 2 |
 | `Ports.check_new_tests_fail` | `check_new_tests_fail(self, project: str, task: dict) -> tuple[bool, dict]` | L36 | 2 |
 | `Ports.verify_code` | `verify_code(self, project: str, task: dict) -> tuple[bool, dict]` | L37 | 3 |
-| `Ports.mutation_score` | `mutation_score(self, project: str, task: dict) -> float` | L38 | 2 |
-| `Ports.surviving_mutants` | `surviving_mutants(self, project: str, task: dict) -> list[dict]` | L39 | 2 |
+| `Ports.mutation_score` | `mutation_score(self, project: str, task: dict) -> float` | L38 | 3 |
+| `Ports.surviving_mutants` | `surviving_mutants(self, project: str, task: dict) -> list[dict]` | L39 | 3 |
 | `Ports.start_branch` | `start_branch(self, project: str, name: str) -> None` | L40 | 1 |
 | `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L41 | 8 |
 | `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L42 | 1 |
@@ -177,8 +177,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `LocalPorts._make_tests` | `_make_tests(self, project)` | L134 | 2 |
 | `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L146 | 2 |
 | `LocalPorts.verify_code` | `verify_code(self, project, task)` | L150 | 3 |
-| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L155 | 2 |
-| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L158 | 2 |
+| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L155 | 3 |
+| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L158 | 3 |
 | `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L162 | 2 |
 | `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L172 | 1 |
 | `LocalPorts._survivors` | `_survivors(self, mutmut, copy)` | L209 | 1 |
@@ -256,7 +256,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `load_skill` | `load_skill()` | L11 | 1 |
 | `scan_sources` | `scan_sources(root, scanner)` | L25 | 1 |
 | `write_json` | `write_json(path, value)` | L42 | 1 |
-| `main` | `main(argv)` | L46 | 8 |
+| `main` | `main(argv)` | L46 | 9 |
 
 ## [`scripts/eval_fixture.py`](../scripts/eval_fixture.py)
 
@@ -295,7 +295,18 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(ports)` | L14 | 8 |
+| `main` | `main(ports)` | L14 | 9 |
+
+### Types & Interfaces
+- `type_alias ROOT` (L5)
+- `type_alias TASK` (L11)
+
+## [`scripts/llm_mutation.py`](../scripts/llm_mutation.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `main` | `main(ports)` | L15 | 9 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L5)
@@ -315,7 +326,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `first_line` | `first_line(text)` | L57 | 1 |
 | `summarize` | `summarize(report_path, returncode)` | L61 | 2 |
 | `developer_run` | `developer_run(project)` | L87 | 1 |
-| `main` | `main()` | L106 | 8 |
+| `main` | `main()` | L106 | 9 |
 
 ### Types & Interfaces
 - `type_alias REPO_ROOT` (L13)
@@ -355,7 +366,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `review_context` | `review_context(code, tests, passed)` | L302 | 1 |
 | `context_for` | `context_for(case, project)` | L348 | 1 |
 | `run_case` | `run_case(case, sandbox, ports)` | L353 | 1 |
-| `main` | `main(argv, ports)` | L369 | 8 |
+| `main` | `main(argv, ports)` | L369 | 9 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L19)
@@ -403,7 +414,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_counter` | `check_counter(events, runs_file, max_runs)` | L180 | 1 |
 | `check_context` | `check_context(events)` | L192 | 1 |
 | `build_sandbox` | `build_sandbox(root)` | L202 | 1 |
-| `main` | `main()` | L231 | 8 |
+| `main` | `main()` | L231 | 9 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L21)

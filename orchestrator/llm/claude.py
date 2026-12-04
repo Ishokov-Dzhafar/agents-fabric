@@ -43,9 +43,17 @@ def parse_reply(stdout):
     if reply.get("is_error") or subtype != "success":
         raise AgentError(f"claude failed (subtype={subtype}, api_error_status={status}): {text}",
                          subtype, status)
-    fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
     try:
-        output = json.loads(fenced.group(1) if fenced else text)
+        try:
+            output = json.loads(text)
+        except ValueError:
+            fenced = re.search(r"```(?:json)?\s*", text)
+            if not fenced:
+                raise
+            body = text[fenced.end():]
+            output, end = json.JSONDecoder().raw_decode(body)
+            if not body[end:].lstrip().startswith("```"):
+                raise ValueError("JSON fence is not closed")
         if not isinstance(output, dict):
             raise ValueError("not an object")
     except ValueError as exc:

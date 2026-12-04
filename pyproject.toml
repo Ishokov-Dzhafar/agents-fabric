@@ -10,7 +10,7 @@ requires-python = ">=3.12"
 dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1", "mcp>=2"]
 
 [dependency-groups]
-dev = ["pytest>=9", "ruff>=0.15", "pytest-cov>=7", "mutmut>=3.9"]
+dev = ["pytest>=9", "ruff>=0.15", "pytest-cov>=7", "mutmut>=3.9", "hypothesis>=6"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -18,12 +18,14 @@ addopts = "-q"
 pythonpath = ["."]
 
 [tool.mutmut]
-# The whole package must exist in mutmut's copy, but only graph.py is mutated.
+# The whole package must exist in mutmut's copy; each gate selects its own modules.
 source_paths = ["orchestrator/"]
-only_mutate = ["orchestrator/graph.py"]
-also_copy = ["scripts/", ".claude/hooks/"]  # loaded when orchestrator/ is imported
+only_mutate = ["orchestrator/graph.py", "orchestrator/llm/*.py", "orchestrator/process.py"]
+also_copy = ["scripts/", ".claude/hooks/", "agents/", "config/", "tasks/"]
 pytest_add_cli_args_test_selection = ["tests/test_orchestrator_graph.py",
-    "tests/test_orchestrator_cli.py", "tests/test_orchestrator_replies.py"]
+    "tests/test_orchestrator_cli.py", "tests/test_orchestrator_replies.py",
+    "tests/test_llm.py", "tests/test_llm_properties.py", "tests/test_orchestrator_launch.py",
+    "tests/test_orchestrator_workspace.py", "tests/test_orchestrator_logs.py"]
 
 [tool.ruff]
 line-length = 100

@@ -15,6 +15,7 @@
 
 - `make check`: ruff, then the whole test suite with line and branch coverage of `orchestrator/graph.py`. Coverage below 100% fails. It shows only that code ran.
 - `make mutation`: mutation score of `orchestrator/graph.py` (mutmut, in a temporary copy, about a minute and a half). It fails below the factory's 80% and prints the surviving mutants. Run it after changing `graph.py` or its tests. It isn't part of `make check`.
+- `make mutation-llm`: the same 80% gate for `orchestrator/llm/` and the shared `orchestrator/process.py`. Run it after changing these modules or their tests. Hypothesis properties in `tests/test_llm_properties.py` run with the ordinary pytest suite and need no model calls.
 
 ## Role evals
 

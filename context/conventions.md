@@ -29,6 +29,8 @@ make check
 
 `make check` runs Ruff and the whole pytest suite, requiring 100% line and branch coverage for `orchestrator/graph.py`. Run `make mutation` after graph or graph-test changes. The graph mutation threshold is 80%.
 
+`make mutation-llm` applies the same 80% threshold to LLM modules and the shared process runner. Hypothesis properties for LLM contracts are part of the ordinary pytest suite.
+
 The Makefile declares no separate build or type-check target. `make install` creates an environment and installs dependencies, requiring the approval specified by repository rules. `make selftest` and `make evals` invoke real `claude -p` calls and spend subscription tokens. They are separate from `make check`.
 
 An existing environment can be selected with `VENV`.
