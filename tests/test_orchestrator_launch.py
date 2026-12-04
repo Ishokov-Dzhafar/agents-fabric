@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from orchestrator import ports
+from orchestrator.llm import claude
 from orchestrator.ports import REPO_ROOT, AgentError, LocalPorts, parse_reply
 
 
@@ -21,7 +21,7 @@ def launched(tmp_path, monkeypatch):
     def fake_run(cmd, cwd=None, check=True, timeout=None):
         seen.update(cmd=cmd, cwd=cwd, check=check)
         return SimpleNamespace(returncode=0, stdout=reply("{}"), stderr="")
-    monkeypatch.setattr(ports, "run", fake_run)
+    monkeypatch.setattr(claude, "run", fake_run)
     monkeypatch.delenv("FACTORY_MODEL", raising=False)
 
     def go(role, **kw):
@@ -67,7 +67,7 @@ def test_other_roles_get_no_mcp_server_and_no_allowed_tool(launched, role, setti
 
 
 def test_context_file_is_utf8_even_with_unprintable_characters(tmp_path, monkeypatch):
-    monkeypatch.setattr(ports, "run", lambda *a, **kw: SimpleNamespace(stdout=""))
+    monkeypatch.setattr(claude, "run", lambda *a, **kw: SimpleNamespace(stdout=""))
     LocalPorts().launch("po", "go", "заметка \udcff", tmp_path, tmp_path, str(tmp_path))
     assert (tmp_path / "context.md").read_bytes() == "заметка ?".encode()
 
