@@ -140,6 +140,9 @@ def execute(args, thread, graph):
                   f"python -m orchestrator retry {thread}", file=sys.stderr)
             raise
     snapshot = graph.get_state(config)
+    if args[0] == "status" and snapshot.created_at is None:  # no checkpoint was ever saved
+        print(f"thread {thread}: not found", file=sys.stderr)
+        return 2
     pending = [i.value for i in snapshot.interrupts]
     status = snapshot.values.get("status", "running")
     log.info("result status=%s gate=%s", status, pending[0]["gate"] if pending else None)

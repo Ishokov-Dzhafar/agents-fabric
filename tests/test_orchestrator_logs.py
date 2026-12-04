@@ -121,7 +121,7 @@ def test_a_refused_command_is_logged(logs_dir):
 def test_handlers_are_removed_after_each_command(tmp_path, monkeypatch, capsys, logs_dir):
     logger = logging.getLogger("orchestrator")
     for _ in range(2):
-        call(capsys, "status", "t1", ports=FakePorts())
+        assert main(["status", "t1"], ports=FakePorts()) == 2
     break_runs_dir(tmp_path, monkeypatch)
     with pytest.raises(FileExistsError):
         main(["start", "/p", "short", "make it"], ports=FakePorts())
@@ -257,10 +257,11 @@ def assert_one_warning(err, path):
                                       debug_log_is_unwritable])
 def test_a_command_runs_when_logs_cannot_be_written(capsys, broken_logs, break_it):
     path = broken_logs(break_it)
-    assert main(["status", "t1"], ports=FakePorts()) == 0
+    assert main(["status", "t1"], ports=FakePorts()) == 2  # as with logging: not found
     out = capsys.readouterr()
-    assert json.loads(out.out)["thread"] == "t1"
-    assert_one_warning(out.err, path)
+    warning, message = out.err.splitlines(keepends=True)
+    assert (out.out, message) == ("", "thread t1: not found\n")
+    assert_one_warning(warning, path)
     with logs.to_files():
         assert ports.run([sys.executable, "-c", "pass"]).returncode == 0
     assert_one_warning(capsys.readouterr().err, path)  # one per to_files, not per record

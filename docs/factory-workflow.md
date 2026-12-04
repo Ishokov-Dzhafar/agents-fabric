@@ -83,6 +83,7 @@ flowchart LR
 | An agent reply doesn't match its format (including acceptance defect file numbers that do not continue consecutively from the highest task id) | Run stops with the reply text; human runs `retry` to repeat the role | nothing |
 | A saved acceptance gate from older code has invalid defect file numbers | QA repeats acceptance with the numbering error as feedback | nothing |
 | A stage starts without a state value it needs (missing or blank) | Run stops naming the stage and the keys. This is a bug or a damaged or old thread; `retry` runs the same stage on the same state and fails again | nothing |
+| The merge check fails (the PR state can't be read after `accept`) | The merge gate keeps waiting; human runs `retry` or `resume <thread> accept`, both check again | nothing |
 | "Rework" on a stage gate | Same stage, with the comment | nothing |
 | A reply the gate doesn't take (a typo, a wrong word) | Nothing changes; the gate keeps waiting | nothing |
 | "Rework" on the push gate | Developer, with the comment | nothing |
