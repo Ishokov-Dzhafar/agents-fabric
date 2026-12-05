@@ -8,10 +8,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-from orchestrator import logs, workspace
 from orchestrator.application.agent import AgentError, AgentResult
-from orchestrator.llm.context import REPO_ROOT, load_context
-from orchestrator.process import run
+from orchestrator.infrastructure import logs, workspace
+from orchestrator.infrastructure.llm.context import REPO_ROOT, load_context
+from orchestrator.infrastructure.process import run
 
 AGENT_TIMEOUT = 1800
 WRITE_TOOLS = "Read,Edit,Write,Glob,Grep"

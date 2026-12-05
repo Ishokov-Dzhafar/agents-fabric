@@ -8,9 +8,9 @@ import functools
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
-from orchestrator import replies
-from orchestrator.state import State
-from orchestrator.workspace import is_protected, is_test_path
+from orchestrator.application.state import State
+from orchestrator.domain import replies
+from orchestrator.domain.path_rules import is_protected, is_test_path
 
 LIMIT = 3
 MUTATION_MIN = 0.80

@@ -1,8 +1,12 @@
 import os
+import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
+
+from scripts import graph_mutation, llm_mutation
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -34,3 +38,16 @@ def test_install_upgrades_pip_then_installs_project_and_dev_group(tmp_path, inhe
         "pip install -U pip",
         "pip install -e . --group dev",
     ]
+
+
+def test_paths_named_by_the_mutation_and_coverage_gates_exist():
+    # A path that matches nothing gives no mutants, which scores 100%.
+    mutmut = tomllib.loads((REPO / "pyproject.toml").read_text())["tool"]["mutmut"]
+    for pattern in mutmut["only_mutate"]:
+        assert list(REPO.glob(pattern)), pattern
+    modules = re.findall(r"--cov=(\S+)", (REPO / "Makefile").read_text())
+    assert modules
+    named = [*mutmut["source_paths"], *mutmut["pytest_add_cli_args_test_selection"],
+             *graph_mutation.TASK["sources"], *llm_mutation.TASK["sources"],
+             *(module.replace(".", "/") + ".py" for module in modules)]
+    assert [path for path in named if not (REPO / path).exists()] == []

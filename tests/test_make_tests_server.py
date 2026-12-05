@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator import logs, make_tests_server
+from orchestrator import make_tests_server
+from orchestrator.infrastructure import logs
 
 ROOT = Path(__file__).resolve().parent.parent
 MARKER = "TEST_SOURCE_MARKER"

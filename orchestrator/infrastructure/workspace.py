@@ -1,26 +1,21 @@
 """Developer workspace copies and compatibility exports for LLM context helpers."""
 import hashlib
-import importlib.util
 import os
 import shutil
 from pathlib import Path
 
-from orchestrator.llm.context import DIFF_LIMIT as DIFF_LIMIT
-from orchestrator.llm.context import build_context as build_context
-from orchestrator.llm.context import diff_block as diff_block
-from orchestrator.llm.context import load_context as load_context
+from orchestrator.domain.path_rules import is_protected as is_protected
+from orchestrator.domain.path_rules import is_test_path as is_test_path
+from orchestrator.infrastructure.llm.context import DIFF_LIMIT as DIFF_LIMIT
+from orchestrator.infrastructure.llm.context import build_context as build_context
+from orchestrator.infrastructure.llm.context import diff_block as diff_block
+from orchestrator.infrastructure.llm.context import load_context as load_context
+from orchestrator.infrastructure.paths import REPO_ROOT as REPO_ROOT
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
 SKIP_DIRS = {".git", "venv", ".venv", "node_modules"}
 # Folders the PO and Reviewer check doesn't look into: environments and tool caches.
 UNCHECKED_DIRS = (SKIP_DIRS - {".git"}) | {"__pycache__", ".pytest_cache", ".ruff_cache",
                                            ".mypy_cache"}
-# One source of test/protected path rules: the Developer's PreToolUse hook.
-_spec = importlib.util.spec_from_file_location(
-    "developer_guard", REPO_ROOT / ".claude" / "hooks" / "developer_guard.py")
-_guard = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(_guard)
-is_test_path, is_protected = _guard.is_test_path, _guard.is_protected
 
 
 def files(root, skip=()):

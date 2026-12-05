@@ -4,30 +4,34 @@
 
 ```mermaid
 graph TD
-    CLI[__main__.py] --> Graph[graph.py]
-    CLI --> Ports[ports.py]
-    CLI --> Logs[logs.py]
-    Graph --> State[state.py]
-    Graph --> Replies[replies.py]
-    Graph --> Workspace[workspace.py]
+    CLI[__main__.py] --> Graph[application/graph.py]
+    CLI --> Bootstrap[infrastructure/bootstrap.py]
+    Bootstrap --> Ports[infrastructure/local_ports.py]
+    Bootstrap --> Graph
+    CLI --> Logs[infrastructure/logs.py]
+    Graph --> State[application/state.py]
+    Graph --> Replies[domain/replies.py]
+    Graph --> Rules[domain/path_rules.py]
+    Ports --> Workspace[infrastructure/workspace.py]
     Ports --> Workspace
     Ports --> Logs
     Ports --> Application[application/agent.py]
-    Ports --> LLM[llm/claude.py]
+    Ports --> LLM[infrastructure/llm/claude.py]
     LLM --> Application
-    Ports --> Process[process.py]
+    Ports --> Process[infrastructure/process.py]
     LLM --> Process
-    LLM --> Context[llm/context.py]
+    LLM --> Context[infrastructure/llm/context.py]
     LLM --> Workspace
     LLM --> Logs
     Workspace --> Context
     Ports --> Runner[scripts/make_tests.py]
-    Workspace --> Guard[.claude/hooks/developer_guard.py]
+    Workspace --> Rules[domain/path_rules.py]
+    Guard[.claude/hooks/developer_guard.py] --> Rules
     Server[make_tests_server.py] --> Ports
     Server --> Workspace
 ```
 
-`Ports` is the graph's side-effect interface. `LocalPorts` implements real host operations and delegates role runs to an `AgentPort`. Tests inject fake ports and controlled subprocesses. Dynamic loading connects `ports.py` to `scripts/make_tests.py` and `workspace.py` to the Developer guard.
+`Ports` is the graph's side-effect interface. `LocalPorts` implements real host operations and delegates role runs to an `AgentPort`. Tests inject fake ports and controlled subprocesses. Dynamic loading connects `infrastructure/local_ports.py` to `scripts/make_tests.py` and the Developer guard to `domain/path_rules.py`.
 
 ## Declared packages
 

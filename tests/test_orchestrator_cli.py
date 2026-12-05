@@ -5,7 +5,7 @@ import pytest
 from test_orchestrator_graph import FakePorts, asks
 
 from orchestrator.__main__ import USAGE, main
-from orchestrator.llm.claude import ClaudeAgent
+from orchestrator.infrastructure.llm.claude import ClaudeAgent
 
 
 def call(capsys, *argv, ports):

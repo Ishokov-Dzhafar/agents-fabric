@@ -6,7 +6,7 @@ import sys
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from orchestrator.workspace import REPO_ROOT
+from orchestrator.infrastructure.paths import REPO_ROOT
 
 FORMAT = ("%(asctime)s %(levelname)s thread=%(factory_thread)s pid=%(process)d "
           "%(name)s: %(message)s")

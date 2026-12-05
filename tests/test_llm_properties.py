@@ -9,9 +9,9 @@ import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
-from orchestrator.llm import AgentError
-from orchestrator.llm.claude import ClaudeAgent, parse_reply
-from orchestrator.llm.context import DIFF_LIMIT, build_context, diff_block
+from orchestrator.infrastructure.llm import AgentError
+from orchestrator.infrastructure.llm.claude import ClaudeAgent, parse_reply
+from orchestrator.infrastructure.llm.context import DIFF_LIMIT, build_context, diff_block
 
 json_text = st.text(max_size=40)
 json_values = st.recursive(

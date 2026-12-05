@@ -180,6 +180,15 @@ sys.modules[__name__] = local_ports
 
 **Контрольная точка F (финал)**: `make check`, `make mutation`, `make mutation-llm`, критерии E1; `make selftest` и `make evals` один раз (тратят токены).
 
+## Результаты mutation
+
+| Проверка | До переноса | После задач 18–20 |
+|---|---|---|
+| `make mutation` | 95,5%, 507 мутантов | 95,5%, 507 мутантов |
+| `make mutation-llm` | 91,8–92,2%, 564 мутанта | 91,7–92,0%, 564 мутанта, 44 выживших |
+
+Разброс оценки LLM дают мутанты со статусом suspicious. `make selftest` и `make evals` после переноса не запускались.
+
 ## Что проверено про import-linter
 
 По документации (не запускалось, пакет не устанавливался):
@@ -213,7 +222,7 @@ sys.modules[__name__] = local_ports
 - **В3.** `State` — в `application`.
 - **В4.** `build_context` и `diff_block` остаются в `infrastructure`.
 - **В5.** `__main__` и `make_tests_server` — вне слоёв, это точки входа.
-- **В6.** Новые правила Ruff не добавляются.
+- **В6.** Новые правила Ruff не добавляются. **Изменено человеком при реализации:** по ADR 0001 добавлен `TID251` (запрет `importlib`) только для `domain` и `application`; контракты import-linter также запрещают LangGraph, MCP и LLM SDK в `domain`, MCP и LLM SDK в `application` и импорт ещё не перенесённых модулей из слоёв.
 - **В7.** Перед реализацией создать `venv` в worktree (`make install`).
 - **В8.** `make selftest` и `make evals` запускаются один раз в конце (тратят токены подписки).
 - **В9.** План и чек-лист хранятся в `docs/plans/`.

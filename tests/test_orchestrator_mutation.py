@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from orchestrator import ports
-from orchestrator.ports import LocalPorts
+from orchestrator.infrastructure import local_ports as ports
+from orchestrator.infrastructure.local_ports import LocalPorts
 
 CONFIG = '[tool.mutmut]\nsource_paths = ["app/"]\npytest_add_cli_args_test_selection = ["tests/"]\n'
 TASK = {"id": "001", "path": "tasks/001-x.md",

@@ -24,12 +24,12 @@ class FakePorts:
 def test_gate_asks_mutmut_for_graph_py_of_this_repo():
     ports = FakePorts(1.0)
     gate.main(ports)
-    task = {"id": "graph", "sources": ["orchestrator/graph.py"]}
+    task = {"id": "graph", "sources": ["orchestrator/application/graph.py"]}
     assert ports.asked == [(str(REPO), task)] * 2
 
 
 def test_gate_fails_below_the_factory_threshold_and_prints_survivors(capsys):
-    survivor = {"name": "orchestrator.graph.x_attempt__mutmut_1", "diff": "- a\n+ b"}
+    survivor = {"name": "orchestrator.application.graph.x_attempt__mutmut_1", "diff": "- a\n+ b"}
     assert gate.main(FakePorts(0.799, [survivor])) == 1
     out = capsys.readouterr().out
     assert survivor["name"] in out and survivor["diff"] in out

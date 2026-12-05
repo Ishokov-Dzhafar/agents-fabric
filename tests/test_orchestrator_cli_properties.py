@@ -9,6 +9,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from orchestrator import __main__ as cli
+from orchestrator.infrastructure import bootstrap
 
 # The grammar, restated from USAGE and design §12 on purpose: not read from the code under test.
 COMMANDS = ["start", "resume", "retry", "status"]
@@ -118,7 +119,7 @@ def test_malformed_command_prints_usage_and_does_nothing(argv, pass_ports):
         patch.setenv("FACTORY_RUNS_DIR", str(root / "runs"))
         patch.setenv("FACTORY_LOGS_DIR", str(root / "logs"))
         ports, built = UntouchablePorts(), []
-        patch.setattr(cli, "LocalPorts", lambda: built.append(True) or ports)
+        patch.setattr(bootstrap, "LocalPorts", lambda: built.append(True) or ports)
 
         result = run(argv, ports if pass_ports else None)
 

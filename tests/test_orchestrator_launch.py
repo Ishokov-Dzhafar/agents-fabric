@@ -5,9 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from orchestrator.llm import claude
-from orchestrator.llm.claude import ClaudeAgent
-from orchestrator.ports import REPO_ROOT, AgentError, parse_reply
+from orchestrator.infrastructure.llm import claude
+from orchestrator.infrastructure.llm.claude import ClaudeAgent
+from orchestrator.infrastructure.local_ports import REPO_ROOT, AgentError, parse_reply
 
 
 def reply(result, **extra):

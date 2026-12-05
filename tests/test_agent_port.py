@@ -3,9 +3,10 @@ import subprocess
 
 from fake_agent import FakeAgent
 
-from orchestrator import llm, ports
 from orchestrator.application import agent
-from orchestrator.llm import claude
+from orchestrator.infrastructure import llm
+from orchestrator.infrastructure import local_ports as ports
+from orchestrator.infrastructure.llm import claude
 
 
 def test_old_import_paths_give_the_application_types():

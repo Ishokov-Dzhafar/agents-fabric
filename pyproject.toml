@@ -10,7 +10,8 @@ requires-python = ">=3.12"
 dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1", "mcp>=2"]
 
 [dependency-groups]
-dev = ["pytest>=9", "ruff>=0.15", "pytest-cov>=7", "mutmut>=3.9", "hypothesis>=6"]
+dev = ["pytest>=9", "ruff>=0.15", "pytest-cov>=7", "mutmut>=3.9", "hypothesis>=6",
+    "import-linter>=2"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -20,8 +21,8 @@ pythonpath = ["."]
 [tool.mutmut]
 # The whole package must exist in mutmut's copy; each gate selects its own modules.
 source_paths = ["orchestrator/"]
-only_mutate = ["orchestrator/graph.py", "orchestrator/application/*.py", "orchestrator/llm/*.py",
-    "orchestrator/process.py"]
+only_mutate = ["orchestrator/application/*.py",
+    "orchestrator/infrastructure/llm/*.py", "orchestrator/infrastructure/process.py"]
 also_copy = ["scripts/", ".claude/hooks/", "agents/", "config/", "tasks/"]
 pytest_add_cli_args_test_selection = ["tests/test_orchestrator_graph.py",
     "tests/test_orchestrator_cli.py", "tests/test_orchestrator_replies.py",
@@ -34,7 +35,58 @@ line-length = 100
 extend-exclude = ["venv"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I"]
+select = ["E", "F", "W", "I", "TID251"]
+
+# import-linter doesn't see dynamic imports, so the inner layers may not import importlib (ADR 0001).
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+importlib.msg = "dynamic imports hide dependencies from import-linter (ADR 0001)"
+
+[tool.ruff.lint.per-file-ignores]
+"!orchestrator/{domain,application}/**" = ["TID251"]
+
+[tool.importlinter]
+root_package = "orchestrator"
+include_external_packages = true
+contract_types = ["stdlib_only: scripts.import_contracts.StdlibOnlyContract"]
+
+[[tool.importlinter.contracts]]
+name = "domain imports only the standard library and itself"
+type = "stdlib_only"
+source_module = "orchestrator.domain"
+
+# The two lists of packages are blacklists: add a new framework or LLM SDK here.
+[[tool.importlinter.contracts]]
+name = "domain has no LangGraph, MCP or LLM SDKs"
+type = "forbidden"
+source_modules = ["orchestrator.domain"]
+forbidden_modules = ["langgraph", "langchain", "langchain_core", "mcp", "anthropic",
+    "claude_agent_sdk", "openai", "litellm", "langchain_anthropic", "langchain_openai", "google",
+    "mistralai", "cohere", "ollama"]
+
+[[tool.importlinter.contracts]]
+name = "application has no MCP or LLM SDKs"
+type = "forbidden"
+source_modules = ["orchestrator.application"]
+forbidden_modules = ["mcp", "anthropic", "claude_agent_sdk", "openai", "litellm", "langchain",
+    "langchain_anthropic", "langchain_openai", "google", "mistralai", "cohere", "ollama"]
+
+# __main__ and make_tests_server are entry points outside the layers: they import the layers,
+# never the other way round.
+[[tool.importlinter.contracts]]
+name = "layers do not import the entry points"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["orchestrator.domain", "orchestrator.application", "orchestrator.infrastructure"]
+forbidden_modules = ["orchestrator.__main__", "orchestrator.make_tests_server"]
 
 [tool.setuptools.packages.find]
 include = ["orchestrator*", "scripts*"]
+
+[[tool.importlinter.contracts]]
+name = "infrastructure, then application, then domain"
+type = "layers"
+containers = ["orchestrator"]
+layers = ["infrastructure", "application", "domain"]
+# Every other module of the package must be a layer or one of these exceptions.
+exhaustive = true
+exhaustive_ignores = ["__main__", "make_tests_server"]

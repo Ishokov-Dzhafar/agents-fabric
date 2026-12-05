@@ -229,8 +229,8 @@ def build_sandbox(root):
 
 
 def main():
-    from orchestrator import workspace
-    from orchestrator.llm.claude import ClaudeAgent
+    from orchestrator.infrastructure import workspace
+    from orchestrator.infrastructure.llm.claude import ClaudeAgent
 
     os.environ["FACTORY_MODEL"] = os.environ.get("FACTORY_SELFTEST_MODEL", "haiku")
     root = Path(tempfile.mkdtemp(prefix="step0-"))

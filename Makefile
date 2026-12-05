@@ -10,18 +10,19 @@ install:
 
 lint:
 	$(BIN)/ruff check .
+	$(BIN)/lint-imports --no-cache
 
 test:
 	$(BIN)/pytest
 
-# graph.py only: line and branch coverage must stay complete. Runs the whole test suite.
+# application/graph.py only: line and branch coverage must stay complete. Runs the whole test suite.
 cov:
-	$(BIN)/pytest --cov=orchestrator.graph --cov-branch --cov-report=term-missing \
+	$(BIN)/pytest --cov=orchestrator.application.graph --cov-branch --cov-report=term-missing \
 		--cov-fail-under=100
 
 check: lint cov
 
-# Slow (mutmut, graph.py only), so not part of `make check`.
+# Slow (mutmut, application/graph.py only), so not part of `make check`.
 mutation:
 	$(BIN)/python scripts/graph_mutation.py
 
