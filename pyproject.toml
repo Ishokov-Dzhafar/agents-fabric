@@ -20,12 +20,14 @@ pythonpath = ["."]
 [tool.mutmut]
 # The whole package must exist in mutmut's copy; each gate selects its own modules.
 source_paths = ["orchestrator/"]
-only_mutate = ["orchestrator/graph.py", "orchestrator/llm/*.py", "orchestrator/process.py"]
+only_mutate = ["orchestrator/graph.py", "orchestrator/application/*.py", "orchestrator/llm/*.py",
+    "orchestrator/process.py"]
 also_copy = ["scripts/", ".claude/hooks/", "agents/", "config/", "tasks/"]
 pytest_add_cli_args_test_selection = ["tests/test_orchestrator_graph.py",
     "tests/test_orchestrator_cli.py", "tests/test_orchestrator_replies.py",
     "tests/test_llm.py", "tests/test_llm_properties.py", "tests/test_orchestrator_launch.py",
-    "tests/test_orchestrator_workspace.py", "tests/test_orchestrator_logs.py"]
+    "tests/test_orchestrator_workspace.py", "tests/test_orchestrator_logs.py",
+    "tests/test_agent_port.py"]
 
 [tool.ruff]
 line-length = 100

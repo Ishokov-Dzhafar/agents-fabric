@@ -13,7 +13,8 @@ graph TD
     CLI --> SQLite[SQLite checkpoints]
     Graph --> Ports[Ports protocol]
     Ports --> Local[LocalPorts host adapters]
-    Local --> LLM[llm.ClaudeAgent]
+    Local --> Agent_[AgentPort]
+    Agent_ --> LLM[llm.ClaudeAgent]
     LLM --> Agent[claude -p role process]
     Local --> Git[git and gh]
     Local --> Checks[pytest and mutmut]
@@ -30,7 +31,8 @@ graph TD
 - [Graph](../orchestrator/graph.py) fixes stage order, declares state requirements, routes retries and escalations, and keeps agent execution separate from interrupt gates.
 - [State](../orchestrator/state.py) stores project and feature identity, task dependencies, current branch, checked paths, committed sources, reports, mutation score, attempts, usage and terminal status.
 - [Ports](../orchestrator/ports.py) defines the side-effect boundary. `LocalPorts` launches agents, verifies project files, runs tests and mutation checks, manages branches and commits, pushes and opens PRs.
-- [LLM](../orchestrator/llm/README.md) owns Claude CLI launches, MCP and permission file preparation, response decoding and prompt assembly. `LocalPorts` inherits `ClaudeAgent`.
+- [LLM](../orchestrator/llm/README.md) owns Claude CLI launches, MCP and permission file preparation, response decoding and prompt assembly. `LocalPorts` takes an `AgentPort` in its constructor, `ClaudeAgent` by default.
+- [Application](../orchestrator/application/agent.py) declares the AI-call port `AgentPort` with `AgentResult` and `AgentError`. It imports only the standard library. `Ports` includes `AgentPort`.
 - [Processes](../orchestrator/process.py) provides logged subprocess execution shared by LLM and host adapters.
 - [Workspace](../orchestrator/workspace.py) copies a project without tests or Git metadata for the Developer and applies permitted changes back. It re-exports the prompt helpers from `llm/context.py` for existing callers. It dynamically imports the shared [Developer guard](../.claude/hooks/developer_guard.py).
 - [Replies](../orchestrator/replies.py) defines exact JSON keys for each role/stage and validates types, task paths and verdict consistency.

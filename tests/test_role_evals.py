@@ -6,10 +6,11 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from fake_agent import FakeAgent
 from test_orchestrator_graph import FakePorts, asks, reply, run
 
 from orchestrator import replies
-from orchestrator.ports import AgentError, AgentResult, LocalPorts
+from orchestrator.ports import AgentError, LocalPorts
 
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("role_evals", ROOT / "scripts" / "role_evals.py")
@@ -103,21 +104,9 @@ def test_evals_drop_git_variables_for_the_checks_too(tmp_path, other_repo):
 
 # ---- harness and cases ----
 
-class FakeAgent(LocalPorts):
-    """Real git and make_tests; the "agent" writes `files` and replies `output`."""
-
-    def __init__(self, output=None, files=None):
-        self.output, self.files, self.calls = output, files or {}, []
-
-    def run_agent(self, role, stage, context):
-        self.calls.append((role, stage, context))
-        evals.write_files(context["project"], self.files)
-        return AgentResult(output=dict(self.output), tokens=7)
-
-
 def judge(tmp_path, case, output, files=None):
     status, detail, tokens = evals.run_case(evals.CASES[case], tmp_path,
-                                            FakeAgent(output, files))
+                                            LocalPorts(FakeAgent(output, files)))
     assert tokens == 7
     return status, detail
 
@@ -155,22 +144,13 @@ class RunsDirSpy(FakeAgent):
         return super().run_agent(role, stage, context)
 
 
-class Broken(LocalPorts):
-    def __init__(self, error):
-        self.error, self.calls = error, 0
-
-    def run_agent(self, role, stage, context):
-        self.calls += 1
-        raise self.error
-
-
 def test_main_runs_the_selected_case_in_a_temporary_sandbox(tmp_path, capsys):
-    ports = RunsDirSpy(blocks(REMARK))
-    assert evals.main([BUG], ports) == 0
-    project = Path(ports.calls[0][2]["project"])
-    assert len(ports.calls) == 1
+    agent = RunsDirSpy(blocks(REMARK))
+    assert evals.main([BUG], LocalPorts(agent)) == 0
+    project = Path(agent.calls[0][2]["project"])
+    assert len(agent.calls) == 1
     assert project.is_relative_to(tmp_path.resolve())
-    assert ports.runs_dir == project.parent / "runs"
+    assert agent.runs_dir == project.parent / "runs"
     assert not project.parent.exists()
     out = capsys.readouterr().out
     assert f"PASS  {BUG}: ok (7 tokens)" in out
@@ -180,17 +160,17 @@ def test_main_runs_the_selected_case_in_a_temporary_sandbox(tmp_path, capsys):
 
 def test_main_shows_the_pinned_model(monkeypatch, capsys):
     monkeypatch.setenv("FACTORY_MODEL", "sonnet")
-    evals.main([BUG], FakeAgent(blocks(REMARK)))
+    evals.main([BUG], LocalPorts(FakeAgent(blocks(REMARK))))
     assert "model: sonnet" in capsys.readouterr().out
 
 
 def test_main_exit_code_is_1_when_a_case_fails(capsys):
-    assert evals.main([BUG], FakeAgent(reply("reviewer", "review"))) == 1
+    assert evals.main([BUG], LocalPorts(FakeAgent(reply("reviewer", "review")))) == 1
     assert "0/1 cases passed" in capsys.readouterr().out
 
 
 def test_bad_reply_format_fails_the_case(capsys):
-    assert evals.main([BUG], FakeAgent({"summary": "looks fine"})) == 1
+    assert evals.main([BUG], LocalPorts(FakeAgent({"summary": "looks fine"}))) == 1
     assert f"FAIL  {BUG}: bad reply from reviewer/review" in capsys.readouterr().out
 
 
@@ -199,9 +179,9 @@ def test_bad_reply_format_fails_the_case(capsys):
     FileNotFoundError("claude"), ValueError("bad report")],
     ids=["agent", "timeout", "no-binary", "other"])
 def test_agent_error_is_error_and_the_next_case_still_runs(capsys, error):
-    ports = Broken(error)
-    assert evals.main([BUG, "reviewer-correct"], ports) == 1
-    assert ports.calls == 2
+    agent = FakeAgent(error=error)
+    assert evals.main([BUG, "reviewer-correct"], LocalPorts(agent)) == 1
+    assert len(agent.calls) == 2
     out = capsys.readouterr().out
     assert f"ERROR  {BUG}:" in out
     assert "ERROR  reviewer-correct:" in out
@@ -209,9 +189,9 @@ def test_agent_error_is_error_and_the_next_case_still_runs(capsys, error):
 
 
 def test_usage_limit_stops_the_remaining_cases(capsys):
-    ports = Broken(AgentError("limit", "error", 429))
-    assert evals.main([BUG, "reviewer-correct"], ports) == 1
-    assert ports.calls == 1
+    agent = FakeAgent(error=AgentError("limit", "error", 429))
+    assert evals.main([BUG, "reviewer-correct"], LocalPorts(agent)) == 1
+    assert len(agent.calls) == 1
     out = capsys.readouterr().out
     assert f"ERROR  {BUG}:" in out
     assert "reviewer-correct" not in out
@@ -220,17 +200,17 @@ def test_usage_limit_stops_the_remaining_cases(capsys):
 
 def test_eval_keep_leaves_the_sandbox_with_the_replies(monkeypatch, capsys):
     monkeypatch.setenv("EVAL_KEEP", "1")
-    ports = FakeAgent(blocks(REMARK))
-    evals.main([BUG], ports)
-    sandbox = Path(ports.calls[0][2]["project"]).parent
+    agent = FakeAgent(blocks(REMARK))
+    evals.main([BUG], LocalPorts(agent))
+    sandbox = Path(agent.calls[0][2]["project"]).parent
     assert "changes_requested" in (sandbox / "replies" / f"{BUG}.json").read_text()
     assert f"sandbox kept: {sandbox}" in capsys.readouterr().out
 
 
 def test_unknown_case_name_makes_no_call(capsys):
-    ports = FakeAgent(blocks(REMARK))
-    assert evals.main([BUG, "nope"], ports) == 2
-    assert ports.calls == []
+    agent = FakeAgent(blocks(REMARK))
+    assert evals.main([BUG, "nope"], LocalPorts(agent)) == 2
+    assert agent.calls == []
     assert "nope" in capsys.readouterr().err
 
 

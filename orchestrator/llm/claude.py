@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 
 from orchestrator import logs, workspace
-from orchestrator.llm import AgentError, AgentResult
+from orchestrator.application.agent import AgentError, AgentResult
 from orchestrator.llm.context import REPO_ROOT, load_context
 from orchestrator.process import run
 

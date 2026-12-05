@@ -6,7 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from orchestrator.llm import claude
-from orchestrator.ports import REPO_ROOT, AgentError, LocalPorts, parse_reply
+from orchestrator.llm.claude import ClaudeAgent
+from orchestrator.ports import REPO_ROOT, AgentError, parse_reply
 
 
 def reply(result, **extra):
@@ -29,7 +30,7 @@ def launched(tmp_path, monkeypatch):
         run_dir.mkdir()
         cwd = tmp_path / "ws"
         cwd.mkdir(exist_ok=True)
-        LocalPorts().launch(role, "go", "CONTEXT", run_dir, cwd, str(tmp_path / "project"), **kw)
+        ClaudeAgent().launch(role, "go", "CONTEXT", run_dir, cwd, str(tmp_path / "project"), **kw)
         return seen["cmd"], run_dir, cwd
     return go
 
@@ -68,7 +69,7 @@ def test_other_roles_get_no_mcp_server_and_no_allowed_tool(launched, role, setti
 
 def test_context_file_is_utf8_even_with_unprintable_characters(tmp_path, monkeypatch):
     monkeypatch.setattr(claude, "run", lambda *a, **kw: SimpleNamespace(stdout=""))
-    LocalPorts().launch("po", "go", "заметка \udcff", tmp_path, tmp_path, str(tmp_path))
+    ClaudeAgent().launch("po", "go", "заметка \udcff", tmp_path, tmp_path, str(tmp_path))
     assert (tmp_path / "context.md").read_bytes() == "заметка ?".encode()
 
 
