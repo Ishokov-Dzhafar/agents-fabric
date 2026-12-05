@@ -8,8 +8,10 @@
 | [orchestrator/__main__.py](../orchestrator/__main__.py) | `main`, `execute`, `open_graph`, `refusal` | CLI validation, gate replies and status output. `open_graph` manages the SQLite checkpoint connection for the full command and closes it on return or error. |
 | [orchestrator/graph.py](../orchestrator/graph.py) | `build_graph`, `declare`, `attempt`, `StateError` | Fixed workflow, state contracts, gates, retry budgets and escalation. Nested stage functions live inside `build_graph`. |
 | [orchestrator/state.py](../orchestrator/state.py) | `State` | Optional-key `TypedDict` for persisted workflow state. |
-| [orchestrator/ports.py](../orchestrator/ports.py) | `Ports`, `LocalPorts` | Host adapters for snapshots, tests, mutation analysis, Git and PR operations. Inherits LLM execution and re-exports its result types and parser for existing callers. |
-| [orchestrator/llm/__init__.py](../orchestrator/llm/__init__.py) | `AgentResult`, `AgentError` | Shared LLM result and execution error types. |
+| [orchestrator/ports.py](../orchestrator/ports.py) | `Ports`, `LocalPorts` | Host adapters for snapshots, tests, mutation analysis, Git and PR operations. Delegates role runs to an injected `AgentPort` and re-exports its result types and parser for existing callers. |
+| [orchestrator/application/__init__.py](../orchestrator/application/__init__.py) | Package marker | Defines the application layer, standard library only. |
+| [orchestrator/application/agent.py](../orchestrator/application/agent.py) | `AgentPort`, `AgentResult`, `AgentError` | AI-call port with its result and execution error types. |
+| [orchestrator/llm/__init__.py](../orchestrator/llm/__init__.py) | `AgentResult`, `AgentError` | Re-exports the application result and error types. |
 | [orchestrator/llm/claude.py](../orchestrator/llm/claude.py) | `ClaudeAgent`, `mcp_config`, `parse_reply` | Claude CLI commands, launch permissions, MCP configuration, role execution and response decoding. |
 | [orchestrator/llm/context.py](../orchestrator/llm/context.py) | `build_context`, `load_context`, `diff_block` | Ordered prompt assembly from factory rules, project rules, role prompts and stage inputs. |
 | [orchestrator/process.py](../orchestrator/process.py) | `run` | Logged subprocess execution shared by LLM and host adapters. |
@@ -27,7 +29,7 @@
 | [scripts/context.py](../scripts/context.py) | `main` | Refreshes production context and verifies current source signatures and context structure/links using the installed skill. |
 | [scripts/make_tests.py](../scripts/make_tests.py) | `developer_run`, `run_pytest`, `summarize`, `python_for`, `main` | Prototype test runner, project interpreter selection, temporary copies, concise JUnit reports and budget files. |
 | [scripts/graph_mutation.py](../scripts/graph_mutation.py) | `main` | Runs the factory mutation gate for `orchestrator/graph.py`. |
-| [scripts/llm_mutation.py](../scripts/llm_mutation.py) | `main` | Runs the factory mutation gate for LLM modules and the shared process runner. |
+| [scripts/llm_mutation.py](../scripts/llm_mutation.py) | `main` | Runs the factory mutation gate for LLM and application modules and the shared process runner. |
 | [scripts/step0_selftest.py](../scripts/step0_selftest.py) | `build_sandbox`, `check_tools`, `check_tests_hidden`, `main` | Real-agent security checks for permissions, hidden tests, tool limits and context. |
 | [scripts/role_evals.py](../scripts/role_evals.py) | `Case`, `run_case`, `context_for`, `main` | Real-agent behavioral evaluations against controlled fixture projects. |
 | [scripts/eval_fixture.py](../scripts/eval_fixture.py) | `diff`, `branch_diff` | Reference fixture and planted bug variants used by role evaluations. |
@@ -45,6 +47,8 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | File | Coverage focus |
 | --- | --- |
 | [tests/conftest.py](../tests/conftest.py) | Isolated log directories. |
+| [tests/fake_agent.py](../tests/fake_agent.py) | `FakeAgent`, an `AgentPort` without `claude` calls. |
+| [tests/test_agent_port.py](../tests/test_agent_port.py) | Agent injection into `LocalPorts`, re-exports and the default agent. |
 | [tests/test_context.py](../tests/test_context.py) | Portable skill lookup, production scan scope, signature freshness and context verification. |
 | [tests/test_developer_guard.py](../tests/test_developer_guard.py) | Tool restrictions, protected paths, aliases, symlinks and search traversal. |
 | [tests/test_graph_mutation.py](../tests/test_graph_mutation.py) | Mutation gate scope and threshold behavior. |

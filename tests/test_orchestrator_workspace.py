@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from orchestrator import ports, workspace
+from orchestrator.llm.claude import ClaudeAgent
 from orchestrator.ports import LocalPorts, parse_porcelain
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -134,8 +135,8 @@ def test_developer_settings_deny_test_paths_for_every_guard_test_file():
 
 
 def test_claude_command_uses_given_settings(tmp_path):
-    cmd = LocalPorts().claude_command("go", tmp_path / "c.md", tmp_path / "s.json",
-                                      tmp_path / "m.json")
+    cmd = ClaudeAgent().claude_command("go", tmp_path / "c.md", tmp_path / "s.json",
+                                       tmp_path / "m.json")
     assert cmd[cmd.index("--settings") + 1] == str(tmp_path / "s.json")
 
 
@@ -203,8 +204,8 @@ def test_settings_allow_exactly_the_bare_file_tools():
 
 
 def test_make_tests_tool_is_allowed_by_the_launch_command_not_settings():
-    cmd = LocalPorts().claude_command("go", Path("c.md"), Path("s.json"), Path("m.json"),
-                                      "mcp__box__make_tests")
+    cmd = ClaudeAgent().claude_command("go", Path("c.md"), Path("s.json"), Path("m.json"),
+                                       "mcp__box__make_tests")
     assert cmd[cmd.index("--allowedTools") + 1] == "mcp__box__make_tests"
     for name in ("settings.json", "developer-settings.json"):
         assert "make_tests" not in (ROOT / "config" / name).read_text()
