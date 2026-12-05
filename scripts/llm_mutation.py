@@ -8,7 +8,8 @@ sys.path.insert(0, str(ROOT))
 from orchestrator.graph import MUTATION_MIN  # noqa: E402
 from orchestrator.ports import LocalPorts  # noqa: E402
 
-TASK = {"id": "llm", "sources": ["orchestrator/llm/__init__.py",
+TASK = {"id": "llm", "sources": ["orchestrator/application/__init__.py",
+        "orchestrator/application/agent.py", "orchestrator/llm/__init__.py",
         "orchestrator/llm/claude.py", "orchestrator/llm/context.py", "orchestrator/process.py"]}
 
 

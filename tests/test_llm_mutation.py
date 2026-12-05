@@ -17,7 +17,8 @@ class FakePorts:
 def test_gate_mutates_the_llm_package_and_shared_process_runner():
     ports = FakePorts(1.0)
     assert llm_mutation.main(ports) == 0
-    expected = {"id": "llm", "sources": ["orchestrator/llm/__init__.py",
+    expected = {"id": "llm", "sources": ["orchestrator/application/__init__.py",
+                "orchestrator/application/agent.py", "orchestrator/llm/__init__.py",
                 "orchestrator/llm/claude.py", "orchestrator/llm/context.py",
                 "orchestrator/process.py"]}
     assert ports.asked == [(str(llm_mutation.ROOT), expected)] * 2

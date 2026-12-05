@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Protocol
 
 from orchestrator import logs, workspace
+from orchestrator.application.agent import AgentPort
 from orchestrator.llm import AgentError as AgentError
 from orchestrator.llm import AgentResult as AgentResult
 from orchestrator.llm.claude import ClaudeAgent
@@ -30,8 +31,7 @@ _spec.loader.exec_module(make_tests)
 log = logging.getLogger("orchestrator.ports")
 
 
-class Ports(Protocol):
-    def run_agent(self, role: str, stage: str, context: dict) -> AgentResult: ...
+class Ports(AgentPort, Protocol):
     def invalid_files(self, project: str, paths: list[str]) -> list[str]: ...
     def check_new_tests_fail(self, project: str, task: dict) -> tuple[bool, dict]: ...
     def verify_code(self, project: str, task: dict) -> tuple[bool, dict]: ...
@@ -120,8 +120,14 @@ def mutmut_stats(path):
                            "Did `mutmut run` fail?") from exc
 
 
-class LocalPorts(ClaudeAgent):
-    """Real ports on the host: git, gh, scripts/make_tests.py and `claude -p`."""
+class LocalPorts:
+    """Real ports on the host: git, gh, scripts/make_tests.py and an agent (`claude -p`)."""
+
+    def __init__(self, agent: AgentPort | None = None):
+        self.agent = agent or ClaudeAgent()
+
+    def run_agent(self, role, stage, context):
+        return self.agent.run_agent(role, stage, context)
 
     def invalid_files(self, project, paths):
         """The paths that aren't a file inside the project, with symlinks resolved."""

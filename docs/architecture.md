@@ -30,7 +30,7 @@ Until the LangGraph orchestrator exists, the [/factory skill](../.claude/skills/
 - `scripts/make_tests.py` is the Developer's only way to run code. It runs pytest in a temp copy and returns a short report with no test source.
 - `.claude/hooks/developer_guard.py` keeps the Developer away from tests, test config and repo settings.
 - Tests for both are in `tests/`.
-- The LangGraph orchestrator is in `orchestrator/`. Its LLM adapter and prompt assembly live in [`orchestrator/llm/`](../orchestrator/llm/README.md). `LocalPorts` inherits `ClaudeAgent` for role launches. Tests run the workflow with fake ports, and real-agent verification remains covered by step 0.
+- The LangGraph orchestrator is in `orchestrator/`. Its LLM adapter and prompt assembly live in [`orchestrator/llm/`](../orchestrator/llm/README.md). `LocalPorts` takes an `AgentPort` ([`orchestrator/application/agent.py`](../orchestrator/application/agent.py)) for role launches, `ClaudeAgent` by default. Tests run the workflow with fake ports, and real-agent verification remains covered by step 0.
 - `scripts/role_evals.py` (`make evals`) checks each role's work on a fixture project through `LocalPorts.run_agent` ([development reference](development.md#role-evals)).
 
 Code paths in this document are relative to the repository root.

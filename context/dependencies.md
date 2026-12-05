@@ -12,7 +12,9 @@ graph TD
     Graph --> Workspace[workspace.py]
     Ports --> Workspace
     Ports --> Logs
+    Ports --> Application[application/agent.py]
     Ports --> LLM[llm/claude.py]
+    LLM --> Application
     Ports --> Process[process.py]
     LLM --> Process
     LLM --> Context[llm/context.py]
@@ -25,7 +27,7 @@ graph TD
     Server --> Workspace
 ```
 
-`Ports` is the graph's side-effect interface. `LocalPorts` implements real host operations. Tests inject fake ports and controlled subprocesses. Dynamic loading connects `ports.py` to `scripts/make_tests.py` and `workspace.py` to the Developer guard.
+`Ports` is the graph's side-effect interface. `LocalPorts` implements real host operations and delegates role runs to an `AgentPort`. Tests inject fake ports and controlled subprocesses. Dynamic loading connects `ports.py` to `scripts/make_tests.py` and `workspace.py` to the Developer guard.
 
 ## Declared packages
 
