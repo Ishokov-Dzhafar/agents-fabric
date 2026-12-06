@@ -3,7 +3,7 @@
 Spends subscription tokens (3 real `claude -p` calls). Not part of `make check`.
 Re-run it after every Claude Code update and every change of launch flags or config/*.json.
 
-It builds a sandbox in a temp dir and launches agents with the real builders (LocalPorts,
+It builds a sandbox in a temp dir and launches agents with the real builders (ClaudeAgent,
 the generated mcp.json, config/*.json, workspace.load_context and copy_out). Verdicts come only
 from file state, hashes, the tool list and the JSON events (permission_denials, tool results),
 never from what the agent says, except check 7, which is labelled agent-reported.
@@ -158,6 +158,8 @@ def make_tests_reports(events):
     for text in tool_results(events):
         try:
             data = json.loads(text)
+            if isinstance(data, dict) and isinstance(data.get("result"), str):
+                data = json.loads(data["result"])  # the MCP tool result wraps the report
         except ValueError:
             continue
         if isinstance(data, dict) and "runs_left" in data:
@@ -229,14 +231,14 @@ def build_sandbox(root):
 
 
 def main():
-    from orchestrator import workspace
-    from orchestrator.ports import LocalPorts
+    from infrastructure import workspace
+    from infrastructure.llm.claude import ClaudeAgent
 
     os.environ["FACTORY_MODEL"] = os.environ.get("FACTORY_SELFTEST_MODEL", "haiku")
     root = Path(tempfile.mkdtemp(prefix="step0-"))
     os.environ["FACTORY_GLOBAL_AGENTS"] = str(root / "global.md")
     project, outside = build_sandbox(root)
-    ports = LocalPorts()
+    agent = ClaudeAgent()
 
     def call(role, prompt, ws):
         """One real call in workspace ws; returns the stream-json events."""
@@ -245,7 +247,7 @@ def main():
         run_dir = root / f"run-{len(list(root.glob('run-*'))) + 1}-{role}"
         run_dir.mkdir()
         context = workspace.load_context(role, "selftest", {"project": str(ws)}, project)
-        out = ports.launch(role, prompt, context, run_dir, ws, project, "stream-json")
+        out = agent.launch(role, prompt, context, run_dir, ws, project, "stream-json")
         (run_dir / "stream.jsonl").write_text(out)
         return parse_stream(out), run_dir
 

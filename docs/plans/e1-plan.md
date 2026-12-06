@@ -4,7 +4,7 @@
 
 ## Принятые условия
 
-- Пакеты: `orchestrator/domain/`, `orchestrator/application/`, `orchestrator/infrastructure/`.
+- Пакеты: `domain/`, `application/`, `infrastructure/` в корне репозитория (решение человека при реализации: сначала они лежали в `orchestrator/`).
 - `orchestrator/__main__.py` и `orchestrator/make_tests_server.py` остаются на месте как точки входа вне слоёв. Пути `python -m orchestrator` и `-m orchestrator.make_tests_server` не меняются.
 - `graph.py` переезжает целиком, без разбиения.
 - Решения по вопросам В1–В9 приняты человеком, см. раздел «Решения».
@@ -15,7 +15,7 @@
 
 ```python
 import sys
-from orchestrator.infrastructure import local_ports
+from infrastructure import local_ports
 sys.modules[__name__] = local_ports
 ```
 
@@ -68,7 +68,7 @@ sys.modules[__name__] = local_ports
 
 **3. replies в domain** (S)
 - Описание: перенос в `domain/replies.py`, по старому пути алиас.
-- Приёмка: `orchestrator.replies is orchestrator.domain.replies`; тесты не меняются.
+- Приёмка: `orchestrator.replies is domain.replies`; тесты не меняются.
 - Проверка: `make mutation` (replies участвует в тестах графа).
 - Зависимости: 1. Файлы: `domain/replies.py`, `replies.py`, `docs/dark-factory-design.md` §8, `docs/development.md`.
 
@@ -83,7 +83,7 @@ sys.modules[__name__] = local_ports
 ### Этап 2. Проверка импортов и application
 
 **5. import-linter и правило domain** (M, установка требует одобрения человека)
-- Описание: добавить `import-linter` в dev-группу, контракт «domain импортирует только stdlib и `orchestrator.domain`», вызвать `lint-imports` из `make lint`.
+- Описание: добавить `import-linter` в dev-группу, контракт «domain импортирует только stdlib и `domain`», вызвать `lint-imports` из `make lint`.
 - Приёмка: на текущем коде проходит; запрещённый импорт (сторонний пакет и старый плоский модуль) роняет проверку и называет модуль и правило; CI получает пакет через `make install`.
 - Проверка: `venv/bin/lint-imports`; тест с временным нарушением.
 - Зависимости: 2–4. Файлы: `pyproject.toml`, `Makefile`, `scripts/import_contracts.py`, `tests/test_architecture.py`.
@@ -134,7 +134,7 @@ sys.modules[__name__] = local_ports
 
 **13. Граф в application** (M)
 - Описание: `graph.py` в `application/graph.py`; правила путей берутся из `domain.path_rules`, не из workspace.
-- Приёмка: 100% line и branch для `orchestrator.application.graph`; mutation не ниже 80% и базового; в графе нет импортов infrastructure.
+- Приёмка: 100% line и branch для `application.graph`; mutation не ниже 80% и базового; в графе нет импортов infrastructure.
 - Проверка: `make mutation`.
 - Зависимости: 3, 4, 7. Файлы: `application/graph.py`, `graph.py`, `Makefile`, `pyproject.toml`, `scripts/graph_mutation.py`, `tests/test_graph_mutation.py` (плюс упоминания в `AGENTS.md`, `docs/development.md`).
 
@@ -164,7 +164,7 @@ sys.modules[__name__] = local_ports
 **Контрольная точка E**: `make check`, обе mutation-проверки.
 
 **18. Удаление алиасов** (S, удаление требует одобрения человека)
-- Приёмка: в `orchestrator/` только три слоя, `__init__.py`, `__main__.py`, `make_tests_server.py`.
+- Приёмка: в `orchestrator/` только `__init__.py`, `__main__.py`, `make_tests_server.py`; слои лежат в корне.
 - Зависимости: 15–17. Файлы: `graph.py`, `ports.py`, `state.py`, `replies.py`, `logs.py`, `process.py`, `workspace.py`, `llm/` (только удаление).
 
 **19. Полные правила слоёв** (M)
@@ -180,13 +180,22 @@ sys.modules[__name__] = local_ports
 
 **Контрольная точка F (финал)**: `make check`, `make mutation`, `make mutation-llm`, критерии E1; `make selftest` и `make evals` один раз (тратят токены).
 
+## Результаты mutation
+
+| Проверка | До переноса | После задач 18–20 |
+|---|---|---|
+| `make mutation` | 95,5%, 507 мутантов | 95,5%, 507 мутантов |
+| `make mutation-llm` | 91,8–92,2%, 564 мутанта | 91,7–92,0%, 564 мутанта, 44 выживших |
+
+Разброс оценки LLM дают мутанты со статусом suspicious. `make selftest` и `make evals` после переноса не запускались.
+
 ## Что проверено про import-linter
 
 По документации (не запускалось, пакет не устанавливался):
 - Встроенные контракты: forbidden, protected, layers, independence, private modules, acyclic siblings.
 - **Белого списка «что можно импортировать» нет.** `protected` ограничивает, кто импортирует модуль, а не что импортирует он.
 - `forbidden` с `include_external_packages = True` запрещает перечисленные корневые пакеты. Это чёрный список: новая зависимость пройдёт незамеченной.
-- Grimp включает в граф и stdlib как внешние пакеты, поэтому «только stdlib» выражается **своим типом контракта**: для каждого импорта из domain разрешить `sys.stdlib_module_names` и `orchestrator.domain`.
+- Grimp включает в граф и stdlib как внешние пакеты, поэтому «только stdlib» выражается **своим типом контракта**: для каждого импорта из domain разрешить `sys.stdlib_module_names` и `domain`.
 
 Не проверено: работа своего контракта на нашем графе; видны ли импорты внутри функций; опции `exhaustive` у layers; формат вывода (имя файла и строка); какой checkout анализируется при editable-установке из другого каталога. Динамические загрузки через `importlib` (hook, `make_tests`) статический анализ, вероятно, не видит.
 
@@ -213,7 +222,8 @@ sys.modules[__name__] = local_ports
 - **В3.** `State` — в `application`.
 - **В4.** `build_context` и `diff_block` остаются в `infrastructure`.
 - **В5.** `__main__` и `make_tests_server` — вне слоёв, это точки входа.
-- **В6.** Новые правила Ruff не добавляются.
+- **В6.** Новые правила Ruff не добавляются. **Изменено человеком при реализации:** по ADR 0001 добавлен `TID251` (запрет `importlib`) только для `domain` и `application`; контракты import-linter также запрещают LangGraph, MCP и LLM SDK в `domain`, MCP и LLM SDK в `application` и импорт ещё не перенесённых модулей из слоёв.
 - **В7.** Перед реализацией создать `venv` в worktree (`make install`).
 - **В8.** `make selftest` и `make evals` запускаются один раз в конце (тратят токены подписки).
 - **В9.** План и чек-лист хранятся в `docs/plans/`.
+- **В10.** Решение человека при реализации: слои — папки верхнего уровня (`domain/`, `application/`, `infrastructure/`), в `orchestrator/` только точки входа. Полноту проверяет свой контракт import-linter `closed_packages` (`scripts/import_contracts.py`; любая папка верхнего уровня с `.py`, корень берётся от файла контракта, не от cwd): `exhaustive` у `layers` требует общего контейнера. Слои не импортируют `scripts` (контракт `forbidden`). Имена общие: см. раздел про `sys.path` в `docs/architecture.md`.

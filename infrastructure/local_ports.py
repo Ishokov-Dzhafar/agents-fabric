@@ -1,4 +1,4 @@
-"""Side effects of the orchestrator. The graph talks to the world only through Ports."""
+"""Side effects of the orchestrator: the real implementation of application.ports.Ports."""
 import hashlib
 import importlib.util
 import json
@@ -11,15 +11,17 @@ import sys
 import tempfile
 import tomllib
 from pathlib import Path
-from typing import Protocol
 
-from orchestrator import logs, workspace
-from orchestrator.llm import AgentError as AgentError
-from orchestrator.llm import AgentResult as AgentResult
-from orchestrator.llm.claude import ClaudeAgent
-from orchestrator.llm.claude import parse_reply as parse_reply
-from orchestrator.process import run
-from orchestrator.workspace import REPO_ROOT, is_test_path
+from application.agent import AgentError as AgentError
+from application.agent import AgentPort
+from application.agent import AgentResult as AgentResult
+from application.ports import Ports as Ports
+from domain.path_rules import is_test_path
+from infrastructure import logs, workspace
+from infrastructure.llm.claude import ClaudeAgent
+from infrastructure.llm.claude import parse_reply as parse_reply
+from infrastructure.paths import REPO_ROOT
+from infrastructure.process import run
 
 MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
 # Reuse make_tests' copy ignores, venv lookup and timeout instead of duplicating them.
@@ -28,23 +30,6 @@ make_tests = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(make_tests)
 
 log = logging.getLogger("orchestrator.ports")
-
-
-class Ports(Protocol):
-    def run_agent(self, role: str, stage: str, context: dict) -> AgentResult: ...
-    def invalid_files(self, project: str, paths: list[str]) -> list[str]: ...
-    def check_new_tests_fail(self, project: str, task: dict) -> tuple[bool, dict]: ...
-    def verify_code(self, project: str, task: dict) -> tuple[bool, dict]: ...
-    def mutation_score(self, project: str, task: dict) -> float: ...
-    def surviving_mutants(self, project: str, task: dict) -> list[dict]: ...
-    def start_branch(self, project: str, name: str) -> None: ...
-    def switch_branch(self, project: str, name: str) -> None: ...
-    def changed_paths(self, project: str) -> list[str]: ...
-    def snapshot(self, project: str) -> dict[str, str | None]: ...
-    def branch_diff(self, project: str, branch: str) -> dict: ...
-    def commit(self, project: str, message: str, paths: list[str]) -> None: ...
-    def open_pr(self, project: str, branch: str, task: dict) -> str: ...
-    def pr_status(self, project: str, branch: str) -> str: ...
 
 
 def default_branch(project):
@@ -120,8 +105,14 @@ def mutmut_stats(path):
                            "Did `mutmut run` fail?") from exc
 
 
-class LocalPorts(ClaudeAgent):
-    """Real ports on the host: git, gh, scripts/make_tests.py and `claude -p`."""
+class LocalPorts:
+    """Real ports on the host: git, gh, scripts/make_tests.py and an agent (`claude -p`)."""
+
+    def __init__(self, agent: AgentPort | None = None):
+        self.agent = agent or ClaudeAgent()
+
+    def run_agent(self, role, stage, context):
+        return self.agent.run_agent(role, stage, context)
 
     def invalid_files(self, project, paths):
         """The paths that aren't a file inside the project, with symlinks resolved."""

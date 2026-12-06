@@ -20,7 +20,7 @@
 - Оркестратор на LangGraph (`orchestrator/`): весь поток от PO до PR и приёмки, гейты через `interrupt` с сохранением в SQLite, счётчики попыток, проверка изменённых файлов до гейта, коммит только проверенных путей, гейт «можно пушить?», ветка задачи от свежей default-ветки, CLI `python -m orchestrator`.
 - Изоляция разработчика в коде: копия проекта без `.git` и тестов, возврат только разрешённых правок, запреты в `config/*settings.json` на каждый запуск.
 - Сервер `make_tests` (MCP, `orchestrator/make_tests_server.py`) и запуск агента с отдельным `mcp.json` и настройками на каждый запуск; повторяемый автотест `scripts/step0_selftest.py` (`make selftest`, тратит токены подписки).
-- Инфраструктура: `pyproject.toml`, ruff, pytest, `make check` с покрытием `orchestrator/graph.py`; `make mutation` — mutation testing графа.
+- Инфраструктура: `pyproject.toml`, ruff, pytest, `make check` с покрытием `application/graph.py`; `make mutation` — mutation testing графа.
 - Evals ролей (`scripts/role_evals.py`, `make evals`): 9 случаев на маленьком проекте, проверка только кодом. Проверены офлайн; с настоящей моделью ещё не запускались.
 
 ### Не сделано

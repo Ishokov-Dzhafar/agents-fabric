@@ -5,29 +5,38 @@
 | File | Key interfaces | Responsibility |
 | --- | --- | --- |
 | [orchestrator/__init__.py](../orchestrator/__init__.py) | Package marker | Defines the orchestrator package. |
-| [orchestrator/__main__.py](../orchestrator/__main__.py) | `main`, `execute`, `open_graph`, `refusal` | CLI validation, gate replies and status output. `open_graph` manages the SQLite checkpoint connection for the full command and closes it on return or error. |
-| [orchestrator/graph.py](../orchestrator/graph.py) | `build_graph`, `declare`, `attempt`, `StateError` | Fixed workflow, state contracts, gates, retry budgets and escalation. Nested stage functions live inside `build_graph`. |
-| [orchestrator/state.py](../orchestrator/state.py) | `State` | Optional-key `TypedDict` for persisted workflow state. |
-| [orchestrator/ports.py](../orchestrator/ports.py) | `Ports`, `LocalPorts` | Host adapters for snapshots, tests, mutation analysis, Git and PR operations. Inherits LLM execution and re-exports its result types and parser for existing callers. |
-| [orchestrator/llm/__init__.py](../orchestrator/llm/__init__.py) | `AgentResult`, `AgentError` | Shared LLM result and execution error types. |
-| [orchestrator/llm/claude.py](../orchestrator/llm/claude.py) | `ClaudeAgent`, `mcp_config`, `parse_reply` | Claude CLI commands, launch permissions, MCP configuration, role execution and response decoding. |
-| [orchestrator/llm/context.py](../orchestrator/llm/context.py) | `build_context`, `load_context`, `diff_block` | Ordered prompt assembly from factory rules, project rules, role prompts and stage inputs. |
-| [orchestrator/process.py](../orchestrator/process.py) | `run` | Logged subprocess execution shared by LLM and host adapters. |
-| [orchestrator/workspace.py](../orchestrator/workspace.py) | `copy_out`, `copy_back`, `files` | Test-free copies, file digests and guarded copy-back. Re-exports context helpers for existing callers. |
-| [orchestrator/replies.py](../orchestrator/replies.py) | `formats`, `instructions`, `check`, `ReplyError` | Exact role/stage reply schemas and referenced task-file validation. |
+| [orchestrator/__main__.py](../orchestrator/__main__.py) | `main`, `execute`, `refusal` | CLI validation, gate replies and status output. |
+| [infrastructure/bootstrap.py](../infrastructure/bootstrap.py) | `open_graph` | Builds the graph on `LocalPorts`. Manages the SQLite checkpoint connection for the full command and closes it on return or error. |
+| [application/graph.py](../application/graph.py) | `build_graph`, `declare`, `attempt`, `StateError` | Fixed workflow, state contracts, gates, retry budgets and escalation. Nested stage functions live inside `build_graph`. |
+| [application/state.py](../application/state.py) | `State` | Optional-key `TypedDict` for persisted workflow state. |
+| [infrastructure/local_ports.py](../infrastructure/local_ports.py) | `LocalPorts` | Host adapters for snapshots, tests, mutation analysis, Git and PR operations. Delegates role runs to an injected `AgentPort` and re-exports its result types and parser for existing callers. |
+| [application/__init__.py](../application/__init__.py) | Package marker | Defines the application layer: workflow, state and ports. |
+| [application/ports.py](../application/ports.py) | `Ports` | Aggregated side-effect interface of the graph; includes `AgentPort`. |
+| [application/agent.py](../application/agent.py) | `AgentPort`, `AgentResult`, `AgentError` | AI-call port with its result and execution error types. |
+| [infrastructure/llm/__init__.py](../infrastructure/llm/__init__.py) | `AgentResult`, `AgentError` | Re-exports the application result and error types. |
+| [infrastructure/llm/claude.py](../infrastructure/llm/claude.py) | `ClaudeAgent`, `mcp_config`, `parse_reply` | Claude CLI commands, launch permissions, MCP configuration, role execution and response decoding. |
+| [infrastructure/llm/context.py](../infrastructure/llm/context.py) | `build_context`, `load_context`, `diff_block` | Ordered prompt assembly from factory rules, project rules, role prompts and stage inputs. |
+| [infrastructure/__init__.py](../infrastructure/__init__.py) | Package marker | Defines the infrastructure layer. |
+| [infrastructure/paths.py](../infrastructure/paths.py) | `REPO_ROOT` | The one definition of the repository root. |
+| [infrastructure/process.py](../infrastructure/process.py) | `run` | Logged subprocess execution shared by LLM and host adapters. |
+| [infrastructure/workspace.py](../infrastructure/workspace.py) | `copy_out`, `copy_back`, `files` | Test-free copies, file digests and guarded copy-back. Re-exports context helpers for existing callers. |
+| [domain/__init__.py](../domain/__init__.py) | Package marker | Defines the domain layer, standard library only. |
+| [domain/path_rules.py](../domain/path_rules.py) | `is_test_path`, `is_protected` | Test and protected path rules. |
+| [domain/replies.py](../domain/replies.py) | `formats`, `instructions`, `check`, `ReplyError` | Exact role/stage reply schemas and referenced task-file validation. |
 | [orchestrator/make_tests_server.py](../orchestrator/make_tests_server.py) | `make_tests`, `run_tests`, `runs_left`, `main` | Developer MCP tool, hidden-test assembly and run budget. |
-| [orchestrator/logs.py](../orchestrator/logs.py) | `to_files`, `folder`, `one_line`, `LogFile` | Per-thread logging and resilient file handlers. |
+| [infrastructure/logs.py](../infrastructure/logs.py) | `to_files`, `folder`, `one_line`, `LogFile` | Per-thread logging and resilient file handlers. |
 
-`ports.py`, `workspace.py`, `replies.py` and `graph.py` form the main production hubs. Source imports establish their relationships. Generated dependency and call graphs use heuristic matching, as detailed in [dependencies](dependencies.md).
+`infrastructure/local_ports.py`, `infrastructure/workspace.py`, `domain/replies.py` and `application/graph.py` form the main production hubs. Source imports establish their relationships. Generated dependency and call graphs use heuristic matching, as detailed in [dependencies](dependencies.md).
 
 ## Executable helpers
 
 | File | Key interfaces | Responsibility |
 | --- | --- | --- |
+| [scripts/import_contracts.py](../scripts/import_contracts.py) | `StdlibOnlyContract`, `ClosedPackagesContract` | Own import-linter contracts: `domain` imports only the standard library and itself; the repository holds no top-level package or Python folder besides the layers and entry points. |
 | [scripts/context.py](../scripts/context.py) | `main` | Refreshes production context and verifies current source signatures and context structure/links using the installed skill. |
 | [scripts/make_tests.py](../scripts/make_tests.py) | `developer_run`, `run_pytest`, `summarize`, `python_for`, `main` | Prototype test runner, project interpreter selection, temporary copies, concise JUnit reports and budget files. |
-| [scripts/graph_mutation.py](../scripts/graph_mutation.py) | `main` | Runs the factory mutation gate for `orchestrator/graph.py`. |
-| [scripts/llm_mutation.py](../scripts/llm_mutation.py) | `main` | Runs the factory mutation gate for LLM modules and the shared process runner. |
+| [scripts/graph_mutation.py](../scripts/graph_mutation.py) | `main` | Runs the factory mutation gate for `application/graph.py`. |
+| [scripts/llm_mutation.py](../scripts/llm_mutation.py) | `main` | Runs the factory mutation gate for LLM and application modules and the shared process runner. |
 | [scripts/step0_selftest.py](../scripts/step0_selftest.py) | `build_sandbox`, `check_tools`, `check_tests_hidden`, `main` | Real-agent security checks for permissions, hidden tests, tool limits and context. |
 | [scripts/role_evals.py](../scripts/role_evals.py) | `Case`, `run_case`, `context_for`, `main` | Real-agent behavioral evaluations against controlled fixture projects. |
 | [scripts/eval_fixture.py](../scripts/eval_fixture.py) | `diff`, `branch_diff` | Reference fixture and planted bug variants used by role evaluations. |
@@ -36,7 +45,7 @@ Self-tests and role evaluations make real `claude -p` calls. Their offline test 
 
 ## Security and prompt configuration
 
-The [Developer guard](../.claude/hooks/developer_guard.py), included in the production signature index, supplies `is_test_path`, `is_protected`, `check_path` and `check_search`. It handles protected paths, case folding, symlinks and bounded search scopes. `workspace.py` imports its path predicates dynamically so the graph and workspace share those rules.
+The [Developer guard](../.claude/hooks/developer_guard.py), included in the production signature index, supplies `check_path` and `check_search`. It handles protected paths, case folding, symlinks and bounded search scopes. It loads [path_rules.py](../domain/path_rules.py) by file path and refuses every call (exit 2) if that fails, as it does when checking a call raises; the rules file and what would shadow it on import are protected; `infrastructure/workspace.py` imports the same module, so there is one definition of the rules.
 
 [Global rules](../agents/global.md), [PO](../agents/po.md), [QA](../agents/qa.md), [Developer](../agents/developer.md) and [Reviewer](../agents/reviewer.md) prompts define role behavior. [General](../config/settings.json), [Developer](../config/developer-settings.json) and [Reviewer](../config/reviewer-settings.json) settings restrict tools. The [prototype factory skill](../.claude/skills/factory/SKILL.md) coordinates Claude Code subagents. [Task template](../tasks/template.md) is supplied to task-writing stages.
 
@@ -45,6 +54,9 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | File | Coverage focus |
 | --- | --- |
 | [tests/conftest.py](../tests/conftest.py) | Isolated log directories. |
+| [tests/fake_agent.py](../tests/fake_agent.py) | `FakeAgent`, an `AgentPort` without `claude` calls. |
+| [tests/test_agent_port.py](../tests/test_agent_port.py) | Agent injection into `LocalPorts`, re-exports and the default agent. |
+| [tests/test_architecture.py](../tests/test_architecture.py) | Import contracts and the `importlib` ban, including deliberate violations. |
 | [tests/test_context.py](../tests/test_context.py) | Portable skill lookup, production scan scope, signature freshness and context verification. |
 | [tests/test_developer_guard.py](../tests/test_developer_guard.py) | Tool restrictions, protected paths, aliases, symlinks and search traversal. |
 | [tests/test_graph_mutation.py](../tests/test_graph_mutation.py) | Mutation gate scope and threshold behavior. |

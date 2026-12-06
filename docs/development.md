@@ -13,13 +13,13 @@
 
 ## Checks
 
-- `make check`: ruff, then the whole test suite with line and branch coverage of `orchestrator/graph.py`. Coverage below 100% fails. It shows only that code ran.
-- `make mutation`: mutation score of `orchestrator/graph.py` (mutmut, in a temporary copy, about a minute and a half). It fails below the factory's 80% and prints the surviving mutants. Run it after changing `graph.py` or its tests. It isn't part of `make check`.
-- `make mutation-llm`: the same 80% gate for `orchestrator/llm/` and the shared `orchestrator/process.py`. Run it after changing these modules or their tests. Hypothesis properties in `tests/test_llm_properties.py` run with the ordinary pytest suite and need no model calls.
+- `make check`: ruff (it bans `importlib` in `domain` and `application`), the import contracts of the layers (`lint-imports`, `[tool.importlinter]` in `pyproject.toml`), then the whole test suite with line and branch coverage of `application/graph.py`. Coverage below 100% fails. It shows only that code ran.
+- `make mutation`: mutation score of `application/graph.py` (mutmut, in a temporary copy, about a minute and a half). It fails below the factory's 80% and prints the surviving mutants. Run it after changing `application/graph.py` or its tests. It isn't part of `make check`.
+- `make mutation-llm`: the same 80% gate for `infrastructure/llm/`, `application/agent.py` and the shared `infrastructure/process.py`. Run it after changing these modules or their tests. Hypothesis properties in `tests/test_llm_properties.py` run with the ordinary pytest suite and need no model calls.
 
 ## Role evals
 
-`make evals` runs every role on a small fixture project with real `claude -p` calls (9 calls, one per case) and judges the result with code checks only. It spends subscription tokens, so the human runs it; it isn't part of `make check`. Run it after changing `agents/*.md`, `orchestrator/replies.py`, the launch flags, `config/`, the model or the Claude Code version. The offline tests of the checks are part of `make check`.
+`make evals` runs every role on a small fixture project with real `claude -p` calls (9 calls, one per case) and judges the result with code checks only. It spends subscription tokens, so the human runs it; it isn't part of `make check`. Run it after changing `agents/*.md`, `domain/replies.py`, the launch flags, `config/`, the model or the Claude Code version. The offline tests of the checks are part of `make check`.
 
 ```text
 make evals                              # all cases
@@ -78,7 +78,7 @@ After the PO and the Reviewer, the run stops if they changed a file they may not
 
 `retry` runs the unfinished step again after an error (for example a bad agent reply), with the saved state and the human's earlier answers. After a failed merge check, `retry` repeats the same reply and `resume <thread> accept|rework` applies the new one. `status` of an unknown thread prints `thread <id>: not found` and exits 2.
 
-Every stage in `orchestrator/graph.py` declares with `@declare(...)` the state keys it needs and, if it waits for a human, the reply words it takes. A stage whose needed key is missing or blank fails before it runs (`StateError` naming the stage and the keys; the state is saved). That is a bug or a damaged or old thread, not an agent error: `retry` runs the same stage on the same state and fails again. A thread saved by code older than this check, waiting at a gate, has no `takes` in its payload: `resume` on it fails with `KeyError: 'takes'` until it is started again.
+Every stage in `application/graph.py` declares with `@declare(...)` the state keys it needs and, if it waits for a human, the reply words it takes. A stage whose needed key is missing or blank fails before it runs (`StateError` naming the stage and the keys; the state is saved). That is a bug or a damaged or old thread, not an agent error: `retry` runs the same stage on the same state and fails again. A thread saved by code older than this check, waiting at a gate, has no `takes` in its payload: `resume` on it fails with `KeyError: 'takes'` until it is started again.
 
 ### Logs
 

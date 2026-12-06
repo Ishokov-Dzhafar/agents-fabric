@@ -4,7 +4,7 @@ Agents Fabric is a personal "dark factory". AI agents take a task from a Telegra
 
 ## Status
 
-The resumable CLI and LangGraph workflow are implemented in `orchestrator/`. `LocalPorts` integrates real `claude -p` role launches, host test and mutation runners, Git and GitHub operations. Offline tests exercise the workflow with fake ports and controlled subprocesses. A complete real-agent workflow remains unverified.
+The resumable CLI and LangGraph workflow are implemented in `domain/`, `application/`, `infrastructure/` and the entry points in `orchestrator/`. Its [package layers](architecture.md#package-layers) are checked by `make check`. `LocalPorts` integrates real `claude -p` role launches, host test and mutation runners, Git and GitHub operations. Offline tests exercise the workflow with fake ports and controlled subprocesses. A complete real-agent workflow remains unverified.
 
 Security self-tests (`make selftest`) and role smoke evals (`make evals`) are available. Their full real-agent results remain unverified. Docker isolation, Telegram entry and earned auto-approval remain planned.
 

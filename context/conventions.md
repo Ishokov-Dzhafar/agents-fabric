@@ -27,9 +27,9 @@ venv/bin/pytest tests/test_orchestrator_graph.py
 make check
 ```
 
-`make check` runs Ruff and the whole pytest suite, requiring 100% line and branch coverage for `orchestrator/graph.py`. Run `make mutation` after graph or graph-test changes. The graph mutation threshold is 80%.
+`make check` runs Ruff, the import contracts of the layers (`lint-imports`) and the whole pytest suite, requiring 100% line and branch coverage for `application/graph.py`. Run `make mutation` after graph or graph-test changes. The graph mutation threshold is 80%.
 
-`make mutation-llm` applies the same 80% threshold to LLM modules and the shared process runner. Hypothesis properties for LLM contracts are part of the ordinary pytest suite.
+`make mutation-llm` applies the same 80% threshold to LLM and application modules and the shared process runner. Hypothesis properties for LLM contracts are part of the ordinary pytest suite.
 
 `tests/conftest.py` loads the shared Hypothesis `project` profile with `max_examples=200` and `derandomize=True`. A local `@settings(max_examples=...)` overrides the example limit and inherits the other profile settings. Generation is deterministic until the test, Python or Hypothesis changes, and `derandomize=True` disables the example database.
 

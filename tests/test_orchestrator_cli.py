@@ -4,8 +4,8 @@ import sqlite3
 import pytest
 from test_orchestrator_graph import FakePorts, asks
 
+from infrastructure.llm.claude import ClaudeAgent
 from orchestrator.__main__ import USAGE, main
-from orchestrator.ports import LocalPorts
 
 
 def call(capsys, *argv, ports):
@@ -234,8 +234,8 @@ def test_resume_rework_needs_no_comment(tmp_path, monkeypatch, capsys):
 
 
 def test_claude_command_is_restricted(tmp_path):
-    cmd = LocalPorts().claude_command("do it", tmp_path / "context.md", tmp_path / "s.json",
-                                      tmp_path / "mcp.json", "mcp__box__make_tests")
+    cmd = ClaudeAgent().claude_command("do it", tmp_path / "context.md", tmp_path / "s.json",
+                                       tmp_path / "mcp.json", "mcp__box__make_tests")
     assert cmd[:3] == ["claude", "-p", "do it"]
     assert "--strict-mcp-config" in cmd
     assert cmd[cmd.index("--permission-mode") + 1] == "dontAsk"

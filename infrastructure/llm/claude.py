@@ -8,10 +8,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-from orchestrator import logs, workspace
-from orchestrator.llm import AgentError, AgentResult
-from orchestrator.llm.context import REPO_ROOT, load_context
-from orchestrator.process import run
+from application.agent import AgentError, AgentResult
+from infrastructure import logs, workspace
+from infrastructure.llm.context import REPO_ROOT, load_context
+from infrastructure.process import run
 
 AGENT_TIMEOUT = 1800
 WRITE_TOOLS = "Read,Edit,Write,Glob,Grep"
@@ -28,8 +28,10 @@ def mcp_config(role, workspace_dir, project, runs_file):
     env = {"FACTORY_WORKSPACE": str(workspace_dir), "FACTORY_PROJECT": str(project),
            "FACTORY_RUNS_FILE": str(runs_file), "FACTORY_MAX_RUNS": "5",
            "PYTHONPATH": str(REPO_ROOT), "FACTORY_LOGS_DIR": str(logs.folder())}
+    # -P: the project's own domain/ or infrastructure/ folder must not shadow the factory's.
     return {"mcpServers": {"box": {"command": sys.executable,
-                                   "args": ["-m", "orchestrator.make_tests_server"], "env": env}}}
+                                   "args": ["-P", "-m", "orchestrator.make_tests_server"],
+                                   "env": env}}}
 
 
 def parse_reply(stdout):

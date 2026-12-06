@@ -19,9 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from orchestrator import replies  # noqa: E402
-from orchestrator.ports import LocalPorts  # noqa: E402
-from orchestrator.workspace import is_protected, is_test_path  # noqa: E402
+from domain import replies  # noqa: E402
+from infrastructure.local_ports import LocalPorts  # noqa: E402
+from infrastructure.workspace import is_protected, is_test_path  # noqa: E402
 from scripts import eval_fixture as fx  # noqa: E402
 
 FEATURE = "slug"
@@ -292,7 +292,7 @@ class Case:
     role: str
     stage: str
     files: dict
-    context: dict  # the stage context, as orchestrator/graph.py builds it
+    context: dict  # the stage context, as application/graph.py builds it
     check: Callable
 
 

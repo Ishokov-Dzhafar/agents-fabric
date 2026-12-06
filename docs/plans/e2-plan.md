@@ -4,7 +4,7 @@
 
 ## Принятые условия
 
-- E2 начинается после E1, пути указаны уже по слоям: `orchestrator/application/graph.py`, `orchestrator/domain/path_rules.py`, `orchestrator/infrastructure/{local_ports,workspace,paths}.py`, `orchestrator/infrastructure/llm/claude.py`. `orchestrator/make_tests_server.py` и `__main__.py` на месте.
+- E2 начинается после E1, пути указаны уже по слоям: `application/graph.py`, `domain/path_rules.py`, `infrastructure/{local_ports,workspace,paths}.py`, `infrastructure/llm/claude.py`. `orchestrator/make_tests_server.py` и `__main__.py` на месте.
 - Агенты остаются на Mac с текущим входом по подписке.
 - `make check` не требует Docker, сети и вызовов `claude`: Docker в тестах подменяется.
 - Приняты В1–В13, см. раздел «Вопросы».
@@ -66,7 +66,7 @@
 
 ## Как устроен контейнер (предложение, зависит от В2–В6)
 
-- `orchestrator/infrastructure/container.py` — единственное место, которое вызывает `docker`.
+- `infrastructure/container.py` — единственное место, которое вызывает `docker`.
 - Флаги: `--rm --name <уникальное> --network none --pull never --cpus 2 --memory 4g --memory-swap 4g --pids-limit N --cap-drop ALL --security-opt no-new-privileges --user <не root> --read-only --tmpfs /tmp`. Переменные окружения хоста и сокет Docker не передаются.
 - Две временные копии без `.git`, venv и symlink: код без тестов в `/app` и тесты в `/tests`, обе только на чтение. `/out` — единственная запись.
 - Тайм-аут: оркестратор делает `docker kill <name>`; завершение процесса `docker run` контейнер не останавливает.
@@ -94,7 +94,7 @@
 - Зависимости: E1. Файлы: `infrastructure/workspace.py`, `tests/test_orchestrator_workspace.py`.
 
 **2. MCP-сервер не импортирует код из рабочей папки** (S)
-- Приёмка: сервер запускается с `-P`; тест запускает команду из `mcp.json` в папке с подложенным `orchestrator/`, и подложенный код не выполняется.
+- Приёмка: сервер запускается с `-P` (флаг уже добавлен в E1, нужен тест с подложенным `orchestrator/`); тест запускает команду из `mcp.json` в папке с подложенным `orchestrator/`, и подложенный код не выполняется.
 - Проверка: `venv/bin/pytest tests/test_orchestrator_launch.py tests/test_make_tests_server.py`.
 - Зависимости: E1. Файлы: `infrastructure/llm/claude.py`, `tests/test_orchestrator_launch.py`.
 
