@@ -9,11 +9,14 @@
 
 ## Setup
 
-`make install` creates `venv/`, upgrades pip for dependency-group support, and installs the project in editable mode with its runtime dependencies and the `dev` group from `pyproject.toml` (pytest, ruff, pytest-cov, mutmut, hypothesis). Run it once, after obtaining the environment-change approval required by [AGENTS.md](../AGENTS.md).
+`make install` creates `venv/`, upgrades pip for dependency-group support, and installs the project in editable mode with its runtime dependencies and the `dev` group from `pyproject.toml` (pytest, ruff, pytest-cov, mutmut, hypothesis, bandit, pre-commit). Run it once, after obtaining the environment-change approval required by [AGENTS.md](../AGENTS.md).
+
+Runtime dependencies include `defusedxml` for parsing untrusted JUnit reports with entity-expansion protections.
 
 ## Checks
 
 - `make check`: ruff, then the whole test suite with line and branch coverage of `orchestrator/graph.py`. Coverage below 100% fails. It shows only that code ran.
+- `make security` runs Bandit and the logging regression tests through the pre-commit configuration.
 - `make mutation`: mutation score of `orchestrator/graph.py` (mutmut, in a temporary copy, about a minute and a half). It fails below the factory's 80% and prints the surviving mutants. Run it after changing `graph.py` or its tests. It isn't part of `make check`.
 - `make mutation-llm`: the same 80% gate for `orchestrator/llm/` and the shared `orchestrator/process.py`. Run it after changing these modules or their tests. Hypothesis properties in `tests/test_llm_properties.py` run with the ordinary pytest suite and need no model calls.
 
@@ -78,24 +81,25 @@ After the PO and the Reviewer, the run stops if they changed a file they may not
 
 `retry` runs the unfinished step again after an error (for example a bad agent reply), with the saved state and the human's earlier answers. After a failed merge check, `retry` repeats the same reply and `resume <thread> accept|rework` applies the new one. `status` of an unknown thread prints `thread <id>: not found` and exits 2.
 
-Every stage in `orchestrator/graph.py` declares with `@declare(...)` the state keys it needs and, if it waits for a human, the reply words it takes. A stage whose needed key is missing or blank fails before it runs (`StateError` naming the stage and the keys; the state is saved). That is a bug or a damaged or old thread, not an agent error: `retry` runs the same stage on the same state and fails again. A thread saved by code older than this check, waiting at a gate, has no `takes` in its payload: `resume` on it fails with `KeyError: 'takes'` until it is started again.
+Every stage in `orchestrator/graph.py` declares with `@declare(...)` the state keys it needs and, if it waits for a human, the reply words it takes. A stage whose needed key is missing or blank fails before it runs. The state is saved, and the CLI reports a safe failure notice with structural diagnostics in the logs. This indicates a bug or a damaged or old thread. `retry` runs the same stage on the same state and fails again. A thread saved by code older than this check, waiting at a gate, has no `takes` in its payload and must be started again.
 
 ### Logs
 
-`start`, `resume`, `retry`, `status` and the `make_tests` server append to `logs/` (git-ignored; `FACTORY_LOGS_DIR` moves it). There is no rotation: delete the files when you like. If a log can't be written, the command runs and fails exactly as without logging, with one `warning: logging is unavailable` line on stderr.
+`start`, `resume`, `retry`, `status` and the `make_tests` server append to `logs/` (git-ignored). `FACTORY_LOGS_DIR` selects another directory. Log files have owner-only permissions (`0600`). A symlink at `debug.log` or `errors.log` is rejected. The configured parent directory may itself resolve through symlinks. A logging failure produces one safe warning on stderr and preserves the command's outcome.
 
 | File | Content |
 |---|---|
-| `debug.log` | everything, errors included, with the user's texts, agent replies and test failures |
-| `errors.log` | errors with tracebacks; appears with the first one |
+| `debug.log` | validated technical events and numeric progress metadata, including errors |
+| `errors.log` | error events and structural diagnostic frames |
 
-A line is `time level thread=<id> pid=<n> logger: message`; traceback lines have no prefix. To follow a thread, run `grep thread=<id> logs/debug.log`. The `make_tests` server runs in its own process and logs `thread=-`. Its start, refused and failed lines name the `run_dir` (the failed line as `runs_file=<run_dir>/runs.json`) that also appears in the thread's logged `claude` command (`--mcp-config <run_dir>/mcp.json`). Its done and failures lines don't: take the `pid=` of a start line and run `grep pid=<n> logs/debug.log`. A gate node that starts again on `resume` is normal.
+The logging boundary accepts a closed set of event names, role/stage/status values and numeric counters. It drops unstructured messages and disallowed fields. Requests, human comments and answers, agent replies, test messages, paths, command arguments, stdout and stderr stay outside the logs. Exception diagnostics omit error messages, source lines, local values and chained exception text. CLI and MCP failures return safe notices.
 
-- Logged: command, project, feature slug and reply word; node and gate names, task, branch, attempts, changed paths, rejected paths (a path check logs only `offending_paths`, where an empty list means nothing was written; on the last attempt, which escalates, see the `changed paths` line before it), PR URL, status, escalation reason and mutation score; subprocess commands (the claude prompt masked in these lines) with directory, exit code and duration; stderr of failed subprocesses (last 2000 characters, URL credentials masked); token and test counts.
-- Logged to `debug.log` only (level `DEBUG`), in full, each value as JSON on one line: the request, rework comments and answers (`request=`, `resume=`), the PO's questions (`questions=`), every agent reply with its summary (`agent reply`; claude's whole output, which can include the input of denied tool calls, as `unusable agent reply` if no reply can be read from it) and the test failures (`make_tests failures`, as `make_tests` reports them: at most 5, first message line only, cut at 300 characters).
-- Not logged: agent prompts and context, settings, `mcp.json` and environment variables; subprocess stdout and diffs as such (apart from an unusable reply); surviving mutants and their diffs.
-- So treat both log files as sensitive: they can hold the user's texts, agent replies (which can quote code and describe hidden tests) and test failures. Only Claude Code `--restricted` keeps the Developer's file tools out of them. Code run by `make_tests` runs on the host and can read them (as it can read the tests and `.runs/`) until the Docker isolation of [design](dark-factory-design.md) section 9 exists.
-- Both files can quote code: error messages are kept as the terminal shows them (a bad reply includes the whole agent reply, a failed `mutmut run` its output), the test error line comes from the tests, the traceback of a `claude` timeout includes its command with the fixed one-line prompt (no context), and the escalation reason (`debug.log`) holds the Developer's dispute or dependency text. Only URL credentials in stderr are masked.
-- If the target project is this repository, set `FACTORY_LOGS_DIR` outside it. Otherwise the growing logs count as a file the PO or Reviewer changed, and they are copied into the Developer's workspace. Also delete old logs left in `logs/`: they are copied there even after the move.
+Use the hashed thread identifier and `pid` to correlate accepted events. A gate node that starts again on `resume` is normal. Process events retain exit codes and durations, and test events retain counts.
+
+`make security` runs Bandit over production Python code and the logging regression tests. The pre-commit hooks run the same checks. Install development dependencies and run `venv/bin/python -m pre_commit install` after obtaining the environment-change approval required by [AGENTS.md](../AGENTS.md).
+
+Earlier log entries retain their contents. There is no rotation or automatic scrubbing. Checkpoint data in `.runs/orchestrator.sqlite`, temporary context and test reports remain confidential artifacts. Code run by `make_tests` currently executes on the host with its user's access until the Docker isolation in [design section 9](dark-factory-design.md) exists.
+
+When the target project is this repository, select a log directory outside it with `FACTORY_LOGS_DIR`. Growing logs otherwise count in PO/Reviewer change checks and are copied into the Developer's workspace. Existing files under `logs/` continue to participate after the destination moves.
 
 Code paths in this document are relative to the repository root.

@@ -6,7 +6,7 @@ import logging
 import os
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404 # Host adapters execute fixed argv without a shell.
 import sys
 import tempfile
 import tomllib
@@ -137,11 +137,8 @@ class LocalPorts(ClaudeAgent):
         run([sys.executable, str(MAKE_TESTS), "--reset", "1", project])
         proc = run([sys.executable, str(MAKE_TESTS), project], check=False)
         report = json.loads(proc.stdout)
-        log.info("make_tests project=%s passed=%s failed=%s error=%s", project,
-                 report.get("passed"), report.get("failed"), report.get("error"))
-        if report.get("failures"):
-            log.debug("make_tests failures project=%s %s", project,
-                      logs.one_line(report["failures"]))
+        logs.event(log, "make_tests_done", passed=report.get("passed"), failed=report.get("failed"),
+                   error="error" in report)
         return report
 
     def check_new_tests_fail(self, project, task):
@@ -166,7 +163,7 @@ class LocalPorts(ClaudeAgent):
         if cached and getattr(self, "_last", (None,))[0] == key:
             return self._last[1]
         result = self._run_mutmut(project, task)
-        log.info("mutation task=%s score=%s survivors=%s", task["id"], result[0], len(result[1]))
+        logs.event(log, "mutation", score=result[0], survivors=len(result[1]))
         self._last = (key, result)
         return result
 
@@ -229,7 +226,7 @@ class LocalPorts(ClaudeAgent):
     def changed_paths(self, project):
         proc = run(["git", "-C", project, "status", "--porcelain", "-z", "--untracked-files=all"])
         paths = parse_porcelain(proc.stdout)
-        log.debug("changed paths: %s", paths)
+        logs.event(log, "changed_paths", level=logging.DEBUG, paths=len(paths))
         return paths
 
     def snapshot(self, project):

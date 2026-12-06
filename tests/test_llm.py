@@ -76,13 +76,12 @@ def test_error_envelope_is_rejected_even_with_success_subtype_and_valid_result()
 
 
 @pytest.mark.parametrize("check", [True, False])
-@pytest.mark.parametrize("command,shown", [
-    (["claude", "-p", "SECRET-PROMPT", "--tools", "Read"],
-     "claude -p '<prompt>' --tools Read"),
-    (["python", "-c", "print(1)"], "python -c 'print(1)'"),
+@pytest.mark.parametrize("command", [
+    ["claude", "-p", "SECRET-PROMPT", "--tools", "Read"],
+    ["python", "-c", "print(1)"],
 ])
-def test_process_run_preserves_subprocess_contract_and_masks_only_prompts(
-        tmp_path, monkeypatch, caplog, check, command, shown):
+def test_process_run_preserves_subprocess_contract_without_logging_command_data(
+        tmp_path, monkeypatch, caplog, check, command):
     from orchestrator import process
 
     calls, checked = [], []
@@ -100,7 +99,8 @@ def test_process_run_preserves_subprocess_contract_and_masks_only_prompts(
                                "text": True, "errors": "replace", "stdin": subprocess.DEVNULL,
                                "timeout": 13})]
     assert checked == ([True] if check else [])
-    assert f"run: {shown} (cwd={tmp_path})" in caplog.messages
+    assert [record.factory_event for record in caplog.records] == ["process_start", "process_done"]
+    assert str(tmp_path) not in caplog.text
     assert "SECRET-PROMPT" not in caplog.text
     assert "PRIVATE-REPLY" not in caplog.text
 

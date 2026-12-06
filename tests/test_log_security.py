@@ -1,0 +1,159 @@
+"""Confidential data stays outside the factory's diagnostic logs."""
+import json
+import logging
+import os
+import stat
+import subprocess
+import sys
+
+import pytest
+from test_make_tests_server import call_tool
+from test_make_tests_server import env as env
+from test_make_tests_server import server as server
+from test_orchestrator_graph import FakePorts, asks, reply
+
+from orchestrator.__main__ import main
+from orchestrator.ports import AgentError, LocalPorts
+from orchestrator.process import run
+
+
+def test_cli_keeps_arbitrary_confidential_text_out_of_logs(tmp_path, monkeypatch, capsys, logs_dir):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    confidential = "customer-medical-record-opaque-value"
+    fake = FakePorts(agents={("po", "spec"): [asks(confidential), reply(
+        "po", "spec", spec_path=f"docs/factory/{confidential}/spec.md")]})
+    assert main(["start", "/" + confidential, confidential, confidential], ports=fake) == 0
+    thread = json.loads(capsys.readouterr().out)["thread"]
+    assert main(["resume", thread, "answer", confidential], ports=fake) == 0
+    assert json.loads(capsys.readouterr().out)["status"] == "running"
+    text = (logs_dir / "debug.log").read_text()
+    assert "command=start" in text and "command=resume" in text
+    assert confidential not in text
+
+
+def test_failed_cli_command_omits_command_output_and_exception_contents(
+        tmp_path, monkeypatch, capsys, logs_dir):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    confidential = "opaque-confidential-customer-record"
+
+    class CommandPorts(FakePorts):
+        def run_agent(self, role, stage, context):
+            logging.getLogger("orchestrator." + confidential).error(confidential)
+            run([sys.executable, "-c",
+                 "import sys; print(sys.argv[1], file=sys.stderr); sys.exit(7)", confidential])
+
+    with pytest.raises(subprocess.CalledProcessError):
+        main(["start", "/p", "short", "request"], ports=CommandPorts())
+    assert "failed; the state is saved" in capsys.readouterr().err
+    for name in ("debug.log", "errors.log"):
+        text = (logs_dir / name).read_text()
+        assert "process_failed" in text and "exit_code=7" in text
+        assert confidential not in text
+        assert "CalledProcessError" in text
+
+
+def test_mcp_keeps_failure_details_out_of_logs(env, request, logs_dir):
+    confidential = "patient-name-and-private-diagnosis"
+    (env.workspace / "app.py").write_text(f"def one():\n    return '{confidential}'\n")
+    result = call_tool(request.getfixturevalue("server"))
+    report = json.loads(result["content"][0]["text"])
+    assert report["failed"] == 2 and report["runs_left"] == 4
+    text = (logs_dir / "debug.log").read_text()
+    assert "make_tests_done passed=0 failed=2" in text
+    assert confidential not in text and "test_bad" not in text
+
+
+def test_cli_log_files_are_private_including_existing_files(tmp_path, monkeypatch, logs_dir):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    for name in ("debug.log", "errors.log"):
+        path = logs_dir / name
+        path.touch(mode=0o666)
+        path.chmod(0o666)
+    with pytest.raises(Exception):
+        main(["start", "/p", "short", "request"],
+             ports=FakePorts(agents={("po", "spec"): [{"invalid": True}]}))
+    for name in ("debug.log", "errors.log"):
+        assert stat.S_IMODE((logs_dir / name).stat().st_mode) == 0o600
+
+
+def test_successful_cli_secures_existing_error_log_without_creating_one(
+        tmp_path, monkeypatch, logs_dir):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    error_log = logs_dir / "errors.log"
+    assert main(["status", "unknown"], ports=FakePorts()) == 2
+    assert not error_log.exists()
+    error_log.write_text("previous diagnostic events\n")
+    error_log.chmod(0o666)
+    assert main(["status", "unknown"], ports=FakePorts()) == 2
+    assert stat.S_IMODE(error_log.stat().st_mode) == 0o600
+
+
+def test_cli_refuses_log_symlinks_without_disclosing_paths(
+        tmp_path, monkeypatch, capsys, logs_dir):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    target = tmp_path / "confidential-patient-name"
+    target.write_text("private existing data")
+    (logs_dir / "debug.log").symlink_to(target)
+    assert main(["status", "unknown"], ports=FakePorts()) == 2
+    assert target.read_text() == "private existing data"
+    assert capsys.readouterr().err == (
+        "warning: logging is unavailable\nthread unknown: not found\n")
+
+
+def test_cli_process_failure_has_no_raw_traceback(tmp_path, logs_dir):
+    blocked = tmp_path / "patient-name-private-record"
+    blocked.write_text("not a directory")
+    result = subprocess.run([sys.executable, "-m", "orchestrator", "status", "unknown"],
+                            capture_output=True, text=True,
+                            env={**os.environ, "FACTORY_RUNS_DIR": str(blocked)})
+    assert result.returncode == 1
+    assert result.stderr == "factory command failed; see diagnostic logs\n"
+    assert blocked.name not in (logs_dir / "errors.log").read_text()
+
+
+def test_mcp_error_keeps_confidential_paths_out_of_stderr(
+        env, request, tmp_path, logs_dir):
+    private_path = tmp_path / "confidential-patient-record" / "runs.json"
+    env.runs = private_path
+    process = request.getfixturevalue("server")
+    result = call_tool(process)
+    assert result["isError"]
+    process.terminate()
+    process.wait(timeout=10)
+    stderr = process.stderr.read()
+    assert private_path.parent.name not in stderr
+    assert "Traceback" not in stderr
+    assert "make_tests_failed" in (logs_dir / "errors.log").read_text()
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_cli_agent_responses_stay_out_of_logs(
+        valid, tmp_path, monkeypatch, capsys, logs_dir):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    confidential = "opaque-patient-record-from-agent"
+    output = reply("po", "spec", summary=confidential)
+    raw = json.dumps({"subtype": "success", "result": json.dumps(output),
+                      "usage": {"input_tokens": 3, "output_tokens": 4}}) if valid else confidential
+
+    class AgentPorts(FakePorts):
+        def run_agent(self, role, stage, context):
+            return LocalPorts().run_agent(role, stage, context)
+
+    def launch(command, **kwargs):
+        return subprocess.CompletedProcess(command, 0, raw, confidential)
+
+    monkeypatch.setattr(subprocess, "run", launch)
+    arguments = ["start", str(tmp_path), "short", "request"]
+    if valid:
+        assert main(arguments, ports=AgentPorts()) == 0
+        summary = json.loads(capsys.readouterr().out)["interrupt"]["summary"]
+        assert summary["summary"] == confidential
+    else:
+        with pytest.raises(AgentError):
+            main(arguments, ports=AgentPorts())
+    text = (logs_dir / "debug.log").read_text()
+    assert "agent_start role=po stage=spec" in text
+    assert ("agent_done" if valid else "agent_reply_invalid") in text
+    assert confidential not in text
+    if not valid:
+        assert confidential not in (logs_dir / "errors.log").read_text()

@@ -1,0 +1,15 @@
+repos:
+  - repo: local
+    hooks:
+      - id: bandit
+        name: Bandit security scan
+        entry: venv/bin/python -m bandit -r orchestrator scripts .claude/hooks
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: log-security
+        name: Log confidentiality regression tests
+        entry: venv/bin/python -m pytest tests/test_log_security.py tests/test_xml_security.py
+        language: system
+        pass_filenames: false
+        always_run: true

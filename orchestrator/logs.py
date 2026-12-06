@@ -1,8 +1,10 @@
 """Log files of the orchestrator: logs/debug.log (everything) and logs/errors.log (errors)."""
-import json
+import hashlib
 import logging
 import os
+import stat
 import sys
+import traceback
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
@@ -22,9 +24,89 @@ def folder():
     return Path(os.path.abspath(os.environ.get("FACTORY_LOGS_DIR", REPO_ROOT / "logs")))
 
 
-def one_line(value):
-    """A whole value on its record's one line, so that a grep by thread finds all of it."""
-    return json.dumps(value, ensure_ascii=False)
+# Only closed vocabulary and numeric counters may cross the log boundary.
+EVENTS = {"command", "reply", "refused", "node_start", "node_wait", "node_failed",
+          "node_done", "result", "agent_start", "agent_done", "agent_reply_invalid",
+          "process_start", "process_done", "process_failed", "make_tests_start",
+          "make_tests_done", "make_tests_refused", "make_tests_failed", "mutation",
+          "changed_paths", "unhandled_error"}
+ENUMS = {
+    "command": {"start", "resume", "retry", "status"},
+    "reply": {"accept", "rework", "answer"},
+    "role": {"po", "qa", "developer", "reviewer"},
+    "stage": {"spec", "tasks", "tests", "code", "mutation", "review", "acceptance"},
+    "status": {"running", "escalated", "done", "subscription_limit"},
+    "gate": {"spec", "tasks", "tests", "code", "mutation_tests", "review", "push",
+             "acceptance", "questions", "merge"},
+    "node": {"po_spec", "questions", "po_tasks", "next_task", "qa_tests", "developer",
+             "mutation", "qa_mutation", "reviewer", "open_pr", "wait_merge", "acceptance",
+             "snapshot_po_spec", "snapshot_po_tasks", "snapshot_reviewer", "check_tests",
+             "check_code", "check_mutation_tests", "commit_tests", "commit_code",
+             "commit_mutation_tests", "gate_spec", "gate_tasks", "gate_tests", "gate_code",
+             "gate_mutation_tests", "gate_review", "gate_push", "gate_acceptance"},
+}
+COUNTERS = {"tokens", "violations", "passed", "failed", "runs_left", "paths", "survivors",
+            "exit_code", "duration", "score", "error"}
+ERROR_TYPES = {"Exception", "RuntimeError", "ValueError", "TypeError", "AttributeError",
+               "KeyError", "FileExistsError", "FileNotFoundError", "PermissionError",
+               "OSError", "JSONDecodeError", "AgentError", "ReplyError", "StateError",
+               "CalledProcessError", "TimeoutExpired"}
+SOURCES = {"orchestrator/" + name for name in (
+    "logs.py", "process.py", "__main__.py", "ports.py", "graph.py", "replies.py",
+    "workspace.py", "make_tests_server.py", "llm/claude.py", "llm/context.py")}
+
+
+def event(logger, name, *, level=logging.INFO, **fields):
+    """Emit an event using approved vocabulary, excluding free text at the sink."""
+    logger.log(level, "event", extra={"factory_event": name, "factory_fields": fields},
+               exc_info=name in {"unhandled_error", "make_tests_failed"})
+
+
+def metadata(record):
+    name = getattr(record, "factory_event", None)
+    if type(name) is not str or name not in EVENTS:
+        return "unstructured_event"
+    parts = [name]
+    fields = getattr(record, "factory_fields", {})
+    if type(fields) is not dict:
+        return name
+    for key, value in fields.items():
+        if type(key) is not str:
+            continue
+        if key in ENUMS and type(value) is str and value in ENUMS[key]:
+            parts.append(f"{key}={value}")
+        elif key in COUNTERS and type(value) in (int, float, bool):
+            parts.append(f"{key}={value}")
+    return " ".join(parts)
+
+
+class SafeFormatter(logging.Formatter):
+    """Discard unstructured messages and all exception-controlled text."""
+
+    def __init__(self, thread):
+        super().__init__(FORMAT)
+        value = thread if type(thread) is str else "-"
+        self.thread = hashlib.sha256(value.encode()).hexdigest()[:12]
+
+    def format(self, record):
+        safe = logging.makeLogRecord(record.__dict__.copy())
+        safe.msg = metadata(record)
+        safe.factory_thread = self.thread
+        safe.args = ()
+        safe.name = "orchestrator"
+        safe.exc_text = None
+        safe.stack_info = None
+        return super().format(safe)
+
+    def formatException(self, exc_info):
+        name = type(exc_info[1]).__name__
+        name = name if name in ERROR_TYPES else "Exception"
+        frames = ["Traceback (diagnostic locations only):"]
+        for frame, lineno in traceback.walk_tb(exc_info[2]):
+            relative = os.path.relpath(frame.f_code.co_filename, REPO_ROOT)
+            if relative in SOURCES:
+                frames.append(f"  {relative} line {lineno}")
+        return "\n".join([*frames, name])
 
 
 class LogFile(logging.FileHandler):
@@ -34,6 +116,24 @@ class LogFile(logging.FileHandler):
         # delay: errors.log appears with the first error.
         super().__init__(path, encoding="utf-8", errors="backslashreplace", delay=True)
         self.warn = warn
+        if os.path.lexists(path):
+            try:
+                self.stream = self._open()
+            except OSError as exc:
+                warn(exc)
+
+    def _open(self):
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK
+        descriptor = os.open(self.baseFilename, flags, 0o600)
+        try:
+            info = os.fstat(descriptor)
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+                raise OSError("log destination must be a private regular file")
+            os.fchmod(descriptor, 0o600)
+            return os.fdopen(descriptor, "a", encoding=self.encoding, errors=self.errors)
+        except Exception:
+            os.close(descriptor)
+            raise
 
     def emit(self, record):
         try:
@@ -57,18 +157,18 @@ def to_files(thread="-"):
         if not warned:
             warned.append(error)
             with suppress(Exception):  # stderr itself may be closed
-                sys.stderr.write(f"warning: logging is unavailable: {error}\n")
+                sys.stderr.write("warning: logging is unavailable\n")
 
     path = folder()
     try:
-        path.mkdir(parents=True, exist_ok=True)
+        path.mkdir(mode=0o700, parents=True, exist_ok=True)
     except OSError as exc:
         warn(exc)
     handlers = []
     for name, level in FILES.items():
         handler = LogFile(path / name, warn)
         handler.setLevel(level)
-        handler.setFormatter(logging.Formatter(FORMAT, defaults={"factory_thread": thread}))
+        handler.setFormatter(SafeFormatter(thread))
         log.addHandler(handler)
         handlers.append(handler)
     log.setLevel(logging.DEBUG)
@@ -76,7 +176,7 @@ def to_files(thread="-"):
     try:
         yield
     except Exception:
-        log.exception("unhandled error")
+        event(log, "unhandled_error", level=logging.ERROR)
         raise
     finally:
         log.setLevel(logging.NOTSET)

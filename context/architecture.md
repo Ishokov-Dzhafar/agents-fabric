@@ -31,11 +31,11 @@ graph TD
 - [State](../orchestrator/state.py) stores project and feature identity, task dependencies, current branch, checked paths, committed sources, reports, mutation score, attempts, usage and terminal status.
 - [Ports](../orchestrator/ports.py) defines the side-effect boundary. `LocalPorts` launches agents, verifies project files, runs tests and mutation checks, manages branches and commits, pushes and opens PRs.
 - [LLM](../orchestrator/llm/README.md) owns Claude CLI launches, MCP and permission file preparation, response decoding and prompt assembly. `LocalPorts` inherits `ClaudeAgent`.
-- [Processes](../orchestrator/process.py) provides logged subprocess execution shared by LLM and host adapters.
+- [Processes](../orchestrator/process.py) provides subprocess execution shared by LLM and host adapters, with technical progress metadata in logs.
 - [Workspace](../orchestrator/workspace.py) copies a project without tests or Git metadata for the Developer and applies permitted changes back. It re-exports the prompt helpers from `llm/context.py` for existing callers. It dynamically imports the shared [Developer guard](../.claude/hooks/developer_guard.py).
 - [Replies](../orchestrator/replies.py) defines exact JSON keys for each role/stage and validates types, task paths and verdict consistency.
 - [MCP test server](../orchestrator/make_tests_server.py) exposes a parameterless `make_tests` tool. It combines Developer code with hidden project tests in a temporary copy and returns a bounded report.
-- [Logging](../orchestrator/logs.py) writes thread-correlated debug and error logs. Logging failures warn without replacing the original operation outcome.
+- [Logging](../orchestrator/logs.py) validates closed event metadata and writes owner-only debug and error logs, rejecting symlinks at the final log-file entries. Exception diagnostics retain structural frames. CLI and MCP boundaries return safe error notices. Logging failures warn without replacing the original operation outcome.
 
 ## Lifecycle
 

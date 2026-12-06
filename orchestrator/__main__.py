@@ -26,9 +26,6 @@ USAGE = """usage:
 
 # How each reply word is typed.
 FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<text>"'}
-# The keys of a node's update that go into the log.
-TRACED = ("status", "reason", "current", "branch", "attempts", "paths", "mutation_score", "next",
-          "pr")
 
 log = logging.getLogger("orchestrator.cli")  # not __name__: it is "__main__" under -m
 
@@ -79,20 +76,14 @@ def trace(event):
     """Log one event of `graph.stream(..., stream_mode="tasks")`: a node starting or ending."""
     name = event["name"]
     if "result" not in event:
-        log.info("node %s start", name)
+        logs.event(log, "node_start", node=name)
     elif event["interrupts"]:
         waiting = event["interrupts"][0]["value"]
-        log.info("node %s waits gate=%s task=%s", name, waiting["gate"], waiting["task"])
-        if "questions" in waiting:
-            log.debug("questions=%s", logs.one_line(waiting["questions"]))
+        logs.event(log, "node_wait", node=name, gate=waiting["gate"])
     elif event["error"]:
-        log.info("node %s failed", name)  # logs.to_files writes the traceback
+        logs.event(log, "node_failed", node=name)
     else:
-        update = {key: value for key, value in event["result"].items() if key in TRACED}
-        report = event["result"].get("report") or {}
-        if "offending_paths" in report:  # a path check rejected; [] means nothing was written
-            update["offending_paths"] = report["offending_paths"]  # never the whole report
-        log.info("node %s done %s", name, update)
+        logs.event(log, "node_done", node=name)
 
 
 def main(argv=None, ports=None):
@@ -106,12 +97,10 @@ def main(argv=None, ports=None):
 
 
 def execute(args, thread, graph):
-    log.info("command=%s", args[0])
+    logs.event(log, "command", command=args[0])
     if args[0] == "start":
         project, feature, request = args[1:4]
         start = {"project": str(Path(project).resolve()), "feature": feature, "request": request}
-        log.info("project=%s feature=%s", start["project"], feature)
-        log.debug("request=%s", logs.one_line(request))
     config = {"configurable": {"thread_id": thread}}
     if args[0] != "status":
         if args[0] == "start":
@@ -119,11 +108,11 @@ def execute(args, thread, graph):
         else:
             problem = refusal(args[0], thread, graph.get_state(config), args[2:])
             if problem:
-                log.warning("refused: %s", problem)
+                logs.event(log, "refused", level=logging.WARNING)
                 print(problem, file=sys.stderr)
                 return 2
             if args[0] == "resume":
-                log.info("reply=%s", args[2])
+                logs.event(log, "reply", reply=args[2])
             if args[0] == "resume" and any(t.error for t in graph.get_state(config).tasks):
                 # LangGraph would give the failed stage its old reply again: fork the
                 # checkpoint without it, so this reply is the one applied.
@@ -136,8 +125,6 @@ def execute(args, thread, graph):
                 step = Command(resume={"answer": args[3]})
             else:
                 step = Command(resume={"decision": args[2], "comment": " ".join(args[3:])})
-            if args[0] == "resume":
-                log.debug("resume=%s", logs.one_line(step.resume))  # the comment or answer
         try:
             for event in graph.stream(step, config, stream_mode="tasks"):
                 trace(event)
@@ -151,7 +138,7 @@ def execute(args, thread, graph):
         return 2
     pending = [i.value for i in snapshot.interrupts]
     status = snapshot.values.get("status", "running")
-    log.info("result status=%s gate=%s", status, pending[0]["gate"] if pending else None)
+    logs.event(log, "result", status=status, gate=pending[0]["gate"] if pending else None)
     print(json.dumps({"thread": thread,
                       "status": status,
                       "reason": snapshot.values.get("reason"),
@@ -160,4 +147,9 @@ def execute(args, thread, graph):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        code = main()
+    except Exception:
+        print("factory command failed; see diagnostic logs", file=sys.stderr)
+        code = 1
+    sys.exit(code)

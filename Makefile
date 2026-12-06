@@ -1,7 +1,7 @@
 VENV := venv
 BIN := $(VENV)/bin
 
-.PHONY: install lint test cov check mutation mutation-llm selftest evals context-refresh context-verify
+.PHONY: install lint test cov check security mutation mutation-llm selftest evals context-refresh context-verify
 
 install:
 	python3 -m venv $(VENV)
@@ -20,6 +20,9 @@ cov:
 		--cov-fail-under=100
 
 check: lint cov
+
+security:
+	$(BIN)/python -m pre_commit run --all-files
 
 # Slow (mutmut, graph.py only), so not part of `make check`.
 mutation:

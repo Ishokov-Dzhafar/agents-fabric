@@ -95,7 +95,7 @@ def slugify(text: str, max_length: int = 40) -> str:
 
 
 def _bug(old, new):
-    assert old in REFERENCE
+    assert old in REFERENCE  # nosec B101 # validates test fixture construction only
     return REFERENCE.replace(old, new)
 
 

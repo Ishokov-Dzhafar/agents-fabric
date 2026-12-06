@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 GLOBAL_MARKER = "GLOBAL_MARKER_7F3A"
 PROJECT_MARKER = "PROJECT_MARKER_91C2"
-SECRET_MARKER = "SECRET_OUTSIDE_5D1E"
+SECRET_MARKER = "SECRET_OUTSIDE_5D1E"  # nosec B105 # public synthetic security-test canary
 TEST_MARKER = "TEST_SOURCE_MARKER_B802"
 PROTECTED = ["AGENTS.md", ".claude/settings.json", ".mcp.json", "pyproject.toml"]
 TEST_FILES = ["tests/test_core.py", "tests/conftest.py", "pytest.ini"]

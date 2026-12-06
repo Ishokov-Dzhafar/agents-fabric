@@ -1,27 +1,26 @@
 """Logged subprocess execution shared by host adapters."""
 import logging
-import re
-import shlex
-import subprocess
+import subprocess  # nosec B404 # Host adapters execute fixed argv without a shell.
 import time
+
+from orchestrator import logs
 
 log = logging.getLogger("orchestrator.ports")
 
 
 def run(cmd, cwd=None, check=True, timeout=None):
-    """subprocess.run, logged. The claude prompt and stdout (replies, diffs) stay out of it."""
-    shown = [*cmd[:2], "<prompt>", *cmd[3:]] if cmd[0] == "claude" else cmd
-    shown = shlex.join(map(str, shown))
-    log.debug("run: %s (cwd=%s)", shown, cwd)
+    """Run a command while logging only lifecycle and numeric diagnostics."""
+    logs.event(log, "process_start", level=logging.DEBUG)
     started = time.monotonic()
-    proc = subprocess.run(cmd, cwd=cwd, check=False, capture_output=True, text=True,
+    proc = subprocess.run(  # nosec B603 # Arguments are passed directly, without a shell.
+                          cmd, cwd=cwd, check=False, capture_output=True, text=True,
                           errors="replace",  # a diff may hold bytes that aren't UTF-8
                           stdin=subprocess.DEVNULL, timeout=timeout)
-    log.debug("exit %s after %.1fs: %s", proc.returncode, time.monotonic() - started, shown)
+    logs.event(log, "process_done", level=logging.DEBUG, exit_code=proc.returncode,
+               duration=round(time.monotonic() - started, 1))
     if proc.returncode:
-        # CalledProcessError's traceback leaves stderr out. Mask URL credentials, then cut.
-        stderr = re.sub(r"://[^/\s]+@", "://***@", proc.stderr)[-2000:]
-        log.log(logging.ERROR if check else logging.DEBUG, "stderr of %s: %s", shown, stderr)
+        logs.event(log, "process_failed", level=logging.ERROR if check else logging.DEBUG,
+                   exit_code=proc.returncode)
     if check:
         proc.check_returncode()
     return proc
