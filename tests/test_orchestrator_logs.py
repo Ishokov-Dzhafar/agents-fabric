@@ -11,11 +11,12 @@ import pytest
 from test_orchestrator_graph import FakePorts, asks
 from test_orchestrator_mutation import TASK, FakeMutmut, make_project, stats
 
-from orchestrator import logs, ports
+from domain.replies import ReplyError
+from infrastructure import local_ports as ports
+from infrastructure import logs
+from infrastructure.local_ports import AgentError, LocalPorts
+from infrastructure.workspace import REPO_ROOT
 from orchestrator.__main__ import main
-from orchestrator.ports import AgentError, LocalPorts
-from orchestrator.replies import ReplyError
-from orchestrator.workspace import REPO_ROOT
 
 
 @pytest.fixture(autouse=True)
@@ -85,7 +86,7 @@ def test_a_runtime_error_goes_to_both_logs_once(capsys, logs_dir):
     assert errors.count(" ERROR ") == 1
     correlation = hashlib.sha256(thread.encode()).hexdigest()[:12]
     assert f" ERROR thread={correlation} " in errors
-    for part in ("Traceback", "ReplyError", "orchestrator/replies.py line"):
+    for part in ("Traceback", "ReplyError", "domain/replies.py line"):
         assert part in errors
     assert "bad reply" not in errors and "During task" not in errors
     debug = read(logs_dir)

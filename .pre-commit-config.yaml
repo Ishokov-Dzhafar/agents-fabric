@@ -3,7 +3,7 @@ repos:
     hooks:
       - id: bandit
         name: Bandit security scan
-        entry: venv/bin/python -m bandit -r orchestrator scripts .claude/hooks
+        entry: venv/bin/python -m bandit -r orchestrator domain application infrastructure scripts .claude/hooks
         language: system
         pass_filenames: false
         always_run: true

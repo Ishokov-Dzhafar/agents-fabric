@@ -13,7 +13,8 @@ graph TD
     CLI --> SQLite[SQLite checkpoints]
     Graph --> Ports[Ports protocol]
     Ports --> Local[LocalPorts host adapters]
-    Local --> LLM[llm.ClaudeAgent]
+    Local --> Agent_[AgentPort]
+    Agent_ --> LLM[llm.ClaudeAgent]
     LLM --> Agent[claude -p role process]
     Local --> Git[git and gh]
     Local --> Checks[pytest and mutmut]
@@ -26,16 +27,18 @@ graph TD
 
 ## Subsystems
 
+- [Package layers](../docs/architecture.md#package-layers) records the packages and the import rules.
 - [CLI](../orchestrator/__main__.py) validates command shapes, selects a thread, opens checkpoints, streams stage events and prints JSON status. `resume` supplies a gate reply (after a failed gate step it first forks the checkpoint, so LangGraph does not replay the old reply). `retry` reruns a failed pending node. `status` of an unknown thread exits 2 with `thread <id>: not found`.
-- [Graph](../orchestrator/graph.py) fixes stage order, declares state requirements, routes retries and escalations, and keeps agent execution separate from interrupt gates.
-- [State](../orchestrator/state.py) stores project and feature identity, task dependencies, current branch, checked paths, committed sources, reports, mutation score, attempts, usage and terminal status.
-- [Ports](../orchestrator/ports.py) defines the side-effect boundary. `LocalPorts` launches agents, verifies project files, runs tests and mutation checks, manages branches and commits, pushes and opens PRs.
-- [LLM](../orchestrator/llm/README.md) owns Claude CLI launches, MCP and permission file preparation, response decoding and prompt assembly. `LocalPorts` inherits `ClaudeAgent`.
-- [Processes](../orchestrator/process.py) provides subprocess execution shared by LLM and host adapters, with technical progress metadata in logs.
-- [Workspace](../orchestrator/workspace.py) copies a project without tests or Git metadata for the Developer and applies permitted changes back. It re-exports the prompt helpers from `llm/context.py` for existing callers. It dynamically imports the shared [Developer guard](../.claude/hooks/developer_guard.py).
-- [Replies](../orchestrator/replies.py) defines exact JSON keys for each role/stage and validates types, task paths and verdict consistency.
+- [Graph](../application/graph.py) fixes stage order, declares state requirements, routes retries and escalations, and keeps agent execution separate from interrupt gates.
+- [State](../application/state.py) stores project and feature identity, task dependencies, current branch, checked paths, committed sources, reports, mutation score, attempts, usage and terminal status.
+- [Ports](../application/ports.py) defines the side-effect boundary. [`LocalPorts`](../infrastructure/local_ports.py) launches agents, verifies project files, runs tests and mutation checks, manages branches and commits, pushes and opens PRs.
+- [LLM](../infrastructure/llm/README.md) owns Claude CLI launches, MCP and permission file preparation, response decoding and prompt assembly. `LocalPorts` takes an `AgentPort` in its constructor, `ClaudeAgent` by default.
+- [Application](../application/agent.py) declares the AI-call port `AgentPort` with `AgentResult` and `AgentError`. It imports only the standard library. `Ports` includes `AgentPort`.
+- [Processes](../infrastructure/process.py) provides subprocess execution shared by LLM and host adapters, with technical progress metadata in logs.
+- [Workspace](../infrastructure/workspace.py) copies a project without tests or Git metadata for the Developer and applies permitted changes back. It re-exports the prompt helpers from `infrastructure/llm/context.py` for existing callers. Its path predicates come from [path rules](../domain/path_rules.py), which the [Developer guard](../.claude/hooks/developer_guard.py) loads by file path.
+- [Replies](../domain/replies.py) defines exact JSON keys for each role/stage and validates types, task paths and verdict consistency.
 - [MCP test server](../orchestrator/make_tests_server.py) exposes a parameterless `make_tests` tool. It combines Developer code with hidden project tests in a temporary copy and returns a bounded report.
-- [Logging](../orchestrator/logs.py) validates closed event metadata and writes owner-only debug and error logs, rejecting symlinks at the final log-file entries. Exception diagnostics retain structural frames. CLI and MCP boundaries return safe error notices. Logging failures warn without replacing the original operation outcome.
+- [Logging](../infrastructure/logs.py) validates closed event metadata and writes owner-only debug and error logs, rejecting symlinks at the final log-file entries. Exception diagnostics retain structural frames. CLI and MCP boundaries return safe error notices. Logging failures warn without replacing the original operation outcome.
 
 ## Lifecycle
 

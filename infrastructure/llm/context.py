@@ -4,7 +4,8 @@ import os
 import re
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+from infrastructure.paths import REPO_ROOT
+
 DIFF_LIMIT = 100_000  # characters of the Reviewer's diff that go into its context
 # Stages that write task files. The template is outside their workspace, so it goes in context.
 TASK_WRITERS = {("po", "tasks"), ("qa", "acceptance")}

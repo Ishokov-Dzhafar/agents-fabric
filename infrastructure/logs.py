@@ -8,7 +8,7 @@ import traceback
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from orchestrator.workspace import REPO_ROOT
+from infrastructure.paths import REPO_ROOT
 
 FORMAT = ("%(asctime)s %(levelname)s thread=%(factory_thread)s pid=%(process)d "
           "%(name)s: %(message)s")
@@ -51,9 +51,11 @@ ERROR_TYPES = {"Exception", "RuntimeError", "ValueError", "TypeError", "Attribut
                "KeyError", "FileExistsError", "FileNotFoundError", "PermissionError",
                "OSError", "JSONDecodeError", "AgentError", "ReplyError", "StateError",
                "CalledProcessError", "TimeoutExpired"}
-SOURCES = {"orchestrator/" + name for name in (
-    "logs.py", "process.py", "__main__.py", "ports.py", "graph.py", "replies.py",
-    "workspace.py", "make_tests_server.py", "llm/claude.py", "llm/context.py")}
+SOURCES = {"orchestrator/__main__.py", "orchestrator/make_tests_server.py",
+           "application/graph.py", "domain/replies.py", "domain/path_rules.py",
+           "infrastructure/logs.py", "infrastructure/process.py", "infrastructure/local_ports.py",
+           "infrastructure/workspace.py", "infrastructure/bootstrap.py", "infrastructure/paths.py",
+           "infrastructure/llm/claude.py", "infrastructure/llm/context.py"}
 
 
 def event(logger, name, *, level=logging.INFO, **fields):

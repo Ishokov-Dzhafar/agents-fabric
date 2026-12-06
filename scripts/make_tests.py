@@ -52,8 +52,10 @@ def run_pytest(project, out_dir, *extra_args, python=None, **kwargs):
     shutil.copytree(project, copy, ignore=IGNORE)
     cmd = [python or python_for(project), "-m", "pytest", "-q", "-p", "no:cacheprovider",
            f"--junitxml={Path(out_dir) / 'report.xml'}", *extra_args]
+    # No PYTHONPATH: the MCP server gets it to find the factory, the project's tests must not.
+    env = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
     return subprocess.run(  # nosec B603 # pytest argv is built above, shell is disabled
-        cmd, cwd=copy, stdin=subprocess.DEVNULL, **kwargs)
+        cmd, cwd=copy, stdin=subprocess.DEVNULL, env=env, **kwargs)
 
 
 def first_line(text):

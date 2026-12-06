@@ -5,7 +5,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 from test_orchestrator_graph import SPEC, TASK, FakePorts, reply
 
-from orchestrator.graph import StateError, build_graph
+from application.graph import StateError, build_graph
 
 STATE = {
     "project": "/p", "feature": "short", "request": "make it", "questions": ["DB?"],

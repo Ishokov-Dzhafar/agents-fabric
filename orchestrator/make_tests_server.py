@@ -17,9 +17,9 @@ from pathlib import Path
 
 from mcp.server.mcpserver.exceptions import ToolError
 
-from orchestrator import logs
-from orchestrator.ports import make_tests as script
-from orchestrator.workspace import SKIP_DIRS, files, is_test_path
+from infrastructure import logs
+from infrastructure.local_ports import make_tests as script
+from infrastructure.workspace import SKIP_DIRS, files, is_test_path
 
 log = logging.getLogger("orchestrator.make_tests")  # not __name__: "__main__" under -m
 

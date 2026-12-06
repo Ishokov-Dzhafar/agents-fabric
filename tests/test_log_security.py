@@ -12,9 +12,10 @@ from test_make_tests_server import env as env
 from test_make_tests_server import server as server
 from test_orchestrator_graph import FakePorts, asks, reply
 
+from application.agent import AgentError
+from infrastructure.local_ports import LocalPorts
+from infrastructure.process import run
 from orchestrator.__main__ import main
-from orchestrator.ports import AgentError, LocalPorts
-from orchestrator.process import run
 
 
 def test_cli_keeps_arbitrary_confidential_text_out_of_logs(tmp_path, monkeypatch, capsys, logs_dir):

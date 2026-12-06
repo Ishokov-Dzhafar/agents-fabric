@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
 
-from orchestrator import logs, make_tests_server
+from infrastructure import logs
+from infrastructure.llm.claude import mcp_config
+from orchestrator import make_tests_server
 
 ROOT = Path(__file__).resolve().parent.parent
 MARKER = "TEST_SOURCE_MARKER"
@@ -169,3 +171,27 @@ def test_server_answers_when_logs_cannot_be_written(env, tmp_path, monkeypatch, 
     monkeypatch.setenv("FACTORY_LOGS_DIR", str(tmp_path / "taken"))
     result = call_tool(request.getfixturevalue("server"))
     assert json.loads(result["content"][0]["text"])["passed"] == 1
+
+
+def resolved_packages(args, cwd):
+    """Where `domain` and `infrastructure` come from for `python <args before -m> -c ...`."""
+    flags = args[:args.index("-m")]
+    code = "import domain, infrastructure; print(domain.__file__, infrastructure.__file__)"
+    proc = subprocess.run([sys.executable, *flags, "-c", code], cwd=cwd, capture_output=True,
+                          text=True, env=dict(os.environ, PYTHONPATH=str(ROOT)))
+    assert proc.returncode == 0, proc.stderr
+    return proc.stdout.split()
+
+
+def test_a_project_with_its_own_layer_folders_cannot_shadow_the_factorys(tmp_path):
+    project = tmp_path / "project"
+    for name in ("domain", "application", "infrastructure"):
+        (project / name).mkdir(parents=True)
+        (project / name / "__init__.py").write_text("")
+    args = mcp_config("developer", project, tmp_path, tmp_path / "runs.json")[
+        "mcpServers"]["box"]["args"]
+    assert resolved_packages(args, project) == [str(ROOT / "domain" / "__init__.py"),
+                                                str(ROOT / "infrastructure" / "__init__.py")]
+    # Without -P the working directory comes first: this is what the flag prevents.
+    assert resolved_packages([a for a in args if a != "-P"], project) == [
+        str(project / "domain" / "__init__.py"), str(project / "infrastructure" / "__init__.py")]

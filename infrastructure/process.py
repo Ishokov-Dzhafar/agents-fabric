@@ -3,7 +3,7 @@ import logging
 import subprocess  # nosec B404 # Host adapters execute fixed argv without a shell.
 import time
 
-from orchestrator import logs
+from infrastructure import logs
 
 log = logging.getLogger("orchestrator.ports")
 

@@ -3,18 +3,14 @@ Logs: logs/debug.log and logs/errors.log.
 """
 import json
 import logging
-import os
 import sys
 import uuid
-from contextlib import contextmanager
 from pathlib import Path
 
-from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
-from orchestrator import logs
-from orchestrator.graph import build_graph
-from orchestrator.ports import REPO_ROOT, LocalPorts
+from infrastructure import logs
+from infrastructure.bootstrap import open_graph
 
 USAGE = """usage:
   python -m orchestrator start <project> <feature-slug> "<request>"
@@ -28,14 +24,6 @@ USAGE = """usage:
 FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<text>"'}
 
 log = logging.getLogger("orchestrator.cli")  # not __name__: it is "__main__" under -m
-
-
-@contextmanager
-def open_graph(ports):
-    runs = Path(os.environ.get("FACTORY_RUNS_DIR", REPO_ROOT / ".runs"))
-    runs.mkdir(parents=True, exist_ok=True)
-    with SqliteSaver.from_conn_string(str(runs / "orchestrator.sqlite")) as saver:
-        yield build_graph(ports, saver)
 
 
 def matches_usage(args):
@@ -92,7 +80,7 @@ def main(argv=None, ports=None):
         print(USAGE, file=sys.stderr)
         return 2
     thread = uuid.uuid4().hex[:8] if args[0] == "start" else args[1]
-    with logs.to_files(thread), open_graph(ports or LocalPorts()) as graph:
+    with logs.to_files(thread), open_graph(ports) as graph:
         return execute(args, thread, graph)
 
 

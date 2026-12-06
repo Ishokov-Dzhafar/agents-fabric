@@ -6,7 +6,7 @@ Instructions for agents building the factory. Factory agents never receive this 
 
 - Work test-first. Write a failing test in `tests/`, then the code.
 - Make surgical changes. Touch only what the task needs: don't improve or refactor adjacent code, comments or formatting, and match the existing style. Remove only what your change made unused; mention other dead code instead of deleting it.
-- Run `make check` (ruff and pytest) before finishing. Fix failures and rerun until it passes.
+- Run `make check` (ruff, lint-imports and pytest) before finishing. Fix failures and rerun until it passes.
 - Ask for approval before commands that delete code or files, change environments, or push Git changes.
 - Ask the human before adding a factory role.
 - `make selftest` makes real `claude -p` calls and spends subscription tokens. Re-run it after every Claude Code update and every change of launch flags or `config/` (design §12). It is not part of `make check`.
@@ -37,12 +37,13 @@ venv/bin/pytest tests/test_orchestrator_graph.py
 make check
 ```
 
-`make check` requires 100% line and branch coverage of `orchestrator/graph.py`. Run `make mutation` after graph or graph-test changes. Setup uses `make install` and remains subject to environment-change approval. There is no separate build or type-check target.
+`make check` requires 100% line and branch coverage of `application/graph.py`. Run `make mutation` after graph or graph-test changes. Setup uses `make install` and remains subject to environment-change approval. There is no separate build or type-check target.
 
 The application entrypoint is `python -m orchestrator`, with `start`, `resume`, `retry` and `status` commands. Consult [development](docs/development.md) before running the prototype.
 
 ## Architecture and generated context
 
+- [Package layers and import rules](docs/architecture.md#package-layers)
 - [Context index](context/index.md)
 - [Architecture and lifecycle](context/architecture.md)
 - [Module catalog](context/modules.md)
@@ -50,7 +51,7 @@ The application entrypoint is `python -m orchestrator`, with `start`, `resume`, 
 - [Dependencies and extraction limitations](context/dependencies.md)
 - [Conventions](context/conventions.md)
 
-`orchestrator/__main__.py` is the CLI entrypoint. `graph.py` owns stage order. `ports.py` owns side effects, and `workspace.py` shares path rules with `.claude/hooks/developer_guard.py`. Generated graphs are navigation aids with heuristic import/call resolution.
+The layers are the top-level folders `domain/`, `application/` and `infrastructure/` (rules: [docs/architecture.md](docs/architecture.md#package-layers)); `orchestrator/` holds only the entry points. `orchestrator/__main__.py` is the CLI entrypoint. `application/graph.py` owns stage order. `infrastructure/local_ports.py` owns side effects, and `domain/path_rules.py` holds the path rules shared with `.claude/hooks/developer_guard.py`. Generated graphs are navigation aids with heuristic import/call resolution.
 
 ## Invariants
 
@@ -65,4 +66,4 @@ make context-refresh SKILL_DIR=/path/to/codebase-context-generator
 make context-verify SKILL_DIR=/path/to/codebase-context-generator
 ```
 
-`.context_cache/` holds ignored local extraction artifacts. Track `context/signatures.md` for production code under `orchestrator/`, `scripts/` and `.claude/hooks/developer_guard.py`. `context-verify` checks signatures against current sources and validates context links. Review prose freshness, dynamic imports and heuristic call relationships manually.
+`.context_cache/` holds ignored local extraction artifacts. Track `context/signatures.md` for production code under `domain/`, `application/`, `infrastructure/`, `orchestrator/`, `scripts/` and `.claude/hooks/developer_guard.py`. `context-verify` checks signatures against current sources and validates context links. Review prose freshness, dynamic imports and heuristic call relationships manually.

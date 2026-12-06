@@ -15,6 +15,6 @@ Agents Fabric coordinates role-based software delivery through a resumable Pytho
 
 ## Context scope and maintenance
 
-The signature index covers production Python modules under `orchestrator/` and `scripts/`, plus `.claude/hooks/developer_guard.py`. Tests are described in the module catalog. Extraction artifacts and heuristic dependency/call graphs live in ignored local `.context_cache/`.
+The signature index covers production Python modules under `domain/`, `application/`, `infrastructure/`, `orchestrator/` and `scripts/`, plus `.claude/hooks/developer_guard.py`. Tests are described in the module catalog. Extraction artifacts and heuristic dependency/call graphs live in ignored local `.context_cache/`.
 
 Use `make context-refresh` and `make context-verify` with `SKILL_DIR` pointing to the installed `codebase-context-generator` skill, or set `CODEBASE_CONTEXT_SKILL_DIR` as the default. Verification compares signatures with current sources and checks context links. Review prose freshness and dynamic import/call relationships manually. Consult source for complete signatures and nested graph stages.

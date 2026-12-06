@@ -1,0 +1,286 @@
+# Epics
+
+Planned work beyond the current prototype. [dark-factory-design.md](dark-factory-design.md) stays the authoritative specification: where an epic disagrees with it, the spec wins until the human changes it. Section numbers (§) below refer to the spec. Open questions must be answered before an epic is broken into tasks.
+
+Status: **Partial** = some of it exists in the repository; **Planned** = described in the spec, not built; **Not started** = no implementation of the feature.
+
+## Overview
+
+| Epic | Title | Status | Depends on |
+|---|---|---|---|
+| E1 | Architecture rules and import linting | Implemented | none |
+| E2 | Per-role restrictions | Partial | E1 |
+| E3 | Telegram bot for commands and queries | Planned | none (E2 advised) |
+| E4 | More test types for factory projects | Partial | E2 advised |
+| E5 | Several AI providers | Not started | E2 |
+| E6 | Factory memory and project memory | Not started | none |
+| E7 | Git hooks for developed projects | Not started | E1, E4 (for what they run) |
+| E8 | Self-hosted package proxy (Nexus) | Not started | E2 |
+| E9 | Deny dependency installs and version changes | Partial | none (E2, E8 complete it) |
+
+## Suggested order
+
+This is a proposal. Spec §12 sets its own build order (Telegram is step 5, after the Reviewer), and a full real-agent run of steps 0–4 is still unverified.
+
+1. **E9**: smallest, and closes gaps in protection that already exists.
+2. **E1**: moves the agent launch code that E2 changes, so it goes first (decided).
+3. **E2**: agent-written code currently runs on the host; most other epics build on isolation.
+4. **E8**: pins what goes into the E2 test image.
+5. **E4**: fills the test stage before hooks call it.
+6. **E7**: runs the checks that E1 and E4 define.
+7. **E3**: entry point, matches spec step 5 once the flow underneath is stable.
+8. **E6**: needs real runs to show what is worth remembering.
+9. **E5**: deferred to v2 by §2, and needs the largest spec change.
+
+## E1: Architecture rules and import linting
+
+**Goal:** the factory has defined architectures (packages, import rules) and enforces imports with linters.
+
+**Features**
+- Package layout and allowed dependency directions, written down.
+- A linter that checks those import rules.
+- The check runs automatically and fails on a violation.
+
+**Acceptance criteria**
+- Package boundaries and import rules are recorded in one place.
+- A deliberately forbidden import fails the check and names the file and rule.
+- The current code passes, or each exception is listed explicitly.
+
+**Depends on:** none. **Status:** Implemented; `make selftest` and `make evals` have not been run since the move. Packages and rules: [architecture.md](architecture.md#package-layers). Linter, type and build checks of a target project are still a TODO in `infrastructure/local_ports.py`.
+
+**Spec:** §5 (item 5) and §6 require a linter, type check and build after green tests; import rules extend that. §2 puts stack profiles and an architect role out of v1.
+
+**Decided**
+- Scope is the factory's own architecture only. Developed projects make their own architecture decisions.
+- The factory uses DDD layers: domain, application, infrastructure, as top-level folders in the repository root (`orchestrator/` keeps only the entry points).
+- No new factory role. Linters and rules (import rules, Ruff) check the architecture, all run by `make check`.
+
+- `import-linter` checks the layer imports (a new dev dependency; installing it needs approval).
+- `domain` uses only the standard library and its own pure modules.
+- `application` may depend on `domain`.
+- `infrastructure` may depend on both inner layers.
+- The aggregated `Ports` interface belongs to `application`.
+- The LangGraph workflow lives in `application`.
+- Adapter creation and the SQLite connection live in `infrastructure`.
+- Code moves layer by layer.
+- `scripts/` and `.claude/hooks/` do not follow the layers.
+
+**Open questions**
+- None.
+
+**Plan:** [e1-plan.md](plans/e1-plan.md), checklist [e1-todo.md](plans/e1-todo.md) (in Russian).
+
+## E2: Per-role restrictions
+
+**Goal:** no role can do anything beyond its job. Agents stay on the Mac with the existing subscription sign-in.
+
+**Features**
+- A separate permission settings file for each role, denying everything the role does not need.
+- PO writes only tasks, QA only tests, Developer only code, Reviewer only reads.
+- Web search for the PO only, each exact query approved by the user first; no fetching of arbitrary pages.
+- No shell for any role; a role gets commands only by a separate human decision.
+- Orchestrator path checks before commit stay as a second layer.
+- Tests of the target project run in a container with no network and no token (one test image per project, built in advance).
+- Hooks of the target project run in that container too, never on the host; only changes the stage may make are copied back.
+
+**Acceptance criteria**
+- Each role has its own settings file, and a write outside its job is refused at tool level.
+- A search runs only after the user approves the exact query the PO showed, and no role can fetch an arbitrary page or run a shell.
+- The Developer cannot see tests.
+- `make_tests` never runs agent-written code on the host; without Docker it stops with an error.
+- `make selftest` checks these and passes.
+
+**Depends on:** E1 (it moves the agent launch code). **Status:** Partial. Developer and Reviewer have their own settings; PO and QA share `settings.json`, which allows writing outside their job. Shell is off. `make_tests` runs on the host in a temporary copy; there is no Dockerfile.
+
+**Spec:** agents on the host and the test container follow §9. Web search for the PO extends it.
+
+**Decided**
+- Agents do not run in Docker. This replaces the earlier decision, and drops per-role images and a token inside containers.
+- Only test runs use a container; test container limits start at 2 CPU, 4 GB, 30 minutes.
+
+**Open questions**
+- Can web search be enabled for one role with the current launch flags? Not verified.
+- Docker Desktop licence terms for use in a company: to be checked.
+
+**Plan:** [e2-plan.md](plans/e2-plan.md), checklist [e2-todo.md](plans/e2-todo.md) (in Russian).
+
+## E3: Telegram bot for commands and queries
+
+**Goal:** the owner drives and questions the factory from Telegram.
+
+**Features**
+- Commands: start a task, accept, rework, answer, retry.
+- Queries about factory state.
+- Notifications for gates, escalations and limits.
+
+**Acceptance criteria**
+- A full feature cycle can be driven from the bot.
+- Messages from any ID except the owner's are rejected.
+- A reply the gate does not accept changes nothing.
+- A status query returns the state of a thread without changing it.
+
+**Depends on:** none technically; E2 is advised before accepting remote input. **Status:** Planned. Only the CLI (`start`, `resume`, `retry`, `status`) exists.
+
+**Spec:** implements §1, §3, §8, §10 and §12 step 5. Free-form queries would extend it; the spec defines tasks, gate replies and notifications only.
+
+**Open questions**
+- "Quaries": status commands only, or free-text questions answered by an LLM (which spends subscription tokens)? About the factory, or also about project code?
+- One bot for all projects or one per project?
+- Where does the bot run, given that the factory runs on the Mac?
+
+## E4: More test types for factory projects
+
+**Goal:** projects built by the factory get several types of tests.
+
+**Features**
+- Additional test types beyond the current ones.
+- A defined stage and owner for each type.
+- Their results feed the factory's gates and reports.
+
+**Acceptance criteria**
+- Each chosen test type is listed with when it runs, who writes it and its pass condition.
+- A failure of each type blocks the task and produces a report.
+- The Developer still sees no test source.
+- One real task in the pilot passes with every chosen type.
+
+**Depends on:** E2 advised; types that need services (for example a database) require it. **Status:** Partial. Target projects get pytest tests, mutation testing and acceptance tests. Hypothesis is used for the factory's own code, not required of target projects.
+
+**Spec:** extends §5, §6 and §9. The report format in §9 and the 80% mutation gate assume pytest.
+
+**Open questions**
+- Which types: unit, integration, API, end-to-end, property-based, contract, load, security?
+- Blocking or advisory? Do they use the Developer's and QA's attempt limits?
+- Also for the factory's own code?
+
+## E5: Several AI providers
+
+**Goal:** the factory can run agents on other providers, such as Codex and DeepSeek.
+
+**Features**
+- A provider adapter next to the Claude one.
+- Provider and model selectable in configuration.
+- The same restrictions and reply format for every provider.
+
+**Acceptance criteria**
+- A role can be switched to another provider by configuration alone.
+- Each provider passes the restriction self-test and the role evals before use.
+- Token use is logged per stage and provider.
+- No paid API call happens without the human's approval.
+
+**Depends on:** E2 (current restrictions are Claude CLI flags and would not carry over). **Status:** Not started. `infrastructure/llm/` holds only `ClaudeAgent`; only `FACTORY_MODEL` selects a Claude model.
+
+**Spec:** conflicts with §2 (Codex and AI switching are v2) and §8 (official `claude -p` on a subscription; paid API only with approval). Also affects §7 (the approval counter is keyed on stage, prompt, model, effort, not provider), §9 and §13 (provider terms).
+
+**Decided:** the purpose is an alternative AI for places where Claude, or another AI tool, is not allowed by the company. So the factory must be able to run fully on one allowed provider, with no dependency on Claude.
+
+**Open questions**
+- Which providers and ways of access (subscription CLI, paid API, company-hosted or local model) must be supported?
+- Are paid API keys (for example DeepSeek) acceptable, or only subscription CLIs? Where are keys stored?
+- Which providers first, besides the two named?
+- Chosen manually per role, or automatic fallback on a limit?
+- Is it acceptable to send project code to each provider?
+
+## E6: Factory memory and project memory
+
+**Goal:** one global memory for the factory, and a separate memory for each project.
+
+**Decided:** these are the two scopes.
+
+**Features**
+- Persistent storage for memories.
+- Separate memory scopes (see open questions).
+- Relevant memory is added to agent context.
+
+**Acceptance criteria**
+- A memory saved in one run is available in a later clean session.
+- Memory of one project never appears in another project's context.
+- Memory given to the Developer contains no test content.
+- The human can read, edit and delete entries.
+
+**Depends on:** none. **Status:** Not started. LangGraph saves thread state, which is not memory. The decisions and lessons journal of §8 is not part of the context the orchestrator builds.
+
+**Spec:** extends §8 ("Контекст агента": decisions and lessons journal in the repository). §2 excludes a vector DB and RAG from v1. Interacts with §7 (does a memory change reset counters?) and §9.
+
+**Open questions**
+- What goes into global memory, and how is project content kept out of it?
+- Where is each stored: factory repo, project repo, or a database?
+- Who writes entries: agents, the orchestrator, or only the human?
+- Plain files, SQLite, or an existing tool?
+
+## E7: Git hooks for developed projects
+
+**Goal:** git hooks managed by the factory run linters, tests and other checks in developed projects such as `notes-backend`.
+
+**Features**
+- Hooks that run lint and tests (and the other chosen checks).
+- Installed by the factory into a target project.
+- A failing check stops the git operation and is reported.
+
+**Acceptance criteria**
+- In a configured project, a commit or push with a lint error or failing test is rejected.
+- Setup is repeatable on a fresh clone.
+- Factory commits pass through the same checks, and a failure follows the retry rules.
+- Agents cannot edit or bypass the hooks.
+
+**Depends on:** E1 and E4 for the checks; E2 if hooks run project code. **Status:** Not started. There are no git hooks. `developer_guard.py` is a Claude Code tool hook, and the CI workflow here checks only this repository.
+
+**Decided:** E2 covers running a project's existing hooks safely, in the container. E7 covers which hooks and checks the factory sets up.
+
+**Spec:** extends §5, §8 and §9. `.git/` is read-only for agents and the Developer's workspace has none (§9). Hooks fired by the orchestrator's commit or push would run agent-written code on the host, against §9.
+
+**Open questions**
+- "Git hooks inside factory": hook files kept in the factory and installed into target repos, or also hooks for the factory repo?
+- Which events (`pre-commit`, `pre-push`, other) and which checks ("etc")?
+- The Developer's tests are hidden: may hook output reach agents?
+- Also for human commits in those projects?
+
+## E8: Self-hosted package proxy (Nexus)
+
+**Goal:** libraries are downloaded only in saved, approved versions, through a self-hosted Sonatype Nexus-like proxy.
+
+**Features**
+- A self-hosted package repository.
+- Only approved, pinned versions are served.
+- Factory image builds and project installs use it.
+
+**Acceptance criteria**
+- Installing an approved version succeeds through the proxy.
+- Installing an unapproved package or version fails.
+- A factory build with no direct access to public registries succeeds.
+- Adding a version requires an explicit human approval.
+
+**Depends on:** E2. **Status:** Not started. `pyproject.toml` uses lower bounds (`>=`) and there is no lockfile.
+
+**Spec:** extends §9 ("Запуск кода": dependencies are in the image; a new dependency and rebuild need approval). The test container stays without network, so the proxy serves builds, not test runs.
+
+**Open questions**
+- Sonatype Nexus itself or a lighter proxy? Where does it run?
+- Which ecosystems besides Python (npm, Docker images, others)?
+- Does it also apply to the factory's own dependencies and to the human's installs?
+- How are the initial approved versions and transitive dependencies chosen and updated?
+
+## E9: Deny dependency installs and version changes
+
+**Goal:** factory agents cannot run `pip install` or change files that set library versions.
+
+**Features**
+- Rules denying package installation by any agent.
+- Rules denying edits to dependency and lock files.
+- A dependency request goes to the human.
+
+**Acceptance criteria**
+- Every role's attempt to install a package is refused.
+- Edits to every listed dependency file are refused for every role, including nested copies.
+- A changed dependency file is also rejected by the orchestrator before commit.
+- A dependency request reaches the human with name and reason.
+- Tests and `make selftest` cover these denials.
+
+**Depends on:** none. Code run by tests can still install packages until E2; E8 limits which versions exist. **Status:** Partial. CLI roles have no shell; settings deny editing root `pyproject.toml` and `setup.cfg`; the Developer's copy-back rejects those names; the Developer prompt forbids adding dependencies and a `dependency` reply escalates. `requirements*.txt`, lockfiles and other manifests are not covered.
+
+**Spec:** extends §9 (protected paths list does not name dependency files). Consistent with §9 "Запуск кода" and factory rule 17 (a new dependency escalates).
+
+**Open questions**
+- Which files and ecosystems count as "files with versions of libraries" (also Dockerfiles, CI workflows)?
+- `pyproject.toml` also holds tool config: block the whole file (as now for the root one) or only dependency sections?
+- After approval, who changes the file: the human or the orchestrator?
+- Only factory agents, or also agents building the factory?
