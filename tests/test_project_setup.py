@@ -11,6 +11,15 @@ from scripts import graph_mutation, llm_mutation
 REPO = Path(__file__).resolve().parent.parent
 
 
+def test_check_runs_security_alongside_lint_and_coverage():
+    result = subprocess.run(["make", "-n", "check"], cwd=REPO, check=True,
+                            capture_output=True, text=True)
+    assert "ruff check" in result.stdout
+    assert "lint-imports" in result.stdout
+    assert "pytest --cov=application.graph" in result.stdout
+    assert "-m pre_commit run --all-files" in result.stdout
+
+
 @pytest.mark.parametrize("inherited_bin", [False, True])
 def test_install_upgrades_pip_then_installs_project_and_dev_group(tmp_path, inherited_bin):
     tools = tmp_path / "tools"

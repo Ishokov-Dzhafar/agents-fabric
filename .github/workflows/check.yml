@@ -16,4 +16,3 @@ jobs:
           python-version: "3.12"
       - run: make install
       - run: make check
-      - run: make security

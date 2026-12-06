@@ -15,7 +15,7 @@ Runtime dependencies include `defusedxml` for parsing untrusted JUnit reports wi
 
 ## Checks
 
-- `make check`: ruff (it bans `importlib` in `domain` and `application`), the import contracts of the layers (`lint-imports`, `[tool.importlinter]` in `pyproject.toml`), then the whole test suite with line and branch coverage of `application/graph.py`. Coverage below 100% fails. It shows only that code ran.
+- `make check` runs ruff (it bans `importlib` in `domain` and `application`), the import contracts of the layers (`lint-imports`, `[tool.importlinter]` in `pyproject.toml`), the whole test suite with line and branch coverage of `application/graph.py`, and `make security`. Coverage below 100% fails. It shows only that code ran.
 - `make security` runs Bandit and the logging regression tests through the pre-commit configuration.
 - `make mutation`: mutation score of `application/graph.py` (mutmut, in a temporary copy, about a minute and a half). It fails below the factory's 80% and prints the surviving mutants. Run it after changing `application/graph.py` or its tests. It isn't part of `make check`.
 - `make mutation-llm`: the same 80% gate for `infrastructure/llm/`, `application/agent.py` and the shared `infrastructure/process.py`. Run it after changing these modules or their tests. Hypothesis properties in `tests/test_llm_properties.py` run with the ordinary pytest suite and need no model calls.
