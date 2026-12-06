@@ -31,6 +31,8 @@ make check
 
 `make mutation-llm` applies the same 80% threshold to LLM and application modules and the shared process runner. Hypothesis properties for LLM contracts are part of the ordinary pytest suite.
 
+`make security` and the pre-commit hooks run Bandit over production Python code and the logging regression tests. The hooks use managed Python environments with explicit dependencies from `.pre-commit-config.yaml`, created on first use and cached for later runs. They are independent of the development environment selected through `VENV`. Hook installation changes the Git environment and requires the repository's environment-change approval. Hook regression tests reuse `.context_cache/pre-commit`, overridden by `PRE_COMMIT_HOME`.
+
 `tests/conftest.py` loads the shared Hypothesis `project` profile with `max_examples=200` and `derandomize=True`. A local `@settings(max_examples=...)` overrides the example limit and inherits the other profile settings. Generation is deterministic until the test, Python or Hypothesis changes, and `derandomize=True` disables the example database.
 
 The Makefile declares no separate build or type-check target. `make install` creates an environment and installs dependencies, requiring the approval specified by repository rules. `make selftest` and `make evals` invoke real `claude -p` calls and spend subscription tokens. They are separate from `make check`.
@@ -55,4 +57,4 @@ make check VENV=/path/to/existing/venv
 
 ## Operational data
 
-Checkpoint files default to `.runs/`. Logs default to `logs/debug.log` and `logs/errors.log`, with `FACTORY_LOGS_DIR` overriding their directory. Logs can include requests, answers, replies and test details. The Developer's test-free workspace is distinct from factory logs and checkpoint storage.
+Checkpoint files default to `.runs/`. Logs default to `logs/debug.log` and `logs/errors.log`, with `FACTORY_LOGS_DIR` overriding their directory. The logging boundary accepts closed event metadata and structural diagnostic frames. Free text, paths, process arguments/output, exception messages and source lines are excluded. Files use owner-only permissions, and symlinks at the final log-file entries are rejected. The configured parent directory may resolve through symlinks. CLI and MCP errors expose safe notices. Historical logs retain their contents, and checkpoints and temporary context remain confidential artifacts. The Developer's test-free workspace is distinct from factory logs and checkpoint storage.

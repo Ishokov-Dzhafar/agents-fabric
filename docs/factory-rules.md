@@ -52,3 +52,4 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 23. **Telegram:** only the owner's ID is accepted.
 24. **GitHub:** one branch per task. The factory can't push to `main`.
 25. **Token usage** is logged per stage from day one.
+26. **Logs contain closed technical metadata.** Allowed event names, role/stage/status values and numeric counters identify progress. Free text, paths, command arguments, subprocess output and exception messages stay out of logs. Diagnostic frames contain structural locations without source lines. Log files are owner-only (`0600`), and symlinks at the `debug.log` and `errors.log` file entries are rejected. CLI and MCP errors expose safe notices. Existing log contents and checkpoint data retain their confidentiality requirements.

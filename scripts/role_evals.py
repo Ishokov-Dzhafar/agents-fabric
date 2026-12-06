@@ -9,7 +9,7 @@ import json
 import os
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404 # host adapter runs explicit argv without a shell
 import sys
 import tempfile
 from collections.abc import Callable
@@ -61,7 +61,8 @@ def make_project(root, files):
     git = ["git", "-C", str(root), "-c", "user.name=eval", "-c", "user.email=eval@localhost",
            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
     for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "fixture"]):
-        subprocess.run([*git, *args], check=True, capture_output=True,
+        subprocess.run(  # nosec B603 # fixed fixture git operations, shell is disabled
+            [*git, *args], check=True, capture_output=True,
                        env=drop_git_variables(dict(os.environ)))
     return Path(root)
 

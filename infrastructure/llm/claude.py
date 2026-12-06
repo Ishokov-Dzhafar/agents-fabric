@@ -116,7 +116,7 @@ class ClaudeAgent:
         checked manually on 2026-12-01 (design §14); the end-to-end run is not done yet.
         """
         project = Path(context["project"])
-        log.info("agent start role=%s stage=%s project=%s", role, stage, project)
+        logs.event(log, "agent_start", role=role, stage=stage)
         with tempfile.TemporaryDirectory() as run_dir:
             run_dir = Path(run_dir)
             cwd, before = project, None
@@ -132,12 +132,10 @@ class ClaudeAgent:
             try:
                 output, tokens = parse_reply(stdout)
             except Exception:  # AgentError, or a TypeError or AttributeError on a null field
-                log.debug("unusable agent reply role=%s stage=%s %s", role, stage,
-                          logs.one_line(stdout))
+                logs.event(log, "agent_reply_invalid", level=logging.DEBUG, role=role, stage=stage)
                 raise
-            log.debug("agent reply role=%s stage=%s %s", role, stage, logs.one_line(output))
             if before is not None:
                 output["violations"] = workspace.copy_back(cwd, project, before)
-        log.info("agent done role=%s stage=%s tokens=%s violations=%s", role, stage, tokens,
-                 output.get("violations", []))
+        logs.event(log, "agent_done", role=role, stage=stage, tokens=tokens,
+                   violations=len(output.get("violations", [])))
         return AgentResult(output=output, tokens=tokens)
