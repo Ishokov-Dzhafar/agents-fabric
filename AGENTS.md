@@ -6,7 +6,7 @@ Instructions for agents building the factory. Factory agents never receive this 
 
 - Work test-first. Write a failing test in `tests/`, then the code.
 - Make surgical changes. Touch only what the task needs: don't improve or refactor adjacent code, comments or formatting, and match the existing style. Remove only what your change made unused; mention other dead code instead of deleting it.
-- Run `make check` (ruff, lint-imports and pytest) before finishing. Fix failures and rerun until it passes.
+- Run `make check` (ruff, lint-imports, pytest and security) before finishing. Fix failures and rerun until it passes.
 - Ask for approval before commands that delete code or files, change environments, or push Git changes.
 - Ask the human before adding a factory role.
 - `make selftest` makes real `claude -p` calls and spends subscription tokens. Re-run it after every Claude Code update and every change of launch flags or `config/` (design §12). It is not part of `make check`.

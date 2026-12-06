@@ -20,7 +20,7 @@ cov:
 	$(BIN)/pytest --cov=application.graph --cov-branch --cov-report=term-missing \
 		--cov-fail-under=100
 
-check: lint cov
+check: lint cov security
 
 security:
 	$(BIN)/python -m pre_commit run --all-files
