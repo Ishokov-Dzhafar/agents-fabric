@@ -339,16 +339,17 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - **`class StdlibOnlyContract`** (L8)
   *source_module and its submodules import only the standard library and each other.*
 - **`class ClosedPackagesContract`** (L37)
-  *The working directory holds only `allowed` top-level packages and modules, and the*
+  *The repository holds only `allowed` top-level packages and modules, and the*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L18 | 3 |
 | `StdlibOnlyContract.render_broken_contract` | `render_broken_contract(self, check)` | L32 | 0 |
-| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L50 | 3 |
-| `ClosedPackagesContract._members` | `_members(folder)` | L59 | 1 |
-| `ClosedPackagesContract.render_broken_contract` | `render_broken_contract(self, check)` | L64 | 0 |
+| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L53 | 3 |
+| `ClosedPackagesContract._members` | `_members(folder)` | L64 | 1 |
+| `ClosedPackagesContract._python_folders` | `_python_folders(self, root)` | L69 | 1 |
+| `ClosedPackagesContract.render_broken_contract` | `render_broken_contract(self, check)` | L76 | 0 |
 
 ## [`scripts/llm_mutation.py`](../scripts/llm_mutation.py)
 

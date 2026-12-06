@@ -31,12 +31,12 @@ This section is the one record of the packages and import rules; other documents
 `make check` enforces this with `lint-imports` ([`pyproject.toml`](../pyproject.toml), `[tool.importlinter]`; the stdlib-only contract is [`scripts/import_contracts.py`](../scripts/import_contracts.py)) and Ruff:
 
 - Dependencies go only `infrastructure` → `application` → `domain`.
-- The repository root may hold only the layers, `orchestrator` and `scripts` as Python packages, and `orchestrator/` only `__init__`, `__main__` and `make_tests_server`; anything else fails the `closed_packages` contract. No layer imports an entry point.
+- The repository may hold only the layers, `orchestrator` and `scripts` as top-level folders or modules with Python files (`tests/`, `venv/` and `mutants/` and hidden folders are not looked into), and `orchestrator/` only `__init__`, `__main__` and `make_tests_server`; anything else fails the `closed_packages` contract, with or without `__init__.py` and from any working directory. No layer imports an entry point or `scripts`.
 - `domain` has no LangGraph, MCP or LLM SDKs; `application` has no MCP or LLM SDKs. These are lists of packages, so add a new SDK to them.
 - `domain` and `application` may not import `importlib` (`TID251`): `lint-imports` doesn't see dynamic imports.
 - `scripts/` and `.claude/hooks/` don't follow the layers. The hook loads `domain/path_rules.py` by file path.
 
-Not caught by these checks: a new top-level folder without `__init__.py` (a namespace package), `application` or `infrastructure` importing `scripts`, code in a subfolder without `__init__.py`, and `__import__`. `infrastructure/local_ports.py` loads `scripts/make_tests.py` by file path.
+Not caught by these checks: code in a subfolder of a layer without `__init__.py`, and `__import__`. `infrastructure/local_ports.py` loads `scripts/make_tests.py` by file path.
 
 The Developer's MCP server runs as `python -P -m orchestrator.make_tests_server` with `PYTHONPATH` set to the repository root and the project copy as its working directory. `-P` (Python 3.11+) keeps the working directory off `sys.path`, so a target project's own `domain/`, `application/` or `infrastructure/` folder cannot shadow the factory's; `PYTHONPATH` is still honoured and is how the server finds the factory. `scripts/make_tests.py` starts the project's pytest without `PYTHONPATH`, so the project's tests never see the factory's path. Rule: the launch keeps `-P` (`infrastructure/llm/claude.py`, `mcp_config`). Changing the launch flags means re-running `make selftest` (`AGENTS.md`); it has not been re-run since `-P` was added.
 

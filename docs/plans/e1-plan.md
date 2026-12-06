@@ -226,4 +226,4 @@ sys.modules[__name__] = local_ports
 - **В7.** Перед реализацией создать `venv` в worktree (`make install`).
 - **В8.** `make selftest` и `make evals` запускаются один раз в конце (тратят токены подписки).
 - **В9.** План и чек-лист хранятся в `docs/plans/`.
-- **В10.** Решение человека при реализации: слои — папки верхнего уровня (`domain/`, `application/`, `infrastructure/`), в `orchestrator/` только точки входа. Полноту проверяет свой контракт import-linter `closed_packages` (`scripts/import_contracts.py`): `exhaustive` у `layers` требует общего контейнера. Имена общие: см. раздел про `sys.path` в `docs/architecture.md`.
+- **В10.** Решение человека при реализации: слои — папки верхнего уровня (`domain/`, `application/`, `infrastructure/`), в `orchestrator/` только точки входа. Полноту проверяет свой контракт import-linter `closed_packages` (`scripts/import_contracts.py`; любая папка верхнего уровня с `.py`, корень берётся от файла контракта, не от cwd): `exhaustive` у `layers` требует общего контейнера. Слои не импортируют `scripts` (контракт `forbidden`). Имена общие: см. раздел про `sys.path` в `docs/architecture.md`.

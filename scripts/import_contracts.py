@@ -35,21 +35,26 @@ class StdlibOnlyContract(Contract):
 
 
 class ClosedPackagesContract(Contract):
-    """The working directory holds only `allowed` top-level packages and modules, and the
+    """The repository holds only `allowed` top-level packages and modules, and the
     `entry_package` only `entry_modules`.
 
     import-linter sees the packages listed in root_packages and no others, so a new top-level
-    package would not be checked at all. A folder without __init__.py is not seen.
+    package would not be checked at all. Any top-level folder with Python files counts, with or
+    without __init__.py, except hidden folders and `skipped`. The repository is the one this
+    file is in, whatever the working directory is.
     """
 
     type_name = "closed_packages"
     allowed = fields.ListField(subfield=fields.StringField())
+    skipped = fields.ListField(subfield=fields.StringField(), required=False)
     entry_package = fields.StringField()
     entry_modules = fields.ListField(subfield=fields.StringField())
 
     def check(self, graph, verbose):
-        root = Path.cwd()
+        root = Path(__file__).resolve().parent.parent
         found = [name for name in self._members(root) if name not in self.allowed]
+        found += [name for name in self._python_folders(root)
+                  if name not in self.allowed and name not in found]
         found += [f"{self.entry_package}/{name}"
                   for name in self._members(root / self.entry_package)
                   if name not in self.entry_modules]
@@ -60,6 +65,13 @@ class ClosedPackagesContract(Contract):
         """Names of the packages (folders with __init__.py) and modules directly in `folder`."""
         return sorted({item.name for item in folder.iterdir() if (item / "__init__.py").is_file()}
                       | {item.stem for item in folder.glob("*.py")})
+
+    def _python_folders(self, root):
+        """Top-level folders that hold a .py file at any depth."""
+        return sorted(item.name for item in root.iterdir()
+                      if item.is_dir() and not item.name.startswith(".")
+                      and item.name not in (self.skipped or ())
+                      and any(item.rglob("*.py")))
 
     def render_broken_contract(self, check):
         output.print_error("Not a layer or an entry point:")

@@ -1,4 +1,5 @@
 """The layers (top-level packages) and the import rules (ADR 0001)."""
+import os
 import shutil
 import subprocess
 import sys
@@ -15,8 +16,8 @@ from orchestrator import __main__ as cli
 REPO = Path(__file__).resolve().parent.parent
 
 
-def lint_copy(tmp_path, path=None, line=""):
-    """Run the import contracts on a copy of the code, with `line` appended to `path`."""
+def copy_code(tmp_path, path=None, line=""):
+    """A copy of the code in `tmp_path`, with `line` appended to `path`."""
     for package in ("domain", "application", "infrastructure", "orchestrator"):
         shutil.copytree(REPO / package, tmp_path / package,
                         ignore=shutil.ignore_patterns("__pycache__"))
@@ -27,8 +28,27 @@ def lint_copy(tmp_path, path=None, line=""):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         with open(tmp_path / path, "a") as module:
             module.write(f"\n{line}\n")
-    return subprocess.run([Path(sys.executable).parent / "lint-imports", "--no-cache"],
-                          cwd=tmp_path, capture_output=True, text=True)
+
+
+LINT = [Path(sys.executable).parent / "lint-imports", "--no-cache"]
+
+
+def lint_copy(tmp_path, path=None, line=""):
+    """Run the import contracts on a copy of the code, with `line` appended to `path`."""
+    copy_code(tmp_path, path, line)
+    return subprocess.run(LINT, cwd=tmp_path, capture_output=True, text=True)
+
+
+def test_closed_packages_looks_at_the_repo_of_the_contract_not_the_working_directory(tmp_path):
+    repo, elsewhere = tmp_path / "repo", tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    repo.mkdir()
+    copy_code(repo, "newlayer/__init__.py")
+    result = subprocess.run([*LINT, str(repo / "pyproject.toml")], cwd=elsewhere,
+                            capture_output=True, text=True,
+                            env=dict(os.environ, PYTHONPATH=str(repo)))
+    assert result.returncode != 0
+    assert f"{CLOSED} BROKEN" in result.stdout and "- newlayer" in result.stdout
 
 
 def test_the_current_code_keeps_the_import_contracts(tmp_path):
@@ -41,6 +61,7 @@ DOMAIN_AI = "domain has no LangGraph, MCP or LLM SDKs"
 APPLICATION_AI = "application has no MCP or LLM SDKs"
 ENTRY = "layers do not import the entry points"
 CLOSED = "the repository root holds only the layers and the entry points"
+SCRIPTS = "layers do not import scripts"
 DIRECTION = "infrastructure, then application, then domain"
 
 
@@ -61,6 +82,9 @@ DIRECTION = "infrastructure, then application, then domain"
     ("application", "from infrastructure import logs", "infrastructure.logs", [DIRECTION]),
     ("domain", "import infrastructure.paths", "infrastructure.paths", [STDLIB, DIRECTION]),
     ("infrastructure", "from orchestrator import __main__", "orchestrator.__main__", [ENTRY]),
+    ("domain", "import scripts.tool", "scripts", [STDLIB, SCRIPTS]),
+    ("application", "from scripts import make_tests", "scripts", [SCRIPTS]),
+    ("infrastructure", "def late():\n    import scripts.step0_selftest", "scripts", [SCRIPTS]),
 ])
 def test_a_forbidden_import_fails_and_names_the_module_and_rule(tmp_path, layer, line, imported,
                                                                 rules):
@@ -75,6 +99,7 @@ def test_a_forbidden_import_fails_and_names_the_module_and_rule(tmp_path, layer,
     ("newlayer/__init__.py", "newlayer"), ("newmodule.py", "newmodule"),
     ("orchestrator/new.py", "orchestrator/new"),
     ("orchestrator/new/__init__.py", "orchestrator/new"),
+    ("nopkg/mod.py", "nopkg"), ("nopkg/sub/deep/mod.py", "nopkg"),
 ])
 def test_a_package_outside_the_layers_and_entry_points_is_forbidden(tmp_path, path, name):
     result = lint_copy(tmp_path, path)

@@ -82,6 +82,14 @@ allow_indirect_imports = true
 source_modules = ["domain", "application", "infrastructure"]
 forbidden_modules = ["orchestrator"]
 
+# scripts/ is tooling outside the layers. It is no root package, so import-linter sees an import of
+# it like one of an external package. Loading a script by file path is not seen.
+[[tool.importlinter.contracts]]
+name = "layers do not import scripts"
+type = "forbidden"
+source_modules = ["domain", "application", "infrastructure"]
+forbidden_modules = ["scripts"]
+
 [[tool.importlinter.contracts]]
 name = "infrastructure, then application, then domain"
 type = "layers"
@@ -92,6 +100,8 @@ layers = ["infrastructure", "application", "domain"]
 name = "the repository root holds only the layers and the entry points"
 type = "closed_packages"
 allowed = ["domain", "application", "infrastructure", "orchestrator", "scripts"]
+# Folders not looked into: tests, and the environment and mutmut's copy.
+skipped = ["tests", "venv", "mutants"]
 entry_package = "orchestrator"
 entry_modules = ["__init__", "__main__", "make_tests_server"]
 
