@@ -3,13 +3,22 @@ repos:
     hooks:
       - id: bandit
         name: Bandit security scan
-        entry: venv/bin/python -m bandit -r orchestrator domain application infrastructure scripts .claude/hooks
-        language: system
+        entry: python -m bandit -r orchestrator domain application infrastructure scripts .claude/hooks
+        language: python
+        additional_dependencies:
+          - bandit==1.9.4
         pass_filenames: false
         always_run: true
       - id: log-security
         name: Log confidentiality regression tests
-        entry: venv/bin/python -m pytest tests/test_log_security.py tests/test_xml_security.py
-        language: system
+        entry: python -m pytest tests/test_log_security.py tests/test_xml_security.py
+        language: python
+        additional_dependencies:
+          - pytest>=9
+          - hypothesis>=6
+          - langgraph>=1.2
+          - langgraph-checkpoint-sqlite>=3.1
+          - mcp>=2
+          - defusedxml>=0.7.1
         pass_filenames: false
         always_run: true

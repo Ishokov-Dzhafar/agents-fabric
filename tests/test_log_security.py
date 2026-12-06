@@ -13,6 +13,7 @@ from test_make_tests_server import server as server
 from test_orchestrator_graph import FakePorts, asks, reply
 
 from application.agent import AgentError
+from domain.replies import ReplyError
 from infrastructure.local_ports import LocalPorts
 from infrastructure.process import run
 from orchestrator.__main__ import main
@@ -51,6 +52,23 @@ def test_failed_cli_command_omits_command_output_and_exception_contents(
         assert "process_failed" in text and "exit_code=7" in text
         assert confidential not in text
         assert "CalledProcessError" in text
+
+
+def test_cli_error_keeps_layered_source_locations_without_confidential_details(
+        tmp_path, monkeypatch, capsys, logs_dir):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    confidential = "private-patient-record-in-invalid-agent-reply"
+    fake = FakePorts(agents={("po", "spec"): [{"unexpected": confidential}]})
+    with pytest.raises(ReplyError):
+        main(["start", "/p", "short", "request"], ports=fake)
+    assert "failed; the state is saved" in capsys.readouterr().err
+    text = (logs_dir / "errors.log").read_text()
+    assert "unhandled_error" in text and "ReplyError" in text
+    for source in ("orchestrator/__main__.py", "application/graph.py", "domain/replies.py"):
+        assert any(line.startswith(f"  {source} line ") for line in text.splitlines())
+    assert confidential not in text
+    assert "raise ReplyError" not in text and "return node(state)" not in text
+    assert "During task" not in text and "reply:" not in text
 
 
 def test_mcp_keeps_failure_details_out_of_logs(env, request, logs_dir):
@@ -157,4 +175,6 @@ def test_cli_agent_responses_stay_out_of_logs(
     assert ("agent_done" if valid else "agent_reply_invalid") in text
     assert confidential not in text
     if not valid:
-        assert confidential not in (logs_dir / "errors.log").read_text()
+        errors = (logs_dir / "errors.log").read_text()
+        assert "infrastructure/llm/claude.py line " in errors
+        assert confidential not in errors

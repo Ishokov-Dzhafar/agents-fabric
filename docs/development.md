@@ -96,7 +96,17 @@ The logging boundary accepts a closed set of event names, role/stage/status valu
 
 Use the hashed thread identifier and `pid` to correlate accepted events. A gate node that starts again on `resume` is normal. Process events retain exit codes and durations, and test events retain counts.
 
-`make security` runs Bandit over production Python code and the logging regression tests. The pre-commit hooks run the same checks. Install development dependencies and run `venv/bin/python -m pre_commit install` after obtaining the environment-change approval required by [AGENTS.md](../AGENTS.md).
+`make security` runs Bandit over production Python code and the logging regression tests. The pre-commit hooks run the same checks in managed, isolated Python environments. Their dependencies are declared in `.pre-commit-config.yaml`. The first run creates those environments and downloads dependencies. Later runs reuse cached environments.
+
+Select an existing environment with the development dependencies installed, then install the hook after obtaining the environment-change approval required by [AGENTS.md](../AGENTS.md).
+
+```bash
+source /path/to/environment/bin/activate
+python -m pre_commit install
+make security VENV="$VIRTUAL_ENV"
+```
+
+The hook's managed environments are independent of the selected development environment. Hook regression tests use `.context_cache/pre-commit` as a persistent cache, overridden by `PRE_COMMIT_HOME`.
 
 Earlier log entries retain their contents. There is no rotation or automatic scrubbing. Checkpoint data in `.runs/orchestrator.sqlite`, temporary context and test reports remain confidential artifacts. Code run by `make_tests` currently executes on the host with its user's access until the Docker isolation in [design section 9](dark-factory-design.md) exists.
 

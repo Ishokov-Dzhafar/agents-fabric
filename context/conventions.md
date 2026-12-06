@@ -31,7 +31,7 @@ make check
 
 `make mutation-llm` applies the same 80% threshold to LLM and application modules and the shared process runner. Hypothesis properties for LLM contracts are part of the ordinary pytest suite.
 
-`make security` and the pre-commit hooks run Bandit over production Python code and the logging regression tests. Hook installation changes the Git environment and requires the repository's environment-change approval.
+`make security` and the pre-commit hooks run Bandit over production Python code and the logging regression tests. The hooks use managed Python environments with explicit dependencies from `.pre-commit-config.yaml`, created on first use and cached for later runs. They are independent of the development environment selected through `VENV`. Hook installation changes the Git environment and requires the repository's environment-change approval. Hook regression tests reuse `.context_cache/pre-commit`, overridden by `PRE_COMMIT_HOME`.
 
 `tests/conftest.py` loads the shared Hypothesis `project` profile with `max_examples=200` and `derandomize=True`. A local `@settings(max_examples=...)` overrides the example limit and inherits the other profile settings. Generation is deterministic until the test, Python or Hypothesis changes, and `derandomize=True` disables the example database.
 
