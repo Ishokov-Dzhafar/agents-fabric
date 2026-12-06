@@ -46,13 +46,13 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 - A deliberately forbidden import fails the check and names the file and rule.
 - The current code passes, or each exception is listed explicitly.
 
-**Depends on:** none. **Status:** Implemented; `make selftest` and `make evals` have not been run since the move. Packages and rules: [architecture.md](architecture.md#package-layers). Linter, type and build checks of a target project are still a TODO in `orchestrator/infrastructure/local_ports.py`.
+**Depends on:** none. **Status:** Implemented; `make selftest` and `make evals` have not been run since the move. Packages and rules: [architecture.md](architecture.md#package-layers). Linter, type and build checks of a target project are still a TODO in `infrastructure/local_ports.py`.
 
 **Spec:** §5 (item 5) and §6 require a linter, type check and build after green tests; import rules extend that. §2 puts stack profiles and an architect role out of v1.
 
 **Decided**
 - Scope is the factory's own architecture only. Developed projects make their own architecture decisions.
-- The factory uses DDD layers: domain, application, infrastructure.
+- The factory uses DDD layers: domain, application, infrastructure, as top-level folders in the repository root (`orchestrator/` keeps only the entry points).
 - No new factory role. Linters and rules (import rules, Ruff) check the architecture, all run by `make check`.
 
 - `import-linter` checks the layer imports (a new dev dependency; installing it needs approval).
@@ -167,7 +167,7 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 - Token use is logged per stage and provider.
 - No paid API call happens without the human's approval.
 
-**Depends on:** E2 (current restrictions are Claude CLI flags and would not carry over). **Status:** Not started. `orchestrator/infrastructure/llm/` holds only `ClaudeAgent`; only `FACTORY_MODEL` selects a Claude model.
+**Depends on:** E2 (current restrictions are Claude CLI flags and would not carry over). **Status:** Not started. `infrastructure/llm/` holds only `ClaudeAgent`; only `FACTORY_MODEL` selects a Claude model.
 
 **Spec:** conflicts with §2 (Codex and AI switching are v2) and §8 (official `claude -p` on a subscription; paid API only with approval). Also affects §7 (the approval counter is keyed on stage, prompt, model, effort, not provider), §9 and §13 (provider terms).
 

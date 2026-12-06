@@ -5,9 +5,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from orchestrator.infrastructure.llm import claude
-from orchestrator.infrastructure.llm.claude import ClaudeAgent
-from orchestrator.infrastructure.local_ports import REPO_ROOT, AgentError, parse_reply
+from infrastructure.llm import claude
+from infrastructure.llm.claude import ClaudeAgent
+from infrastructure.local_ports import REPO_ROOT, AgentError, parse_reply
 
 
 def reply(result, **extra):
@@ -49,7 +49,7 @@ def test_developer_launch_has_make_tests_server_and_developer_settings(launched,
     box = config["mcpServers"]["box"]
     assert list(config["mcpServers"]) == ["box"]
     assert box["command"] == sys.executable
-    assert box["args"] == ["-m", "orchestrator.make_tests_server"]
+    assert box["args"] == ["-P", "-m", "orchestrator.make_tests_server"]
     assert box["env"]["FACTORY_WORKSPACE"] == str(cwd)
     assert box["env"]["FACTORY_PROJECT"].endswith("project")
     assert box["env"]["FACTORY_RUNS_FILE"] == str(run_dir / "runs.json")

@@ -15,9 +15,9 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from orchestrator.infrastructure import logs
-from orchestrator.infrastructure.local_ports import make_tests as script
-from orchestrator.infrastructure.workspace import SKIP_DIRS, files, is_test_path
+from infrastructure import logs
+from infrastructure.local_ports import make_tests as script
+from infrastructure.workspace import SKIP_DIRS, files, is_test_path
 
 log = logging.getLogger("orchestrator.make_tests")  # not __name__: "__main__" under -m
 

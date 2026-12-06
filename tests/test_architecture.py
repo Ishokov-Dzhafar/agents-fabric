@@ -1,4 +1,4 @@
-"""Layer packages and the import rules (ADR 0001)."""
+"""The layers (top-level packages) and the import rules (ADR 0001)."""
 import shutil
 import subprocess
 import sys
@@ -6,22 +6,25 @@ from pathlib import Path
 
 import pytest
 
+from application import ports as application_ports
+from infrastructure import bootstrap, logs, paths, workspace
+from infrastructure import local_ports as ports
+from infrastructure.llm import context
 from orchestrator import __main__ as cli
-from orchestrator.application import ports as application_ports
-from orchestrator.infrastructure import bootstrap, logs, paths, workspace
-from orchestrator.infrastructure import local_ports as ports
-from orchestrator.infrastructure.llm import context
 
 REPO = Path(__file__).resolve().parent.parent
 
-def lint_copy(tmp_path, path=None, line=None):
-    """Run the import contracts on a copy of the package, with `line` appended to `path`."""
-    shutil.copytree(REPO / "orchestrator", tmp_path / "orchestrator",
-                    ignore=shutil.ignore_patterns("__pycache__"), dirs_exist_ok=True)
-    (tmp_path / "scripts").mkdir(parents=True)
+
+def lint_copy(tmp_path, path=None, line=""):
+    """Run the import contracts on a copy of the code, with `line` appended to `path`."""
+    for package in ("domain", "application", "infrastructure", "orchestrator"):
+        shutil.copytree(REPO / package, tmp_path / package,
+                        ignore=shutil.ignore_patterns("__pycache__"))
+    (tmp_path / "scripts").mkdir()
     shutil.copy(REPO / "scripts" / "import_contracts.py", tmp_path / "scripts")
     shutil.copy(REPO / "pyproject.toml", tmp_path)
     if path:
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         with open(tmp_path / path, "a") as module:
             module.write(f"\n{line}\n")
     return subprocess.run([Path(sys.executable).parent / "lint-imports", "--no-cache"],
@@ -37,6 +40,7 @@ STDLIB = "domain imports only the standard library and itself"
 DOMAIN_AI = "domain has no LangGraph, MCP or LLM SDKs"
 APPLICATION_AI = "application has no MCP or LLM SDKs"
 ENTRY = "layers do not import the entry points"
+CLOSED = "the repository root holds only the layers and the entry points"
 DIRECTION = "infrastructure, then application, then domain"
 
 
@@ -45,7 +49,7 @@ DIRECTION = "infrastructure, then application, then domain"
     ("domain", "def late():\n    import hypothesis", "hypothesis", [STDLIB]),
     ("domain", "from orchestrator import make_tests_server", "orchestrator.make_tests_server",
      [STDLIB, ENTRY]),
-    ("domain", "from orchestrator.application import agent", "orchestrator.application.agent",
+    ("domain", "from application import agent", "application.agent",
      [STDLIB]),
     ("domain", "import langgraph.graph", "langgraph", [STDLIB, DOMAIN_AI]),
     ("domain", "import mcp", "mcp", [STDLIB, DOMAIN_AI]),
@@ -54,29 +58,29 @@ DIRECTION = "infrastructure, then application, then domain"
     ("application", "import openai", "openai", [APPLICATION_AI]),
     ("application", "from orchestrator import make_tests_server",
      "orchestrator.make_tests_server", [ENTRY]),
-    ("application", "from orchestrator.infrastructure import logs",
-     "orchestrator.infrastructure.logs", [DIRECTION]),
-    ("domain", "import orchestrator.infrastructure.paths", "orchestrator.infrastructure.paths",
-     [STDLIB, DIRECTION]),
+    ("application", "from infrastructure import logs", "infrastructure.logs", [DIRECTION]),
+    ("domain", "import infrastructure.paths", "infrastructure.paths", [STDLIB, DIRECTION]),
     ("infrastructure", "from orchestrator import __main__", "orchestrator.__main__", [ENTRY]),
 ])
 def test_a_forbidden_import_fails_and_names_the_module_and_rule(tmp_path, layer, line, imported,
                                                                 rules):
-    result = lint_copy(tmp_path, f"orchestrator/{layer}/__init__.py", line)
+    result = lint_copy(tmp_path, f"{layer}/__init__.py", line)
     assert result.returncode != 0
-    assert imported in result.stdout and f"orchestrator.{layer}" in result.stdout
+    assert imported in result.stdout and f"{layer}" in result.stdout
     for rule in rules:
         assert f"{rule} BROKEN" in result.stdout
 
 
-@pytest.mark.parametrize("module", ["new.py", "new/__init__.py"])
-def test_a_module_outside_the_layers_and_exceptions_is_forbidden(tmp_path, module):
-    (tmp_path / "added" / "orchestrator" / module).parent.mkdir(parents=True)
-    (tmp_path / "added" / "orchestrator" / module).write_text("")
-    result = lint_copy(tmp_path / "added")
+@pytest.mark.parametrize("path,name", [
+    ("newlayer/__init__.py", "newlayer"), ("newmodule.py", "newmodule"),
+    ("orchestrator/new.py", "orchestrator/new"),
+    ("orchestrator/new/__init__.py", "orchestrator/new"),
+])
+def test_a_package_outside_the_layers_and_entry_points_is_forbidden(tmp_path, path, name):
+    result = lint_copy(tmp_path, path)
     assert result.returncode != 0
-    assert f"{DIRECTION} BROKEN" in result.stdout
-    assert "- orchestrator.new" in result.stdout
+    assert f"{CLOSED} BROKEN" in result.stdout
+    assert f"- {name}" in result.stdout
 
 
 def ruff(path, source):
@@ -89,21 +93,20 @@ def ruff(path, source):
 @pytest.mark.parametrize("source", ["import importlib\n", "import importlib.util\n",
                                     "from importlib import import_module\n"])
 def test_inner_layers_may_not_import_importlib(layer, source):
-    result = ruff(f"orchestrator/{layer}/new.py", source)
+    result = ruff(f"{layer}/new.py", source)
     assert result.returncode == 1 and "TID251" in result.stdout, result.stdout
-    assert f"orchestrator/{layer}/new.py" in result.stdout
+    assert f"{layer}/new.py" in result.stdout
 
 
-@pytest.mark.parametrize("path", ["orchestrator/make_tests_server.py",
-                                  "orchestrator/infrastructure/new.py", "scripts/new.py",
-                                  "tests/new.py"])
+@pytest.mark.parametrize("path", ["orchestrator/make_tests_server.py", "infrastructure/new.py",
+                                  "scripts/new.py", "tests/new.py"])
 def test_importlib_is_allowed_outside_the_inner_layers(path):
     result = ruff(path, "import importlib\n\nprint(importlib)\n")
     assert result.returncode == 0, result.stdout
 
 
 def test_ports_is_declared_in_application():
-    assert application_ports.Ports.__module__ == "orchestrator.application.ports"
+    assert application_ports.Ports.__module__ == "application.ports"
     assert ports.Ports is application_ports.Ports
 
 

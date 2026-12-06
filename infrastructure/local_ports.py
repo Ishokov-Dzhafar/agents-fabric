@@ -12,16 +12,16 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from orchestrator.application.agent import AgentError as AgentError
-from orchestrator.application.agent import AgentPort
-from orchestrator.application.agent import AgentResult as AgentResult
-from orchestrator.application.ports import Ports as Ports
-from orchestrator.domain.path_rules import is_test_path
-from orchestrator.infrastructure import logs, workspace
-from orchestrator.infrastructure.llm.claude import ClaudeAgent
-from orchestrator.infrastructure.llm.claude import parse_reply as parse_reply
-from orchestrator.infrastructure.paths import REPO_ROOT
-from orchestrator.infrastructure.process import run
+from application.agent import AgentError as AgentError
+from application.agent import AgentPort
+from application.agent import AgentResult as AgentResult
+from application.ports import Ports as Ports
+from domain.path_rules import is_test_path
+from infrastructure import logs, workspace
+from infrastructure.llm.claude import ClaudeAgent
+from infrastructure.llm.claude import parse_reply as parse_reply
+from infrastructure.paths import REPO_ROOT
+from infrastructure.process import run
 
 MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
 # Reuse make_tests' copy ignores, venv lookup and timeout instead of duplicating them.

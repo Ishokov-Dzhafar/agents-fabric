@@ -17,7 +17,7 @@ test:
 
 # application/graph.py only: line and branch coverage must stay complete. Runs the whole test suite.
 cov:
-	$(BIN)/pytest --cov=orchestrator.application.graph --cov-branch --cov-report=term-missing \
+	$(BIN)/pytest --cov=application.graph --cov-branch --cov-report=term-missing \
 		--cov-fail-under=100
 
 check: lint cov

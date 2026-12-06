@@ -14,11 +14,11 @@ Accepted
 
 ## Decision
 
-Слои внутри `orchestrator/`. Это целевая структура: код переносится по слоям.
+Слои — пакеты верхнего уровня в корне репозитория: `domain/`, `application/`, `infrastructure/` (решение человека при реализации E1). В `orchestrator/` остаются только точки входа.
 
 - `domain` — только stdlib и свои чистые модули (формат и проверка ответов ролей). Об AI не знает.
 - `application` — граф LangGraph, порты и их типы. Зависит от `domain`.
-- `infrastructure` — адаптеры LLM, git, `gh`, тестов, MCP-сервер, SQLite, CLI и сборка зависимостей. Зависит от обоих слоёв; `__main__.py` остаётся точкой входа в корне пакета.
+- `infrastructure` — адаптеры LLM, git, `gh`, тестов, MCP-сервер, SQLite, CLI и сборка зависимостей. Зависит от обоих слоёв. `orchestrator/__main__.py` и `orchestrator/make_tests_server.py` — точки входа вне слоёв: `python -m orchestrator` и `-m orchestrator.make_tests_server` не меняются.
 `scripts/` и `.claude/hooks/` слоям не следуют.
 
 Контракт AI объявлен в `application`, агрегатный `Ports` включает его:
@@ -34,10 +34,10 @@ class AgentPort(Protocol):
 - **Feature (будущее):** провайдеры по API, возможно для коммерческого использования.
 - Новый провайдер — новый адаптер в `infrastructure`, без правок `domain` и графа, если он выполняет весь контракт.
 - Новый порт появляется вместе со сценарием, которому не подходит `run_agent` (поиск для RAG, отдельное ревью PR), и называется по задаче, а не по провайдеру.
-- Правила тестовых и защищённых путей определены в `orchestrator/domain/path_rules.py` (решение человека при реализации E1). Hook `.claude/hooks/developer_guard.py` загружает этот файл по пути, без импорта пакета, и при любой ошибке загрузки или проверки вызова отказывает (код 2). Сам файл правил и то, что `import` взял бы вместо него (`path_rules/`, `path_rules*.so`), Разработчику изменять запрещено; `application` и `infrastructure` импортируют его обычным импортом.
+- Правила тестовых и защищённых путей определены в `domain/path_rules.py` (решение человека при реализации E1). Hook `.claude/hooks/developer_guard.py` загружает этот файл по пути, без импорта пакета, и при любой ошибке загрузки или проверки вызова отказывает (код 2). Сам файл правил и то, что `import` взял бы вместо него (`path_rules/`, `path_rules*.so`), Разработчику изменять запрещено; `application` и `infrastructure` импортируют его обычным импортом.
 
 Проверка в `make check`:
-- `import-linter` (с `include_external_packages`) проверяет направления зависимостей слоёв, запрещает им импорт ещё не перенесённых модулей, а также LangGraph, MCP и LLM SDK в `domain`, MCP и LLM SDK в `application`. Временные исключения перечисляются явно.
+- `import-linter` (с `include_external_packages`) проверяет направления зависимостей слоёв, запрещает им импорт точек входа (`orchestrator`), а также LangGraph, MCP и LLM SDK в `domain`, MCP и LLM SDK в `application`. Свой контракт `closed_packages` не даёт добавить в корень пакет вне слоёв и точек входа.
 - Динамический импорт `import-linter` не видит, поэтому Ruff (`TID251`) запрещает `importlib` в `domain` и `application`.
 
 ## Consequences

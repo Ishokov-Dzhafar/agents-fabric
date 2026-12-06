@@ -5,9 +5,9 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from orchestrator.application.graph import build_graph
-from orchestrator.domain.replies import ReplyError
-from orchestrator.infrastructure.local_ports import AgentResult
+from application.graph import build_graph
+from domain.replies import ReplyError
+from infrastructure.local_ports import AgentResult
 
 TASK = {"id": "001", "path": "tasks/001-shorten.md", "blocked_by": []}
 SPEC = "docs/factory/short/spec.md"

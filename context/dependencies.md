@@ -59,7 +59,7 @@ The project requires Python 3.12 or newer. Dependencies use lower bounds and hav
 
 ## Extraction artifacts and limitations
 
-`make context-refresh` generates local `.context_cache/ast_manifest.json`, `.context_cache/dependency_graph.json` and `.context_cache/symbol_graph.json`. These artifacts are ignored by Git. The tracked `context/signatures.md` covers production modules under `orchestrator/` and `scripts/`, plus `.claude/hooks/developer_guard.py`.
+`make context-refresh` generates local `.context_cache/ast_manifest.json`, `.context_cache/dependency_graph.json` and `.context_cache/symbol_graph.json`. These artifacts are ignored by Git. The tracked `context/signatures.md` covers production modules under `domain/`, `application/`, `infrastructure/`, `orchestrator/` and `scripts/`, plus `.claude/hooks/developer_guard.py`.
 
 Import matching and caller counts are heuristic. Module-name substrings can create false edges, graph degree can label entrypoints incorrectly, and dynamic or function-local imports can be omitted. Review generated relationships against source. The source-verified boundaries above guide interpretation.
 

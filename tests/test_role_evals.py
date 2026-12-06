@@ -9,8 +9,8 @@ import pytest
 from fake_agent import FakeAgent
 from test_orchestrator_graph import FakePorts, asks, reply, run
 
-from orchestrator.domain import replies
-from orchestrator.infrastructure.local_ports import AgentError, LocalPorts
+from domain import replies
+from infrastructure.local_ports import AgentError, LocalPorts
 
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("role_evals", ROOT / "scripts" / "role_evals.py")

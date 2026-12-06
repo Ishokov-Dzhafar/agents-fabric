@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from orchestrator.domain import path_rules
-from orchestrator.infrastructure import workspace
+from domain import path_rules
+from infrastructure import workspace
 
 HOOK = Path(__file__).resolve().parent.parent / ".claude" / "hooks" / "developer_guard.py"
 spec = importlib.util.spec_from_file_location("developer_guard", HOOK)
@@ -528,7 +528,7 @@ def test_git_lookalikes_readable(tmp_path, name):
 
 
 def test_path_rules_have_one_definition():
-    rules = HOOK.parents[2] / "orchestrator" / "domain" / "path_rules.py"
+    rules = HOOK.parents[2] / "domain" / "path_rules.py"
     for function in (guard.is_test_path, guard.is_protected):
         assert Path(function.__code__.co_filename).resolve() == rules
     assert workspace.is_test_path is path_rules.is_test_path
@@ -541,8 +541,8 @@ def test_main_denies_with_exit_2_when_the_path_rules_do_not_load(tmp_path, rules
     hook.parent.mkdir(parents=True)
     shutil.copy(HOOK, hook)
     if rules is not None:
-        (tmp_path / "orchestrator" / "domain").mkdir(parents=True)
-        (tmp_path / "orchestrator" / "domain" / "path_rules.py").write_text(rules)
+        (tmp_path / "domain").mkdir()
+        (tmp_path / "domain" / "path_rules.py").write_text(rules)
     result = subprocess.run([sys.executable, str(hook)], capture_output=True, text=True,
                             input=json.dumps(read(tmp_path / "app.py")))
     assert result.returncode == 2
@@ -550,15 +550,15 @@ def test_main_denies_with_exit_2_when_the_path_rules_do_not_load(tmp_path, rules
 
 
 @pytest.mark.parametrize("tool", ["Edit", "Write"])
-@pytest.mark.parametrize("name", ["orchestrator/domain/path_rules.py",
-                                  "Orchestrator/DOMAIN/Path_Rules.py"])
+@pytest.mark.parametrize("name", ["domain/path_rules.py",
+                                  "DOMAIN/Path_Rules.py"])
 def test_the_path_rules_file_is_write_protected(tmp_path, tool, name):
     assert path_check(tool, tmp_path / name, tmp_path)
     assert path_check("Read", tmp_path / name, tmp_path) is None
 
 
-@pytest.mark.parametrize("name", ["path_rules.py", "app/path_rules.py", "domain/path_rules.py",
-                                  "src/orchestrator/domain/path_rules.py"])
+@pytest.mark.parametrize("name", ["path_rules.py", "app/path_rules.py",
+                                  "orchestrator/domain/path_rules.py", "src/domain/path_rules.py"])
 def test_other_path_rules_files_stay_writable(tmp_path, name):
     assert path_check("Write", tmp_path / name, tmp_path) is None
 
@@ -582,9 +582,9 @@ def test_main_denies_with_exit_2_when_the_check_fails(tmp_path, payload):
 
 
 @pytest.mark.parametrize("name", [
-    "orchestrator/domain/path_rules/__init__.py", "orchestrator/domain/path_rules/__init__.pyc",
-    "Orchestrator/Domain/PATH_RULES/sub/x.py", "orchestrator/domain/path_rules.so",
-    *("orchestrator/domain/path_rules" + suffix
+    "domain/path_rules/__init__.py", "domain/path_rules/__init__.pyc",
+    "Domain/PATH_RULES/sub/x.py", "domain/path_rules.so",
+    *("domain/path_rules" + suffix
       for suffix in importlib.machinery.EXTENSION_SUFFIXES),
 ])
 def test_files_that_would_shadow_the_path_rules_are_write_protected(tmp_path, name):
@@ -593,9 +593,9 @@ def test_files_that_would_shadow_the_path_rules_are_write_protected(tmp_path, na
 
 
 @pytest.mark.parametrize("name", [
-    "orchestrator/__init__.py", "orchestrator/domain/__init__.py",
-    "orchestrator/domain/path_rules.pyi", "orchestrator/domain/path_rules_extra.py",
-    "orchestrator/domain/path_rules_extra/__init__.py", "app/path_rules/__init__.py",
+    "orchestrator/__init__.py", "domain/__init__.py", "orchestrator/domain/path_rules/__init__.py",
+    "domain/path_rules.pyi", "domain/path_rules_extra.py",
+    "domain/path_rules_extra/__init__.py", "app/path_rules/__init__.py",
 ])
 def test_neighbours_of_the_path_rules_stay_writable(tmp_path, name):
     assert path_check("Write", tmp_path / name, tmp_path) is None

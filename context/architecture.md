@@ -29,16 +29,16 @@ graph TD
 
 - [Package layers](../docs/architecture.md#package-layers) records the packages and the import rules.
 - [CLI](../orchestrator/__main__.py) validates command shapes, selects a thread, opens checkpoints, streams stage events and prints JSON status. `resume` supplies a gate reply (after a failed gate step it first forks the checkpoint, so LangGraph does not replay the old reply). `retry` reruns a failed pending node. `status` of an unknown thread exits 2 with `thread <id>: not found`.
-- [Graph](../orchestrator/application/graph.py) fixes stage order, declares state requirements, routes retries and escalations, and keeps agent execution separate from interrupt gates.
-- [State](../orchestrator/application/state.py) stores project and feature identity, task dependencies, current branch, checked paths, committed sources, reports, mutation score, attempts, usage and terminal status.
-- [Ports](../orchestrator/application/ports.py) defines the side-effect boundary. [`LocalPorts`](../orchestrator/infrastructure/local_ports.py) launches agents, verifies project files, runs tests and mutation checks, manages branches and commits, pushes and opens PRs.
-- [LLM](../orchestrator/infrastructure/llm/README.md) owns Claude CLI launches, MCP and permission file preparation, response decoding and prompt assembly. `LocalPorts` takes an `AgentPort` in its constructor, `ClaudeAgent` by default.
-- [Application](../orchestrator/application/agent.py) declares the AI-call port `AgentPort` with `AgentResult` and `AgentError`. It imports only the standard library. `Ports` includes `AgentPort`.
-- [Processes](../orchestrator/infrastructure/process.py) provides logged subprocess execution shared by LLM and host adapters.
-- [Workspace](../orchestrator/infrastructure/workspace.py) copies a project without tests or Git metadata for the Developer and applies permitted changes back. It re-exports the prompt helpers from `infrastructure/llm/context.py` for existing callers. Its path predicates come from [path rules](../orchestrator/domain/path_rules.py), which the [Developer guard](../.claude/hooks/developer_guard.py) loads by file path.
-- [Replies](../orchestrator/domain/replies.py) defines exact JSON keys for each role/stage and validates types, task paths and verdict consistency.
+- [Graph](../application/graph.py) fixes stage order, declares state requirements, routes retries and escalations, and keeps agent execution separate from interrupt gates.
+- [State](../application/state.py) stores project and feature identity, task dependencies, current branch, checked paths, committed sources, reports, mutation score, attempts, usage and terminal status.
+- [Ports](../application/ports.py) defines the side-effect boundary. [`LocalPorts`](../infrastructure/local_ports.py) launches agents, verifies project files, runs tests and mutation checks, manages branches and commits, pushes and opens PRs.
+- [LLM](../infrastructure/llm/README.md) owns Claude CLI launches, MCP and permission file preparation, response decoding and prompt assembly. `LocalPorts` takes an `AgentPort` in its constructor, `ClaudeAgent` by default.
+- [Application](../application/agent.py) declares the AI-call port `AgentPort` with `AgentResult` and `AgentError`. It imports only the standard library. `Ports` includes `AgentPort`.
+- [Processes](../infrastructure/process.py) provides logged subprocess execution shared by LLM and host adapters.
+- [Workspace](../infrastructure/workspace.py) copies a project without tests or Git metadata for the Developer and applies permitted changes back. It re-exports the prompt helpers from `infrastructure/llm/context.py` for existing callers. Its path predicates come from [path rules](../domain/path_rules.py), which the [Developer guard](../.claude/hooks/developer_guard.py) loads by file path.
+- [Replies](../domain/replies.py) defines exact JSON keys for each role/stage and validates types, task paths and verdict consistency.
 - [MCP test server](../orchestrator/make_tests_server.py) exposes a parameterless `make_tests` tool. It combines Developer code with hidden project tests in a temporary copy and returns a bounded report.
-- [Logging](../orchestrator/infrastructure/logs.py) writes thread-correlated debug and error logs. Logging failures warn without replacing the original operation outcome.
+- [Logging](../infrastructure/logs.py) writes thread-correlated debug and error logs. Logging failures warn without replacing the original operation outcome.
 
 ## Lifecycle
 

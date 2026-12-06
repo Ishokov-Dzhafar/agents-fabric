@@ -4,7 +4,7 @@ import os
 import re
 from pathlib import Path
 
-from orchestrator.infrastructure.paths import REPO_ROOT
+from infrastructure.paths import REPO_ROOT
 
 DIFF_LIMIT = 100_000  # characters of the Reviewer's diff that go into its context
 # Stages that write task files. The template is outside their workspace, so it goes in context.

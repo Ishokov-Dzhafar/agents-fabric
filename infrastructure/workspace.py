@@ -4,13 +4,13 @@ import os
 import shutil
 from pathlib import Path
 
-from orchestrator.domain.path_rules import is_protected as is_protected
-from orchestrator.domain.path_rules import is_test_path as is_test_path
-from orchestrator.infrastructure.llm.context import DIFF_LIMIT as DIFF_LIMIT
-from orchestrator.infrastructure.llm.context import build_context as build_context
-from orchestrator.infrastructure.llm.context import diff_block as diff_block
-from orchestrator.infrastructure.llm.context import load_context as load_context
-from orchestrator.infrastructure.paths import REPO_ROOT as REPO_ROOT
+from domain.path_rules import is_protected as is_protected
+from domain.path_rules import is_test_path as is_test_path
+from infrastructure.llm.context import DIFF_LIMIT as DIFF_LIMIT
+from infrastructure.llm.context import build_context as build_context
+from infrastructure.llm.context import diff_block as diff_block
+from infrastructure.llm.context import load_context as load_context
+from infrastructure.paths import REPO_ROOT as REPO_ROOT
 
 SKIP_DIRS = {".git", "venv", ".venv", "node_modules"}
 # Folders the PO and Reviewer check doesn't look into: environments and tool caches.

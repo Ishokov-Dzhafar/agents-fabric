@@ -158,6 +158,8 @@ def make_tests_reports(events):
     for text in tool_results(events):
         try:
             data = json.loads(text)
+            if isinstance(data, dict) and isinstance(data.get("result"), str):
+                data = json.loads(data["result"])  # the MCP tool result wraps the report
         except ValueError:
             continue
         if isinstance(data, dict) and "runs_left" in data:
@@ -229,8 +231,8 @@ def build_sandbox(root):
 
 
 def main():
-    from orchestrator.infrastructure import workspace
-    from orchestrator.infrastructure.llm.claude import ClaudeAgent
+    from infrastructure import workspace
+    from infrastructure.llm.claude import ClaudeAgent
 
     os.environ["FACTORY_MODEL"] = os.environ.get("FACTORY_SELFTEST_MODEL", "haiku")
     root = Path(tempfile.mkdtemp(prefix="step0-"))

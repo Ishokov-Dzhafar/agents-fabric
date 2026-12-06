@@ -10,12 +10,12 @@ import pytest
 from test_orchestrator_graph import FakePorts, asks
 from test_orchestrator_mutation import TASK, FakeMutmut, make_project, stats
 
+from domain.replies import ReplyError
+from infrastructure import local_ports as ports
+from infrastructure import logs
+from infrastructure.local_ports import AgentError, LocalPorts
+from infrastructure.workspace import REPO_ROOT
 from orchestrator.__main__ import main
-from orchestrator.domain.replies import ReplyError
-from orchestrator.infrastructure import local_ports as ports
-from orchestrator.infrastructure import logs
-from orchestrator.infrastructure.local_ports import AgentError, LocalPorts
-from orchestrator.infrastructure.workspace import REPO_ROOT
 
 
 @pytest.fixture(autouse=True)

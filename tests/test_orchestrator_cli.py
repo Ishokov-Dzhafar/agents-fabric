@@ -4,8 +4,8 @@ import sqlite3
 import pytest
 from test_orchestrator_graph import FakePorts, asks
 
+from infrastructure.llm.claude import ClaudeAgent
 from orchestrator.__main__ import USAGE, main
-from orchestrator.infrastructure.llm.claude import ClaudeAgent
 
 
 def call(capsys, *argv, ports):

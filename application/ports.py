@@ -1,7 +1,7 @@
 """The aggregated port: the graph talks to the world only through Ports."""
 from typing import Protocol
 
-from orchestrator.application.agent import AgentPort
+from application.agent import AgentPort
 
 
 class Ports(AgentPort, Protocol):

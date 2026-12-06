@@ -1,7 +1,7 @@
 """An AgentPort for tests: no `claude` calls."""
 from pathlib import Path
 
-from orchestrator.application.agent import AgentResult
+from application.agent import AgentResult
 
 
 class FakeAgent:

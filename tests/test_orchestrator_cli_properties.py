@@ -8,8 +8,8 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from infrastructure import bootstrap
 from orchestrator import __main__ as cli
-from orchestrator.infrastructure import bootstrap
 
 # The grammar, restated from USAGE and design §12 on purpose: not read from the code under test.
 COMMANDS = ["start", "resume", "retry", "status"]

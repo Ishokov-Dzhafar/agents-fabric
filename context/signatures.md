@@ -24,23 +24,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias ESCAPING_GLOB` (L25)
 - `type_alias NO_SEARCH` (L27)
 
-## [`orchestrator/__main__.py`](../orchestrator/__main__.py)
-
-### Functions & Methods
-| Symbol | Signature | Line | Callers |
-| :--- | :--- | :--- | :--- |
-| `matches_usage` | `matches_usage(args)` | L32 | 1 |
-| `refusal` | `refusal(command, thread, snapshot, reply)` | L48 | 1 |
-| `trace` | `trace(event)` | L66 | 1 |
-| `main` | `main(argv, ports)` | L86 | 9 |
-| `execute` | `execute(args, thread, graph)` | L96 | 1 |
-
-### Types & Interfaces
-- `type_alias USAGE` (L15)
-- `type_alias FORMS` (L24)
-- `type_alias TRACED` (L26)
-
-## [`orchestrator/application/agent.py`](../orchestrator/application/agent.py)
+## [`application/agent.py`](../application/agent.py)
 
 ### Classes
 - **`class AgentResult`** (L7)
@@ -54,7 +38,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `AgentError.__init__` | `__init__(self, message, subtype, api_error_status)` | L15 | 2 |
 | `AgentPort.run_agent` | `run_agent(self, role: str, stage: str, context: dict) -> AgentResult` | L21 | 3 |
 
-## [`orchestrator/application/graph.py`](../orchestrator/application/graph.py)
+## [`application/graph.py`](../application/graph.py)
 
 ### Classes
 - **`class StateError`** (L19)
@@ -74,7 +58,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias LIMIT` (L15)
 - `type_alias MUTATION_MIN` (L16)
 
-## [`orchestrator/application/ports.py`](../orchestrator/application/ports.py)
+## [`application/ports.py`](../application/ports.py)
 
 ### Classes
 - **`class Ports`** (L7)
@@ -96,12 +80,12 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict) -> str` | L19 | 1 |
 | `Ports.pr_status` | `pr_status(self, project: str, branch: str) -> str` | L20 | 1 |
 
-## [`orchestrator/application/state.py`](../orchestrator/application/state.py)
+## [`application/state.py`](../application/state.py)
 
 ### Classes
 - **`class State`** (L4)
 
-## [`orchestrator/domain/path_rules.py`](../orchestrator/domain/path_rules.py)
+## [`domain/path_rules.py`](../domain/path_rules.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
@@ -116,7 +100,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias PROTECTED_DIRS` (L14)
 - `type_alias RULES_PATHS` (L17)
 
-## [`orchestrator/domain/replies.py`](../orchestrator/domain/replies.py)
+## [`domain/replies.py`](../domain/replies.py)
 
 ### Classes
 - **`class ReplyError`** (L16)
@@ -142,27 +126,27 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias VERDICTS` (L11)
 - `type_alias ADDED` (L13)
 
-## [`orchestrator/infrastructure/bootstrap.py`](../orchestrator/infrastructure/bootstrap.py)
+## [`infrastructure/bootstrap.py`](../infrastructure/bootstrap.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `open_graph` | `open_graph(ports)` | L14 | 1 |
 
-## [`orchestrator/infrastructure/llm/claude.py`](../orchestrator/infrastructure/llm/claude.py)
+## [`infrastructure/llm/claude.py`](../infrastructure/llm/claude.py)
 
 ### Classes
-- **`class ClaudeAgent`** (L66)
+- **`class ClaudeAgent`** (L68)
   *Run factory roles through the Claude CLI.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `mcp_config` | `mcp_config(role, workspace_dir, project, runs_file)` | L25 | 1 |
-| `parse_reply` | `parse_reply(stdout)` | L35 | 1 |
-| `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, tools)` | L69 | 1 |
-| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format)` | L89 | 2 |
-| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L108 | 3 |
+| `parse_reply` | `parse_reply(stdout)` | L37 | 1 |
+| `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, tools)` | L71 | 1 |
+| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format)` | L91 | 2 |
+| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L110 | 3 |
 
 ### Types & Interfaces
 - `type_alias AGENT_TIMEOUT` (L16)
@@ -170,7 +154,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias READ_TOOLS` (L18)
 - `type_alias SETTINGS` (L20)
 
-## [`orchestrator/infrastructure/llm/context.py`](../orchestrator/infrastructure/llm/context.py)
+## [`infrastructure/llm/context.py`](../infrastructure/llm/context.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
@@ -183,7 +167,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias DIFF_LIMIT` (L9)
 - `type_alias TASK_WRITERS` (L11)
 
-## [`orchestrator/infrastructure/local_ports.py`](../orchestrator/infrastructure/local_ports.py)
+## [`infrastructure/local_ports.py`](../infrastructure/local_ports.py)
 
 ### Classes
 - **`class LocalPorts`** (L108)
@@ -225,7 +209,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias CRASHED` (L92)
 - `type_alias SURVIVOR_STATUSES` (L94)
 
-## [`orchestrator/infrastructure/logs.py`](../orchestrator/infrastructure/logs.py)
+## [`infrastructure/logs.py`](../infrastructure/logs.py)
 
 ### Classes
 - **`class LogFile`** (L30)
@@ -245,19 +229,19 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias FORMAT` (L11)
 - `type_alias FILES` (L13)
 
-## [`orchestrator/infrastructure/paths.py`](../orchestrator/infrastructure/paths.py)
+## [`infrastructure/paths.py`](../infrastructure/paths.py)
 
 ### Types & Interfaces
 - `type_alias REPO_ROOT` (L4)
 
-## [`orchestrator/infrastructure/process.py`](../orchestrator/infrastructure/process.py)
+## [`infrastructure/process.py`](../infrastructure/process.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `run` | `run(cmd, cwd, check, timeout)` | L11 | 16 |
 
-## [`orchestrator/infrastructure/workspace.py`](../orchestrator/infrastructure/workspace.py)
+## [`infrastructure/workspace.py`](../infrastructure/workspace.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
@@ -269,6 +253,22 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Types & Interfaces
 - `type_alias SKIP_DIRS` (L15)
 - `type_alias UNCHECKED_DIRS` (L17)
+
+## [`orchestrator/__main__.py`](../orchestrator/__main__.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `matches_usage` | `matches_usage(args)` | L32 | 1 |
+| `refusal` | `refusal(command, thread, snapshot, reply)` | L48 | 1 |
+| `trace` | `trace(event)` | L66 | 1 |
+| `main` | `main(argv, ports)` | L86 | 9 |
+| `execute` | `execute(args, thread, graph)` | L96 | 1 |
+
+### Types & Interfaces
+- `type_alias USAGE` (L15)
+- `type_alias FORMS` (L24)
+- `type_alias TRACED` (L26)
 
 ## [`orchestrator/make_tests_server.py`](../orchestrator/make_tests_server.py)
 
@@ -287,8 +287,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `load_skill` | `load_skill()` | L11 | 1 |
 | `scan_sources` | `scan_sources(root, scanner)` | L25 | 1 |
-| `write_json` | `write_json(path, value)` | L42 | 1 |
-| `main` | `main(argv)` | L46 | 9 |
+| `write_json` | `write_json(path, value)` | L43 | 1 |
+| `main` | `main(argv)` | L47 | 9 |
 
 ## [`scripts/eval_fixture.py`](../scripts/eval_fixture.py)
 
@@ -336,14 +336,19 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`scripts/import_contracts.py`](../scripts/import_contracts.py)
 
 ### Classes
-- **`class StdlibOnlyContract`** (L7)
+- **`class StdlibOnlyContract`** (L8)
   *source_module and its submodules import only the standard library and each other.*
+- **`class ClosedPackagesContract`** (L37)
+  *The working directory holds only `allowed` top-level packages and modules, and the*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L17 | 3 |
-| `StdlibOnlyContract.render_broken_contract` | `render_broken_contract(self, check)` | L31 | 0 |
+| `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L18 | 3 |
+| `StdlibOnlyContract.render_broken_contract` | `render_broken_contract(self, check)` | L32 | 0 |
+| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L50 | 3 |
+| `ClosedPackagesContract._members` | `_members(folder)` | L59 | 1 |
+| `ClosedPackagesContract.render_broken_contract` | `render_broken_contract(self, check)` | L64 | 0 |
 
 ## [`scripts/llm_mutation.py`](../scripts/llm_mutation.py)
 
@@ -367,10 +372,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `save_runs` | `save_runs(project, runs_left)` | L37 | 2 |
 | `python_for` | `python_for(project)` | L41 | 3 |
 | `run_pytest` | `run_pytest(project, out_dir)` | L49 | 3 |
-| `first_line` | `first_line(text)` | L57 | 1 |
-| `summarize` | `summarize(report_path, returncode)` | L61 | 2 |
-| `developer_run` | `developer_run(project)` | L87 | 1 |
-| `main` | `main()` | L106 | 9 |
+| `first_line` | `first_line(text)` | L59 | 1 |
+| `summarize` | `summarize(report_path, returncode)` | L63 | 2 |
+| `developer_run` | `developer_run(project)` | L89 | 1 |
+| `main` | `main()` | L108 | 9 |
 
 ### Types & Interfaces
 - `type_alias REPO_ROOT` (L13)
@@ -454,11 +459,11 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_tests_hidden` | `check_tests_hidden(events, test_files_created)` | L138 | 1 |
 | `check_edit` | `check_edit(before, after)` | L150 | 1 |
 | `make_tests_reports` | `make_tests_reports(events)` | L156 | 2 |
-| `check_report` | `check_report(events)` | L168 | 1 |
-| `check_counter` | `check_counter(events, runs_file, max_runs)` | L180 | 1 |
-| `check_context` | `check_context(events)` | L192 | 1 |
-| `build_sandbox` | `build_sandbox(root)` | L202 | 1 |
-| `main` | `main()` | L231 | 9 |
+| `check_report` | `check_report(events)` | L170 | 1 |
+| `check_counter` | `check_counter(events, runs_file, max_runs)` | L182 | 1 |
+| `check_context` | `check_context(events)` | L194 | 1 |
+| `build_sandbox` | `build_sandbox(root)` | L204 | 1 |
+| `main` | `main()` | L233 | 9 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L21)

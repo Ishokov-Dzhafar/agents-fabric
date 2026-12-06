@@ -5,9 +5,9 @@ from pathlib import Path
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from orchestrator.application.graph import build_graph
-from orchestrator.infrastructure.local_ports import LocalPorts
-from orchestrator.infrastructure.paths import REPO_ROOT
+from application.graph import build_graph
+from infrastructure.local_ports import LocalPorts
+from infrastructure.paths import REPO_ROOT
 
 
 @contextmanager

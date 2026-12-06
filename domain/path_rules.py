@@ -14,7 +14,7 @@ PROTECTED_FILES = {"pyproject.toml", "setup.cfg", "agents.md", "claude.md", ".mc
 PROTECTED_DIRS = {".git", ".github", ".claude"}
 # These rules, for a Developer working on the factory itself, from the root only: the file, and
 # what `import` would take instead of it (a package folder or an extension module).
-RULES_PATHS = re.compile(re.escape(os.path.join("orchestrator", "domain", "path_rules"))
+RULES_PATHS = re.compile(re.escape(os.path.join("domain", "path_rules"))
                          + rf"(\.py|{re.escape(os.sep)}.*|(\.[^.]+)?\.so)", re.DOTALL)
 
 

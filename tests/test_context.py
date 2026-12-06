@@ -14,6 +14,8 @@ def project(tmp_path):
     root = tmp_path / "project"
     (root / "orchestrator").mkdir(parents=True)
     (root / "orchestrator/main.py").write_text("def run(value):\n    return value\n")
+    (root / "domain").mkdir()
+    (root / "domain/rules.py").write_text("def rule(path):\n    return path\n")
     (root / "scripts").mkdir()
     (root / "scripts/tool.py").write_text("def tool():\n    return 1\n")
     (root / ".claude/hooks").mkdir(parents=True)
@@ -78,6 +80,7 @@ def test_refresh_generates_portable_production_context(project, skill, tmp_path)
     assert result.returncode == 0, result.stdout + result.stderr
     signatures = (project / "context/signatures.md").read_text()
     assert "orchestrator/main.py" in signatures
+    assert "domain/rules.py" in signatures
     assert "scripts/tool.py" in signatures
     assert ".claude/hooks/developer_guard.py" in signatures
     assert "tests/test_main.py" not in signatures

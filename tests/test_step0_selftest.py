@@ -196,3 +196,26 @@ def test_main_reports_each_check_and_returns_failure_for_any_failed_check(
         assert line.startswith(f"{verdict}  {number} ")
     assert lines[-1] == f"{9 - len(failed_checks)}/9 checks passed"
     assert not calls[0].parent.exists()
+
+
+def test_make_tests_reports_unwrap_the_result_string_of_the_mcp_tool(tmp_path):
+    report = json.loads(GOOD)
+    wrapped = json.dumps({"result": GOOD})
+    assert step0.make_tests_reports(stream(results=[GOOD])) == [report]
+    assert step0.make_tests_reports(stream(results=[wrapped])) == [report]
+    assert step0.check_report(stream(results=[wrapped]))[0]
+    runs = tmp_path / "runs.json"
+    runs.write_text(json.dumps({"runs_left": 4}))
+    assert step0.check_counter(stream(uses=[(step0.MAKE_TESTS, {})], results=[wrapped]),
+                               runs, 5)[0]
+
+
+@pytest.mark.parametrize("text", [
+    json.dumps({"result": json.dumps({"passed": 0, "failed": 1, "failures": []})}),
+    json.dumps({"result": "not json"}),
+    json.dumps({"result": {"runs_left": 4}}),
+    json.dumps({"result": 5}),
+    json.dumps({"other": GOOD}),
+])
+def test_make_tests_reports_ignore_what_is_not_a_report(text):
+    assert step0.make_tests_reports(stream(results=[text])) == []

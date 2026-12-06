@@ -7,11 +7,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from orchestrator.domain import path_rules
-from orchestrator.infrastructure import local_ports as ports
-from orchestrator.infrastructure import workspace
-from orchestrator.infrastructure.llm.claude import ClaudeAgent
-from orchestrator.infrastructure.local_ports import LocalPorts, parse_porcelain
+from domain import path_rules
+from infrastructure import local_ports as ports
+from infrastructure import workspace
+from infrastructure.llm.claude import ClaudeAgent
+from infrastructure.local_ports import LocalPorts, parse_porcelain
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -519,7 +519,7 @@ def test_open_pr_refuses_a_finished_pr_without_pushing(tmp_path, monkeypatch, st
 @pytest.mark.parametrize("change", ["edit", "delete"])
 def test_copy_back_rejects_changes_of_the_path_rules(tmp_path, change):
     project, ws = tmp_path / "project", tmp_path / "ws"
-    rules = Path("orchestrator") / "domain" / "path_rules.py"
+    rules = Path("domain") / "path_rules.py"
     (project / rules).parent.mkdir(parents=True)
     (project / rules).write_text("rules\n")
     before = workspace.copy_out(project, ws)

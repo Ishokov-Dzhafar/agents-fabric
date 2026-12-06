@@ -7,7 +7,7 @@ import sys
 
 # The test and protected path rules, loaded by file path: the hook runs without the package.
 RULES = os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, os.pardir,
-                     "orchestrator", "domain", "path_rules.py")
+                     "domain", "path_rules.py")
 try:
     _spec = importlib.util.spec_from_file_location("path_rules", RULES)
     _rules = importlib.util.module_from_spec(_spec)

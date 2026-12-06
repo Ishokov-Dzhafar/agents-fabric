@@ -9,8 +9,8 @@ from pathlib import Path
 
 from langgraph.types import Command
 
-from orchestrator.infrastructure import logs
-from orchestrator.infrastructure.bootstrap import open_graph
+from infrastructure import logs
+from infrastructure.bootstrap import open_graph
 
 USAGE = """usage:
   python -m orchestrator start <project> <feature-slug> "<request>"

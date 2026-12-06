@@ -1,5 +1,6 @@
 """Own import-linter contract types. lint-imports loads them, see pyproject.toml."""
 import sys
+from pathlib import Path
 
 from importlinter import Contract, ContractCheck, fields, output
 
@@ -31,3 +32,36 @@ class StdlibOnlyContract(Contract):
     def render_broken_contract(self, check):
         for importer, imported, lines in check.metadata["found"]:
             output.print_error(f"{importer} -> {imported} (l.{', '.join(map(str, lines))})")
+
+
+class ClosedPackagesContract(Contract):
+    """The working directory holds only `allowed` top-level packages and modules, and the
+    `entry_package` only `entry_modules`.
+
+    import-linter sees the packages listed in root_packages and no others, so a new top-level
+    package would not be checked at all. A folder without __init__.py is not seen.
+    """
+
+    type_name = "closed_packages"
+    allowed = fields.ListField(subfield=fields.StringField())
+    entry_package = fields.StringField()
+    entry_modules = fields.ListField(subfield=fields.StringField())
+
+    def check(self, graph, verbose):
+        root = Path.cwd()
+        found = [name for name in self._members(root) if name not in self.allowed]
+        found += [f"{self.entry_package}/{name}"
+                  for name in self._members(root / self.entry_package)
+                  if name not in self.entry_modules]
+        return ContractCheck(kept=not found, metadata={"found": found})
+
+    @staticmethod
+    def _members(folder):
+        """Names of the packages (folders with __init__.py) and modules directly in `folder`."""
+        return sorted({item.name for item in folder.iterdir() if (item / "__init__.py").is_file()}
+                      | {item.stem for item in folder.glob("*.py")})
+
+    def render_broken_contract(self, check):
+        output.print_error("Not a layer or an entry point:")
+        for name in check.metadata["found"]:
+            output.print_error(f"- {name}", bold=False)

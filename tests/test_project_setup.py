@@ -51,3 +51,17 @@ def test_paths_named_by_the_mutation_and_coverage_gates_exist():
              *graph_mutation.TASK["sources"], *llm_mutation.TASK["sources"],
              *(module.replace(".", "/") + ".py" for module in modules)]
     assert [path for path in named if not (REPO / path).exists()] == []
+
+
+def test_every_top_level_package_is_installed_and_copied_for_mutmut():
+    # The layers are top-level packages: setuptools must install them (an editable install maps
+    # each name) and mutmut's copy must hold them, or their imports fail there.
+    config = tomllib.loads((REPO / "pyproject.toml").read_text())
+    packages = config["tool"]["importlinter"]["root_packages"]
+    includes = config["tool"]["setuptools"]["packages"]["find"]["include"]
+    copied = [path.strip("/") for path in config["tool"]["mutmut"]["source_paths"]]
+    assert {"domain", "application", "infrastructure", "orchestrator"} <= set(packages)
+    for package in packages:
+        assert f"{package}*" in includes, package
+        assert package in copied, package
+        assert (REPO / package / "__init__.py").is_file()

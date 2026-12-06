@@ -23,7 +23,8 @@ def load_skill():
 
 
 def scan_sources(root, scanner):
-    paths = [*root.glob("orchestrator/**/*.py"), *root.glob("scripts/**/*.py")]
+    folders = ("orchestrator", "domain", "application", "infrastructure", "scripts")
+    paths = [path for folder in folders for path in root.glob(f"{folder}/**/*.py")]
     guard = root / ".claude/hooks/developer_guard.py"
     if guard.is_file():
         paths.append(guard)

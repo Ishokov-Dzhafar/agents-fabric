@@ -5,13 +5,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from orchestrator.application.graph import MUTATION_MIN  # noqa: E402
-from orchestrator.infrastructure.local_ports import LocalPorts  # noqa: E402
+from application.graph import MUTATION_MIN  # noqa: E402
+from infrastructure.local_ports import LocalPorts  # noqa: E402
 
-TASK = {"id": "llm", "sources": ["orchestrator/application/agent.py",
-        "orchestrator/infrastructure/llm/__init__.py",
-        "orchestrator/infrastructure/llm/claude.py",
-        "orchestrator/infrastructure/llm/context.py", "orchestrator/infrastructure/process.py"]}
+TASK = {"id": "llm", "sources": ["application/agent.py",
+        "infrastructure/llm/__init__.py",
+        "infrastructure/llm/claude.py",
+        "infrastructure/llm/context.py", "infrastructure/process.py"]}
 
 
 def main(ports=None):
