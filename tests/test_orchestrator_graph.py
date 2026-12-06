@@ -190,6 +190,24 @@ def test_reply_without_an_answer_asks_the_questions_again():
     assert state["status"] == "done"
 
 
+def test_po_questions_after_three_answered_rounds_escalate():
+    ports = FakePorts(agents={("po", "spec"): [asks("Q1?"), asks("Q2?"), asks("Q3?"), asks("Q4?")]})
+    answer = {"answer": "yes"}
+    state, gates = run(ports, {"questions": [answer, answer, answer]})
+    assert state["status"] == "escalated"
+    assert "question" in state["reason"]
+    assert gates == ["questions"] * 3
+    assert count(ports, "po/spec") == 4
+
+
+def test_po_may_ask_in_three_rounds_and_then_write_the_spec():
+    ports = FakePorts(agents={("po", "spec"): [asks("Q1?"), asks("Q2?"), asks("Q3?")]})
+    answer = {"answer": "yes"}
+    state, gates = run(ports, {"questions": [answer, answer, answer]})
+    assert state["status"] == "done"
+    assert gates[:4] == ["questions"] * 3 + ["spec"]
+
+
 def test_rework_reruns_only_that_stage_without_attempt_cost():
     ports = FakePorts()
     rework = {"decision": "rework", "comment": "rename it"}

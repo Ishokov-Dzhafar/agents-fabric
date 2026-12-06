@@ -50,9 +50,9 @@ COUNTERS = {"tokens", "violations", "passed", "failed", "runs_left", "paths", "s
 ERROR_TYPES = {"Exception", "RuntimeError", "ValueError", "TypeError", "AttributeError",
                "KeyError", "FileExistsError", "FileNotFoundError", "PermissionError",
                "OSError", "JSONDecodeError", "AgentError", "ReplyError", "StateError",
-               "CalledProcessError", "TimeoutExpired"}
+               "CalledProcessError", "TimeoutExpired", "GuardError"}
 SOURCES = {"orchestrator/__main__.py", "orchestrator/make_tests_server.py",
-           "application/graph.py", "domain/replies.py", "domain/path_rules.py",
+           "application/graph.py", "domain/replies.py", "domain/path_rules.py", "domain/guards.py",
            "infrastructure/logs.py", "infrastructure/process.py", "infrastructure/local_ports.py",
            "infrastructure/workspace.py", "infrastructure/bootstrap.py", "infrastructure/paths.py",
            "infrastructure/llm/claude.py", "infrastructure/llm/context.py"}

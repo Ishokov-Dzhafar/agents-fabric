@@ -290,7 +290,7 @@ def test_the_process_arguments_are_checked_too(tmp_path, monkeypatch, capsys):
 @pytest.mark.parametrize("argv", [
     ["start", "/p", "short", "make it"],
     ["start", "p", "f", "r"],
-    ["start", " /no such/path ", "Not A Slug!", " first\nsecond "],
+    ["start", " /no such/path ", "a-slug.v2", " first\nsecond "],
 ])
 def test_start_forms_are_accepted(tmp_path, monkeypatch, capsys, argv):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))

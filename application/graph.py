@@ -13,6 +13,7 @@ from domain import replies
 from domain.path_rules import is_protected, is_test_path
 
 LIMIT = 3
+MAX_QUESTION_ROUNDS = 3  # answered rounds of PO questions before the PO must write the spec
 MUTATION_MIN = 0.80
 
 
@@ -103,6 +104,9 @@ def build_graph(ports, checkpointer):
         if bad := stray_paths(state, before, po_paths(state)):
             return escalate(f"po changed other files: {bad}", **update)
         if out.get("questions"):
+            if len(state.get("answers", [])) >= MAX_QUESTION_ROUNDS:
+                return escalate(f"po_spec: still asking after {MAX_QUESTION_ROUNDS} rounds "
+                                "of questions", **update)
             return Command(goto="questions", update={**update, "questions": out["questions"]})
         return Command(goto="gate_spec", update={**update, "spec_path": out["spec_path"]})
 
