@@ -78,6 +78,15 @@ def trace(event):
         logs.event(log, "node_done", node=name)
 
 
+def follow(graph, step, config):
+    """Run the graph and log what it does: node events and the facts its nodes report."""
+    for mode, event in graph.stream(step, config, stream_mode=["tasks", "custom"]):
+        if mode == "tasks":
+            trace(event)
+        else:
+            logs.event(log, event["event"], **{k: v for k, v in event.items() if k != "event"})
+
+
 def main(argv=None, ports=None):
     args = sys.argv[1:] if argv is None else argv
     if not matches_usage(args):
@@ -115,8 +124,8 @@ def execute(args, thread, graph):
                 # LangGraph would give the failed stage its old reply again: fork the
                 # checkpoint without it, so this reply is the one applied.
                 graph.update_state(config, None, as_node="__copy__")
-                for event in graph.stream(None, config, stream_mode="tasks"):
-                    trace(event)  # the gate asks again, so a new failure keeps it waiting
+                # the gate asks again, so a new failure keeps it waiting
+                follow(graph, None, config)
             if args[0] == "retry":
                 values = graph.get_state(config).values
                 if values.get("resume_at"):  # escalated: the thread has ended, continue it
@@ -129,8 +138,7 @@ def execute(args, thread, graph):
             else:
                 step = Command(resume={"decision": args[2], "comment": " ".join(args[3:])})
         try:
-            for event in graph.stream(step, config, stream_mode="tasks"):
-                trace(event)
+            follow(graph, step, config)
         except Exception:
             print(f"thread {thread} failed; the state is saved. Fix the cause, then run: "
                   f"python -m orchestrator retry {thread}", file=sys.stderr)

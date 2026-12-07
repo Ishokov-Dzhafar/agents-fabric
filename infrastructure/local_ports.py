@@ -15,6 +15,7 @@ from pathlib import Path
 from application.agent import AgentError as AgentError
 from application.agent import AgentPort
 from application.agent import AgentResult as AgentResult
+from application.graph import MUTATION_MIN
 from application.ports import Ports as Ports
 from domain.guards import check_ref
 from domain.path_rules import is_test_path
@@ -91,8 +92,13 @@ NO_MUTANTS = "Filtered for specific mutants, but nothing matches"
 
 # Mutants whose run crashed or was cut off. Older mutmut versions don't report them.
 CRASHED = ("segfault", "check_was_interrupted_by_user")
-# `mutmut results` statuses that are shown to QA as survivors.
-SURVIVOR_STATUSES = ("survived", "no tests", "segfault", "check was interrupted by user")
+# `mutmut results` statuses that are shown to QA as survivors, with their kind in the log.
+SURVIVOR_KINDS = {"survived": "survived", "no tests": "no_tests", "segfault": "crashed",
+                  "check was interrupted by user": "crashed"}
+LISTED_IN_LOG = 20  # mutants named in one `mutants` event
+
+
+NOTHING_RAN = dict.fromkeys(("ran", "killed", "survived", "no_tests", "crashed"), 0)
 
 
 def mutmut_stats(path):
@@ -155,20 +161,27 @@ class LocalPorts:
         if cached and getattr(self, "_last", (None,))[0] == key:
             return self._last[1]
         result = self._run_mutmut(project, task)
-        logs.event(log, "mutation", score=result[0], survivors=len(result[1]))
+        score, survivors, counts, kinds = result
+        logs.event(log, "mutation", **counts, score=round(score, 2), threshold=MUTATION_MIN,
+                   attempt=task.get("attempt"), survivors=len(survivors))
+        if kinds:
+            listed = {kind: [name for k, name in kinds[:LISTED_IN_LOG] if k == kind]
+                      for kind in ("survived", "no_tests", "crashed")}
+            logs.event(log, "mutants", **{f"{kind}_ids": names for kind, names in listed.items()},
+                       more=len(kinds) - LISTED_IN_LOG if len(kinds) > LISTED_IN_LOG else None)
         self._last = (key, result)
         return result
 
     def _run_mutmut(self, project, task):
         sources = [p for p in task["sources"] if p.endswith(".py") and not is_test_path(p)]
         if not sources:
-            return 1.0, []  # nothing to mutate
+            return 1.0, [], NOTHING_RAN, []  # nothing to mutate
         python = make_tests.python_for(project)
         configured = mutmut_source_paths(project)
         globs = [mutmut_glob(p) for p in sources
                  if any(Path(p).is_relative_to(root) for root in configured)]
         if not globs:
-            return 1.0, []  # changed code is outside mutmut's source_paths
+            return 1.0, [], NOTHING_RAN, []  # changed code is outside mutmut's source_paths
         if run([python, "-c", "import mutmut"], check=False).returncode != 0:
             raise RuntimeError(f"mutmut is not installed in the venv of {project}: "
                                "pip install mutmut there")
@@ -188,22 +201,27 @@ class LocalPorts:
                     timeout=make_tests.TIMEOUT)
                 found = mutmut_stats(copy / "mutants" / "mutmut-cicd-stats.json")
                 lost = sum(found[key] for key in ("survived", "no_tests", *CRASHED))
-                survivors = (self._survivors(mutmut, copy) if lost else [])
+                survivors, kinds = self._survivors(mutmut, copy) if lost else ([], [])
             except subprocess.TimeoutExpired as exc:
                 raise RuntimeError(f"mutmut timed out after {exc.timeout}s") from exc
         # no_tests = no test reaches the mutant: untested code, counted as survived.
         # `total` is ignored: in a scoped run it counts mutants that were not run.
         ran = sum(found.values())  # a crashed mutant isn't killed either
-        return (found["killed"] / ran if ran else 1.0), survivors
+        counts = {"ran": ran, "killed": found["killed"],
+                  "survived": found["survived"] + found["timeout"] + found["suspicious"],
+                  "no_tests": found["no_tests"], "crashed": sum(found[k] for k in CRASHED)}
+        return (found["killed"] / ran if ran else 1.0), survivors, counts, kinds
 
     def _survivors(self, mutmut, copy):
         out = run([*mutmut, "results", "--all", "true"], cwd=copy, check=False).stdout
-        ends = tuple(f": {status}" for status in SURVIVOR_STATUSES)
-        names = [line.split(":")[0].strip() for line in out.splitlines()
-                 if line.strip().endswith(ends)]
+        ends = tuple(f": {status}" for status in SURVIVOR_KINDS)
+        lines = [line.strip() for line in out.splitlines() if line.strip().endswith(ends)]
+        names = [line.split(":")[0].strip() for line in lines]
+        kinds = [(SURVIVOR_KINDS[line.split(":")[1].strip()], name)
+                 for line, name in zip(lines, names)]
         return [{"name": name,
                  "diff": run([*mutmut, "show", name], cwd=copy, check=False).stdout}
-                for name in names]
+                for name in names], kinds
 
     def start_branch(self, project, name):
         """New branch from the up-to-date default branch."""

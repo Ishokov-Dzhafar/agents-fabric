@@ -41,25 +41,27 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`application/graph.py`](../application/graph.py)
 
 ### Classes
-- **`class StateError`** (L20)
+- **`class StateError`** (L21)
   *A stage found a state key it needs missing or blank. The node fails (CLI: retry).*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `blank` | `blank(value)` | L24 | 1 |
-| `declare` | `declare()` | L28 | 1 |
-| `word` | `word(reply)` | L44 | 1 |
-| `escalate` | `escalate(state, stage, reason)` | L65 | 2 |
-| `replay_command` | `replay_command(state)` | L75 | 1 |
-| `attempt` | `attempt(state, stage, report)` | L81 | 1 |
-| `build_graph` | `build_graph(ports, checkpointer)` | L91 | 1 |
+| `blank` | `blank(value)` | L25 | 1 |
+| `declare` | `declare()` | L29 | 1 |
+| `word` | `word(reply)` | L45 | 1 |
+| `note` | `note(event)` | L71 | 2 |
+| `escalate` | `escalate(state, stage, code, reason, report)` | L76 | 2 |
+| `replay_command` | `replay_command(state)` | L96 | 1 |
+| `attempt` | `attempt(state, stage, report)` | L102 | 1 |
+| `build_graph` | `build_graph(ports, checkpointer)` | L113 | 1 |
 
 ### Types & Interfaces
-- `type_alias LIMIT` (L15)
-- `type_alias MAX_QUESTION_ROUNDS` (L16)
-- `type_alias MUTATION_MIN` (L17)
-- `type_alias CONTINUE` (L53)
+- `type_alias LIMIT` (L16)
+- `type_alias MAX_QUESTION_ROUNDS` (L17)
+- `type_alias MUTATION_MIN` (L18)
+- `type_alias CONTINUE` (L54)
+- `type_alias ATTEMPT_OF` (L67)
 
 ## [`application/ports.py`](../application/ports.py)
 
@@ -192,76 +194,80 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/local_ports.py`](../infrastructure/local_ports.py)
 
 ### Classes
-- **`class LocalPorts`** (L109)
+- **`class LocalPorts`** (L115)
   *Real ports on the host: git, gh, scripts/make_tests.py and an agent (`claude -p`).*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `default_branch` | `default_branch(project)` | L36 | 2 |
-| `parse_porcelain` | `parse_porcelain(out)` | L46 | 2 |
-| `digest` | `digest(path)` | L58 | 1 |
-| `omit_binary` | `omit_binary(diff)` | L65 | 1 |
-| `mutmut_source_paths` | `mutmut_source_paths(project)` | L71 | 1 |
-| `mutmut_glob` | `mutmut_glob(path)` | L82 | 1 |
-| `mutmut_stats` | `mutmut_stats(path)` | L98 | 1 |
-| `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None)` | L112 | 4 |
-| `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L115 | 2 |
-| `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L118 | 2 |
-| `LocalPorts._make_tests` | `_make_tests(self, project)` | L127 | 2 |
-| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L136 | 2 |
-| `LocalPorts.verify_code` | `verify_code(self, project, task)` | L140 | 3 |
-| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L145 | 3 |
-| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L148 | 3 |
-| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L152 | 2 |
-| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L162 | 1 |
-| `LocalPorts._survivors` | `_survivors(self, mutmut, copy)` | L199 | 1 |
-| `LocalPorts.start_branch` | `start_branch(self, project, name)` | L208 | 1 |
-| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L215 | 1 |
-| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L220 | 8 |
-| `LocalPorts.snapshot` | `snapshot(self, project)` | L226 | 1 |
-| `LocalPorts.branch_diff` | `branch_diff(self, project, branch)` | L233 | 2 |
-| `LocalPorts.commit` | `commit(self, project, message, paths)` | L243 | 1 |
-| `LocalPorts.open_pr` | `open_pr(self, project, branch, task)` | L247 | 1 |
-| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L262 | 1 |
+| `default_branch` | `default_branch(project)` | L37 | 2 |
+| `parse_porcelain` | `parse_porcelain(out)` | L47 | 2 |
+| `digest` | `digest(path)` | L59 | 1 |
+| `omit_binary` | `omit_binary(diff)` | L66 | 1 |
+| `mutmut_source_paths` | `mutmut_source_paths(project)` | L72 | 1 |
+| `mutmut_glob` | `mutmut_glob(path)` | L83 | 1 |
+| `mutmut_stats` | `mutmut_stats(path)` | L104 | 1 |
+| `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None)` | L118 | 4 |
+| `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L121 | 2 |
+| `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L124 | 2 |
+| `LocalPorts._make_tests` | `_make_tests(self, project)` | L133 | 2 |
+| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L142 | 2 |
+| `LocalPorts.verify_code` | `verify_code(self, project, task)` | L146 | 3 |
+| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L151 | 3 |
+| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L154 | 3 |
+| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L158 | 2 |
+| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L175 | 1 |
+| `LocalPorts._survivors` | `_survivors(self, mutmut, copy)` | L215 | 1 |
+| `LocalPorts.start_branch` | `start_branch(self, project, name)` | L226 | 1 |
+| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L233 | 1 |
+| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L238 | 8 |
+| `LocalPorts.snapshot` | `snapshot(self, project)` | L244 | 1 |
+| `LocalPorts.branch_diff` | `branch_diff(self, project, branch)` | L251 | 2 |
+| `LocalPorts.commit` | `commit(self, project, message, paths)` | L261 | 1 |
+| `LocalPorts.open_pr` | `open_pr(self, project, branch, task)` | L265 | 1 |
+| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L280 | 1 |
 
 ### Types & Interfaces
-- `type_alias MAKE_TESTS` (L27)
-- `type_alias NO_MUTANTS` (L89)
-- `type_alias CRASHED` (L93)
-- `type_alias SURVIVOR_STATUSES` (L95)
+- `type_alias MAKE_TESTS` (L28)
+- `type_alias NO_MUTANTS` (L90)
+- `type_alias CRASHED` (L94)
+- `type_alias SURVIVOR_KINDS` (L96)
+- `type_alias LISTED_IN_LOG` (L98)
+- `type_alias NOTHING_RAN` (L101)
 
 ## [`infrastructure/logs.py`](../infrastructure/logs.py)
 
 ### Classes
-- **`class SafeFormatter`** (L85)
+- **`class SafeFormatter`** (L100)
   *Discard unstructured messages and all exception-controlled text.*
-- **`class LogFile`** (L114)
+- **`class LogFile`** (L129)
   *A log file that can't be written warns instead of raising or printing a traceback.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `folder` | `folder()` | L21 | 2 |
-| `event` | `event(logger, name)` | L61 | 10 |
-| `metadata` | `metadata(record)` | L67 | 1 |
-| `to_files` | `to_files(thread)` | L151 | 2 |
-| `SafeFormatter.__init__` | `__init__(self, thread)` | L88 | 3 |
-| `SafeFormatter.format` | `format(self, record)` | L93 | 4 |
-| `SafeFormatter.formatException` | `formatException(self, exc_info)` | L103 | 0 |
-| `LogFile.__init__` | `__init__(self, path, warn)` | L117 | 3 |
-| `LogFile._open` | `_open(self)` | L127 | 1 |
-| `LogFile.emit` | `emit(self, record)` | L140 | 0 |
-| `LogFile.handleError` | `handleError(self, record)` | L146 | 1 |
+| `folder` | `folder()` | L22 | 2 |
+| `event` | `event(logger, name)` | L71 | 11 |
+| `metadata` | `metadata(record)` | L77 | 1 |
+| `to_files` | `to_files(thread)` | L166 | 2 |
+| `SafeFormatter.__init__` | `__init__(self, thread)` | L103 | 3 |
+| `SafeFormatter.format` | `format(self, record)` | L108 | 4 |
+| `SafeFormatter.formatException` | `formatException(self, exc_info)` | L118 | 0 |
+| `LogFile.__init__` | `__init__(self, path, warn)` | L132 | 3 |
+| `LogFile._open` | `_open(self)` | L142 | 1 |
+| `LogFile.emit` | `emit(self, record)` | L155 | 0 |
+| `LogFile.handleError` | `handleError(self, record)` | L161 | 1 |
 
 ### Types & Interfaces
-- `type_alias FORMAT` (L13)
-- `type_alias FILES` (L15)
-- `type_alias EVENTS` (L28)
-- `type_alias ENUMS` (L33)
-- `type_alias COUNTERS` (L48)
-- `type_alias ERROR_TYPES` (L50)
-- `type_alias SOURCES` (L54)
+- `type_alias FORMAT` (L14)
+- `type_alias FILES` (L16)
+- `type_alias EVENTS` (L29)
+- `type_alias ENUMS` (L35)
+- `type_alias COUNTERS` (L53)
+- `type_alias IDENTIFIERS` (L58)
+- `type_alias IDENTIFIER` (L59)
+- `type_alias ERROR_TYPES` (L60)
+- `type_alias SOURCES` (L64)
 
 ## [`infrastructure/paths.py`](../infrastructure/paths.py)
 
@@ -299,8 +305,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `matches_usage` | `matches_usage(args)` | L31 | 1 |
 | `refusal` | `refusal(command, thread, snapshot, reply)` | L47 | 1 |
 | `trace` | `trace(event)` | L67 | 1 |
-| `main` | `main(argv, ports)` | L81 | 9 |
-| `execute` | `execute(args, thread, graph)` | L97 | 1 |
+| `follow` | `follow(graph, step, config)` | L81 | 1 |
+| `main` | `main(argv, ports)` | L90 | 9 |
+| `execute` | `execute(args, thread, graph)` | L106 | 1 |
 
 ### Types & Interfaces
 - `type_alias USAGE` (L17)
