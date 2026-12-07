@@ -267,6 +267,10 @@ def build_graph(ports, checkpointer):
             if bad or not paths:
                 report = {"offending_paths": bad} if paths else {
                     "offending_paths": [], "error": "nothing was written"}
+                if retry == "qa_mutation":  # QA sees the survivors only through the report
+                    old = state.get("report") or {}
+                    report = {**{k: old[k] for k in ("mutation_score", "survivors") if k in old},
+                              **report}
                 return attempt(state, retry, report)
             return Command(goto=f"gate_{stage}", update={"paths": paths})
         return node
