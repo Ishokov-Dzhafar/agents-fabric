@@ -603,6 +603,18 @@ def test_survivors_go_to_qa_only_never_to_developer():
     assert count(ports, "developer/code") == 2
 
 
+def test_survivors_stay_with_qa_when_it_writes_nothing_and_retries():
+    ports = FakePorts(mutation=[0.5, 0.9],
+                      changed=[["tests/test_app.py"], ["app.py"], [], ["tests/test_app.py"]])
+    run(ports)
+    first, second = ports.contexts["qa/mutation"]
+    assert second["report"]["mutation_score"] == first["report"]["mutation_score"] == 0.5
+    assert second["report"]["survivors"] == first["report"]["survivors"]
+    assert second["report"]["error"] == "nothing was written"
+    for context in ports.contexts["developer/code"]:
+        assert "survivors" not in json.dumps(context)
+
+
 def test_survivors_are_fetched_only_when_below_threshold():
     ports = FakePorts()
     run(ports)
