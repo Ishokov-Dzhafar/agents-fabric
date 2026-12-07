@@ -53,3 +53,12 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 24. **GitHub:** one branch per task. The factory can't push to `main`.
 25. **Token usage** is logged per stage from day one.
 26. **Logs contain closed technical metadata.** Allowed event names, role/stage/status values and numeric counters identify progress. Free text, paths, command arguments, subprocess output and exception messages stay out of logs. Diagnostic frames contain structural locations without source lines. Log files are owner-only (`0600`), and symlinks at the `debug.log` and `errors.log` file entries are rejected. CLI and MCP errors expose safe notices. Existing log contents and checkpoint data retain their confidentiality requirements.
+
+## Guardrails
+
+27. **Commands:** every process starts through one wrapper without a shell. `git` runs only `symbolic-ref`, `switch`, `pull`, `status`, `diff`, `add`, `commit` and `push`; `gh` only `pr`. Options that run a program or write a file (`--exec*`, `--upload-pack*`, `--receive-pack*`, `--output*`, `--config*`, a global `-c`) and arguments that are not text or hold NUL are refused before anything starts.
+28. **Names:** a branch name or feature slug uses only letters, digits, `.`, `_`, `-` and `/`, up to 100 characters. It never starts with `-` or `/`, and holds no `..`, `//`, trailing `/` or `.lock`. A bad name stops the command with an error that doesn't repeat it.
+29. **Paths from an agent or the CLI** must be files inside the project root after symlinks are resolved.
+30. **Timeouts:** a process without its own timeout is cut off after 600 seconds. Agents have 1800 and `make_tests` 300.
+31. **Questions:** the PO may ask in at most 3 answered rounds. A further question escalates to the human.
+

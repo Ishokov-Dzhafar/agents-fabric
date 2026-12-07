@@ -18,7 +18,7 @@ flowchart TD
     A -- clean --> F(["Feature done"])
 ```
 
-- The PO asks until no open questions remain. Then it writes the goal, out of scope, contract, `EC-` edge cases and acceptance criteria.
+- The PO asks in at most 3 answered rounds, then escalates. Once no questions are open, it writes the goal, out of scope, contract, `EC-` edge cases and acceptance criteria.
 - One task = one verifiable behavior. Every `EC-` belongs to a task.
 - Tasks run strictly one at a time, in order.
 

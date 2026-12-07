@@ -3,19 +3,22 @@ import logging
 import subprocess  # nosec B404 # Host adapters execute fixed argv without a shell.
 import time
 
+from domain.guards import check_command
 from infrastructure import logs
 
 log = logging.getLogger("orchestrator.ports")
+DEFAULT_TIMEOUT = 600  # seconds; a caller that needs longer says so
 
 
 def run(cmd, cwd=None, check=True, timeout=None):
     """Run a command while logging only lifecycle and numeric diagnostics."""
+    check_command(cmd)
     logs.event(log, "process_start", level=logging.DEBUG)
     started = time.monotonic()
     proc = subprocess.run(  # nosec B603 # Arguments are passed directly, without a shell.
                           cmd, cwd=cwd, check=False, capture_output=True, text=True,
                           errors="replace",  # a diff may hold bytes that aren't UTF-8
-                          stdin=subprocess.DEVNULL, timeout=timeout)
+                          stdin=subprocess.DEVNULL, timeout=timeout or DEFAULT_TIMEOUT)
     logs.event(log, "process_done", level=logging.DEBUG, exit_code=proc.returncode,
                duration=round(time.monotonic() - started, 1))
     if proc.returncode:

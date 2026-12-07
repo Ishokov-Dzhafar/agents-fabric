@@ -9,6 +9,7 @@ from pathlib import Path
 
 from langgraph.types import Command
 
+from domain.guards import GuardError, check_ref
 from infrastructure import logs
 from infrastructure.bootstrap import open_graph
 
@@ -79,6 +80,12 @@ def main(argv=None, ports=None):
     if not matches_usage(args):
         print(USAGE, file=sys.stderr)
         return 2
+    if args[0] == "start":
+        try:
+            check_ref(args[2])
+        except GuardError as exc:  # before any file is made; the slug is not echoed or logged
+            print(f"invalid feature slug: {exc}", file=sys.stderr)
+            return 2
     thread = uuid.uuid4().hex[:8] if args[0] == "start" else args[1]
     with logs.to_files(thread), open_graph(ports) as graph:
         return execute(args, thread, graph)

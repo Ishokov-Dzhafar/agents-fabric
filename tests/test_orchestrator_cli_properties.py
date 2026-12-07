@@ -41,8 +41,11 @@ def form(*parts):
     return st.tuples(*(st.just(p) if isinstance(p, str) else p for p in parts)).map(list)
 
 
+# The feature slug of `start` must be a plain branch name (domain.guards).
+slug = st.from_regex(r"[A-Za-z0-9][A-Za-z0-9._-]{0,20}", fullmatch=True).filter(
+    lambda text: not text.endswith(".lock") and ".." not in text)
 fixed_length = st.one_of(  # forms that take no further words
-    form("start", word, word, word),
+    form("start", word, slug, word),
     form("resume", word, "accept"),
     form("resume", word, "answer", word),
     form(st.sampled_from(["retry", "status"]), word),

@@ -41,22 +41,23 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`application/graph.py`](../application/graph.py)
 
 ### Classes
-- **`class StateError`** (L19)
+- **`class StateError`** (L20)
   *A stage found a state key it needs missing or blank. The node fails (CLI: retry).*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `blank` | `blank(value)` | L23 | 1 |
-| `declare` | `declare()` | L27 | 1 |
-| `word` | `word(reply)` | L43 | 1 |
-| `escalate` | `escalate(reason)` | L48 | 2 |
-| `attempt` | `attempt(state, stage, report)` | L52 | 1 |
-| `build_graph` | `build_graph(ports, checkpointer)` | L62 | 1 |
+| `blank` | `blank(value)` | L24 | 1 |
+| `declare` | `declare()` | L28 | 1 |
+| `word` | `word(reply)` | L44 | 1 |
+| `escalate` | `escalate(reason)` | L49 | 2 |
+| `attempt` | `attempt(state, stage, report)` | L53 | 1 |
+| `build_graph` | `build_graph(ports, checkpointer)` | L63 | 1 |
 
 ### Types & Interfaces
 - `type_alias LIMIT` (L15)
-- `type_alias MUTATION_MIN` (L16)
+- `type_alias MAX_QUESTION_ROUNDS` (L16)
+- `type_alias MUTATION_MIN` (L17)
 
 ## [`application/ports.py`](../application/ports.py)
 
@@ -84,6 +85,25 @@ Quick-reference catalog of function and method signatures, arguments, and return
 
 ### Classes
 - **`class State`** (L4)
+
+## [`domain/guards.py`](../domain/guards.py)
+
+### Classes
+- **`class GuardError`** (L5)
+  *An argument or name was refused before anything ran.*
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `check_command` | `check_command(cmd)` | L15 | 1 |
+| `check_ref` | `check_ref(name)` | L39 | 5 |
+
+### Types & Interfaces
+- `type_alias GIT_COMMANDS` (L9)
+- `type_alias GH_COMMANDS` (L10)
+- `type_alias FORBIDDEN_OPTIONS` (L12)
+- `type_alias REF` (L35)
+- `type_alias REF_MAX` (L36)
 
 ## [`domain/path_rules.py`](../domain/path_rules.py)
 
@@ -170,44 +190,44 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/local_ports.py`](../infrastructure/local_ports.py)
 
 ### Classes
-- **`class LocalPorts`** (L108)
+- **`class LocalPorts`** (L109)
   *Real ports on the host: git, gh, scripts/make_tests.py and an agent (`claude -p`).*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `default_branch` | `default_branch(project)` | L35 | 2 |
-| `parse_porcelain` | `parse_porcelain(out)` | L45 | 2 |
-| `digest` | `digest(path)` | L57 | 1 |
-| `omit_binary` | `omit_binary(diff)` | L64 | 1 |
-| `mutmut_source_paths` | `mutmut_source_paths(project)` | L70 | 1 |
-| `mutmut_glob` | `mutmut_glob(path)` | L81 | 1 |
-| `mutmut_stats` | `mutmut_stats(path)` | L97 | 1 |
-| `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None)` | L111 | 4 |
-| `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L114 | 2 |
-| `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L117 | 2 |
-| `LocalPorts._make_tests` | `_make_tests(self, project)` | L126 | 2 |
-| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L135 | 2 |
-| `LocalPorts.verify_code` | `verify_code(self, project, task)` | L139 | 3 |
-| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L144 | 3 |
-| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L147 | 3 |
-| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L151 | 2 |
-| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L161 | 1 |
-| `LocalPorts._survivors` | `_survivors(self, mutmut, copy)` | L198 | 1 |
-| `LocalPorts.start_branch` | `start_branch(self, project, name)` | L207 | 1 |
-| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L213 | 1 |
-| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L217 | 8 |
-| `LocalPorts.snapshot` | `snapshot(self, project)` | L223 | 1 |
-| `LocalPorts.branch_diff` | `branch_diff(self, project, branch)` | L230 | 2 |
-| `LocalPorts.commit` | `commit(self, project, message, paths)` | L239 | 1 |
-| `LocalPorts.open_pr` | `open_pr(self, project, branch, task)` | L243 | 1 |
-| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L257 | 1 |
+| `default_branch` | `default_branch(project)` | L36 | 2 |
+| `parse_porcelain` | `parse_porcelain(out)` | L46 | 2 |
+| `digest` | `digest(path)` | L58 | 1 |
+| `omit_binary` | `omit_binary(diff)` | L65 | 1 |
+| `mutmut_source_paths` | `mutmut_source_paths(project)` | L71 | 1 |
+| `mutmut_glob` | `mutmut_glob(path)` | L82 | 1 |
+| `mutmut_stats` | `mutmut_stats(path)` | L98 | 1 |
+| `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None)` | L112 | 4 |
+| `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L115 | 2 |
+| `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L118 | 2 |
+| `LocalPorts._make_tests` | `_make_tests(self, project)` | L127 | 2 |
+| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L136 | 2 |
+| `LocalPorts.verify_code` | `verify_code(self, project, task)` | L140 | 3 |
+| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L145 | 3 |
+| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L148 | 3 |
+| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L152 | 2 |
+| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L162 | 1 |
+| `LocalPorts._survivors` | `_survivors(self, mutmut, copy)` | L199 | 1 |
+| `LocalPorts.start_branch` | `start_branch(self, project, name)` | L208 | 1 |
+| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L215 | 1 |
+| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L220 | 8 |
+| `LocalPorts.snapshot` | `snapshot(self, project)` | L226 | 1 |
+| `LocalPorts.branch_diff` | `branch_diff(self, project, branch)` | L233 | 2 |
+| `LocalPorts.commit` | `commit(self, project, message, paths)` | L243 | 1 |
+| `LocalPorts.open_pr` | `open_pr(self, project, branch, task)` | L247 | 1 |
+| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L262 | 1 |
 
 ### Types & Interfaces
-- `type_alias MAKE_TESTS` (L26)
-- `type_alias NO_MUTANTS` (L88)
-- `type_alias CRASHED` (L92)
-- `type_alias SURVIVOR_STATUSES` (L94)
+- `type_alias MAKE_TESTS` (L27)
+- `type_alias NO_MUTANTS` (L89)
+- `type_alias CRASHED` (L93)
+- `type_alias SURVIVOR_STATUSES` (L95)
 
 ## [`infrastructure/logs.py`](../infrastructure/logs.py)
 
@@ -251,7 +271,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run` | `run(cmd, cwd, check, timeout)` | L11 | 16 |
+| `run` | `run(cmd, cwd, check, timeout)` | L13 | 16 |
+
+### Types & Interfaces
+- `type_alias DEFAULT_TIMEOUT` (L10)
 
 ## [`infrastructure/workspace.py`](../infrastructure/workspace.py)
 
@@ -271,15 +294,15 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `matches_usage` | `matches_usage(args)` | L29 | 1 |
-| `refusal` | `refusal(command, thread, snapshot, reply)` | L45 | 1 |
-| `trace` | `trace(event)` | L63 | 1 |
-| `main` | `main(argv, ports)` | L77 | 9 |
-| `execute` | `execute(args, thread, graph)` | L87 | 1 |
+| `matches_usage` | `matches_usage(args)` | L30 | 1 |
+| `refusal` | `refusal(command, thread, snapshot, reply)` | L46 | 1 |
+| `trace` | `trace(event)` | L64 | 1 |
+| `main` | `main(argv, ports)` | L78 | 9 |
+| `execute` | `execute(args, thread, graph)` | L94 | 1 |
 
 ### Types & Interfaces
-- `type_alias USAGE` (L15)
-- `type_alias FORMS` (L24)
+- `type_alias USAGE` (L16)
+- `type_alias FORMS` (L25)
 
 ## [`orchestrator/make_tests_server.py`](../orchestrator/make_tests_server.py)
 

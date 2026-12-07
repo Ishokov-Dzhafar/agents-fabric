@@ -16,6 +16,7 @@ from application.agent import AgentError as AgentError
 from application.agent import AgentPort
 from application.agent import AgentResult as AgentResult
 from application.ports import Ports as Ports
+from domain.guards import check_ref
 from domain.path_rules import is_test_path
 from infrastructure import logs, workspace
 from infrastructure.llm.claude import ClaudeAgent
@@ -206,11 +207,13 @@ class LocalPorts:
 
     def start_branch(self, project, name):
         """New branch from the up-to-date default branch."""
+        check_ref(name)
         run(["git", "-C", project, "switch", default_branch(project).removeprefix("origin/")])
         run(["git", "-C", project, "pull", "--ff-only"])
         run(["git", "-C", project, "switch", "-c", name])
 
     def switch_branch(self, project, name):
+        check_ref(name)
         run(["git", "-C", project, "switch", name])
         run(["git", "-C", project, "pull", "--ff-only"])  # commits added on GitHub
 
@@ -229,6 +232,7 @@ class LocalPorts:
 
     def branch_diff(self, project, branch):
         """What the task branch adds to the default branch, for the Reviewer."""
+        check_ref(branch)
         # --text: a .gitattributes must not hide source from the review.
         diff = ["git", "-C", project, "diff", "--text", "--no-color", "--no-ext-diff",
                 "--no-textconv", "--no-renames", f"{default_branch(project)}...{branch}"]
@@ -241,6 +245,7 @@ class LocalPorts:
         run(["git", "-C", project, "commit", "-m", message])
 
     def open_pr(self, project, branch, task):
+        check_ref(branch)
         existing = run(["gh", "pr", "view", branch, "--json", "url,state"],
                        cwd=project, check=False)
         pr = json.loads(existing.stdout) if existing.returncode == 0 else None
