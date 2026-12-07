@@ -18,15 +18,16 @@
 | [infrastructure/llm/context.py](../infrastructure/llm/context.py) | `build_context`, `load_context`, `diff_block` | Ordered prompt assembly from factory rules, project rules, role prompts and stage inputs. |
 | [infrastructure/__init__.py](../infrastructure/__init__.py) | Package marker | Defines the infrastructure layer. |
 | [infrastructure/paths.py](../infrastructure/paths.py) | `REPO_ROOT` | The one definition of the repository root. |
-| [infrastructure/process.py](../infrastructure/process.py) | `run` | Logged subprocess execution shared by LLM and host adapters. |
+| [infrastructure/process.py](../infrastructure/process.py) | `run` | Logged subprocess execution shared by LLM and host adapters. Checks every command with `check_command` first. |
 | [infrastructure/workspace.py](../infrastructure/workspace.py) | `copy_out`, `copy_back`, `files` | Test-free copies, file digests and guarded copy-back. Re-exports context helpers for existing callers. |
 | [domain/__init__.py](../domain/__init__.py) | Package marker | Defines the domain layer, standard library only. |
+| [domain/guards.py](../domain/guards.py) | `check_command`, `check_ref`, `GuardError` | Guardrails: allowlisted `git` and `gh` subcommands, forbidden program-running or file-writing options, plain branch and feature names. Standard library only. |
 | [domain/path_rules.py](../domain/path_rules.py) | `is_test_path`, `is_protected` | Test and protected path rules. |
 | [domain/replies.py](../domain/replies.py) | `formats`, `instructions`, `check`, `ReplyError` | Exact role/stage reply schemas and referenced task-file validation. |
 | [orchestrator/make_tests_server.py](../orchestrator/make_tests_server.py) | `make_tests`, `run_tests`, `runs_left`, `main` | Developer MCP tool, hidden-test assembly and run budget. |
-| [infrastructure/logs.py](../infrastructure/logs.py) | `event`, `SafeFormatter`, `to_files`, `folder`, `LogFile` | Closed technical log metadata, structural exception diagnostics and protected resilient file handlers. |
+| [infrastructure/logs.py](../infrastructure/logs.py) | `event`, `SafeFormatter`, `to_files`, `folder`, `LogFile` | Closed technical log metadata (allowed event and exception names, source files), structural exception diagnostics, owner-only log files that reject symlinks, and resilient file handlers. |
 
-`infrastructure/local_ports.py`, `infrastructure/workspace.py`, `domain/replies.py` and `application/graph.py` form the main production hubs. Source imports establish their relationships. Generated dependency and call graphs use heuristic matching, as detailed in [dependencies](dependencies.md).
+`infrastructure/local_ports.py`, `infrastructure/workspace.py`, `domain/replies.py`, `domain/guards.py` and `application/graph.py` form the main production hubs. Source imports establish their relationships. Generated dependency and call graphs use heuristic matching, as detailed in [dependencies](dependencies.md).
 
 ## Executable helpers
 
@@ -60,6 +61,7 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | [tests/test_context.py](../tests/test_context.py) | Portable skill lookup, production scan scope, signature freshness and context verification. |
 | [tests/test_developer_guard.py](../tests/test_developer_guard.py) | Tool restrictions, protected paths, aliases, symlinks and search traversal. |
 | [tests/test_graph_mutation.py](../tests/test_graph_mutation.py) | Mutation gate scope and threshold behavior. |
+| [tests/test_guardrails.py](../tests/test_guardrails.py) | Command allowlist, forbidden options and hostile branch or feature names refused before any process starts. |
 | [tests/test_hypothesis_settings.py](../tests/test_hypothesis_settings.py) | Shared Hypothesis defaults and inheritance for local overrides. |
 | [tests/test_project_setup.py](../tests/test_project_setup.py) | Install command order, pip upgrade and project/dev-group installation. |
 | [tests/test_llm.py](../tests/test_llm.py) | Standalone LLM execution and compatibility of result types and context helpers. |
@@ -80,6 +82,7 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | [tests/test_orchestrator_workspace.py](../tests/test_orchestrator_workspace.py) | Context assembly, copy-back boundaries, Git diffs and snapshots. |
 | [tests/test_role_evals.py](../tests/test_role_evals.py) | Fixture validity, case judgments and offline evaluation harness behavior. |
 | [tests/test_security_hook.py](../tests/test_security_hook.py) | Bandit pre-commit rejection through its normal entry point. |
+| [tests/test_xml_security.py](../tests/test_xml_security.py) | Entity expansion in untrusted JUnit reports rejected by the MCP test tool. |
 | [tests/test_step0_selftest.py](../tests/test_step0_selftest.py) | Offline security-check parsing, sandbox fixtures and harness verdict/exit-status aggregation. |
 
 ## Signature navigation

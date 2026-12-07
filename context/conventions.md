@@ -27,7 +27,7 @@ venv/bin/pytest tests/test_orchestrator_graph.py
 make check
 ```
 
-`make check` runs Ruff, the import contracts of the layers (`lint-imports`) and the whole pytest suite, requiring 100% line and branch coverage for `application/graph.py`. Run `make mutation` after graph or graph-test changes. The graph mutation threshold is 80%.
+`make check` is the single verification command: `make lint` (Ruff and the `lint-imports` layer contracts), `make cov` (the whole pytest suite, requiring 100% line and branch coverage for `application/graph.py`) and `make security` (Bandit and the log-confidentiality tests through pre-commit). CI runs it on every pull request. Run `make mutation` after graph or graph-test changes. The graph mutation threshold is 80%.
 
 `make mutation-llm` applies the same 80% threshold to LLM and application modules and the shared process runner. Hypothesis properties for LLM contracts are part of the ordinary pytest suite.
 
@@ -53,6 +53,9 @@ make check VENV=/path/to/existing/venv
 - Keep PO writes within specification/task files and Reviewer read-only behavior enforced through snapshots.
 - Preserve three-attempt limits and five Developer test calls per run. Human rework, including on an open PR at the merge gate, does not consume a new attempt.
 - Keep specification, factory rules, workflow, prompts and permission settings consistent whenever a behavior change touches them.
+- Keep dependencies pointing `infrastructure` to `application` to `domain`. `domain` imports only the standard library, and the inner layers do not import `importlib`.
+- Route every subprocess through `infrastructure/process.py` so `check_command` applies, and validate branch and feature names with `check_ref`. Errors must not repeat the refused value.
+- Do not suppress a security finding (`# nosec`, `# noqa: S...`, Bandit skips or weaker check settings) to pass a check. Fix the cause or ask the human.
 - Obtain approval before deleting files, changing environments or pushing Git changes. Ask before adding a factory role.
 
 ## Operational data

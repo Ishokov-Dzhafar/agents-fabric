@@ -4,12 +4,14 @@ Agents Fabric coordinates role-based software delivery through a resumable Pytho
 
 ## Navigation map
 
-- [Architecture](architecture.md) describes subsystem boundaries and the implemented lifecycle.
+- [Architecture](architecture.md) describes the layers (`domain`, `application`, `infrastructure`), guardrails and the implemented lifecycle.
 - [Module catalog](modules.md) locates entrypoints, hubs and test coverage.
 - [Signatures](signatures.md) indexes extracted functions and methods.
 - [Dependencies](dependencies.md) separates runtime requirements from graph heuristics.
 - [Conventions and invariants](conventions.md) records development checks and workflow constraints.
 - [Repository instructions](../AGENTS.md) contain the required operating rules.
+- [Architecture decision record](../docs/adr/0001-architecture-and-ai-boundary.md) records the layers and the AI boundary.
+- [Threat model](../docs/security/threat-model.md) covers trust boundaries, commands and logs.
 - [Design specification](../docs/dark-factory-design.md) remains the source of truth.
 - [Development reference](../docs/development.md) covers setup and prototype operation.
 

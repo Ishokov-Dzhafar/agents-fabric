@@ -15,6 +15,9 @@ graph TD
     Ports --> Workspace[infrastructure/workspace.py]
     Ports --> Workspace
     Ports --> Logs
+    Ports --> Guards[domain/guards.py]
+    Process --> Guards
+    CLI --> Guards
     Ports --> Application[application/agent.py]
     Ports --> LLM[infrastructure/llm/claude.py]
     LLM --> Application
@@ -44,12 +47,12 @@ The project requires Python 3.12 or newer. Most dependencies use lower bounds. B
 | `mcp` | `>=2` | Parameterless Developer test tool over stdio. |
 | `defusedxml` | `>=0.7.1` | Untrusted JUnit parsing with XML entity-expansion protection. |
 | `pytest` | `>=9` | Development test suite and target-project verification. |
-| `ruff` | `>=0.15` | Lint and import checks. |
+| `ruff` | `>=0.15` | Lint and the `importlib` ban in the inner layers. |
 | `pytest-cov` | `>=7` | Graph line and branch coverage gate. |
 | `mutmut` | `>=3.9` | Scoped mutation testing. |
 | `hypothesis` | `>=6` | Property-based tests of CLI input. |
-| `import-linter` | `>=2` | Package-layer dependency contracts. |
-| `bandit` | `==1.9.4` | Production Python security scanning. |
+| `import-linter` | `>=2` | Package-layer dependency contracts (`lint-imports`). |
+| `bandit` | `==1.9.4` | Production Python security scanning (SAST). |
 | `pre-commit` | `==4.7.0` | Security hooks shared by local commits and CI. |
 
 ## Tools and integrations
