@@ -115,6 +115,15 @@ def test_escalation_status_is_logged_without_reason(capsys, logs_dir):
     assert "result status=escalated" in text
 
 
+def test_a_replay_is_logged_with_the_node_and_no_free_text(capsys, logs_dir):
+    ports = FakePorts(po_changed=[["app.py"]])
+    thread = call(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
+    call(capsys, "retry", thread, ports=ports)
+    text = read(logs_dir)
+    assert re.search(r"INFO thread=[a-f0-9]{12} .* replay node=snapshot_po_spec$", text, re.M)
+    assert "app.py" not in text
+
+
 def test_a_refused_command_is_logged(logs_dir):
     assert main(["resume", "nope", "accept"], ports=FakePorts()) == 2
     assert re.search(r"WARNING thread=[a-f0-9]{12} .* refused$", read(logs_dir), re.M)

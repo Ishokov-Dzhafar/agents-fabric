@@ -50,14 +50,16 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `blank` | `blank(value)` | L24 | 1 |
 | `declare` | `declare()` | L28 | 1 |
 | `word` | `word(reply)` | L44 | 1 |
-| `escalate` | `escalate(reason)` | L49 | 2 |
-| `attempt` | `attempt(state, stage, report)` | L53 | 1 |
-| `build_graph` | `build_graph(ports, checkpointer)` | L63 | 1 |
+| `escalate` | `escalate(state, stage, reason)` | L65 | 2 |
+| `replay_command` | `replay_command(state)` | L75 | 1 |
+| `attempt` | `attempt(state, stage, report)` | L81 | 1 |
+| `build_graph` | `build_graph(ports, checkpointer)` | L91 | 1 |
 
 ### Types & Interfaces
 - `type_alias LIMIT` (L15)
 - `type_alias MAX_QUESTION_ROUNDS` (L16)
 - `type_alias MUTATION_MIN` (L17)
+- `type_alias CONTINUE` (L53)
 
 ## [`application/ports.py`](../application/ports.py)
 
@@ -294,15 +296,15 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `matches_usage` | `matches_usage(args)` | L30 | 1 |
-| `refusal` | `refusal(command, thread, snapshot, reply)` | L46 | 1 |
-| `trace` | `trace(event)` | L64 | 1 |
-| `main` | `main(argv, ports)` | L78 | 9 |
-| `execute` | `execute(args, thread, graph)` | L94 | 1 |
+| `matches_usage` | `matches_usage(args)` | L31 | 1 |
+| `refusal` | `refusal(command, thread, snapshot, reply)` | L47 | 1 |
+| `trace` | `trace(event)` | L67 | 1 |
+| `main` | `main(argv, ports)` | L81 | 9 |
+| `execute` | `execute(args, thread, graph)` | L97 | 1 |
 
 ### Types & Interfaces
-- `type_alias USAGE` (L16)
-- `type_alias FORMS` (L25)
+- `type_alias USAGE` (L17)
+- `type_alias FORMS` (L26)
 
 ## [`orchestrator/make_tests_server.py`](../orchestrator/make_tests_server.py)
 

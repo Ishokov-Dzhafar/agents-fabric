@@ -29,7 +29,7 @@ EVENTS = {"command", "reply", "refused", "node_start", "node_wait", "node_failed
           "node_done", "result", "agent_start", "agent_done", "agent_reply_invalid",
           "process_start", "process_done", "process_failed", "make_tests_start",
           "make_tests_done", "make_tests_refused", "make_tests_failed", "mutation",
-          "changed_paths", "unhandled_error"}
+          "changed_paths", "replay", "unhandled_error"}
 ENUMS = {
     "command": {"start", "resume", "retry", "status"},
     "reply": {"accept", "rework", "answer"},

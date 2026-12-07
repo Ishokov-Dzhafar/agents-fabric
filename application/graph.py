@@ -46,15 +46,43 @@ def word(reply):
     return "answer" if "answer" in reply else reply.get("decision")
 
 
-def escalate(reason, **update):
-    return Command(goto=END, update={**update, "status": "escalated", "reason": reason})
+# Where `retry` continues an escalated thread, by the stage that escalated: (node, attempts the
+# stage has used when it runs again). A stage entered by `attempt` runs once as attempt 1, so
+# it keeps its LIMIT runs; `mutation` is no attempt of its own, so it starts at 0. Nodes that
+# compare with a baseline are re-entered through their snapshot node.
+CONTINUE = {
+    "po_spec": ("snapshot_po_spec", None),  # also: PO questions over the limit
+    "po_tasks": ("snapshot_po_tasks", None),
+    "next_task": ("next_task", None),  # no task is ready
+    "qa_tests": ("qa_tests", 1),
+    "developer": ("developer", 1),  # also: dispute, dependency
+    "qa_mutation": ("mutation", 0),  # mutation rebuilds the score and survivors for QA
+    "reviewer": ("snapshot_reviewer", None),
+    "wait_merge": ("open_pr", None),  # PR closed without merge
+}
+
+
+def escalate(state, stage, reason, **update):
+    """End the thread and record where `retry` continues it (CONTINUE[stage])."""
+    node, used = CONTINUE[stage]
+    attempts = dict(state.get("attempts", {}))
+    if used is not None:
+        attempts[stage] = used
+    return Command(goto=END, update={**update, "attempts": attempts, "status": "escalated",
+                                     "reason": reason, "resume_at": node})
+
+
+def replay_command(state):
+    """The step that continues an escalated thread at the node it recorded."""
+    return Command(goto=state["resume_at"],
+                   update={"status": "running", "reason": None, "resume_at": None})
 
 
 def attempt(state, stage, report=None, **update):
     """Start a new attempt of `stage` with a clean context, or escalate after LIMIT."""
     attempts = dict(state["attempts"])
     if attempts.get(stage, 0) >= LIMIT:
-        return escalate(f"{stage}: {LIMIT} attempts exhausted", **update)
+        return escalate(state, stage, f"{stage}: {LIMIT} attempts exhausted", **update)
     attempts[stage] = attempts.get(stage, 0) + 1
     return Command(goto=stage, update={**update, "attempts": attempts, "report": report,
                                        "comment": None})
@@ -102,11 +130,11 @@ def build_graph(ports, checkpointer):
         out, update = agent(state, "po", "spec",
                             {"request": state["request"], "answers": state.get("answers", [])})
         if bad := stray_paths(state, before, po_paths(state)):
-            return escalate(f"po changed other files: {bad}", **update)
+            return escalate(state, "po_spec", f"po changed other files: {bad}", **update)
         if out.get("questions"):
             if len(state.get("answers", [])) >= MAX_QUESTION_ROUNDS:
-                return escalate(f"po_spec: still asking after {MAX_QUESTION_ROUNDS} rounds "
-                                "of questions", **update)
+                return escalate(state, "po_spec", f"po_spec: still asking after "
+                                f"{MAX_QUESTION_ROUNDS} rounds of questions", **update)
             return Command(goto="questions", update={**update, "questions": out["questions"]})
         return Command(goto="gate_spec", update={**update, "spec_path": out["spec_path"]})
 
@@ -125,7 +153,7 @@ def build_graph(ports, checkpointer):
         before = tree_before(state)
         out, update = agent(state, "po", "tasks", {"spec_path": state["spec_path"]})
         if bad := stray_paths(state, before, po_paths(state)):
-            return escalate(f"po changed other files: {bad}", **update)
+            return escalate(state, "po_tasks", f"po changed other files: {bad}", **update)
         return Command(goto="gate_tasks", update={**update, "tasks": out["tasks"], "merged": []})
 
     @declare("project", "feature", "spec_path", "tasks", "merged")
@@ -136,7 +164,8 @@ def build_graph(ports, checkpointer):
             return Command(goto="acceptance", update={"current": None})
         ready = [t for t in left if all(b in merged for b in t.get("blocked_by", []))]
         if not ready:
-            return escalate(f"no task is ready: {[t['id'] for t in left]} are blocked")
+            return escalate(state, "next_task",
+                            f"no task is ready: {[t['id'] for t in left]} are blocked")
         task = ready[0]
         branch = f"factory/{state['feature']}-{task['id']}"
         ports.start_branch(state["project"], branch)
@@ -161,7 +190,7 @@ def build_graph(ports, checkpointer):
         out, update = agent(state, "developer", "code", task_context(state))
         for key in ("dispute", "dependency"):
             if out.get(key):
-                return escalate(f"developer {key}: {out[key]}", **update)
+                return escalate(state, "developer", f"developer {key}: {out[key]}", **update)
         if out.get("violations"):
             return attempt(state, "developer", {"violations": out["violations"]}, **update)
         ok, report = ports.verify_code(state["project"], state["current"])
@@ -200,7 +229,7 @@ def build_graph(ports, checkpointer):
                    **ports.branch_diff(state["project"], state["branch"])}
         out, update = agent(state, "reviewer", "review", context)
         if bad := stray_paths(state, before):
-            return escalate(f"reviewer changed files: {bad}", **update)
+            return escalate(state, "reviewer", f"reviewer changed files: {bad}", **update)
         if out.get("blocking"):
             return attempt(state, "developer", {"blocking": out["blocking"]}, **update)
         return Command(goto="gate_review", update=update)
@@ -229,7 +258,7 @@ def build_graph(ports, checkpointer):
         if status == "ci_red":
             return attempt(state, "developer", ci_report)
         if status == "closed":
-            return escalate(f"PR closed without merge: {state['pr']}")
+            return escalate(state, "wait_merge", f"PR closed without merge: {state['pr']}")
         return Command(goto="wait_merge")
 
     def defect_tasks(state, summary):
