@@ -5,6 +5,7 @@ resume, so a gate node must never call an agent (design §8).
 """
 import functools
 
+from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
@@ -46,15 +47,64 @@ def word(reply):
     return "answer" if "answer" in reply else reply.get("decision")
 
 
-def escalate(reason, **update):
-    return Command(goto=END, update={**update, "status": "escalated", "reason": reason})
+# Where `retry` continues an escalated thread, by the stage that escalated: (node, attempts the
+# stage has used when it runs again). A stage entered by `attempt` runs once as attempt 1, so
+# it keeps its LIMIT runs; `mutation` is no attempt of its own, so it starts at 0. Nodes that
+# compare with a baseline are re-entered through their snapshot node.
+CONTINUE = {
+    "po_spec": ("snapshot_po_spec", None),  # also: PO questions over the limit
+    "po_tasks": ("snapshot_po_tasks", None),
+    "next_task": ("next_task", None),  # no task is ready
+    "qa_tests": ("qa_tests", 1),
+    "developer": ("developer", 1),  # also: dispute, dependency
+    "qa_mutation": ("mutation", 0),  # mutation rebuilds the score and survivors for QA
+    "reviewer": ("snapshot_reviewer", None),
+    "wait_merge": ("open_pr", None),  # PR closed without merge
+}
+
+
+# The attempt counter of the stages that have one, by role and stage.
+ATTEMPT_OF = {("qa", "tests"): "qa_tests", ("qa", "mutation"): "qa_mutation",
+              ("developer", "code"): "developer"}
+
+
+def note(event, **fields):
+    """Tell the CLI a fact for the log: an event of the closed vocabulary and numbers only."""
+    get_stream_writer()({"event": event, **fields})
+
+
+def escalate(state, stage, code, reason, report=None, **update):
+    """End the thread and record where `retry` continues it (CONTINUE[stage]).
+
+    `code` is the cause as a closed word for the log; `reason` is free text, only for the state.
+    `report` is what the stage last handed on: its score and survivors go to the log.
+    """
+    node, used = CONTINUE[stage]
+    facts = {}
+    if stage == "qa_mutation":
+        facts = {"score": round(report["mutation_score"], 2),
+                 "survivors": len(report["survivors"])}
+    note("escalated", node=stage, reason=code, attempts=state.get("attempts", {}).get(stage, 0),
+         **facts)
+    attempts = dict(state.get("attempts", {}))
+    if used is not None:
+        attempts[stage] = used
+    return Command(goto=END, update={**update, "attempts": attempts, "status": "escalated",
+                                     "reason": reason, "resume_at": node})
+
+
+def replay_command(state):
+    """The step that continues an escalated thread at the node it recorded."""
+    return Command(goto=state["resume_at"],
+                   update={"status": "running", "reason": None, "resume_at": None})
 
 
 def attempt(state, stage, report=None, **update):
     """Start a new attempt of `stage` with a clean context, or escalate after LIMIT."""
     attempts = dict(state["attempts"])
     if attempts.get(stage, 0) >= LIMIT:
-        return escalate(f"{stage}: {LIMIT} attempts exhausted", **update)
+        return escalate(state, stage, "attempts_exhausted", f"{stage}: {LIMIT} attempts exhausted",
+                        report, **update)
     attempts[stage] = attempts.get(stage, 0) + 1
     return Command(goto=stage, update={**update, "attempts": attempts, "report": report,
                                        "comment": None})
@@ -64,6 +114,11 @@ def build_graph(ports, checkpointer):
     def agent(state, role, stage, context):
         """Run a role and check its reply; a bad reply fails the node (CLI: retry)."""
         reply_format = replies.instructions(role, stage, state["feature"])
+        if counter := ATTEMPT_OF.get((role, stage)):
+            seen = {"survivors_seen": len((state.get("report") or {}).get("survivors") or [])}
+            note("agent_attempt", role=role, stage=stage,
+                 attempt=state.get("attempts", {}).get(counter, 0),
+                 **(seen if counter == "qa_mutation" else {}))
         result = ports.run_agent(role, stage, {"project": state["project"], **context,
                                                  "comment": state.get("comment"),
                                                  "reply_format": reply_format})
@@ -102,11 +157,12 @@ def build_graph(ports, checkpointer):
         out, update = agent(state, "po", "spec",
                             {"request": state["request"], "answers": state.get("answers", [])})
         if bad := stray_paths(state, before, po_paths(state)):
-            return escalate(f"po changed other files: {bad}", **update)
+            return escalate(state, "po_spec", "forbidden_files",
+                            f"po changed other files: {bad}", **update)
         if out.get("questions"):
             if len(state.get("answers", [])) >= MAX_QUESTION_ROUNDS:
-                return escalate(f"po_spec: still asking after {MAX_QUESTION_ROUNDS} rounds "
-                                "of questions", **update)
+                return escalate(state, "po_spec", "questions_limit", f"po_spec: still asking "
+                                f"after {MAX_QUESTION_ROUNDS} rounds of questions", **update)
             return Command(goto="questions", update={**update, "questions": out["questions"]})
         return Command(goto="gate_spec", update={**update, "spec_path": out["spec_path"]})
 
@@ -125,7 +181,8 @@ def build_graph(ports, checkpointer):
         before = tree_before(state)
         out, update = agent(state, "po", "tasks", {"spec_path": state["spec_path"]})
         if bad := stray_paths(state, before, po_paths(state)):
-            return escalate(f"po changed other files: {bad}", **update)
+            return escalate(state, "po_tasks", "forbidden_files",
+                            f"po changed other files: {bad}", **update)
         return Command(goto="gate_tasks", update={**update, "tasks": out["tasks"], "merged": []})
 
     @declare("project", "feature", "spec_path", "tasks", "merged")
@@ -136,7 +193,8 @@ def build_graph(ports, checkpointer):
             return Command(goto="acceptance", update={"current": None})
         ready = [t for t in left if all(b in merged for b in t.get("blocked_by", []))]
         if not ready:
-            return escalate(f"no task is ready: {[t['id'] for t in left]} are blocked")
+            return escalate(state, "next_task", "no_task_ready",
+                            f"no task is ready: {[t['id'] for t in left]} are blocked")
         task = ready[0]
         branch = f"factory/{state['feature']}-{task['id']}"
         ports.start_branch(state["project"], branch)
@@ -161,7 +219,8 @@ def build_graph(ports, checkpointer):
         out, update = agent(state, "developer", "code", task_context(state))
         for key in ("dispute", "dependency"):
             if out.get(key):
-                return escalate(f"developer {key}: {out[key]}", **update)
+                return escalate(state, "developer", f"developer_{key}",
+                                f"developer {key}: {out[key]}", **update)
         if out.get("violations"):
             return attempt(state, "developer", {"violations": out["violations"]}, **update)
         ok, report = ports.verify_code(state["project"], state["current"])
@@ -172,7 +231,8 @@ def build_graph(ports, checkpointer):
 
     @declare("project", "current", "attempts")
     def mutation(state):
-        task = {**state["current"], "sources": state.get("sources", [])}
+        task = {**state["current"], "sources": state.get("sources", []),
+                "attempt": state["attempts"].get("qa_mutation", 0)}
         score = ports.mutation_score(state["project"], task)
         if score >= MUTATION_MIN:
             return Command(goto="snapshot_reviewer", update={"mutation_score": score})
@@ -200,7 +260,8 @@ def build_graph(ports, checkpointer):
                    **ports.branch_diff(state["project"], state["branch"])}
         out, update = agent(state, "reviewer", "review", context)
         if bad := stray_paths(state, before):
-            return escalate(f"reviewer changed files: {bad}", **update)
+            return escalate(state, "reviewer", "forbidden_files",
+                            f"reviewer changed files: {bad}", **update)
         if out.get("blocking"):
             return attempt(state, "developer", {"blocking": out["blocking"]}, **update)
         return Command(goto="gate_review", update=update)
@@ -229,7 +290,8 @@ def build_graph(ports, checkpointer):
         if status == "ci_red":
             return attempt(state, "developer", ci_report)
         if status == "closed":
-            return escalate(f"PR closed without merge: {state['pr']}")
+            return escalate(state, "wait_merge", "pr_closed",
+                            f"PR closed without merge: {state['pr']}")
         return Command(goto="wait_merge")
 
     def defect_tasks(state, summary):
@@ -264,9 +326,17 @@ def build_graph(ports, checkpointer):
         def node(state):
             paths = ports.changed_paths(state["project"])
             bad = [p for p in paths if not allowed(p)]
+            if retry == "qa_mutation":
+                note("mutation_check",
+                     outcome="forbidden_paths" if bad else "ok" if paths else "nothing_written",
+                     paths=len(paths), attempt=state["attempts"].get(retry, 0), wrote=len(paths))
             if bad or not paths:
                 report = {"offending_paths": bad} if paths else {
                     "offending_paths": [], "error": "nothing was written"}
+                if retry == "qa_mutation":  # QA sees the survivors only through the report
+                    old = state.get("report") or {}
+                    report = {**{k: old[k] for k in ("mutation_score", "survivors") if k in old},
+                              **report}
                 return attempt(state, retry, report)
             return Command(goto=f"gate_{stage}", update={"paths": paths})
         return node

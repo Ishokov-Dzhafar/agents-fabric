@@ -27,3 +27,4 @@ class State(TypedDict, total=False):
     usage: dict[str, int]
     status: str
     reason: str
+    resume_at: str | None

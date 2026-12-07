@@ -2,6 +2,7 @@
 import hashlib
 import logging
 import os
+import re
 import stat
 import sys
 import traceback
@@ -29,7 +30,8 @@ EVENTS = {"command", "reply", "refused", "node_start", "node_wait", "node_failed
           "node_done", "result", "agent_start", "agent_done", "agent_reply_invalid",
           "process_start", "process_done", "process_failed", "make_tests_start",
           "make_tests_done", "make_tests_refused", "make_tests_failed", "mutation",
-          "changed_paths", "unhandled_error"}
+          "mutants", "escalated", "agent_attempt", "mutation_check",
+          "changed_paths", "replay", "unhandled_error"}
 ENUMS = {
     "command": {"start", "resume", "retry", "status"},
     "reply": {"accept", "rework", "answer"},
@@ -44,9 +46,17 @@ ENUMS = {
              "check_code", "check_mutation_tests", "commit_tests", "commit_code",
              "commit_mutation_tests", "gate_spec", "gate_tasks", "gate_tests", "gate_code",
              "gate_mutation_tests", "gate_review", "gate_push", "gate_acceptance"},
+    "outcome": {"ok", "nothing_written", "forbidden_paths"},
+    "reason": {"attempts_exhausted", "questions_limit", "forbidden_files", "no_task_ready",
+               "developer_dispute", "developer_dependency", "pr_closed"},
 }
 COUNTERS = {"tokens", "violations", "passed", "failed", "runs_left", "paths", "survivors",
-            "exit_code", "duration", "score", "error"}
+            "exit_code", "duration", "score", "error", "ran", "killed", "survived", "no_tests",
+            "crashed", "threshold", "attempt", "attempts", "more", "wrote", "survivors_seen"}
+# Lists of mutant names (mutmut: `module.function__mutmut_3`), by kind. The one value that is
+# not a number or a word of the vocabulary; an element that doesn't match is left out.
+IDENTIFIERS = {"survived_ids", "no_tests_ids", "crashed_ids"}
+IDENTIFIER = re.compile(r"[A-Za-z0-9_.]{1,120}")
 ERROR_TYPES = {"Exception", "RuntimeError", "ValueError", "TypeError", "AttributeError",
                "KeyError", "FileExistsError", "FileNotFoundError", "PermissionError",
                "OSError", "JSONDecodeError", "AgentError", "ReplyError", "StateError",
@@ -79,6 +89,11 @@ def metadata(record):
             parts.append(f"{key}={value}")
         elif key in COUNTERS and type(value) in (int, float, bool):
             parts.append(f"{key}={value}")
+        elif key in IDENTIFIERS and type(value) is list:
+            names = [name for name in value
+                     if type(name) is str and IDENTIFIER.fullmatch(name)]
+            if names:
+                parts.append(f"{key}={','.join(names)}")
     return " ".join(parts)
 
 

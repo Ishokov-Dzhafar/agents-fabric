@@ -115,6 +115,15 @@ def test_escalation_status_is_logged_without_reason(capsys, logs_dir):
     assert "result status=escalated" in text
 
 
+def test_a_replay_is_logged_with_the_node_and_no_free_text(capsys, logs_dir):
+    ports = FakePorts(po_changed=[["app.py"]])
+    thread = call(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
+    call(capsys, "retry", thread, ports=ports)
+    text = read(logs_dir)
+    assert re.search(r"INFO thread=[a-f0-9]{12} .* replay node=snapshot_po_spec$", text, re.M)
+    assert "app.py" not in text
+
+
 def test_a_refused_command_is_logged(logs_dir):
     assert main(["resume", "nope", "accept"], ports=FakePorts()) == 2
     assert re.search(r"WARNING thread=[a-f0-9]{12} .* refused$", read(logs_dir), re.M)
@@ -247,11 +256,59 @@ def test_test_mutation_and_path_results_are_logged(tmp_path, monkeypatch, logs_d
     text = read(logs_dir)
     assert "make_tests_done passed=1 failed=1 error=False" in text
     assert "первая" not in text
-    assert text.count("mutation score=0.5 survivors=1") == 1
+    assert text.count("mutation ran=2 killed=1 survived=1 no_tests=0 crashed=0 score=0.5 "
+                      "threshold=0.8 survivors=1") == 1
     assert len(runner.mutmut("run")) == 1
     assert "changed_paths paths=1" in text
     assert "SECRET" not in text and "- x = 1" not in text and "+ x = 2" not in text
     assert not (logs_dir / "errors.log").exists()
+
+
+def mutation_log(tmp_path, monkeypatch, logs_dir, killed, survived, no_tests, results, task=TASK):
+    runner = FakeMutmut(stats=stats(killed=killed, survived=survived, no_tests=no_tests),
+                        results=results)
+    monkeypatch.setattr(ports, "run", runner)
+    with logs.to_files():
+        LocalPorts().surviving_mutants(str(make_project(tmp_path)), task)
+    return read(logs_dir)
+
+
+def test_mutation_log_counts_every_kind_with_score_and_threshold(tmp_path, monkeypatch, logs_dir):
+    results = "".join(f"    app.m_{i}__mutmut_1: {status}\n" for i, status in enumerate(
+        ["survived"] * 3 + ["no tests"] + ["killed"] * 9))
+    text = mutation_log(tmp_path, monkeypatch, logs_dir, 9, 3, 1, results)
+    assert ("mutation ran=13 killed=9 survived=3 no_tests=1 crashed=0 score=0.69 "
+            "threshold=0.8") in text
+
+
+def test_mutants_log_identifiers_by_kind_without_diffs(tmp_path, monkeypatch, logs_dir):
+    results = ("    app.a__mutmut_1: survived\n    app.a__mutmut_2: killed\n"
+               "    app.b__mutmut_1: no tests\n    app.c__mutmut_1: segfault\n"
+               "    app.c__mutmut_2: check was interrupted by user\n")
+    text = mutation_log(tmp_path, monkeypatch, logs_dir, 1, 1, 1, results)
+    assert re.search(r"mutants survived_ids=app.a__mutmut_1 no_tests_ids=app.b__mutmut_1 "
+                     r"crashed_ids=app.c__mutmut_1,app.c__mutmut_2$", text, re.M)
+    assert "- x = 1" not in text and "+ x = 2" not in text
+
+
+def test_more_than_twenty_remaining_mutants_log_twenty_and_the_rest_as_a_count(
+        tmp_path, monkeypatch, logs_dir):
+    results = "".join(f"    app.m__mutmut_{i}: survived\n" for i in range(1, 26))
+    text = mutation_log(tmp_path, monkeypatch, logs_dir, 0, 25, 0, results)
+    (line,) = [line for line in text.splitlines() if " mutants " in line]
+    assert line.count("__mutmut_") == 20 and "app.m__mutmut_20" in line
+    assert "app.m__mutmut_21" not in line and line.endswith(" more=5")
+    assert "mutation ran=25 killed=0 survived=25" in text
+
+
+@pytest.mark.parametrize("name", ["app/a b.py x", "app.a\x1b[31m__mutmut_1", "a" * 121, "app.é"])
+def test_an_identifier_outside_the_pattern_is_dropped_and_the_counts_stay(
+        tmp_path, monkeypatch, logs_dir, name):
+    results = f"    {name}: survived\n    app.ok__mutmut_1: survived\n"
+    text = mutation_log(tmp_path, monkeypatch, logs_dir, 0, 2, 0, results)
+    assert "mutation ran=2 killed=0 survived=2" in text
+    assert re.search(r"mutants survived_ids=app.ok__mutmut_1$", text, re.M)
+    assert name not in text and "a b" not in text
 
 
 def folder_is_a_file(path):

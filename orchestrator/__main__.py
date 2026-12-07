@@ -9,6 +9,7 @@ from pathlib import Path
 
 from langgraph.types import Command
 
+from application.graph import replay_command
 from domain.guards import GuardError, check_ref
 from infrastructure import logs
 from infrastructure.bootstrap import open_graph
@@ -45,6 +46,8 @@ def matches_usage(args):
 
 def refusal(command, thread, snapshot, reply):
     """Why `resume` or `retry` can't act on this thread, or None."""
+    if command == "retry" and snapshot.values.get("resume_at"):
+        return None  # escalated: continue at the stage that failed
     if not snapshot.next:
         return f"thread {thread}: nothing to {command} (unknown or finished thread)"
     if command == "resume" and not snapshot.interrupts:
@@ -73,6 +76,15 @@ def trace(event):
         logs.event(log, "node_failed", node=name)
     else:
         logs.event(log, "node_done", node=name)
+
+
+def follow(graph, step, config):
+    """Run the graph and log what it does: node events and the facts its nodes report."""
+    for mode, event in graph.stream(step, config, stream_mode=["tasks", "custom"]):
+        if mode == "tasks":
+            trace(event)
+        else:
+            logs.event(log, event["event"], **{k: v for k, v in event.items() if k != "event"})
 
 
 def main(argv=None, ports=None):
@@ -112,17 +124,21 @@ def execute(args, thread, graph):
                 # LangGraph would give the failed stage its old reply again: fork the
                 # checkpoint without it, so this reply is the one applied.
                 graph.update_state(config, None, as_node="__copy__")
-                for event in graph.stream(None, config, stream_mode="tasks"):
-                    trace(event)  # the gate asks again, so a new failure keeps it waiting
+                # the gate asks again, so a new failure keeps it waiting
+                follow(graph, None, config)
             if args[0] == "retry":
-                step = None  # LangGraph: run the pending node again from the saved state
+                values = graph.get_state(config).values
+                if values.get("resume_at"):  # escalated: the thread has ended, continue it
+                    logs.event(log, "replay", node=values["resume_at"])
+                    step = replay_command(values)
+                else:
+                    step = None  # LangGraph: run the pending node again from the saved state
             elif args[2] == "answer":
                 step = Command(resume={"answer": args[3]})
             else:
                 step = Command(resume={"decision": args[2], "comment": " ".join(args[3:])})
         try:
-            for event in graph.stream(step, config, stream_mode="tasks"):
-                trace(event)
+            follow(graph, step, config)
         except Exception:
             print(f"thread {thread} failed; the state is saved. Fix the cause, then run: "
                   f"python -m orchestrator retry {thread}", file=sys.stderr)

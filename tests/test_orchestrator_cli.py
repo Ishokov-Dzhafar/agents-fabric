@@ -365,3 +365,59 @@ def test_cli_closes_sqlite_when_an_agent_fails(tmp_path, monkeypatch, sqlite_con
     assert len(sqlite_connections) == 1
     with pytest.raises(sqlite3.ProgrammingError, match="closed"):
         sqlite_connections[0].execute("SELECT 1")
+
+
+def to_end(capsys, ports, thread):
+    """Accept every gate until the thread stops waiting."""
+    out = call(capsys, "status", thread, ports=ports)
+    for _ in range(50):
+        if out["interrupt"] is None:
+            return out
+        out = call(capsys, "resume", thread, "accept", ports=ports)
+    raise AssertionError("never stopped")
+
+
+def test_retry_continues_an_escalated_thread_at_the_stage_that_failed(tmp_path, monkeypatch,
+                                                                      capsys):
+    ports = FakePorts(mutation=[0.1, 0.1, 0.1, 0.1, 0.4, 0.9])
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    out = to_end(capsys, ports, thread)
+    assert out["status"] == "escalated" and "qa_mutation" in out["reason"]
+    runs = ports.calls.count("qa/mutation")
+
+    out = call(capsys, "retry", thread, ports=ports)
+
+    assert out["interrupt"]["gate"] == "mutation_tests"  # the replayed QA run is for review
+    assert out["status"] == "running" and out["reason"] is None
+    assert ports.calls.count("qa/mutation") == runs + 1
+    assert ports.contexts["qa/mutation"][-1]["report"]["mutation_score"] == 0.4
+    assert to_end(capsys, ports, thread)["status"] == "done"
+
+
+def test_retry_of_a_thread_that_is_done_is_refused_and_changes_nothing(tmp_path, monkeypatch,
+                                                                       capsys):
+    ports = FakePorts()
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    done = to_end(capsys, ports, thread)
+    assert done["status"] == "done"
+    calls = list(ports.calls)
+
+    assert main(["retry", thread], ports=ports) == 2
+
+    assert capsys.readouterr().err == (
+        f"thread {thread}: nothing to retry (unknown or finished thread)\n")
+    assert call(capsys, "status", thread, ports=ports) == done
+    assert ports.calls == calls
+
+
+def test_retry_of_a_thread_waiting_at_a_gate_is_refused(tmp_path, monkeypatch, capsys):
+    ports = FakePorts()
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    waiting = call(capsys, "status", thread, ports=ports)
+    calls = list(ports.calls)
+
+    assert main(["retry", thread], ports=ports) == 2
+
+    assert "it waits for you" in capsys.readouterr().err
+    assert call(capsys, "status", thread, ports=ports) == waiting
+    assert ports.calls == calls

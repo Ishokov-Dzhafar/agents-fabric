@@ -24,7 +24,7 @@ from orchestrator import __main__ as cli
 # The model, restated from design §3, §5, §8 and factory-workflow §1, §2, §4 on purpose: not read
 # from the code under test. Where the documents are silent it records what the CLI does now: gate
 # names, refusal texts of `resume` and `retry`, a PR still open leaving the merge gate waiting,
-# and `retry` refused on a waiting or finished thread.
+# and `retry` refused on a waiting or done thread.
 # Attempt limits are modelled but not verified here: test_orchestrator_graph.py does that.
 STAGE = ("accept", "rework")
 TAKES = {"spec": STAGE, "questions": ("answer",), "tasks": STAGE, "tests": STAGE, "code": STAGE,
@@ -327,6 +327,8 @@ class FactoryMachine(RuleBasedStateMachine):
             model, world = thread.pending
             failed, _ = self.run(thread, world, fail_at, "retry", name)
             self.settle(name, failed, model, world)
+        elif thread and thread.model.gate == "escalated":
+            return  # `retry` continues it: test_orchestrator_replay.py and the CLI tests cover it
         elif thread is None or thread.model.gate in FINISHED:
             self.refused(name, f"thread {name}: nothing to retry (unknown or finished thread)",
                          "retry", name)
