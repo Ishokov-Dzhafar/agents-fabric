@@ -59,6 +59,10 @@ def refusal(command, thread, snapshot, reply):
         if reply[0] not in allowed:
             forms = " | ".join(FORMS[name] for name in allowed)
             return f"thread {thread}: gate {gate} takes only {forms}. Nothing changed."
+        choices = snapshot.interrupts[0].value.get("choices")
+        if choices and reply[1] not in choices:
+            forms = " | ".join(f"answer {choice}" for choice in choices)
+            return f"thread {thread}: gate {gate} takes only {forms}. Nothing changed."
     if command == "retry" and snapshot.interrupts and not any(t.error for t in snapshot.tasks):
         return f"thread {thread}: nothing failed, it waits for you. Use resume (see status)"
     return None

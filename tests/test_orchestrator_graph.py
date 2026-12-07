@@ -41,7 +41,7 @@ class FakePorts:
     """Scripted ports: each queue is consumed in order, then the happy default is used."""
 
     def __init__(self, agents=None, check=(), verify=(), mutation=(), pr=(), changed=(),
-                 invalid=(), po_changed=(), reviewer_changed=(), tree=None):
+                 invalid=(), po_changed=(), reviewer_changed=(), tree=None, branch=None):
         self.agents = {key: list(value) for key, value in (agents or {}).items()}
         self.queues = {"check": list(check), "verify": list(verify),
                        "mutation": list(mutation), "pr": list(pr), "changed": list(changed),
@@ -54,6 +54,8 @@ class FakePorts:
         self.last_role = None
         self.mutation_tasks = []
         self.invalid = set(invalid)
+        self.branch = branch  # the project's checked-out branch if it is not the default one
+        self.bases, self.diff_bases, self.pr_bases = [], [], []
 
     def _next(self, name, default):
         queue = self.queues[name]
@@ -104,8 +106,12 @@ class FakePorts:
         self.calls.append("survivors")
         return [{"name": "m_1", "diff": "- a\n+ b"}]
 
-    def start_branch(self, project, name):
+    def off_default_branch(self, project):
+        return self.branch
+
+    def start_branch(self, project, name, base=None):
         self.calls.append(f"branch {name}")
+        self.bases.append(base)
 
     def switch_branch(self, project, name):
         self.calls.append(f"switch {name}")
@@ -115,8 +121,9 @@ class FakePorts:
         default = ["app.py"] if self.last_role == "developer" else ["tests/test_app.py"]
         return self._next("changed", default)
 
-    def branch_diff(self, project, branch):
+    def branch_diff(self, project, branch, base=None):
         self.calls.append("branch_diff")
+        self.diff_bases.append(base)
         self.diffed = (project, branch)
         return {"changed_files": ["app.py"], "diff": "+x = 1"}
 
@@ -124,8 +131,9 @@ class FakePorts:
         self.calls.append(f"commit {message}")
         self.commits.append((message, paths))
 
-    def open_pr(self, project, branch, task):
+    def open_pr(self, project, branch, task, base=None):
         self.calls.append(f"pr {branch}")
+        self.pr_bases.append(base)
         return f"https://github.com/x/y/pull/{task['id']}"
 
     def pr_status(self, project, branch):
@@ -908,9 +916,9 @@ class RecordingPorts(FakePorts):
 
 
 def recording(name):
-    def method(self, *args):
+    def method(self, *args, **kwargs):
         self.args[name].append(args)
-        return getattr(FakePorts, name)(self, *args)
+        return getattr(FakePorts, name)(self, *args, **kwargs)
     return method
 
 
@@ -1097,3 +1105,49 @@ def test_the_snapshots_are_of_the_project():
     ports = FakePorts()
     run(ports)
     assert ports.snapshotted == {"/p"}
+
+
+BASE = {"answer": "base"}
+MAIN = {"answer": "main"}
+
+
+def test_a_project_off_its_default_branch_asks_which_base_to_use():
+    ports = FakePorts(branch="feature/x")
+    state, gates = run(ports, {"base": [BASE]})
+    assert gates[:2] == ["base", "spec"]
+    assert ports.payloads[0] == {
+        "gate": "base", "task": None, "takes": ["answer"], "choices": ["base", "main"],
+        "question": "The project is not on its default branch. Answer base to branch from the "
+                    "current branch, or main to branch from the default branch."}
+    assert "feature/x" not in str(ports.payloads[0])
+    assert ports.calls[:1] == ["snapshot"] and state["status"] == "done"
+
+
+def test_answer_base_branches_every_task_from_the_current_branch():
+    ports = FakePorts(branch="feature/x", agents={("po", "tasks"): [two_tasks()]})
+    state, _ = run(ports, {"base": [BASE]})
+    assert state["status"] == "done"
+    assert ports.bases == ["feature/x", "feature/x"]
+    assert ports.diff_bases == ["feature/x", "feature/x"]
+    assert ports.pr_bases == ["feature/x", "feature/x"]
+
+
+def test_answer_main_keeps_the_default_branch_flow():
+    ports = FakePorts(branch="feature/x")
+    state, _ = run(ports, {"base": [MAIN]})
+    assert state["status"] == "done"
+    assert ports.bases == [None] and ports.diff_bases == [None] and ports.pr_bases == [None]
+
+
+def test_a_project_on_its_default_branch_is_not_asked():
+    ports = FakePorts()
+    state, gates = run(ports)
+    assert "base" not in gates and ports.bases == [None] and ports.pr_bases == [None]
+
+
+@pytest.mark.parametrize("wrong", [ACCEPT, {"answer": "develop"}, {"answer": "Base"}])
+def test_a_reply_other_than_base_or_main_asks_again(wrong):
+    ports = FakePorts(branch="feature/x")
+    state, gates = run(ports, {"base": [wrong, BASE]})
+    assert gates[:3] == ["base", "base", "spec"]
+    assert ports.bases == ["feature/x"]

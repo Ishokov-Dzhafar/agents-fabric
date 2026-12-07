@@ -223,10 +223,26 @@ class LocalPorts:
                  "diff": run([*mutmut, "show", name], cwd=copy, check=False).stdout}
                 for name in names], kinds
 
-    def start_branch(self, project, name):
-        """New branch from the up-to-date default branch."""
+    def off_default_branch(self, project):
+        """The checked-out branch if it is not the default branch, else None."""
+        current = run(["git", "-C", project, "symbolic-ref", "--short", "HEAD"]).stdout.strip()
+        if current == default_branch(project).removeprefix("origin/"):
+            return None
+        return check_ref(current)
+
+    def start_branch(self, project, name, base=None):
+        """New branch from the up-to-date default branch, or from `base`: the current branch
+        while it is the base, else the base updated from its remote (the earlier task is merged)."""
         check_ref(name)
-        run(["git", "-C", project, "switch", default_branch(project).removeprefix("origin/")])
+        if base is None:
+            base = default_branch(project).removeprefix("origin/")
+        else:
+            check_ref(base)
+            current = run(["git", "-C", project, "symbolic-ref", "--short", "HEAD"]).stdout.strip()
+            if current == base:
+                run(["git", "-C", project, "switch", "-c", name])
+                return
+        run(["git", "-C", project, "switch", base])
         run(["git", "-C", project, "pull", "--ff-only"])
         run(["git", "-C", project, "switch", "-c", name])
 
@@ -248,12 +264,14 @@ class LocalPorts:
         return {path: digest(Path(project) / path) for path in parse_porcelain(proc.stdout)
                 if not workspace.UNCHECKED_DIRS & set(path.split("/")[:-1])}
 
-    def branch_diff(self, project, branch):
-        """What the task branch adds to the default branch, for the Reviewer."""
+    def branch_diff(self, project, branch, base=None):
+        """What the task branch adds to the base (default) branch, for the Reviewer."""
         check_ref(branch)
+        if base is not None:
+            check_ref(base)
         # --text: a .gitattributes must not hide source from the review.
         diff = ["git", "-C", project, "diff", "--text", "--no-color", "--no-ext-diff",
-                "--no-textconv", "--no-renames", f"{default_branch(project)}...{branch}"]
+                "--no-textconv", "--no-renames", f"{base or default_branch(project)}...{branch}"]
         names = run([*diff, "--name-only", "-z"]).stdout.split("\0")
         return {"changed_files": [name for name in names if name],
                 "diff": omit_binary(run(diff).stdout)}
@@ -262,8 +280,10 @@ class LocalPorts:
         run(["git", "-C", project, "add", "-A", "--", *paths])
         run(["git", "-C", project, "commit", "-m", message])
 
-    def open_pr(self, project, branch, task):
+    def open_pr(self, project, branch, task, base=None):
         check_ref(branch)
+        if base is not None:
+            check_ref(base)
         existing = run(["gh", "pr", "view", branch, "--json", "url,state"],
                        cwd=project, check=False)
         pr = json.loads(existing.stdout) if existing.returncode == 0 else None
@@ -274,7 +294,8 @@ class LocalPorts:
             return pr["url"]
         title = f"{task['id']}: {Path(task['path']).stem}"
         proc = run(["gh", "pr", "create", "--head", branch, "--title", title,
-                    "--body", f"Task: {task['path']}"], cwd=project)
+                    "--body", f"Task: {task['path']}", *(["--base", base] if base else [])],
+                   cwd=project)
         return proc.stdout.strip().splitlines()[-1]
 
     def pr_status(self, project, branch):

@@ -65,7 +65,10 @@ Each wait takes only its own words, spelled exactly (the waiting gate lists them
 |---|---|
 | A stage gate, including push | `accept`, or `rework [comment]` |
 | PO questions | `answer "<text>"` |
+| Base branch (the project is not on its default branch at `start`) | `answer base` (task branches start from the current branch, uncommitted changes stay, the PR targets that branch) or `answer main` (switch to the default branch, pull, branch from it, as before) |
 | Merge | `accept` (check the PR again), or `rework [comment]` (back to the Developer on the task branch; the same PR is updated) |
+
+With `answer base`, the first task branch is made with `git switch -c`; later task branches return to the base branch and pull it (`git pull --ff-only`, so the base must exist on the remote) before branching, and `gh pr create` gets `--base <that branch>`. The Reviewer's diff is taken against the same branch. A thread saved before this gate has no base and keeps the default-branch behavior. `answer main` on a tree with uncommitted changes fails as before, because `git switch` refuses; clean the tree and `retry`. The log shows the gate as `gate=base`.
 
 `rework` at the merge gate switches the project to the task branch first; if git refuses (for example uncommitted changes in the way), fix that and `retry`. After the switch it takes the commits added to that branch on GitHub (`git pull --ff-only`); the factory's path check and mutation testing don't cover them. If the PR is already merged or closed, nothing is switched: it does what `accept` does and the comment is dropped. A thread already waiting at the merge gate when you update the factory lists only `accept`: send `accept` while the PR is open and it asks again with both words.
 

@@ -12,6 +12,7 @@ class State(TypedDict, total=False):
     merged: list[str]
     current: dict
     branch: str
+    base: str | None
     committed: list[str]
     paths: list[str] | None
     sources: list[str]

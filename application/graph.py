@@ -16,6 +16,9 @@ from domain.path_rules import is_protected, is_test_path
 LIMIT = 3
 MAX_QUESTION_ROUNDS = 3  # answered rounds of PO questions before the PO must write the spec
 MUTATION_MIN = 0.80
+BASE_CHOICES = ("base", "main")  # the answers to the question of a project off its default branch
+BASE_QUESTION = ("The project is not on its default branch. Answer base to branch from the "
+                 "current branch, or main to branch from the default branch.")
 
 
 class StateError(Exception):
@@ -151,6 +154,23 @@ def build_graph(ports, checkpointer):
         return {"spec_path": state["spec_path"], "task": state["current"],
                 "report": state.get("report")}
 
+    @declare("project")
+    def check_branch(state):
+        """A project off its default branch: ask which base the task branches start from."""
+        current = ports.off_default_branch(state["project"])
+        if current is None:
+            return Command(goto="snapshot_po_spec")
+        return Command(goto="gate_base", update={"base": current})
+
+    @declare("base", takes=("answer",))
+    def gate_base(state):
+        reply = interrupt({"gate": "base", "task": None, "takes": list(gate_base.takes),
+                           "choices": list(BASE_CHOICES), "question": BASE_QUESTION})
+        if word(reply) not in gate_base.takes or reply["answer"] not in BASE_CHOICES:
+            return Command(goto="gate_base")  # ask again; raising here would wedge the thread
+        return Command(goto="snapshot_po_spec",
+                       update={"base": state["base"] if reply["answer"] == "base" else None})
+
     @declare("project", "feature", "request")
     def po_spec(state):
         before = tree_before(state)
@@ -197,7 +217,7 @@ def build_graph(ports, checkpointer):
                             f"no task is ready: {[t['id'] for t in left]} are blocked")
         task = ready[0]
         branch = f"factory/{state['feature']}-{task['id']}"
-        ports.start_branch(state["project"], branch)
+        ports.start_branch(state["project"], branch, base=state.get("base"))
         committed = state.get("committed", [])
         docs = [p for p in [state["spec_path"], *(t["path"] for t in state["tasks"])]
                 if p not in committed]
@@ -257,7 +277,8 @@ def build_graph(ports, checkpointer):
         before = tree_before(state)
         context = {**task_context(state), "report": state.get("code_report"),
                    "mutation_score": state.get("mutation_score"),
-                   **ports.branch_diff(state["project"], state["branch"])}
+                   **ports.branch_diff(state["project"], state["branch"],
+                                         base=state.get("base"))}
         out, update = agent(state, "reviewer", "review", context)
         if bad := stray_paths(state, before):
             return escalate(state, "reviewer", "forbidden_files",
@@ -268,7 +289,8 @@ def build_graph(ports, checkpointer):
 
     @declare("project", "branch", "current")
     def open_pr(state):
-        url = ports.open_pr(state["project"], state["branch"], state["current"])
+        url = ports.open_pr(state["project"], state["branch"], state["current"],
+                           base=state.get("base"))
         return Command(goto="wait_merge", update={"pr": url})
 
     @declare("project", "branch", "current", "pr", "merged", "attempts",
@@ -378,8 +400,8 @@ def build_graph(ports, checkpointer):
         node.__name__ = name  # a StateError names the stage as the graph does
         builder.add_node(name, node)
 
-    for node in (po_spec, questions, po_tasks, next_task, qa_tests, developer, mutation,
-                 qa_mutation, reviewer, open_pr, wait_merge, acceptance):
+    for node in (check_branch, gate_base, po_spec, questions, po_tasks, next_task, qa_tests,
+                 developer, mutation, qa_mutation, reviewer, open_pr, wait_merge, acceptance):
         add(node.__name__, node)
     for stage in ("po_spec", "po_tasks", "reviewer"):
         add(f"snapshot_{stage}", snapshotter(stage))
@@ -407,5 +429,5 @@ def build_graph(ports, checkpointer):
     for stage, (rework_to, accept, *needs) in gates.items():
         then = accept if callable(accept) else (lambda s, goto=accept: Command(goto=goto))
         add(f"gate_{stage}", gate(stage, rework_to, then, *needs))
-    builder.add_edge(START, "snapshot_po_spec")
+    builder.add_edge(START, "check_branch")
     return builder.compile(checkpointer=checkpointer)
