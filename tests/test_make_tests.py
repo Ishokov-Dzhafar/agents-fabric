@@ -163,6 +163,18 @@ def test_uses_project_venv_python(tmp_path):
     assert marker.exists()
 
 
+def test_project_tests_run_without_pythonpath_but_with_the_rest_of_the_environment(
+        tmp_path, monkeypatch):
+    # The MCP server gets PYTHONPATH to find the factory; the project's tests must not see it.
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "factory"))
+    monkeypatch.setenv("MAKE_TESTS_KEPT", "yes")
+    make_project(tmp_path, "import os\n\n\ndef test_env():\n"
+                 "    assert 'PYTHONPATH' not in os.environ\n"
+                 "    assert os.environ['MAKE_TESTS_KEPT'] == 'yes'\n")
+    run(tmp_path, "--reset", "1", "project")
+    assert json.loads(run(tmp_path, "project").stdout)["passed"] == 1
+
+
 def test_reset_records_active_project(tmp_path):
     project = make_project(tmp_path, PASSING)
     run(tmp_path, "--reset", "1", "project")

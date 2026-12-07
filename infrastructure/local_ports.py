@@ -1,4 +1,4 @@
-"""Side effects of the orchestrator. The graph talks to the world only through Ports."""
+"""Side effects of the orchestrator: the real implementation of application.ports.Ports."""
 import hashlib
 import importlib.util
 import json
@@ -6,20 +6,23 @@ import logging
 import os
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404 # Host adapters execute fixed argv without a shell.
 import sys
 import tempfile
 import tomllib
 from pathlib import Path
-from typing import Protocol
 
-from orchestrator import logs, workspace
-from orchestrator.llm import AgentError as AgentError
-from orchestrator.llm import AgentResult as AgentResult
-from orchestrator.llm.claude import ClaudeAgent
-from orchestrator.llm.claude import parse_reply as parse_reply
-from orchestrator.process import run
-from orchestrator.workspace import REPO_ROOT, is_test_path
+from application.agent import AgentError as AgentError
+from application.agent import AgentPort
+from application.agent import AgentResult as AgentResult
+from application.ports import Ports as Ports
+from domain.guards import check_ref
+from domain.path_rules import is_test_path
+from infrastructure import logs, workspace
+from infrastructure.llm.claude import ClaudeAgent
+from infrastructure.llm.claude import parse_reply as parse_reply
+from infrastructure.paths import REPO_ROOT
+from infrastructure.process import run
 
 MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
 # Reuse make_tests' copy ignores, venv lookup and timeout instead of duplicating them.
@@ -28,23 +31,6 @@ make_tests = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(make_tests)
 
 log = logging.getLogger("orchestrator.ports")
-
-
-class Ports(Protocol):
-    def run_agent(self, role: str, stage: str, context: dict) -> AgentResult: ...
-    def invalid_files(self, project: str, paths: list[str]) -> list[str]: ...
-    def check_new_tests_fail(self, project: str, task: dict) -> tuple[bool, dict]: ...
-    def verify_code(self, project: str, task: dict) -> tuple[bool, dict]: ...
-    def mutation_score(self, project: str, task: dict) -> float: ...
-    def surviving_mutants(self, project: str, task: dict) -> list[dict]: ...
-    def start_branch(self, project: str, name: str) -> None: ...
-    def switch_branch(self, project: str, name: str) -> None: ...
-    def changed_paths(self, project: str) -> list[str]: ...
-    def snapshot(self, project: str) -> dict[str, str | None]: ...
-    def branch_diff(self, project: str, branch: str) -> dict: ...
-    def commit(self, project: str, message: str, paths: list[str]) -> None: ...
-    def open_pr(self, project: str, branch: str, task: dict) -> str: ...
-    def pr_status(self, project: str, branch: str) -> str: ...
 
 
 def default_branch(project):
@@ -120,8 +106,14 @@ def mutmut_stats(path):
                            "Did `mutmut run` fail?") from exc
 
 
-class LocalPorts(ClaudeAgent):
-    """Real ports on the host: git, gh, scripts/make_tests.py and `claude -p`."""
+class LocalPorts:
+    """Real ports on the host: git, gh, scripts/make_tests.py and an agent (`claude -p`)."""
+
+    def __init__(self, agent: AgentPort | None = None):
+        self.agent = agent or ClaudeAgent()
+
+    def run_agent(self, role, stage, context):
+        return self.agent.run_agent(role, stage, context)
 
     def invalid_files(self, project, paths):
         """The paths that aren't a file inside the project, with symlinks resolved."""
@@ -137,11 +129,8 @@ class LocalPorts(ClaudeAgent):
         run([sys.executable, str(MAKE_TESTS), "--reset", "1", project])
         proc = run([sys.executable, str(MAKE_TESTS), project], check=False)
         report = json.loads(proc.stdout)
-        log.info("make_tests project=%s passed=%s failed=%s error=%s", project,
-                 report.get("passed"), report.get("failed"), report.get("error"))
-        if report.get("failures"):
-            log.debug("make_tests failures project=%s %s", project,
-                      logs.one_line(report["failures"]))
+        logs.event(log, "make_tests_done", passed=report.get("passed"), failed=report.get("failed"),
+                   error="error" in report)
         return report
 
     def check_new_tests_fail(self, project, task):
@@ -166,7 +155,7 @@ class LocalPorts(ClaudeAgent):
         if cached and getattr(self, "_last", (None,))[0] == key:
             return self._last[1]
         result = self._run_mutmut(project, task)
-        log.info("mutation task=%s score=%s survivors=%s", task["id"], result[0], len(result[1]))
+        logs.event(log, "mutation", score=result[0], survivors=len(result[1]))
         self._last = (key, result)
         return result
 
@@ -218,18 +207,20 @@ class LocalPorts(ClaudeAgent):
 
     def start_branch(self, project, name):
         """New branch from the up-to-date default branch."""
+        check_ref(name)
         run(["git", "-C", project, "switch", default_branch(project).removeprefix("origin/")])
         run(["git", "-C", project, "pull", "--ff-only"])
         run(["git", "-C", project, "switch", "-c", name])
 
     def switch_branch(self, project, name):
+        check_ref(name)
         run(["git", "-C", project, "switch", name])
         run(["git", "-C", project, "pull", "--ff-only"])  # commits added on GitHub
 
     def changed_paths(self, project):
         proc = run(["git", "-C", project, "status", "--porcelain", "-z", "--untracked-files=all"])
         paths = parse_porcelain(proc.stdout)
-        log.debug("changed paths: %s", paths)
+        logs.event(log, "changed_paths", level=logging.DEBUG, paths=len(paths))
         return paths
 
     def snapshot(self, project):
@@ -241,6 +232,7 @@ class LocalPorts(ClaudeAgent):
 
     def branch_diff(self, project, branch):
         """What the task branch adds to the default branch, for the Reviewer."""
+        check_ref(branch)
         # --text: a .gitattributes must not hide source from the review.
         diff = ["git", "-C", project, "diff", "--text", "--no-color", "--no-ext-diff",
                 "--no-textconv", "--no-renames", f"{default_branch(project)}...{branch}"]
@@ -253,6 +245,7 @@ class LocalPorts(ClaudeAgent):
         run(["git", "-C", project, "commit", "-m", message])
 
     def open_pr(self, project, branch, task):
+        check_ref(branch)
         existing = run(["gh", "pr", "view", branch, "--json", "url,state"],
                        cwd=project, check=False)
         pr = json.loads(existing.stdout) if existing.returncode == 0 else None

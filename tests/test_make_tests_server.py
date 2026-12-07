@@ -5,8 +5,11 @@ import sys
 from pathlib import Path
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
-from orchestrator import logs, make_tests_server
+from infrastructure import logs
+from infrastructure.llm.claude import mcp_config
+from orchestrator import make_tests_server
 
 ROOT = Path(__file__).resolve().parent.parent
 MARKER = "TEST_SOURCE_MARKER"
@@ -114,7 +117,7 @@ def server(env):
                       FACTORY_PROJECT=str(env.project), FACTORY_RUNS_FILE=str(env.runs))
     proc = subprocess.Popen([sys.executable, "-m", "orchestrator.make_tests_server"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                            stderr=subprocess.DEVNULL, env=server_env, cwd=env.workspace)
+                            stderr=subprocess.PIPE, env=server_env, cwd=env.workspace)
     try:
         init = rpc(proc, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
             "protocolVersion": "2025-06-18", "capabilities": {},
@@ -140,10 +143,10 @@ def test_stdio_protocol_smoke(server, logs_dir):
     report = json.loads(call_tool(server)["content"][0]["text"])
     assert report["passed"] == 1 and report["runs_left"] == 4
     text = (logs_dir / "debug.log").read_text()
-    assert "make_tests start run_dir=" in text and "runs_left=5" in text
-    assert "make_tests done passed=1 failed=1 error=None runs_left=4" in text
+    assert "make_tests_start runs_left=5" in text
+    assert "make_tests_done passed=1 failed=1 error=False runs_left=4" in text
     line = f"make_tests failures {json.dumps(report['failures'], ensure_ascii=False)}\n"
-    assert report["failures"][0]["case"] == "test_bad" and line in text
+    assert report["failures"][0]["case"] == "test_bad" and line not in text
     assert MARKER not in text
     assert not (logs_dir / "errors.log").exists()
 
@@ -152,15 +155,15 @@ def test_a_failing_tool_call_is_logged_with_its_traceback(env, server, logs_dir)
     env.runs.write_text("not json")
     assert call_tool(server)["isError"]
     errors = (logs_dir / "errors.log").read_text()
-    assert f"make_tests failed runs_file={env.runs}" in errors
+    assert "make_tests_failed" in errors and str(env.runs) not in errors
     assert "Traceback" in errors and "JSONDecodeError" in errors
 
 
 def test_a_failure_without_the_env_keeps_its_error(env, monkeypatch, logs_dir):
     monkeypatch.delenv("FACTORY_RUNS_FILE")
-    with logs.to_files(), pytest.raises(KeyError, match="FACTORY_RUNS_FILE"):
+    with logs.to_files(), pytest.raises(ToolError, match="make_tests failed; see diagnostic logs"):
         call()
-    assert "make_tests failed runs_file=None" in (logs_dir / "errors.log").read_text()
+    assert "make_tests_failed" in (logs_dir / "errors.log").read_text()
 
 
 def test_server_answers_when_logs_cannot_be_written(env, tmp_path, monkeypatch, request):
@@ -168,3 +171,27 @@ def test_server_answers_when_logs_cannot_be_written(env, tmp_path, monkeypatch, 
     monkeypatch.setenv("FACTORY_LOGS_DIR", str(tmp_path / "taken"))
     result = call_tool(request.getfixturevalue("server"))
     assert json.loads(result["content"][0]["text"])["passed"] == 1
+
+
+def resolved_packages(args, cwd):
+    """Where `domain` and `infrastructure` come from for `python <args before -m> -c ...`."""
+    flags = args[:args.index("-m")]
+    code = "import domain, infrastructure; print(domain.__file__, infrastructure.__file__)"
+    proc = subprocess.run([sys.executable, *flags, "-c", code], cwd=cwd, capture_output=True,
+                          text=True, env=dict(os.environ, PYTHONPATH=str(ROOT)))
+    assert proc.returncode == 0, proc.stderr
+    return proc.stdout.split()
+
+
+def test_a_project_with_its_own_layer_folders_cannot_shadow_the_factorys(tmp_path):
+    project = tmp_path / "project"
+    for name in ("domain", "application", "infrastructure"):
+        (project / name).mkdir(parents=True)
+        (project / name / "__init__.py").write_text("")
+    args = mcp_config("developer", project, tmp_path, tmp_path / "runs.json")[
+        "mcpServers"]["box"]["args"]
+    assert resolved_packages(args, project) == [str(ROOT / "domain" / "__init__.py"),
+                                                str(ROOT / "infrastructure" / "__init__.py")]
+    # Without -P the working directory comes first: this is what the flag prevents.
+    assert resolved_packages([a for a in args if a != "-P"], project) == [
+        str(project / "domain" / "__init__.py"), str(project / "infrastructure" / "__init__.py")]

@@ -8,10 +8,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-from orchestrator import logs, workspace
-from orchestrator.llm import AgentError, AgentResult
-from orchestrator.llm.context import REPO_ROOT, load_context
-from orchestrator.process import run
+from application.agent import AgentError, AgentResult
+from infrastructure import logs, workspace
+from infrastructure.llm.context import REPO_ROOT, load_context
+from infrastructure.process import run
 
 AGENT_TIMEOUT = 1800
 WRITE_TOOLS = "Read,Edit,Write,Glob,Grep"
@@ -28,8 +28,10 @@ def mcp_config(role, workspace_dir, project, runs_file):
     env = {"FACTORY_WORKSPACE": str(workspace_dir), "FACTORY_PROJECT": str(project),
            "FACTORY_RUNS_FILE": str(runs_file), "FACTORY_MAX_RUNS": "5",
            "PYTHONPATH": str(REPO_ROOT), "FACTORY_LOGS_DIR": str(logs.folder())}
+    # -P: the project's own domain/ or infrastructure/ folder must not shadow the factory's.
     return {"mcpServers": {"box": {"command": sys.executable,
-                                   "args": ["-m", "orchestrator.make_tests_server"], "env": env}}}
+                                   "args": ["-P", "-m", "orchestrator.make_tests_server"],
+                                   "env": env}}}
 
 
 def parse_reply(stdout):
@@ -114,7 +116,7 @@ class ClaudeAgent:
         checked manually on 2026-12-01 (design §14); the end-to-end run is not done yet.
         """
         project = Path(context["project"])
-        log.info("agent start role=%s stage=%s project=%s", role, stage, project)
+        logs.event(log, "agent_start", role=role, stage=stage)
         with tempfile.TemporaryDirectory() as run_dir:
             run_dir = Path(run_dir)
             cwd, before = project, None
@@ -130,12 +132,10 @@ class ClaudeAgent:
             try:
                 output, tokens = parse_reply(stdout)
             except Exception:  # AgentError, or a TypeError or AttributeError on a null field
-                log.debug("unusable agent reply role=%s stage=%s %s", role, stage,
-                          logs.one_line(stdout))
+                logs.event(log, "agent_reply_invalid", level=logging.DEBUG, role=role, stage=stage)
                 raise
-            log.debug("agent reply role=%s stage=%s %s", role, stage, logs.one_line(output))
             if before is not None:
                 output["violations"] = workspace.copy_back(cwd, project, before)
-        log.info("agent done role=%s stage=%s tokens=%s violations=%s", role, stage, tokens,
-                 output.get("violations", []))
+        logs.event(log, "agent_done", role=role, stage=stage, tokens=tokens,
+                   violations=len(output.get("violations", [])))
         return AgentResult(output=output, tokens=tokens)

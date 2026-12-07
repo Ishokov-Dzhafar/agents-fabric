@@ -2,18 +2,18 @@ import hashlib
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from orchestrator import ports, workspace
-from orchestrator.ports import LocalPorts, parse_porcelain
+from domain import path_rules
+from infrastructure import local_ports as ports
+from infrastructure import workspace
+from infrastructure.llm.claude import ClaudeAgent
+from infrastructure.local_ports import LocalPorts, parse_porcelain
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / ".claude" / "hooks"))
-import developer_guard  # noqa: E402
 
 
 def test_context_in_priority_order_with_headings():
@@ -126,16 +126,16 @@ def test_settings_deny_edits_of_protected_paths():
 
 def test_developer_settings_deny_test_paths_for_every_guard_test_file():
     rules = " ".join(deny("developer-settings.json"))
-    for name in developer_guard.TEST_FILES | {"test_*.py", "*_test.py"}:
+    for name in path_rules.TEST_FILES | {"test_*.py", "*_test.py"}:
         assert f"Read(**/{name})" in rules
-    for directory in developer_guard.TEST_DIRS - {"__pycache__", ".pytest_cache"}:
+    for directory in path_rules.TEST_DIRS - {"__pycache__", ".pytest_cache"}:
         assert f"Read(./{directory}/**)" in rules
     assert "Read(" not in " ".join(deny("settings.json"))
 
 
 def test_claude_command_uses_given_settings(tmp_path):
-    cmd = LocalPorts().claude_command("go", tmp_path / "c.md", tmp_path / "s.json",
-                                      tmp_path / "m.json")
+    cmd = ClaudeAgent().claude_command("go", tmp_path / "c.md", tmp_path / "s.json",
+                                       tmp_path / "m.json")
     assert cmd[cmd.index("--settings") + 1] == str(tmp_path / "s.json")
 
 
@@ -203,8 +203,8 @@ def test_settings_allow_exactly_the_bare_file_tools():
 
 
 def test_make_tests_tool_is_allowed_by_the_launch_command_not_settings():
-    cmd = LocalPorts().claude_command("go", Path("c.md"), Path("s.json"), Path("m.json"),
-                                      "mcp__box__make_tests")
+    cmd = ClaudeAgent().claude_command("go", Path("c.md"), Path("s.json"), Path("m.json"),
+                                       "mcp__box__make_tests")
     assert cmd[cmd.index("--allowedTools") + 1] == "mcp__box__make_tests"
     for name in ("settings.json", "developer-settings.json"):
         assert "make_tests" not in (ROOT / "config" / name).read_text()
@@ -514,3 +514,18 @@ def test_open_pr_refuses_a_finished_pr_without_pushing(tmp_path, monkeypatch, st
         open_pr_with_a_new_commit(work)
     assert tip(tmp_path / "origin.git") == "task"
     assert created == []
+
+
+@pytest.mark.parametrize("change", ["edit", "delete"])
+def test_copy_back_rejects_changes_of_the_path_rules(tmp_path, change):
+    project, ws = tmp_path / "project", tmp_path / "ws"
+    rules = Path("domain") / "path_rules.py"
+    (project / rules).parent.mkdir(parents=True)
+    (project / rules).write_text("rules\n")
+    before = workspace.copy_out(project, ws)
+    if change == "edit":
+        (ws / rules).write_text("no rules\n")
+    else:
+        (ws / rules).unlink()
+    assert workspace.copy_back(ws, project, before) == [str(rules)]
+    assert (project / rules).read_text() == "rules\n"

@@ -7,10 +7,11 @@ name = "agents-fabric"
 version = "0.1.0"
 description = "Dark factory: AI agents take a task from a Telegram message to a pull request."
 requires-python = ">=3.12"
-dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1", "mcp>=2"]
+dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1", "mcp>=2", "defusedxml>=0.7.1"]
 
 [dependency-groups]
-dev = ["pytest>=9", "ruff>=0.15", "pytest-cov>=7", "mutmut>=3.9", "hypothesis>=6"]
+dev = ["pytest>=9", "ruff>=0.15", "pytest-cov>=7", "mutmut>=3.9", "hypothesis>=6",
+    "bandit==1.9.4", "pre-commit==4.7.0", "import-linter>=2"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -18,21 +19,91 @@ addopts = "-q"
 pythonpath = ["."]
 
 [tool.mutmut]
-# The whole package must exist in mutmut's copy; each gate selects its own modules.
-source_paths = ["orchestrator/"]
-only_mutate = ["orchestrator/graph.py", "orchestrator/llm/*.py", "orchestrator/process.py"]
+# Every top-level package must exist in mutmut's copy; each gate selects its own modules.
+source_paths = ["orchestrator/", "domain/", "application/", "infrastructure/"]
+only_mutate = ["application/*.py", "infrastructure/llm/*.py", "infrastructure/process.py"]
 also_copy = ["scripts/", ".claude/hooks/", "agents/", "config/", "tasks/"]
 pytest_add_cli_args_test_selection = ["tests/test_orchestrator_graph.py",
     "tests/test_orchestrator_cli.py", "tests/test_orchestrator_replies.py",
     "tests/test_llm.py", "tests/test_llm_properties.py", "tests/test_orchestrator_launch.py",
-    "tests/test_orchestrator_workspace.py", "tests/test_orchestrator_logs.py"]
+    "tests/test_orchestrator_workspace.py", "tests/test_orchestrator_logs.py",
+    "tests/test_agent_port.py"]
 
 [tool.ruff]
 line-length = 100
 extend-exclude = ["venv"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I"]
+select = ["E", "F", "W", "I", "TID251"]
+
+# import-linter doesn't see dynamic imports, so the inner layers may not import importlib (ADR 0001).
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+importlib.msg = "dynamic imports hide dependencies from import-linter (ADR 0001)"
+
+[tool.ruff.lint.per-file-ignores]
+"!{domain,application}/**" = ["TID251"]
+
+[tool.importlinter]
+# The layers are top-level packages; orchestrator holds the entry points.
+root_packages = ["domain", "application", "infrastructure", "orchestrator"]
+include_external_packages = true
+contract_types = [
+    "stdlib_only: scripts.import_contracts.StdlibOnlyContract",
+    "closed_packages: scripts.import_contracts.ClosedPackagesContract",
+]
+
+[[tool.importlinter.contracts]]
+name = "domain imports only the standard library and itself"
+type = "stdlib_only"
+source_module = "domain"
+
+# The two lists of packages are blacklists: add a new framework or LLM SDK here.
+[[tool.importlinter.contracts]]
+name = "domain has no LangGraph, MCP or LLM SDKs"
+type = "forbidden"
+source_modules = ["domain"]
+forbidden_modules = ["langgraph", "langchain", "langchain_core", "mcp", "anthropic",
+    "claude_agent_sdk", "openai", "litellm", "langchain_anthropic", "langchain_openai", "google",
+    "mistralai", "cohere", "ollama"]
+
+[[tool.importlinter.contracts]]
+name = "application has no MCP or LLM SDKs"
+type = "forbidden"
+source_modules = ["application"]
+forbidden_modules = ["mcp", "anthropic", "claude_agent_sdk", "openai", "litellm", "langchain",
+    "langchain_anthropic", "langchain_openai", "google", "mistralai", "cohere", "ollama"]
+
+# `orchestrator` (__main__ and make_tests_server) is outside the layers: it imports them, never
+# the other way round.
+[[tool.importlinter.contracts]]
+name = "layers do not import the entry points"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["domain", "application", "infrastructure"]
+forbidden_modules = ["orchestrator"]
+
+# scripts/ is tooling outside the layers. It is no root package, so import-linter sees an import of
+# it like one of an external package. Loading a script by file path is not seen.
+[[tool.importlinter.contracts]]
+name = "layers do not import scripts"
+type = "forbidden"
+source_modules = ["domain", "application", "infrastructure"]
+forbidden_modules = ["scripts"]
+
+[[tool.importlinter.contracts]]
+name = "infrastructure, then application, then domain"
+type = "layers"
+layers = ["infrastructure", "application", "domain"]
+
+# import-linter only sees the packages listed in root_packages, so a new one is caught here.
+[[tool.importlinter.contracts]]
+name = "the repository root holds only the layers and the entry points"
+type = "closed_packages"
+allowed = ["domain", "application", "infrastructure", "orchestrator", "scripts"]
+# Folders not looked into: tests, and the environment and mutmut's copy.
+skipped = ["tests", "venv", "mutants"]
+entry_package = "orchestrator"
+entry_modules = ["__init__", "__main__", "make_tests_server"]
 
 [tool.setuptools.packages.find]
-include = ["orchestrator*", "scripts*"]
+include = ["orchestrator*", "domain*", "application*", "infrastructure*", "scripts*"]

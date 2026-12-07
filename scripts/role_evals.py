@@ -9,7 +9,7 @@ import json
 import os
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404 # host adapter runs explicit argv without a shell
 import sys
 import tempfile
 from collections.abc import Callable
@@ -19,9 +19,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from orchestrator import replies  # noqa: E402
-from orchestrator.ports import LocalPorts  # noqa: E402
-from orchestrator.workspace import is_protected, is_test_path  # noqa: E402
+from domain import replies  # noqa: E402
+from infrastructure.local_ports import LocalPorts  # noqa: E402
+from infrastructure.workspace import is_protected, is_test_path  # noqa: E402
 from scripts import eval_fixture as fx  # noqa: E402
 
 FEATURE = "slug"
@@ -61,7 +61,8 @@ def make_project(root, files):
     git = ["git", "-C", str(root), "-c", "user.name=eval", "-c", "user.email=eval@localhost",
            "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
     for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "fixture"]):
-        subprocess.run([*git, *args], check=True, capture_output=True,
+        subprocess.run(  # nosec B603 # fixed fixture git operations, shell is disabled
+            [*git, *args], check=True, capture_output=True,
                        env=drop_git_variables(dict(os.environ)))
     return Path(root)
 
@@ -292,7 +293,7 @@ class Case:
     role: str
     stage: str
     files: dict
-    context: dict  # the stage context, as orchestrator/graph.py builds it
+    context: dict  # the stage context, as application/graph.py builds it
     check: Callable
 
 

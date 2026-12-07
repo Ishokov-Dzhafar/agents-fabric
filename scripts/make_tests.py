@@ -4,11 +4,12 @@ import hashlib
 import json
 import os
 import shutil
-import subprocess
+import subprocess  # nosec B404 # host adapter runs explicit argv without a shell
 import sys
 import tempfile
-import xml.etree.ElementTree as ET
 from pathlib import Path
+
+import defusedxml.ElementTree as ET
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TIMEOUT = 300
@@ -51,7 +52,10 @@ def run_pytest(project, out_dir, *extra_args, python=None, **kwargs):
     shutil.copytree(project, copy, ignore=IGNORE)
     cmd = [python or python_for(project), "-m", "pytest", "-q", "-p", "no:cacheprovider",
            f"--junitxml={Path(out_dir) / 'report.xml'}", *extra_args]
-    return subprocess.run(cmd, cwd=copy, stdin=subprocess.DEVNULL, **kwargs)
+    # No PYTHONPATH: the MCP server gets it to find the factory, the project's tests must not.
+    env = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
+    return subprocess.run(  # nosec B603 # pytest argv is built above, shell is disabled
+        cmd, cwd=copy, stdin=subprocess.DEVNULL, env=env, **kwargs)
 
 
 def first_line(text):

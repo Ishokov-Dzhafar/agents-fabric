@@ -9,16 +9,16 @@ import pytest
 
 
 def test_llm_types_keep_existing_ports_imports():
-    from orchestrator.llm import AgentError, AgentResult
-    from orchestrator.ports import AgentError as PortsError
-    from orchestrator.ports import AgentResult as PortsResult
+    from infrastructure.llm import AgentError, AgentResult
+    from infrastructure.local_ports import AgentError as PortsError
+    from infrastructure.local_ports import AgentResult as PortsResult
 
     assert AgentError is PortsError
     assert AgentResult is PortsResult
 
 
 def test_claude_agent_runs_a_role_without_local_ports(tmp_path, monkeypatch):
-    from orchestrator.llm import AgentResult, claude
+    from infrastructure.llm import AgentResult, claude
 
     seen = {}
 
@@ -38,8 +38,8 @@ def test_claude_agent_runs_a_role_without_local_ports(tmp_path, monkeypatch):
 
 
 def test_llm_context_preserves_workspace_imports():
-    from orchestrator import workspace
-    from orchestrator.llm import context
+    from infrastructure import workspace
+    from infrastructure.llm import context
 
     assert workspace.build_context is context.build_context
     assert workspace.load_context is context.load_context
@@ -49,7 +49,7 @@ def test_llm_context_preserves_workspace_imports():
 
 @pytest.mark.parametrize("message", ["```text```", '```json\n{"nested": true}\n```'])
 def test_plain_json_response_preserves_markdown_inside_values(message):
-    from orchestrator.llm.claude import parse_reply
+    from infrastructure.llm.claude import parse_reply
 
     output = {"message": message, "nested": {"code": message}}
     raw = json.dumps({"subtype": "success", "result": json.dumps(output)})
@@ -59,16 +59,16 @@ def test_plain_json_response_preserves_markdown_inside_values(message):
 @pytest.mark.parametrize("text", ["```json\n{}", "```json\n{} trailing```",
                                   "```json\n{} {}\n```"])
 def test_reply_rejects_unclosed_or_multiple_json_objects_in_a_fence(text):
-    from orchestrator.llm import AgentError
-    from orchestrator.llm.claude import parse_reply
+    from infrastructure.llm import AgentError
+    from infrastructure.llm.claude import parse_reply
 
     with pytest.raises(AgentError, match="not one JSON object"):
         parse_reply(json.dumps({"subtype": "success", "result": text}))
 
 
 def test_error_envelope_is_rejected_even_with_success_subtype_and_valid_result():
-    from orchestrator.llm import AgentError
-    from orchestrator.llm.claude import parse_reply
+    from infrastructure.llm import AgentError
+    from infrastructure.llm.claude import parse_reply
 
     raw = json.dumps({"is_error": True, "subtype": "success", "result": "{}"})
     with pytest.raises(AgentError, match="claude failed"):
@@ -76,14 +76,13 @@ def test_error_envelope_is_rejected_even_with_success_subtype_and_valid_result()
 
 
 @pytest.mark.parametrize("check", [True, False])
-@pytest.mark.parametrize("command,shown", [
-    (["claude", "-p", "SECRET-PROMPT", "--tools", "Read"],
-     "claude -p '<prompt>' --tools Read"),
-    (["python", "-c", "print(1)"], "python -c 'print(1)'"),
+@pytest.mark.parametrize("command", [
+    ["claude", "-p", "SECRET-PROMPT", "--tools", "Read"],
+    ["python", "-c", "print(1)"],
 ])
-def test_process_run_preserves_subprocess_contract_and_masks_only_prompts(
-        tmp_path, monkeypatch, caplog, check, command, shown):
-    from orchestrator import process
+def test_process_run_preserves_subprocess_contract_without_logging_command_data(
+        tmp_path, monkeypatch, caplog, check, command):
+    from infrastructure import process
 
     calls, checked = [], []
     result = SimpleNamespace(returncode=0, stderr="", stdout="PRIVATE-REPLY",
@@ -100,7 +99,8 @@ def test_process_run_preserves_subprocess_contract_and_masks_only_prompts(
                                "text": True, "errors": "replace", "stdin": subprocess.DEVNULL,
                                "timeout": 13})]
     assert checked == ([True] if check else [])
-    assert f"run: {shown} (cwd={tmp_path})" in caplog.messages
+    assert [record.factory_event for record in caplog.records] == ["process_start", "process_done"]
+    assert str(tmp_path) not in caplog.text
     assert "SECRET-PROMPT" not in caplog.text
     assert "PRIVATE-REPLY" not in caplog.text
 
@@ -108,7 +108,7 @@ def test_process_run_preserves_subprocess_contract_and_masks_only_prompts(
 @pytest.mark.parametrize("usable_reply", [True, False])
 def test_developer_run_isolates_tests_and_only_copies_back_usable_results(
         tmp_path, monkeypatch, usable_reply):
-    from orchestrator.llm import AgentError, AgentResult, claude
+    from infrastructure.llm import AgentError, AgentResult, claude
 
     (tmp_path / "app.py").write_text("old\n")
     (tmp_path / "AGENTS.md").write_text("PROJECT RULES")

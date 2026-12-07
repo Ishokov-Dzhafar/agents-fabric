@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import re
@@ -10,11 +11,12 @@ import pytest
 from test_orchestrator_graph import FakePorts, asks
 from test_orchestrator_mutation import TASK, FakeMutmut, make_project, stats
 
-from orchestrator import logs, ports
+from domain.replies import ReplyError
+from infrastructure import local_ports as ports
+from infrastructure import logs
+from infrastructure.local_ports import AgentError, LocalPorts
+from infrastructure.workspace import REPO_ROOT
 from orchestrator.__main__ import main
-from orchestrator.ports import AgentError, LocalPorts
-from orchestrator.replies import ReplyError
-from orchestrator.workspace import REPO_ROOT
 
 
 @pytest.fixture(autouse=True)
@@ -51,26 +53,24 @@ def test_debug_log_traces_a_thread(capsys, logs_dir):
     call(capsys, "resume", thread, "rework", "more", "edge\ncases", ports=fake)
     call(capsys, "resume", thread, "accept", ports=fake)
     text = read(logs_dir)
-    for line in ("command=start", "feature=short", "node po_spec start", "node po_spec done",
-                 "node gate_spec waits gate=spec task=None", "command=resume", "reply=rework",
+    for line in ("command=start", "node_start node=po_spec", "node_done node=po_spec",
+                 "node_wait node=gate_spec gate=spec", "command=resume", "reply=rework",
                  "reply=accept", "result status=running gate=tasks"):
         assert line in text
-    # The user's texts: whole, each on its record's one line, so a grep by thread finds them.
-    assert re.search(r' DEBUG .* request="первая\\nвторая"$', text, re.M)
-    assert re.search(r' DEBUG .* resume=\{"decision": "rework", "comment": "more edge\\ncases"\}$',
-                     text, re.M)
-    assert all(f" thread={thread} " in line for line in text.splitlines())
+    assert "первая" not in text and "edge" not in text
+    correlation = hashlib.sha256(thread.encode()).hexdigest()[:12]
+    assert all(f" thread={correlation} " in line for line in text.splitlines())
     assert not (logs_dir / "errors.log").exists()  # an interrupt is not an error
 
 
-def test_questions_and_answers_are_logged(capsys, logs_dir):
+def test_questions_and_answers_are_not_logged(capsys, logs_dir):
     fake = FakePorts(agents={("po", "spec"): [asks("Какая\nБД?")]})
     assert main(["start", "/p", "short", "make it"], ports=fake) == 0
     thread = json.loads(capsys.readouterr().out)["thread"]
-    assert re.search(r' DEBUG .* questions=\["Какая\\nБД\?"\]$', read(logs_dir), re.M)
+    assert "gate=questions" in read(logs_dir) and "Какая" not in read(logs_dir)
     assert main(["resume", thread, "answer", "SQLite\nWAL"], ports=fake) == 0
     assert capsys.readouterr().err == ""
-    assert re.search(r' DEBUG .* resume=\{"answer": "SQLite\\nWAL"\}$', read(logs_dir), re.M)
+    assert "reply=answer" in read(logs_dir) and "SQLite" not in read(logs_dir)
     assert not (logs_dir / "errors.log").exists()
 
 
@@ -84,12 +84,13 @@ def test_a_runtime_error_goes_to_both_logs_once(capsys, logs_dir):
                    f"python -m orchestrator retry {thread}\n")
     errors = read(logs_dir, "errors.log")
     assert errors.count(" ERROR ") == 1
-    assert f" ERROR thread={thread} " in errors
-    for part in ("Traceback", "ReplyError: bad reply from po/spec",
-                 "During task with name 'po_spec'"):
+    correlation = hashlib.sha256(thread.encode()).hexdigest()[:12]
+    assert f" ERROR thread={correlation} " in errors
+    for part in ("Traceback", "ReplyError", "domain/replies.py line"):
         assert part in errors
+    assert "bad reply" not in errors and "During task" not in errors
     debug = read(logs_dir)
-    assert "node po_spec failed" in debug and "Traceback" in debug
+    assert "node_failed node=po_spec" in debug and "Traceback" in debug
 
 
 def break_runs_dir(tmp_path, monkeypatch):
@@ -107,17 +108,17 @@ def test_an_error_before_the_graph_runs_is_logged(tmp_path, monkeypatch, logs_di
     assert "Traceback" in errors and "FileExistsError" in errors
 
 
-def test_escalation_status_and_reason_are_logged(capsys, logs_dir):
+def test_escalation_status_is_logged_without_reason(capsys, logs_dir):
     call(capsys, "start", "/p", "short", "make it", ports=FakePorts(po_changed=[["app.py"]]))
     text = read(logs_dir)
-    assert "po changed other files: ['app.py']" in text
-    assert "result status=escalated gate=None" in text
+    assert "app.py" not in text
+    assert "result status=escalated" in text
 
 
 def test_a_refused_command_is_logged(logs_dir):
     assert main(["resume", "nope", "accept"], ports=FakePorts()) == 2
-    assert re.search(r"WARNING thread=nope .* refused: thread nope: nothing to resume",
-                     read(logs_dir))
+    assert re.search(r"WARNING thread=[a-f0-9]{12} .* refused$", read(logs_dir), re.M)
+    assert "nope" not in read(logs_dir)
 
 
 def test_commands_log_once_without_leaking_records_after_success_or_failure(
@@ -149,7 +150,7 @@ def test_commands_log_once_without_leaking_records_after_success_or_failure(
         logging.getLogger().removeHandler(handler)
 
 
-def test_failed_subprocess_logs_masked_stderr_and_no_stdout(tmp_path, logs_dir):
+def test_failed_subprocess_logs_counts_without_streams(tmp_path, logs_dir):
     script = tmp_path / "fail.py"
     script.write_text("import sys\n"
                       "print('SECRET-STDOUT')\n"
@@ -162,8 +163,8 @@ def test_failed_subprocess_logs_masked_stderr_and_no_stdout(tmp_path, logs_dir):
             ports.run([sys.executable, str(script)])
     assert info.value.returncode == 3 and "hunter2" in info.value.stderr
     debug, errors = read(logs_dir), read(logs_dir, "errors.log")
-    assert "run: " in debug and "exit 3 after" in debug
-    assert "https://***@host/x" in debug and "https://***@host/x" in errors
+    assert "process_start" in debug and "exit_code=3 duration=" in debug
+    assert "process_failed exit_code=3" in errors
     assert "hunter2" not in debug + errors and "SECRET-STDOUT" not in debug + errors
 
 
@@ -173,7 +174,7 @@ def test_the_claude_prompt_is_not_logged(monkeypatch, logs_dir):
     with logs.to_files():
         ports.run(["claude", "-p", "SECRET-PROMPT", "--tools", "Read"])
     text = read(logs_dir)
-    assert "claude -p '<prompt>' --tools Read" in text and "SECRET" not in text
+    assert "process_done exit_code=0" in text and "SECRET" not in text
 
 
 def claude_reply(result):
@@ -201,10 +202,9 @@ def test_agent_run_and_reply_are_logged_without_context(tmp_path, monkeypatch, c
     assert result.output == {"summary": "первая\nвторая"}
     assert result.tokens == 7
     text = read(logs_dir)
-    assert f"agent start role=po stage=spec project={tmp_path}" in text
-    assert "agent done role=po stage=spec tokens=7 violations=[]" in text
-    assert re.search(r' DEBUG .* agent reply role=po stage=spec '
-                     r'\{"summary": "первая\\nвторая"\}$', text, re.M)
+    assert "agent_start role=po stage=spec" in text
+    assert "agent_done role=po stage=spec tokens=7 violations=0" in text
+    assert "первая" not in text
     assert "SECRET" not in text
     assert not (logs_dir / "errors.log").exists()
     assert capsys.readouterr() == ("", "")
@@ -215,14 +215,14 @@ def test_agent_run_and_reply_are_logged_without_context(tmp_path, monkeypatch, c
     (claude_reply("x" * 400 + "\nTAIL"), AgentError),
     (claude_reply(None), TypeError),
     (json.dumps({"subtype": "success", "result": "{}", "usage": None}), AttributeError)])
-def test_an_unusable_agent_reply_is_logged_whole(tmp_path, monkeypatch, logs_dir, raw, error):
+def test_an_unusable_agent_reply_logs_only_the_event(tmp_path, monkeypatch, logs_dir, raw, error):
     monkeypatch.setattr(subprocess, "run",
                         lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, raw, ""))
     with logs.to_files():
         with pytest.raises(error):
             run_po(tmp_path)
-    line = f"unusable agent reply role=po stage=spec {json.dumps(raw)}"
-    assert re.search(" DEBUG .* " + re.escape(line) + "$", read(logs_dir), re.M)
+    assert "agent_reply_invalid role=po stage=spec" in read(logs_dir)
+    assert "TAIL" not in read(logs_dir)
     assert not (logs_dir / "errors.log").exists()
 
 
@@ -245,13 +245,11 @@ def test_test_mutation_and_path_results_are_logged(tmp_path, monkeypatch, logs_d
             {"name": "SECRET-MUTANT", "diff": "- x = 1\n+ x = 2\n"}]
         assert local.changed_paths(project) == ["a.py"]
     text = read(logs_dir)
-    assert f"make_tests project={project} passed=1 failed=1 error=None" in text
-    assert re.search(r' DEBUG .* make_tests failures project=' + re.escape(project) +
-                     r' \[\{"case": "test_a", '
-                     r'"message": "первая\\nвторая"\}\]$', text, re.M)
-    assert text.count("mutation task=001 score=0.5 survivors=1") == 1
+    assert "make_tests_done passed=1 failed=1 error=False" in text
+    assert "первая" not in text
+    assert text.count("mutation score=0.5 survivors=1") == 1
     assert len(runner.mutmut("run")) == 1
-    assert "changed paths: ['a.py']" in text
+    assert "changed_paths paths=1" in text
     assert "SECRET" not in text and "- x = 1" not in text and "+ x = 2" not in text
     assert not (logs_dir / "errors.log").exists()
 
@@ -285,8 +283,8 @@ def broken_logs(tmp_path, monkeypatch):
 
 
 def assert_one_warning(err, path):
-    assert err.startswith("warning: logging is unavailable: ") and err.count("\n") == 1
-    assert str(path) in err
+    assert err == "warning: logging is unavailable\n"
+    assert str(path) not in err
 
 
 @pytest.mark.parametrize("break_it", [folder_is_a_file, parent_is_read_only,
@@ -309,8 +307,8 @@ def test_an_unwritable_errors_log_keeps_the_original_error(capsys, broken_logs):
     with pytest.raises(ReplyError):
         main(["start", "/p", "short", "make it"], ports=fake)
     err = capsys.readouterr().err.splitlines()
-    assert len(err) == 2 and err[0].startswith("thread ")
-    assert_one_warning(err[1] + "\n", path)
+    assert len(err) == 2 and err[1].startswith("thread ")
+    assert_one_warning(err[0] + "\n", path)
 
 
 def test_a_removed_logs_folder_keeps_the_original_error(capsys, logs_dir):
@@ -331,7 +329,7 @@ def test_a_failing_close_keeps_the_original_error(capsys, monkeypatch):
     with pytest.raises(KeyError, match="original"):
         with logs.to_files():
             raise KeyError("original")
-    assert capsys.readouterr().err == "warning: logging is unavailable: disk is full\n"
+    assert capsys.readouterr().err == "warning: logging is unavailable\n"
 
 
 def test_records_stay_away_from_root_handlers():
@@ -347,15 +345,14 @@ def test_records_stay_away_from_root_handlers():
     assert seen == []
 
 
-@pytest.mark.parametrize("changed, offending", [(["app.py"], "['app.py']"), ([], "[]")])
-def test_a_rejected_path_check_logs_only_the_offending_paths(capsys, logs_dir, changed,
-                                                             offending):
+@pytest.mark.parametrize("changed", [["app.py"], []])
+def test_a_rejected_path_check_logs_no_paths(capsys, logs_dir, changed):
     fake = FakePorts(changed=[changed], check=[(False, {"failures": ["SECRET-REPORT"]})])
     thread = call(capsys, "start", "/p", "short", "make it", ports=fake)["thread"]
     for _ in range(2):
         out = call(capsys, "resume", thread, "accept", ports=fake)
     assert out["interrupt"]["gate"] == "tests"
     text = read(logs_dir)
-    assert re.search(r"node check_tests done .*'offending_paths': " + re.escape(offending), text)
-    assert text.count("offending_paths") == 1
+    assert "node_done node=check_tests" in text
+    assert "offending_paths" not in text and "app.py" not in text
     assert "nothing was written" not in text and "SECRET" not in text

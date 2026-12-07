@@ -4,9 +4,9 @@ import json
 import pytest
 from test_orchestrator_graph import SPEC, TASK, FakePorts, asks, reply, run
 
+from domain.replies import ReplyError
+from infrastructure.local_ports import AgentError, LocalPorts, parse_reply
 from orchestrator.__main__ import main
-from orchestrator.ports import AgentError, LocalPorts, parse_reply
-from orchestrator.replies import ReplyError
 
 STAGES = {
     ("po", "spec"): {"summary", "questions", "spec_path"},

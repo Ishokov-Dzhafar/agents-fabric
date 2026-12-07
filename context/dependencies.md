@@ -4,43 +4,56 @@
 
 ```mermaid
 graph TD
-    CLI[__main__.py] --> Graph[graph.py]
-    CLI --> Ports[ports.py]
-    CLI --> Logs[logs.py]
-    Graph --> State[state.py]
-    Graph --> Replies[replies.py]
-    Graph --> Workspace[workspace.py]
+    CLI[__main__.py] --> Graph[application/graph.py]
+    CLI --> Bootstrap[infrastructure/bootstrap.py]
+    Bootstrap --> Ports[infrastructure/local_ports.py]
+    Bootstrap --> Graph
+    CLI --> Logs[infrastructure/logs.py]
+    Graph --> State[application/state.py]
+    Graph --> Replies[domain/replies.py]
+    Graph --> Rules[domain/path_rules.py]
+    Ports --> Workspace[infrastructure/workspace.py]
     Ports --> Workspace
     Ports --> Logs
-    Ports --> LLM[llm/claude.py]
-    Ports --> Process[process.py]
+    Ports --> Guards[domain/guards.py]
+    Process --> Guards
+    CLI --> Guards
+    Ports --> Application[application/agent.py]
+    Ports --> LLM[infrastructure/llm/claude.py]
+    LLM --> Application
+    Ports --> Process[infrastructure/process.py]
     LLM --> Process
-    LLM --> Context[llm/context.py]
+    LLM --> Context[infrastructure/llm/context.py]
     LLM --> Workspace
     LLM --> Logs
     Workspace --> Context
     Ports --> Runner[scripts/make_tests.py]
-    Workspace --> Guard[.claude/hooks/developer_guard.py]
+    Workspace --> Rules[domain/path_rules.py]
+    Guard[.claude/hooks/developer_guard.py] --> Rules
     Server[make_tests_server.py] --> Ports
     Server --> Workspace
 ```
 
-`Ports` is the graph's side-effect interface. `LocalPorts` implements real host operations. Tests inject fake ports and controlled subprocesses. Dynamic loading connects `ports.py` to `scripts/make_tests.py` and `workspace.py` to the Developer guard.
+`Ports` is the graph's side-effect interface. `LocalPorts` implements real host operations and delegates role runs to an `AgentPort`. Tests inject fake ports and controlled subprocesses. Dynamic loading connects `infrastructure/local_ports.py` to `scripts/make_tests.py` and the Developer guard to `domain/path_rules.py`.
 
 ## Declared packages
 
-The project requires Python 3.12 or newer. Dependencies use lower bounds and have no lockfile in the repository.
+The project requires Python 3.12 or newer. Most dependencies use lower bounds. Bandit and pre-commit are pinned, and the repository has no lockfile.
 
 | Package | Declared requirement | Role |
 | --- | --- | --- |
 | `langgraph` | `>=1.2` | State graph, commands and interrupts. |
 | `langgraph-checkpoint-sqlite` | `>=3.1` | SQLite checkpoint persistence. |
 | `mcp` | `>=2` | Parameterless Developer test tool over stdio. |
+| `defusedxml` | `>=0.7.1` | Untrusted JUnit parsing with XML entity-expansion protection. |
 | `pytest` | `>=9` | Development test suite and target-project verification. |
-| `ruff` | `>=0.15` | Lint and import checks. |
+| `ruff` | `>=0.15` | Lint and the `importlib` ban in the inner layers. |
 | `pytest-cov` | `>=7` | Graph line and branch coverage gate. |
 | `mutmut` | `>=3.9` | Scoped mutation testing. |
 | `hypothesis` | `>=6` | Property-based tests of CLI input. |
+| `import-linter` | `>=2` | Package-layer dependency contracts (`lint-imports`). |
+| `bandit` | `==1.9.4` | Production Python security scanning (SAST). |
+| `pre-commit` | `==4.7.0` | Security hooks shared by local commits and CI. |
 
 ## Tools and integrations
 
@@ -53,7 +66,7 @@ The project requires Python 3.12 or newer. Dependencies use lower bounds and hav
 
 ## Extraction artifacts and limitations
 
-`make context-refresh` generates local `.context_cache/ast_manifest.json`, `.context_cache/dependency_graph.json` and `.context_cache/symbol_graph.json`. These artifacts are ignored by Git. The tracked `context/signatures.md` covers production modules under `orchestrator/` and `scripts/`, plus `.claude/hooks/developer_guard.py`.
+`make context-refresh` generates local `.context_cache/ast_manifest.json`, `.context_cache/dependency_graph.json` and `.context_cache/symbol_graph.json`. These artifacts are ignored by Git. The tracked `context/signatures.md` covers production modules under `domain/`, `application/`, `infrastructure/`, `orchestrator/` and `scripts/`, plus `.claude/hooks/developer_guard.py`.
 
 Import matching and caller counts are heuristic. Module-name substrings can create false edges, graph degree can label entrypoints incorrectly, and dynamic or function-local imports can be omitted. Review generated relationships against source. The source-verified boundaries above guide interpretation.
 

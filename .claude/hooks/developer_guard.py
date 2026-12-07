@@ -1,16 +1,23 @@
 """PreToolUse hook for the Developer subagent: no tests, no config, only make_tests."""
+import importlib.util
 import json
 import os
 import re
 import sys
 
+# The test and protected path rules, loaded by file path: the hook runs without the package.
+RULES = os.path.join(os.path.dirname(os.path.realpath(__file__)), os.pardir, os.pardir,
+                     "domain", "path_rules.py")
+try:
+    _spec = importlib.util.spec_from_file_location("path_rules", RULES)
+    _rules = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_rules)
+    is_test_path, is_protected = _rules.is_test_path, _rules.is_protected
+except BaseException as exc:  # a crashed hook (exit 1) would let the call through
+    print(f"path rules unavailable ({RULES}): {exc!r}", file=sys.stderr)
+    sys.exit(2)
+
 ALLOWED_TOOLS = {"Read", "Edit", "Write", "Bash", "Glob", "Grep"}
-TEST_DIRS = {"tests", "test", "__pycache__", ".pytest_cache"}
-TEST_FILES = {"conftest.py", "pytest.ini", "tox.ini", "tests.py", "test.py",
-              ".pytest.ini", "pytest.toml", ".pytest.toml"}
-PROTECTED_FILES = {"pyproject.toml", "setup.cfg", "agents.md", "claude.md", ".mcp.json",
-                   ".gitattributes"}
-PROTECTED_DIRS = {".git", ".github", ".claude"}
 INSTRUCTIONS = {os.path.join("agents", name) for name in ("global.md", "developer.md")}
 MAKE_TESTS = re.compile(r"python3 (/[A-Za-z0-9_./-]*) [A-Za-z0-9_./~][A-Za-z0-9_./~-]*")
 NO_PROJECT = "no active project; the orchestrator must run make_tests --reset first"
@@ -19,19 +26,6 @@ ESCAPING_GLOB = re.compile(r"(^|[{,])[/~]|\.\.")
 # One message for every refused path, so it can't reveal which tests exist.
 NO_SEARCH = ("search needs 'path': the absolute path of a source folder or file in the project, "
              "with no tests, caches, .git or links to them inside")
-
-
-def is_test_path(path):
-    parts = path.casefold().split(os.sep)
-    name = parts[-1]
-    return (bool(TEST_DIRS & set(parts)) or name in TEST_FILES
-            or (name.startswith("test_") and name.endswith(".py"))
-            or name.endswith("_test.py"))
-
-
-def is_protected(path):
-    parts = path.casefold().split(os.sep)
-    return parts[-1] in PROTECTED_FILES or bool(PROTECTED_DIRS & set(parts))
 
 
 def relative_to(path, directory):
@@ -128,10 +122,14 @@ def active_project(factory_dir):
 
 
 def main():
-    payload = json.load(sys.stdin)
-    factory_dir = os.environ.get("CLAUDE_PROJECT_DIR")
-    reason = check(payload.get("tool_name", ""), payload.get("tool_input", {}),
-                   factory_dir, active_project(factory_dir))
+    try:
+        payload = json.load(sys.stdin)
+        factory_dir = os.environ.get("CLAUDE_PROJECT_DIR")
+        reason = check(payload.get("tool_name", ""), payload.get("tool_input", {}),
+                       factory_dir, active_project(factory_dir))
+    except BaseException as exc:  # a crashed hook (exit 1) would let the call through
+        # Only the type: a message could name a test file.
+        reason = f"the check failed ({type(exc).__name__}): call denied"
     if reason:
         print(reason, file=sys.stderr)
         sys.exit(2)

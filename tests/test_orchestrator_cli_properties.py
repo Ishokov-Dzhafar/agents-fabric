@@ -8,6 +8,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from infrastructure import bootstrap
 from orchestrator import __main__ as cli
 
 # The grammar, restated from USAGE and design §12 on purpose: not read from the code under test.
@@ -40,8 +41,11 @@ def form(*parts):
     return st.tuples(*(st.just(p) if isinstance(p, str) else p for p in parts)).map(list)
 
 
+# The feature slug of `start` must be a plain branch name (domain.guards).
+slug = st.from_regex(r"[A-Za-z0-9][A-Za-z0-9._-]{0,20}", fullmatch=True).filter(
+    lambda text: not text.endswith(".lock") and ".." not in text)
 fixed_length = st.one_of(  # forms that take no further words
-    form("start", word, word, word),
+    form("start", word, slug, word),
     form("resume", word, "accept"),
     form("resume", word, "answer", word),
     form(st.sampled_from(["retry", "status"]), word),
@@ -118,7 +122,7 @@ def test_malformed_command_prints_usage_and_does_nothing(argv, pass_ports):
         patch.setenv("FACTORY_RUNS_DIR", str(root / "runs"))
         patch.setenv("FACTORY_LOGS_DIR", str(root / "logs"))
         ports, built = UntouchablePorts(), []
-        patch.setattr(cli, "LocalPorts", lambda: built.append(True) or ports)
+        patch.setattr(bootstrap, "LocalPorts", lambda: built.append(True) or ports)
 
         result = run(argv, ports if pass_ports else None)
 
