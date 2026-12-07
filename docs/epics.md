@@ -30,7 +30,7 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 6. **E7**: runs the checks that E1 and E4 define.
 7. **E3**: entry point, matches spec step 5 once the flow underneath is stable.
 8. **E6**: needs real runs to show what is worth remembering.
-9. **E5**: deferred to v2 by §2, and needs the largest spec change.
+9. **E5**: the human has approved it for the current version after E2. Its plan starts by aligning §2 and the other provider-specific rules with that decision.
 
 ## E1: Architecture rules and import linting
 
@@ -154,31 +154,42 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 
 ## E5: Several AI providers
 
-**Goal:** the factory can run agents on other providers, such as Codex and DeepSeek.
+**Goal:** the factory can run fully on an allowed AI provider without depending on Claude, through one agent interface and several implementations.
 
 **Features**
-- A provider adapter next to the Claude one.
-- Provider and model selectable in configuration.
+- Adapters for Codex, Gemini through Antigravity CLI, DeepSeek through `dsh`, and local Ollama, alongside Claude.
+- Default provider supplied by the calling AI chat, with an explicit orchestrator override; the resolved configuration is saved with the factory run.
+- A per-project allowlist of providers and service endpoints, checked before project context is sent.
 - The same restrictions and reply format for every provider.
+- On a provider limit or unavailability, saved state and a choice of allowed providers for continuing after the human's decision.
 
 **Acceptance criteria**
-- A role can be switched to another provider by configuration alone.
+- The factory can complete a task on an allowed alternative provider with no installed Claude client or Claude credentials.
+- Provider selection and explicit overrides work without code changes; resuming a run keeps its saved configuration until the human explicitly changes it.
 - Each provider passes the restriction self-test and the role evals before use.
+- A full real task cycle passes on Codex; the other added adapters pass their own restriction self-tests and role evals.
 - Token use is logged per stage and provider.
-- No paid API call happens without the human's approval.
+- DeepSeek uses confirmed free quota by default. If payment is required, the factory saves state and offers another provider or separately approved paid continuation; paid use never starts implicitly.
 
 **Depends on:** E2 (current restrictions are Claude CLI flags and would not carry over). **Status:** Not started. `infrastructure/llm/` holds only `ClaudeAgent`; only `FACTORY_MODEL` selects a Claude model.
 
-**Spec:** conflicts with §2 (Codex and AI switching are v2) and §8 (official `claude -p` on a subscription; paid API only with approval). Also affects §7 (the approval counter is keyed on stage, prompt, model, effort, not provider), §9 and §13 (provider terms).
+**Spec:** the human has approved bringing E5 into the current version. Before implementation, align §2 (currently v2), §8 (currently official `claude -p`), §7 (provider identity in approval counters), §9, §13 and ADR 0001 with the decisions below. The plan records these amendments; it does not mark the adapters or restrictions as implemented.
 
-**Decided:** the purpose is an alternative AI for places where Claude, or another AI tool, is not allowed by the company. So the factory must be able to run fully on one allowed provider, with no dependency on Claude.
+**Decided**
+- The purpose is an alternative AI for places where Claude or another tool is not allowed by the company. A complete run must work on one allowed provider without Claude.
+- Reuse one agent interface with multiple implementations. The first set adds Codex, Gemini via Antigravity CLI for an individual account, DeepSeek via its official `dsh` client, and local Ollama; Claude remains supported.
+- Each project explicitly allows its providers and service endpoints.
+- The calling AI chat supplies the default provider. An explicit argument when invoking the orchestrator can override it. Preserve the resolved provider and model for an unfinished run; later configuration changes do not silently replace them.
+- On a limit or outage, save state, notify the human and list allowed alternatives. The human chooses how to continue.
+- Subscription CLI access is preferred. A direct paid API integration is outside this first implementation. DeepSeek through `dsh` uses confirmed free quota by default, with paid balance use possible only after a separate explicit human approval.
+- API keys, when required for the approved access mode, come from the process environment. Native CLI sign-in remains with the CLI.
+- Codex gets a full real task cycle for acceptance. Every other adapter still gets its own restriction self-test and role evals.
+- Implement after E2, in the current version, with the corresponding specification changes.
 
 **Open questions**
-- Which providers and ways of access (subscription CLI, paid API, company-hosted or local model) must be supported?
-- Are paid API keys (for example DeepSeek) acceptable, or only subscription CLIs? Where are keys stored?
-- Which providers first, besides the two named?
-- Chosen manually per role, or automatic fallback on a limit?
-- Is it acceptable to send project code to each provider?
+- No remaining product questions from the interview. Technical feasibility must be checked first, especially equivalent role restrictions, the local Ollama tool loop, caller metadata and a verifiable free-only mode in `dsh`. An unsupported restriction or unverified billing mode blocks the affected launch pending a human decision.
+
+**Plan:** [e5-plan.md](plans/e5-plan.md), checklist [e5-todo.md](plans/e5-todo.md) (in Russian).
 
 ## E6: Factory memory and project memory
 
