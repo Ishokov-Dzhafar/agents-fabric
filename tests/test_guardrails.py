@@ -10,6 +10,8 @@ from infrastructure import process
 from infrastructure.local_ports import LocalPorts
 from orchestrator.__main__ import main
 
+GIT = ["git", "-C", "/p", "-c", "core.hooksPath=/dev/null"]
+
 
 @pytest.fixture
 def spawned(monkeypatch):
@@ -32,6 +34,7 @@ def spawned(monkeypatch):
     ["git", "-C", "/p", "status; touch pwned"],
     ["git", "-C", "/p", "-c", "core.sshCommand=touch pwned", "status"],
     ["git", "-c", "alias.status=!touch pwned", "status"],
+    [*GIT, "-c", "core.sshCommand=touch pwned", "status"],
     ["git", "--exec-path=/tmp/x", "status"],
     ["git", "-C", "/p", "diff", "--output=/tmp/x"],
     ["git", "-C", "/p", "diff", "--output", "/tmp/x"],
@@ -55,14 +58,14 @@ def test_command_outside_the_allowlist_is_refused_before_anything_starts(spawned
 
 
 @pytest.mark.parametrize("cmd", [
-    ["git", "-C", "/p", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-    ["git", "-C", "/p", "switch", "-c", "factory/x-001"],
-    ["git", "-C", "/p", "pull", "--ff-only"],
-    ["git", "-C", "/p", "status", "--porcelain", "-z", "--untracked-files=all", "--ignored"],
-    ["git", "-C", "/p", "diff", "--text", "--no-color", "--no-ext-diff", "a...b", "--name-only"],
-    ["git", "-C", "/p", "add", "-A", "--", "--output=file-named-like-a-flag.py"],
-    ["git", "-C", "/p", "commit", "-m", "001: code"],
-    ["git", "-C", "/p", "push", "-u", "origin", "factory/x-001"],
+    [*GIT, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+    [*GIT, "switch", "-c", "factory/x-001"],
+    [*GIT, "pull", "--ff-only"],
+    [*GIT, "status", "--porcelain", "-z", "--untracked-files=all", "--ignored"],
+    [*GIT, "diff", "--text", "--no-color", "--no-ext-diff", "a...b", "--name-only"],
+    [*GIT, "add", "-A", "--", "--output=file-named-like-a-flag.py"],
+    [*GIT, "commit", "-m", "001: code"],
+    [*GIT, "push", "-u", "origin", "factory/x-001"],
     ["gh", "pr", "create", "--head", "factory/x-001", "--title", "t", "--body", "b"],
     ["python", "-c", "print(1)"],
     ["claude", "-p", "any prompt", "--tools", "Read"],
@@ -129,7 +132,7 @@ def test_the_branch_name_reaches_git_after_the_check(monkeypatch):
         return SimpleNamespace(returncode=0, stdout="origin/main\n")
     monkeypatch.setattr(ports, "run", run)
     LocalPorts().switch_branch("/p", "factory/x-001")
-    assert calls[0] == ["git", "-C", "/p", "switch", "factory/x-001"]
+    assert calls[0] == [*GIT, "switch", "factory/x-001"]
 
 
 def test_the_error_does_not_repeat_the_name():

@@ -17,7 +17,7 @@ from application.agent import AgentPort
 from application.agent import AgentResult as AgentResult
 from application.graph import MUTATION_MIN
 from application.ports import Ports as Ports
-from domain.guards import check_ref
+from domain.guards import check_ref, git_argv
 from domain.path_rules import is_test_path
 from infrastructure import logs, workspace
 from infrastructure.llm.claude import ClaudeAgent
@@ -36,7 +36,7 @@ log = logging.getLogger("orchestrator.ports")
 
 def default_branch(project):
     """origin/HEAD, for example "origin/main" (as in SKILL.md step 1)."""
-    head = run(["git", "-C", project, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+    head = run(git_argv(project, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"),
                check=False)
     if head.returncode != 0:
         raise RuntimeError(f"no default branch: origin/HEAD is not set in {project}; "
@@ -225,7 +225,7 @@ class LocalPorts:
 
     def off_default_branch(self, project):
         """The checked-out branch if it is not the default branch, else None."""
-        current = run(["git", "-C", project, "symbolic-ref", "--short", "HEAD"]).stdout.strip()
+        current = run(git_argv(project, "symbolic-ref", "--short", "HEAD")).stdout.strip()
         if current == default_branch(project).removeprefix("origin/"):
             return None
         return check_ref(current)
@@ -238,29 +238,29 @@ class LocalPorts:
             base = default_branch(project).removeprefix("origin/")
         else:
             check_ref(base)
-            current = run(["git", "-C", project, "symbolic-ref", "--short", "HEAD"]).stdout.strip()
+            current = run(git_argv(project, "symbolic-ref", "--short", "HEAD")).stdout.strip()
             if current == base:
-                run(["git", "-C", project, "switch", "-c", name])
+                run(git_argv(project, "switch", "-c", name))
                 return
-        run(["git", "-C", project, "switch", base])
-        run(["git", "-C", project, "pull", "--ff-only"])
-        run(["git", "-C", project, "switch", "-c", name])
+        run(git_argv(project, "switch", base))
+        run(git_argv(project, "pull", "--ff-only"))
+        run(git_argv(project, "switch", "-c", name))
 
     def switch_branch(self, project, name):
         check_ref(name)
-        run(["git", "-C", project, "switch", name])
-        run(["git", "-C", project, "pull", "--ff-only"])  # commits added on GitHub
+        run(git_argv(project, "switch", name))
+        run(git_argv(project, "pull", "--ff-only"))  # commits added on GitHub
 
     def changed_paths(self, project):
-        proc = run(["git", "-C", project, "status", "--porcelain", "-z", "--untracked-files=all"])
+        proc = run(git_argv(project, "status", "--porcelain", "-z", "--untracked-files=all"))
         paths = parse_porcelain(proc.stdout)
         logs.event(log, "changed_paths", level=logging.DEBUG, paths=len(paths))
         return paths
 
     def snapshot(self, project):
         """{path: digest} of every changed, untracked and ignored file outside UNCHECKED_DIRS."""
-        proc = run(["git", "-C", project, "status", "--porcelain", "-z", "--untracked-files=all",
-                    "--ignored"])
+        proc = run(git_argv(project, "status", "--porcelain", "-z", "--untracked-files=all",
+                            "--ignored"))
         return {path: digest(Path(project) / path) for path in parse_porcelain(proc.stdout)
                 if not workspace.UNCHECKED_DIRS & set(path.split("/")[:-1])}
 
@@ -270,15 +270,16 @@ class LocalPorts:
         if base is not None:
             check_ref(base)
         # --text: a .gitattributes must not hide source from the review.
-        diff = ["git", "-C", project, "diff", "--text", "--no-color", "--no-ext-diff",
-                "--no-textconv", "--no-renames", f"{base or default_branch(project)}...{branch}"]
+        diff = git_argv(project, "diff", "--text", "--no-color", "--no-ext-diff",
+                        "--no-textconv", "--no-renames",
+                        f"{base or default_branch(project)}...{branch}")
         names = run([*diff, "--name-only", "-z"]).stdout.split("\0")
         return {"changed_files": [name for name in names if name],
                 "diff": omit_binary(run(diff).stdout)}
 
     def commit(self, project, message, paths):
-        run(["git", "-C", project, "add", "-A", "--", *paths])
-        run(["git", "-C", project, "commit", "-m", message])
+        run(git_argv(project, "add", "-A", "--", *paths))
+        run(git_argv(project, "commit", "-m", message))
 
     def open_pr(self, project, branch, task, base=None):
         check_ref(branch)
@@ -289,7 +290,7 @@ class LocalPorts:
         pr = json.loads(existing.stdout) if existing.returncode == 0 else None
         if pr and pr["state"] != "OPEN":  # a push there would reach no review
             raise RuntimeError(f"{pr['url']} is {pr['state'].lower()}: nothing pushed")
-        run(["git", "-C", project, "push", "-u", "origin", branch])
+        run(git_argv(project, "push", "-u", "origin", branch))
         if pr:
             return pr["url"]
         title = f"{task['id']}: {Path(task['path']).stem}"

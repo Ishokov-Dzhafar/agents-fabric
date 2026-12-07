@@ -8,8 +8,15 @@ class GuardError(ValueError):
 
 GIT_COMMANDS = {"symbolic-ref", "switch", "pull", "status", "diff", "add", "commit", "push"}
 GH_COMMANDS = {"pr"}
+# The project's own hooks must not run in the orchestrator's git: this is the only `-c` allowed.
+NO_HOOKS = ["-c", "core.hooksPath=/dev/null"]
 # Options that run a program or write a file named by the caller.
 FORBIDDEN_OPTIONS = ("--exec", "--upload-pack", "--receive-pack", "--output", "--config")
+
+
+def git_argv(project, *args):
+    """`git -C project` without the project's hooks, followed by `args`."""
+    return ["git", "-C", project, *NO_HOOKS, *args]
 
 
 def check_command(cmd):
@@ -23,6 +30,8 @@ def check_command(cmd):
         return
     if tool == "git" and args[:1] == ["-C"]:
         args = args[2:]
+        if args[:2] == NO_HOOKS:
+            args = args[2:]
     if not args or args[0] not in (GIT_COMMANDS if tool == "git" else GH_COMMANDS):
         raise GuardError(f"{tool} subcommand is not allowed")
     for arg in args[1:]:
