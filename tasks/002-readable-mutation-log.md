@@ -29,6 +29,7 @@ Only closed vocabulary, numbers and validated identifiers cross the log boundary
 | **QA** (`agent_start` / `agent_done`, stage `mutation`) | `attempt` on start; on done: `tokens`, `violations` as today, plus `wrote` (number of files changed by this attempt) and `survivors_seen` (how many mutants the report given to QA contained). This tells "QA got no mutants" from "QA saw them and wrote nothing". |
 | **Orchestrator, `check_mutation_tests`** | The check outcome as a closed value: `ok`, `nothing_written`, `forbidden_paths`, with `paths` (count) and `attempt`. |
 | **Orchestrator, escalation** (`escalate()`) | One `escalated` event: `stage` (existing enum), `reason` as a closed code (`attempts_exhausted`, `questions_limit`, `forbidden_files`, `no_task_ready`, `developer_dispute`, `developer_dependency`, `pr_closed`), `attempts`, and for `qa_mutation` the last `score` and `survivors`. The free-text reason stays out of the log. |
+| **Orchestrator, failed git or gh command** (`infrastructure/process.py`, `process_failed`) | Today only `exit_code`. Add `tool` and `subcommand` (closed sets from the allowlist in `domain/guards.py`) and `cause`, a closed code chosen by `process.run` from the exit code and the text of stderr: `branch_exists`, `not_a_repository`, `dirty_tree`, `merge_conflict`, `auth_failed`, `no_remote`, `timeout`, `other`. The stderr text itself is never logged. |
 | **PO, Developer, Reviewer** | Only `attempt` on their `agent_start` (shared code with QA). No other change. |
 
 ## Acceptance criteria
@@ -40,12 +41,15 @@ Only closed vocabulary, numbers and validated identifiers cross the log boundary
 - Test: every escalation cause of the graph logs an `escalated` event whose `reason` is one of the codes above, and none logs free text.
 - No mutant diff, source line, file path, command argument, request, comment or reply text reaches any log file. A regression test in `tests/test_log_security.py` feeds a mutant whose name, diff and path carry a planted secret string and checks that the string is in no log line.
 - A mutant identifier that does not match the allowed pattern is dropped from the event, and the event still logs the counts.
+- Test: a fake `git switch -c` that fails with exit 128 and stderr `fatal: a branch named 'x' already exists` logs `process_failed tool=git subcommand=switch exit_code=128 cause=branch_exists`. A failure with unknown stderr logs `cause=other`. A planted secret string in stderr appears in no log line.
 - Reading only the last 30 lines of `debug.log` after an escalation, a programmer can name the stage, the cause code and the numbers (score, threshold, killed, left, attempt). A test checks that those lines exist and are in that order.
 - `status` output and the checkpoint are unchanged.
 - [docs/development.md](../docs/development.md) (Logs section) and [threat-model.md](../docs/security/threat-model.md) (LLM02 line) describe the new fields and say that mutant identifiers, but no diffs or paths, are logged.
 - `make check` stays green with 100% line and branch coverage of `application/graph.py`, and `make mutation` stays at or above 80%.
 
 ## Decisions
+
+- **Added later (the human, after thread `f18239a5` failed):** a failed `git switch -c` escaped as `exit_code=128` with no cause in the log. The failed-command row and its test above are not implemented by the first commit of this task.
 
 - **Goal (the human):** a log a programmer can read. When something fails, the last lines of `debug.log` must name the stage, the cause and the numbers, without opening the checkpoint.
 - Counts, thresholds and attempt numbers fit the existing closed vocabulary (`COUNTERS`) and need no policy change.
