@@ -18,6 +18,7 @@ CONFIG = {"configurable": {"thread_id": "saved-stage"}}
 
 # Required saved state and the next stage after a successful run or gate acceptance.
 STAGES = {
+    "check_branch": ("project", "snapshot_po_spec"),
     "po_spec": ("project feature request", "gate_spec"),
     "questions": ("questions", "snapshot_po_spec"),
     "po_tasks": ("project feature spec_path", "gate_tasks"),

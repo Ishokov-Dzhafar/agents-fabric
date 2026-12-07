@@ -167,6 +167,49 @@ def test_start_branch_from_up_to_date_default(monkeypatch):
     ]
 
 
+def fake_git_on(monkeypatch, current):
+    calls = []
+
+    def run(cmd, cwd=None, check=True):
+        calls.append(cmd)
+        head = current if cmd[-1] == "HEAD" else "origin/main"
+        return SimpleNamespace(returncode=0, stdout=head + "\n" if "symbolic-ref" in cmd else "")
+    monkeypatch.setattr(ports, "run", run)
+    return calls
+
+
+@pytest.mark.parametrize("current, expected", [("main", None), ("feature/x", "feature/x")])
+def test_off_default_branch_names_the_branch_unless_it_is_the_default(monkeypatch, current,
+                                                                      expected):
+    fake_git_on(monkeypatch, current)
+    assert LocalPorts().off_default_branch("/p") == expected
+
+
+def test_start_branch_from_the_current_branch_when_it_is_the_base(monkeypatch):
+    calls = fake_git_on(monkeypatch, "feature/x")
+    LocalPorts().start_branch("/p", "factory/x-001", base="feature/x")
+    assert calls[-1] == ["git", "-C", "/p", "switch", "-c", "factory/x-001"]
+    assert not any(c[3:5] in (["switch", "main"], ["pull", "--ff-only"]) for c in calls)
+
+
+def test_start_branch_returns_to_the_base_after_an_earlier_task(monkeypatch):
+    calls = fake_git_on(monkeypatch, "factory/x-001")
+    LocalPorts().start_branch("/p", "factory/x-002", base="feature/x")
+    assert calls[1:] == [
+        ["git", "-C", "/p", "switch", "feature/x"],
+        ["git", "-C", "/p", "pull", "--ff-only"],
+        ["git", "-C", "/p", "switch", "-c", "factory/x-002"]]
+
+
+def test_open_pr_targets_the_base(tmp_path, monkeypatch):
+    work, _ = pr_repo(tmp_path)
+    created = fake_gh(monkeypatch, None)
+    git(work, "switch", "factory/x-001")
+    LocalPorts().open_pr(str(work), "factory/x-001", {"id": "001", "path": "tasks/001-a.md"},
+                         base="feature/x")
+    assert created[0][created[0].index("--base") + 1] == "feature/x"
+
+
 def test_start_branch_without_origin_head_fails_clearly(monkeypatch):
     calls = fake_git(monkeypatch, None)
     with pytest.raises(RuntimeError, match="default branch"):

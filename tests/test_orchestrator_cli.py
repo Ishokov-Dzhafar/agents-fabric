@@ -421,3 +421,21 @@ def test_retry_of_a_thread_waiting_at_a_gate_is_refused(tmp_path, monkeypatch, c
     assert "it waits for you" in capsys.readouterr().err
     assert call(capsys, "status", thread, ports=ports) == waiting
     assert ports.calls == calls
+
+
+def test_start_off_the_default_branch_waits_for_base_or_main(tmp_path, monkeypatch, capsys):
+    ports = FakePorts(branch="feature/x")
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    waiting = call(capsys, "status", thread, ports=ports)
+    assert waiting["interrupt"]["gate"] == "base"
+    assert waiting["interrupt"]["choices"] == ["base", "main"]
+    refused(capsys, ports, thread, ["accept"], 'takes only answer "<text>"')
+    refused(capsys, ports, thread, ["answer", "develop"], "takes only answer base | answer main")
+    out = call(capsys, "resume", thread, "answer", "base", ports=ports)
+    assert out["interrupt"]["gate"] == "spec"
+
+
+def test_retry_of_a_base_gate_that_waits_is_refused(tmp_path, monkeypatch, capsys):
+    ports = FakePorts(branch="feature/x")
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    assert main(["retry", thread], ports=ports) == 2

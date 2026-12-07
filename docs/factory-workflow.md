@@ -18,6 +18,7 @@ flowchart TD
     A -- clean --> F(["Feature done"])
 ```
 
+- If the project is not on its default branch when `start` runs, the thread first asks `base` or `main` (an `answer`): `base` makes the current branch the base of all task branches and PRs, `main` branches from the default branch as usual. On the default branch nothing is asked.
 - The PO asks in at most 3 answered rounds, then escalates. Once no questions are open, it writes the goal, out of scope, contract, `EC-` edge cases and acceptance criteria.
 - One task = one verifiable behavior. Every `EC-` belongs to a task.
 - Tasks run strictly one at a time, in order.

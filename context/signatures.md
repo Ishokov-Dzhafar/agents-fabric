@@ -41,27 +41,29 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`application/graph.py`](../application/graph.py)
 
 ### Classes
-- **`class StateError`** (L21)
+- **`class StateError`** (L24)
   *A stage found a state key it needs missing or blank. The node fails (CLI: retry).*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `blank` | `blank(value)` | L25 | 1 |
-| `declare` | `declare()` | L29 | 1 |
-| `word` | `word(reply)` | L45 | 1 |
-| `note` | `note(event)` | L71 | 2 |
-| `escalate` | `escalate(state, stage, code, reason, report)` | L76 | 2 |
-| `replay_command` | `replay_command(state)` | L96 | 1 |
-| `attempt` | `attempt(state, stage, report)` | L102 | 1 |
-| `build_graph` | `build_graph(ports, checkpointer)` | L113 | 1 |
+| `blank` | `blank(value)` | L28 | 1 |
+| `declare` | `declare()` | L32 | 1 |
+| `word` | `word(reply)` | L48 | 1 |
+| `note` | `note(event)` | L74 | 2 |
+| `escalate` | `escalate(state, stage, code, reason, report)` | L79 | 2 |
+| `replay_command` | `replay_command(state)` | L99 | 1 |
+| `attempt` | `attempt(state, stage, report)` | L105 | 1 |
+| `build_graph` | `build_graph(ports, checkpointer)` | L116 | 1 |
 
 ### Types & Interfaces
 - `type_alias LIMIT` (L16)
 - `type_alias MAX_QUESTION_ROUNDS` (L17)
 - `type_alias MUTATION_MIN` (L18)
-- `type_alias CONTINUE` (L54)
-- `type_alias ATTEMPT_OF` (L67)
+- `type_alias BASE_CHOICES` (L19)
+- `type_alias BASE_QUESTION` (L20)
+- `type_alias CONTINUE` (L57)
+- `type_alias ATTEMPT_OF` (L70)
 
 ## [`application/ports.py`](../application/ports.py)
 
@@ -76,14 +78,15 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Ports.verify_code` | `verify_code(self, project: str, task: dict) -> tuple[bool, dict]` | L10 | 3 |
 | `Ports.mutation_score` | `mutation_score(self, project: str, task: dict) -> float` | L11 | 3 |
 | `Ports.surviving_mutants` | `surviving_mutants(self, project: str, task: dict) -> list[dict]` | L12 | 3 |
-| `Ports.start_branch` | `start_branch(self, project: str, name: str) -> None` | L13 | 1 |
-| `Ports.switch_branch` | `switch_branch(self, project: str, name: str) -> None` | L14 | 1 |
-| `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L15 | 8 |
-| `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L16 | 1 |
-| `Ports.branch_diff` | `branch_diff(self, project: str, branch: str) -> dict` | L17 | 2 |
-| `Ports.commit` | `commit(self, project: str, message: str, paths: list[str]) -> None` | L18 | 1 |
-| `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict) -> str` | L19 | 1 |
-| `Ports.pr_status` | `pr_status(self, project: str, branch: str) -> str` | L20 | 1 |
+| `Ports.off_default_branch` | `off_default_branch(self, project: str) -> str \| None` | L13 | 1 |
+| `Ports.start_branch` | `start_branch(self, project: str, name: str, base: str \| None) -> None` | L14 | 1 |
+| `Ports.switch_branch` | `switch_branch(self, project: str, name: str) -> None` | L15 | 1 |
+| `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L16 | 8 |
+| `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L17 | 1 |
+| `Ports.branch_diff` | `branch_diff(self, project: str, branch: str, base: str \| None) -> dict` | L18 | 2 |
+| `Ports.commit` | `commit(self, project: str, message: str, paths: list[str]) -> None` | L19 | 1 |
+| `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict, base: str \| None) -> str` | L20 | 1 |
+| `Ports.pr_status` | `pr_status(self, project: str, branch: str) -> str` | L21 | 1 |
 
 ## [`application/state.py`](../application/state.py)
 
@@ -100,7 +103,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `check_command` | `check_command(cmd)` | L15 | 1 |
-| `check_ref` | `check_ref(name)` | L39 | 5 |
+| `check_ref` | `check_ref(name)` | L39 | 6 |
 
 ### Types & Interfaces
 - `type_alias GIT_COMMANDS` (L9)
@@ -200,7 +203,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `default_branch` | `default_branch(project)` | L37 | 2 |
+| `default_branch` | `default_branch(project)` | L37 | 3 |
 | `parse_porcelain` | `parse_porcelain(out)` | L47 | 2 |
 | `digest` | `digest(path)` | L59 | 1 |
 | `omit_binary` | `omit_binary(diff)` | L66 | 1 |
@@ -218,14 +221,15 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L158 | 2 |
 | `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L175 | 1 |
 | `LocalPorts._survivors` | `_survivors(self, mutmut, copy)` | L215 | 1 |
-| `LocalPorts.start_branch` | `start_branch(self, project, name)` | L226 | 1 |
-| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L233 | 1 |
-| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L238 | 8 |
-| `LocalPorts.snapshot` | `snapshot(self, project)` | L244 | 1 |
-| `LocalPorts.branch_diff` | `branch_diff(self, project, branch)` | L251 | 2 |
-| `LocalPorts.commit` | `commit(self, project, message, paths)` | L261 | 1 |
-| `LocalPorts.open_pr` | `open_pr(self, project, branch, task)` | L265 | 1 |
-| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L280 | 1 |
+| `LocalPorts.off_default_branch` | `off_default_branch(self, project)` | L226 | 1 |
+| `LocalPorts.start_branch` | `start_branch(self, project, name, base)` | L233 | 1 |
+| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L249 | 1 |
+| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L254 | 8 |
+| `LocalPorts.snapshot` | `snapshot(self, project)` | L260 | 1 |
+| `LocalPorts.branch_diff` | `branch_diff(self, project, branch, base)` | L267 | 2 |
+| `LocalPorts.commit` | `commit(self, project, message, paths)` | L279 | 1 |
+| `LocalPorts.open_pr` | `open_pr(self, project, branch, task, base)` | L283 | 1 |
+| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L301 | 1 |
 
 ### Types & Interfaces
 - `type_alias MAKE_TESTS` (L28)
@@ -238,36 +242,36 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/logs.py`](../infrastructure/logs.py)
 
 ### Classes
-- **`class SafeFormatter`** (L100)
+- **`class SafeFormatter`** (L101)
   *Discard unstructured messages and all exception-controlled text.*
-- **`class LogFile`** (L129)
+- **`class LogFile`** (L130)
   *A log file that can't be written warns instead of raising or printing a traceback.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `folder` | `folder()` | L22 | 2 |
-| `event` | `event(logger, name)` | L71 | 11 |
-| `metadata` | `metadata(record)` | L77 | 1 |
-| `to_files` | `to_files(thread)` | L166 | 2 |
-| `SafeFormatter.__init__` | `__init__(self, thread)` | L103 | 3 |
-| `SafeFormatter.format` | `format(self, record)` | L108 | 4 |
-| `SafeFormatter.formatException` | `formatException(self, exc_info)` | L118 | 0 |
-| `LogFile.__init__` | `__init__(self, path, warn)` | L132 | 3 |
-| `LogFile._open` | `_open(self)` | L142 | 1 |
-| `LogFile.emit` | `emit(self, record)` | L155 | 0 |
-| `LogFile.handleError` | `handleError(self, record)` | L161 | 1 |
+| `event` | `event(logger, name)` | L72 | 11 |
+| `metadata` | `metadata(record)` | L78 | 1 |
+| `to_files` | `to_files(thread)` | L167 | 2 |
+| `SafeFormatter.__init__` | `__init__(self, thread)` | L104 | 3 |
+| `SafeFormatter.format` | `format(self, record)` | L109 | 4 |
+| `SafeFormatter.formatException` | `formatException(self, exc_info)` | L119 | 0 |
+| `LogFile.__init__` | `__init__(self, path, warn)` | L133 | 3 |
+| `LogFile._open` | `_open(self)` | L143 | 1 |
+| `LogFile.emit` | `emit(self, record)` | L156 | 0 |
+| `LogFile.handleError` | `handleError(self, record)` | L162 | 1 |
 
 ### Types & Interfaces
 - `type_alias FORMAT` (L14)
 - `type_alias FILES` (L16)
 - `type_alias EVENTS` (L29)
 - `type_alias ENUMS` (L35)
-- `type_alias COUNTERS` (L53)
-- `type_alias IDENTIFIERS` (L58)
-- `type_alias IDENTIFIER` (L59)
-- `type_alias ERROR_TYPES` (L60)
-- `type_alias SOURCES` (L64)
+- `type_alias COUNTERS` (L54)
+- `type_alias IDENTIFIERS` (L59)
+- `type_alias IDENTIFIER` (L60)
+- `type_alias ERROR_TYPES` (L61)
+- `type_alias SOURCES` (L65)
 
 ## [`infrastructure/paths.py`](../infrastructure/paths.py)
 
@@ -279,7 +283,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run` | `run(cmd, cwd, check, timeout)` | L13 | 16 |
+| `run` | `run(cmd, cwd, check, timeout)` | L13 | 17 |
 
 ### Types & Interfaces
 - `type_alias DEFAULT_TIMEOUT` (L10)
@@ -304,10 +308,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `matches_usage` | `matches_usage(args)` | L31 | 1 |
 | `refusal` | `refusal(command, thread, snapshot, reply)` | L47 | 1 |
-| `trace` | `trace(event)` | L67 | 1 |
-| `follow` | `follow(graph, step, config)` | L81 | 1 |
-| `main` | `main(argv, ports)` | L90 | 9 |
-| `execute` | `execute(args, thread, graph)` | L106 | 1 |
+| `trace` | `trace(event)` | L71 | 1 |
+| `follow` | `follow(graph, step, config)` | L85 | 1 |
+| `main` | `main(argv, ports)` | L94 | 9 |
+| `execute` | `execute(args, thread, graph)` | L110 | 1 |
 
 ### Types & Interfaces
 - `type_alias USAGE` (L17)

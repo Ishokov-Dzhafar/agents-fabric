@@ -137,14 +137,14 @@ class WorldPorts(FakePorts):
             setattr(self, name, self._failing(name, getattr(self, name)))
 
     def _failing(self, name, operation):
-        def call(*args):
+        def call(*args, **kwargs):
             if self.fail_at is not None:
                 if self.fail_at == 0:
                     self.fail_at, self.fired = None, name
                     self.calls.append(f"boom {name}")
                     raise Boom(name)
                 self.fail_at -= 1
-            return operation(*args)
+            return operation(*args, **kwargs)
         return call
 
     def run_agent(self, role, stage, context):
