@@ -18,7 +18,7 @@ from application.graph import MUTATION_MIN
 from application.ports import Ports as Ports
 from domain.guards import check_ref, git_argv
 from domain.path_rules import is_test_path
-from infrastructure import logs, workspace
+from infrastructure import container, logs, workspace
 from infrastructure.llm.claude import ClaudeAgent
 from infrastructure.llm.claude import parse_reply as parse_reply
 from infrastructure.paths import REPO_ROOT
@@ -119,6 +119,12 @@ class LocalPorts:
 
     def run_agent(self, role, stage, context):
         return self.agent.run_agent(role, stage, context)
+
+    def check_sandbox(self, project):
+        """Docker answers and the project's test image is current; otherwise a SandboxError that
+        says what to do. Nothing is built."""
+        container.docker_ready()
+        container.image_ready(project, container.image_name(project))
 
     def invalid_files(self, project, paths):
         """The paths that aren't a file inside the project, with symlinks resolved."""

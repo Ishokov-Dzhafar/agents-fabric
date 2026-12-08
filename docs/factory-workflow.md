@@ -86,6 +86,8 @@ flowchart LR
 | A saved acceptance gate from older code has invalid defect file numbers | QA repeats acceptance with the numbering error as feedback | nothing |
 | A stage starts without a state value it needs (missing or blank) | Run stops with a safe error notice and structural diagnostic frames. This is a bug or a damaged or old thread. `retry` runs the same stage on the same state and fails again | nothing |
 | The merge check fails (after a reply at the merge gate the PR state can't be read, or the task branch can't be checked out) | The merge gate keeps waiting; `retry` repeats the same reply, `resume <thread> accept\|rework` applies the new one | nothing |
+| Docker, its daemon or the project's test image is missing or outdated, checked by `start`, `resume` and `retry` before any agent runs | The command prints what is missing (for an image, the build command) and exits with 2; nothing changes, no thread is made by `start` | nothing |
+| Docker fails during `check_new_tests_fail` or `verify_code` (`SandboxError`: it is no test result) | Run stops like any other failed step, state saved at the stage. Fix Docker, then `retry` runs that stage again from the start, so the agent (QA or Developer) is called again and its tokens are spent again | nothing |
 | "Rework" on a stage gate | Same stage, with the comment | nothing |
 | A reply the gate doesn't take (a typo, a wrong word) | Nothing changes; the gate keeps waiting | nothing |
 | "Rework" on the push gate | Developer, with the comment | nothing |

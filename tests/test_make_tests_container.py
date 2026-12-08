@@ -27,8 +27,9 @@ def tree(folder):
 class Recorder:
     """Takes the place of container.run_container: notes what it got, writes a canned report."""
 
-    def __init__(self, junit=TWO_PASSED, returncode=0, timed_out=False):
+    def __init__(self, junit=TWO_PASSED, returncode=0, timed_out=False, detail=""):
         self.junit, self.returncode, self.timed_out = junit, returncode, timed_out
+        self.detail = detail
         self.calls = []
 
     def __call__(self, image, app, tests, out, cmd, timeout):
@@ -36,7 +37,8 @@ class Recorder:
                            "cmd": cmd, "timeout": timeout})
         if self.junit is not None:
             (out / "report.xml").write_text(self.junit)
-        return container.Result(None if self.timed_out else self.returncode, self.timed_out)
+        return container.Result(None if self.timed_out else self.returncode, self.timed_out,
+                                self.detail)
 
 
 @pytest.fixture
@@ -187,6 +189,26 @@ def test_full_says_why_when_there_is_no_result(tmp_path, monkeypatch, capsys):
     assert captured.out == "" and captured.err == "timed out after 300 s\n"
 
 
+def test_full_shows_the_first_stderr_line_when_there_is_no_report(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(container, "run_container", Recorder(
+        junit=None, returncode=4, detail="ImportError: no module named x"))
+    assert make_tests.main(["--full", str(make_project(tmp_path))]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.splitlines() == [
+        "no usable test report: cannot open the report (No such file or directory)",
+        "ImportError: no module named x"]
+
+
+def test_the_developer_never_sees_the_stderr_line(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(container, "run_container", Recorder(junit=None, detail="SECRET-LINE"))
+    project = make_project(tmp_path)
+    make_tests.save_runs(project, 2)
+    assert make_tests.developer_run(project) == 1
+    captured = capsys.readouterr()
+    assert "SECRET-LINE" not in captured.out + captured.err
+
+
 def test_run_as_a_script_a_missing_image_is_a_message_not_a_traceback(tmp_path):
     project = make_project(tmp_path)  # no pyproject.toml: the image cannot even be named
     env = dict(os.environ, FACTORY_RUNS_DIR=str(tmp_path / "runs"))
@@ -226,3 +248,25 @@ def test_the_ports_let_a_sandbox_error_through(tmp_path, monkeypatch):
     for method in (LocalPorts().check_new_tests_fail, LocalPorts().verify_code):
         with pytest.raises(SandboxError, match="image is missing"):
             method(project, {})
+
+
+def test_the_ports_check_docker_and_then_the_image_of_the_project(tmp_path, monkeypatch):
+    from infrastructure.local_ports import LocalPorts
+    seen = []
+    monkeypatch.setattr(container, "docker_ready", lambda: seen.append("docker"))
+    monkeypatch.setattr(container, "image_ready",
+                        lambda project, image: seen.append(("image", str(project), image)))
+    project = make_project(tmp_path)
+    LocalPorts().check_sandbox(str(project))
+    assert seen == ["docker", ("image", str(project), container.image_name(project))]
+
+
+def test_the_ports_do_not_look_for_the_image_when_docker_is_down(tmp_path, monkeypatch):
+    from infrastructure.local_ports import LocalPorts
+
+    def down():
+        raise SandboxError("the docker daemon is not running")
+    monkeypatch.setattr(container, "docker_ready", down)
+    monkeypatch.setattr(container, "image_ready", lambda *args: pytest.fail("image looked up"))
+    with pytest.raises(SandboxError, match="daemon"):
+        LocalPorts().check_sandbox(str(make_project(tmp_path)))

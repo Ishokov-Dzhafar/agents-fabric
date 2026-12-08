@@ -6,6 +6,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
 from application.graph import build_graph
+from application.ports import SandboxError
 from domain.replies import ReplyError
 from infrastructure.local_ports import AgentResult
 
@@ -49,6 +50,7 @@ class FakePorts:
         self.snapshotted = set()
         self.tree = dict(tree or {})  # what snapshot() sees: {path: content hash}
         self.calls = []
+        self.sandbox_checks = []
         self.commits = []
         self.contexts = defaultdict(list)
         self.last_role = None
@@ -57,9 +59,15 @@ class FakePorts:
         self.branch = branch  # the project's checked-out branch if it is not the default one
         self.bases, self.diff_bases, self.pr_bases = [], [], []
 
+    def check_sandbox(self, project):
+        self.sandbox_checks.append(project)
+
     def _next(self, name, default):
         queue = self.queues[name]
-        return queue.pop(0) if queue else default
+        item = queue.pop(0) if queue else default
+        if isinstance(item, Exception):  # a scripted failure of the port
+            raise item
+        return item
 
     def _write(self, role):
         """The next scripted writes of a PO or Reviewer run. "-path": it leaves the snapshot
@@ -1151,3 +1159,42 @@ def test_a_reply_other_than_base_or_main_asks_again(wrong):
     state, gates = run(ports, {"base": [wrong, BASE]})
     assert gates[:3] == ["base", "base", "spec"]
     assert ports.bases == ["feature/x"]
+
+
+def drive_to_stage(graph, config, gates):
+    """Start and accept every gate in `gates`; return the result of the last invoke."""
+    result = graph.invoke({"project": "/p", "feature": "short", "request": "make it"}, config)
+    for _ in gates:
+        result = graph.invoke(Command(resume=ACCEPT), config)
+    return result
+
+
+def test_a_sandbox_error_in_the_new_tests_check_spends_no_attempt_and_retry_asks_QA_again():
+    ports = FakePorts(check=[SandboxError("the docker daemon is not running")])
+    graph = build_graph(ports, InMemorySaver())
+    config = {"configurable": {"thread_id": "t"}}
+    with pytest.raises(SandboxError, match="daemon"):
+        drive_to_stage(graph, config, ["spec", "tasks"])
+    saved = graph.get_state(config)
+    assert saved.next == ("qa_tests",) and saved.values["attempts"] == {"qa_tests": 1}
+    assert count(ports, "qa/tests") == 1
+    result = graph.invoke(None, config)  # what `retry` does
+    assert result["__interrupt__"][0].value["gate"] == "tests"
+    assert count(ports, "qa/tests") == 2  # the stage runs again, agent included
+    assert graph.get_state(config).values["attempts"] == {"qa_tests": 1}
+
+
+def test_a_sandbox_error_in_the_code_check_spends_no_attempt_and_retry_asks_the_developer_again():
+    ports = FakePorts(verify=[SandboxError("the test image is missing")])
+    graph = build_graph(ports, InMemorySaver())
+    config = {"configurable": {"thread_id": "t"}}
+    with pytest.raises(SandboxError, match="image"):
+        drive_to_stage(graph, config, ["spec", "tasks", "tests"])
+    saved = graph.get_state(config)
+    assert saved.next == ("developer",)
+    assert saved.values["attempts"] == {"qa_tests": 1, "developer": 1}
+    assert count(ports, "developer/code") == 1
+    result = graph.invoke(None, config)
+    assert result["__interrupt__"][0].value["gate"] == "code"
+    assert count(ports, "developer/code") == 2
+    assert graph.get_state(config).values["attempts"] == {"qa_tests": 1, "developer": 1}

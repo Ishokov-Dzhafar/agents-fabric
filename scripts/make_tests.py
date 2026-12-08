@@ -62,10 +62,11 @@ def copy_files(root, dest, wanted):
                 shutil.copy2(path, Path(dest) / rel)
 
 
-def run_in_container(image, code_root, tests_root):
+def run_in_container(image, code_root, tests_root, on_detail=None):
     """(cases, pytest exit code, problem): the code of `code_root` and the tests of `tests_root`,
     run apart. `problem` says why there is no result: a timeout, or a report that is missing or
-    unsafe (the code under test writes /out, so that is a failed run)."""
+    unsafe (the code under test writes /out, so that is a failed run). With no report,
+    `on_detail(first stderr line)` is called: the caller decides who may see it."""
     from domain.path_rules import is_test_path
     from infrastructure import container
     with tempfile.TemporaryDirectory() as tmp:
@@ -80,16 +81,18 @@ def run_in_container(image, code_root, tests_root):
         try:
             return container.read_junit(out, "report.xml"), result.returncode, None
         except container.ReportError as exc:
+            if on_detail and result.detail:
+                on_detail(result.detail)
             return [], result.returncode, f"no usable test report: {exc}"
 
 
-def run_checked(project, code_root, tests_root):
+def run_checked(project, code_root, tests_root, on_detail=None):
     """run_in_container with the image of `project`. A SandboxError (no Docker, no image) is not
     caught: it is no test result."""
     from infrastructure import container
     image = container.image_name(project)
     container.image_ready(project, image)
-    return run_in_container(image, code_root, tests_root)
+    return run_in_container(image, code_root, tests_root, on_detail)
 
 
 def summarize(cases, returncode, problem):
@@ -132,9 +135,10 @@ def developer_run(project):
 
 def full_run(project):
     """Every case of the run, one line each, from the report. The exit code is pytest's."""
-    cases, returncode, problem = run_checked(project, project, project)
+    details = []
+    cases, returncode, problem = run_checked(project, project, project, details.append)
     if problem:
-        print(problem, file=sys.stderr)
+        print("\n".join([problem, *details]), file=sys.stderr)
         return 1
     for case in cases:
         detail = f": {case['message']}" if case["message"] else ""

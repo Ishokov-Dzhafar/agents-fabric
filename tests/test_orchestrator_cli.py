@@ -4,6 +4,7 @@ import sqlite3
 import pytest
 from test_orchestrator_graph import FakePorts, asks
 
+from application.ports import SandboxError
 from infrastructure.llm.claude import ClaudeAgent
 from orchestrator.__main__ import USAGE, main
 
@@ -439,3 +440,70 @@ def test_retry_of_a_base_gate_that_waits_is_refused(tmp_path, monkeypatch, capsy
     ports = FakePorts(branch="feature/x")
     thread = start(capsys, monkeypatch, tmp_path, ports)
     assert main(["retry", thread], ports=ports) == 2
+
+
+def test_start_without_the_sandbox_says_so_before_any_agent_runs(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts()
+
+    def broken(project):
+        raise SandboxError("docker is not installed or not in PATH")
+
+    ports.check_sandbox = broken
+    assert main(["start", "/p", "short", "make it"], ports=ports) == 2
+    assert capsys.readouterr() == ("", "docker is not installed or not in PATH\n")
+    assert ports.calls == []
+
+
+def test_resume_without_the_sandbox_changes_nothing_and_calls_no_agent(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts()
+    thread = call(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
+    waiting = call(capsys, "status", thread, ports=ports)
+    calls = list(ports.calls)
+
+    def broken(project):
+        raise SandboxError(f"the test image is missing for {project}")
+
+    ports.check_sandbox = broken
+    assert main(["resume", thread, "accept"], ports=ports) == 2
+    assert capsys.readouterr() == ("", "the test image is missing for /p\n")
+    assert ports.calls == calls
+    del ports.check_sandbox  # Docker is back
+    assert call(capsys, "status", thread, ports=ports) == waiting
+    assert call(capsys, "resume", thread, "accept", ports=ports)["interrupt"]["gate"] == "tasks"
+
+
+def test_retry_without_the_sandbox_calls_no_agent_and_works_once_it_is_back(
+        tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts()
+
+    def boom(*args):
+        raise RuntimeError("boom")
+
+    ports.run_agent = boom
+    with pytest.raises(RuntimeError):
+        main(["start", "/p", "short", "make it"], ports=ports)
+    thread = capsys.readouterr().err.split()[1]
+    del ports.run_agent
+    ports.check_sandbox = lambda project: (_ for _ in ()).throw(SandboxError("no docker"))
+    calls = list(ports.calls)
+    assert main(["retry", thread], ports=ports) == 2
+    assert capsys.readouterr() == ("", "no docker\n")
+    assert ports.calls == calls
+    del ports.check_sandbox
+    assert call(capsys, "retry", thread, ports=ports)["interrupt"]["gate"] == "spec"
+
+
+def test_a_sandbox_error_during_a_stage_is_repeated_by_retry(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts(check=[SandboxError("the docker daemon is not running")])
+    thread = call(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
+    call(capsys, "resume", thread, "accept", ports=ports)
+    with pytest.raises(SandboxError):
+        main(["resume", thread, "accept"], ports=ports)
+    assert f"python -m orchestrator retry {thread}" in capsys.readouterr().err
+    assert call(capsys, "retry", thread, ports=ports)["interrupt"]["gate"] == "tests"
+    assert ports.calls.count("qa/tests") == 2

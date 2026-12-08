@@ -141,7 +141,7 @@ def test_well_formed_command_passes_the_format_check(argv):
         patch.setenv("FACTORY_LOGS_DIR", str(Path(tmp) / "logs"))
         reached = []
         # Stop right after the check: what a command then does is tested elsewhere.
-        patch.setattr(cli, "execute", lambda args, thread, graph: reached.append(args) or 0)
+        patch.setattr(cli, "execute", lambda args, thread, graph, ports: reached.append(args) or 0)
 
         result = run(argv, object())
 

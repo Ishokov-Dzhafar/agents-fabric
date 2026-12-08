@@ -20,6 +20,8 @@ with open(os.environ["FAKE_DOCKER_LOG"], "a") as log:
 if sys.argv[1] == "image":
     sys.stdout.write(os.environ.get("FAKE_DOCKER_LABEL", ""))
     sys.exit(int(os.environ.get("FAKE_DOCKER_INSPECT_EXIT", "0")))
+if sys.argv[1] == "version":
+    sys.exit(int(os.environ.get("FAKE_DOCKER_VERSION_EXIT", "0")))
 if sys.argv[1] == "build":
     context = sys.argv[-1]
     files = {{name: open(os.path.join(context, name)).read() for name in os.listdir(context)}}
@@ -101,6 +103,16 @@ def test_run_starts_a_locked_down_container(docker, dirs):
     assert argv[-3:] == ["factory-test:abc", "pytest", "-q"]
 
 
+def test_the_result_carries_the_first_stderr_line_cut_and_without_control_characters(
+        docker, dirs, monkeypatch):
+    monkeypatch.setenv("FAKE_DOCKER_EXIT", "4")
+    line = "ImportError: \x1b[31mno x\x07" + "y" * 300
+    monkeypatch.setenv("FAKE_DOCKER_STDERR", line + "\nnext\n")
+    detail = run(dirs).detail
+    assert detail.startswith("ImportError: [31mno xy") and len(detail) <= 200
+    assert not [c for c in detail if ord(c) < 32 or ord(c) == 127]
+
+
 def test_runs_as_a_non_root_user(docker, dirs):
     run(dirs)
     user = pairs(docker.run_argv, "--user")[0]
@@ -167,6 +179,23 @@ def test_a_missing_docker_binary_raises_sandbox_error(dirs, monkeypatch, tmp_pat
     monkeypatch.setenv("PATH", str(empty))
     with pytest.raises(SandboxError, match="docker"):
         run(dirs)
+
+
+def test_docker_ready_asks_the_server_and_passes_when_it_answers(docker):
+    container.docker_ready()
+    assert docker.calls == [["version", "--format", "{{.Server.Version}}"]]
+
+
+def test_docker_ready_says_when_the_daemon_is_down(docker, monkeypatch):
+    monkeypatch.setenv("FAKE_DOCKER_VERSION_EXIT", "1")
+    with pytest.raises(SandboxError, match="daemon is not running"):
+        container.docker_ready()
+
+
+def test_docker_ready_without_docker_is_a_sandbox_error(monkeypatch, tmp_path):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(SandboxError, match="not installed"):
+        container.docker_ready()
 
 
 def test_a_timeout_kills_the_container_by_name(docker, dirs, monkeypatch):

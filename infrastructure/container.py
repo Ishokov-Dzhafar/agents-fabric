@@ -44,6 +44,7 @@ class ReportError(Exception):
 class Result(NamedTuple):
     returncode: int | None  # None when the run timed out
     timed_out: bool
+    detail: str = ""  # first line of stderr: for the human's terminal only, never logged
 
 
 def mount(source, target, readonly):
@@ -76,7 +77,8 @@ def run_container(image, app, tests, out, cmd, timeout):
     if proc.returncode in INFRASTRUCTURE_EXIT_CODES:
         detail = (proc.stderr or "").strip().split("\n")[0][:200]
         raise SandboxError(f"docker exited with code {proc.returncode}: {detail}")
-    return Result(proc.returncode, False)
+    line = (proc.stderr or "").strip().split("\n")[0][:200]
+    return Result(proc.returncode, False, "".join(c for c in line if c.isprintable()))
 
 
 def read_out(out, name):
@@ -204,6 +206,16 @@ def build_command(project, image):
     """The command a human runs to build `image` for `project`."""
     script = REPO_ROOT / "scripts" / "build_image.py"
     return shlex.join([sys.executable, str(script), str(project), "--image", image])
+
+
+def docker_ready():
+    """Return if the docker client is installed and its daemon answers; otherwise SandboxError."""
+    try:
+        proc = process.run(["docker", "version", "--format", "{{.Server.Version}}"], check=False)
+    except FileNotFoundError as exc:
+        raise SandboxError("docker is not installed or not in PATH") from exc
+    if proc.returncode:
+        raise SandboxError("the docker daemon is not running: start Docker")
 
 
 def image_ready(project, image, dockerfile=DOCKERFILE):
