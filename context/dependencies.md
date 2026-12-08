@@ -34,7 +34,7 @@ graph TD
     Server --> Workspace
 ```
 
-`Ports` is the graph's side-effect interface. `LocalPorts` implements real host operations and delegates role runs to an `AgentPort`. Tests inject fake ports and controlled subprocesses. Dynamic loading connects `infrastructure/local_ports.py` to `scripts/make_tests.py` and the Developer guard to `domain/path_rules.py`.
+`Ports` is the graph's side-effect interface. `LocalPorts` implements real operations (agents, Git and GitHub on the host; tests, mutmut and the formatter in the container through `infrastructure/container.py`) and delegates role runs to an `AgentPort`. Tests inject fake ports and controlled subprocesses. Dynamic loading connects `infrastructure/local_ports.py` to `scripts/make_tests.py`, `scripts/mutation_in_container.py` and `scripts/hooks_in_container.py` and the Developer guard to `domain/path_rules.py`.
 
 ## Declared packages
 
@@ -46,10 +46,10 @@ The project requires Python 3.12 or newer. Most dependencies use lower bounds. B
 | `langgraph-checkpoint-sqlite` | `>=3.1` | SQLite checkpoint persistence. |
 | `mcp` | `>=2` | Parameterless Developer test tool over stdio. |
 | `defusedxml` | `>=0.7.1` | Untrusted JUnit parsing with XML entity-expansion protection. |
-| `pytest` | `>=9` | Development test suite and target-project verification. |
+| `pytest` | `>=9` | Development test suite; target-project tests run in the container. |
 | `ruff` | `>=0.15` | Lint and the `importlib` ban in the inner layers. |
 | `pytest-cov` | `>=7` | Graph line and branch coverage gate. |
-| `mutmut` | `>=3.9` | Scoped mutation testing. |
+| `mutmut` | `>=3.9` | Scoped mutation testing (target projects in the container; the factory's own gates on the host). |
 | `hypothesis` | `>=6` | Property-based tests of CLI input. |
 | `import-linter` | `>=2` | Package-layer dependency contracts (`lint-imports`). |
 | `bandit` | `==1.9.4` | Production Python security scanning (SAST). |
@@ -61,8 +61,8 @@ The project requires Python 3.12 or newer. Most dependencies use lower bounds. B
 - `git` manages target-project branches, diffs and commits. `origin/HEAD` must identify the default branch for branch operations.
 - `gh` creates and inspects pull requests and CI status. Pushes and PR creation occur after the workflow push gate.
 - SQLite stores workflow checkpoints locally. `FACTORY_RUNS_DIR` selects the run directory.
-- Host pytest and mutmut operate on temporary project copies and use the target project's Python environment when available. Mutation scope matches complete paths under configured `source_paths`, including an exact source file.
-- Docker execution and Telegram integration are design targets. The implemented test execution currently runs on the host.
+- Docker is a runtime requirement for target-project tests, mutation and the formatter: pytest and mutmut run in a no-network container from the image built by `scripts/build_image.py` (`docker/test.Dockerfile`: the project's `requirements.txt`, pytest and mutmut, no project code). The factory's own graph and LLM mutation gates run on the host through `scripts/factory_mutation.py`. Mutation scope matches complete paths under configured `source_paths`, including an exact source file.
+- Telegram integration is a design target and is not implemented.
 
 ## Extraction artifacts and limitations
 

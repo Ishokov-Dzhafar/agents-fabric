@@ -4,7 +4,7 @@
 
 A CLI-driven LangGraph workflow coordinates PO, QA, Developer and Reviewer stages. Graph state is checkpointed in SQLite. A `Ports` protocol separates orchestration from agent launches, project files, tests, mutation analysis, Git and GitHub operations.
 
-The [design specification](../docs/dark-factory-design.md) describes the intended factory. The implemented adapters execute on the host. Docker isolation, Telegram entry and earned auto-approval remain planned. Actual `claude -p` adapters exist, while the full real-agent workflow remains unverified.
+The [design specification](../docs/dark-factory-design.md) describes the intended factory. The implemented adapters run agents, Git and GitHub on the host; project tests, mutmut and the project formatter run in a no-network Docker container. Telegram entry and earned auto-approval remain planned. Actual `claude -p` adapters exist, while the full real-agent workflow remains unverified.
 
 ```mermaid
 graph TD
@@ -19,7 +19,8 @@ graph TD
     Agent_ --> LLM[llm.ClaudeAgent]
     LLM --> Agent[claude -p role process]
     Local --> Git[git and gh]
-    Local --> Checks[pytest and mutmut]
+    Local --> Container[infrastructure/container.py]
+    Container --> Checks[Docker container: pytest, mutmut and formatter]
     Local --> Workspace[Test-free Developer workspace]
     Workspace --> MCP[make_tests MCP server]
     MCP --> Hidden[Temporary copy with hidden project tests]
@@ -36,9 +37,10 @@ graph TD
 - [Ports](../application/ports.py) defines the side-effect boundary. [`LocalPorts`](../infrastructure/local_ports.py) launches agents, verifies project files, runs tests and mutation checks, manages branches and commits, pushes and opens PRs.
 - [LLM](../infrastructure/llm/README.md) owns Claude CLI launches, MCP and permission file preparation, response decoding and prompt assembly. `LocalPorts` takes an `AgentPort` in its constructor, `ClaudeAgent` by default.
 - [Application](../application/agent.py) declares the AI-call port `AgentPort` with `AgentResult` and `AgentError`. It imports only the standard library. `Ports` includes `AgentPort`.
+- [Container](../infrastructure/container.py) is the only module that calls `docker`: `run_container` starts the test image with no network, a read-only app and tests, a tmpfs `/work`, a pids limit and user `nobody`, and reads bounded reports from `/out`. `image_ready`, `docker_ready` and `build` check or build the image, which is built only by [build_image.py](../scripts/build_image.py) from [test.Dockerfile](../docker/test.Dockerfile) after the human types `yes`. A missing Docker daemon or image raises `SandboxError`, which `Ports.check_sandbox` surfaces before any token is spent. [Hooks](../infrastructure/hooks.py) read the project's declared formatter and take back only the changes the stage may write (`stage_allows`); the formatter runs through [hooks_in_container.py](../scripts/hooks_in_container.py).
 - [Processes](../infrastructure/process.py) provides subprocess execution shared by LLM and host adapters, with technical progress metadata in logs.
 - [Workspace](../infrastructure/workspace.py) copies a project without tests or Git metadata for the Developer and applies permitted changes back. It re-exports the prompt helpers from `infrastructure/llm/context.py` for existing callers. Its path predicates come from [path rules](../domain/path_rules.py), which the [Developer guard](../.claude/hooks/developer_guard.py) loads by file path.
-- [Guardrails](../domain/guards.py) hold `check_command` and `check_ref`. `infrastructure/process.py` runs every command through `check_command`: `git` and `gh` only with the subcommands the factory uses and without options that run a program or write a file. `LocalPorts` and the CLI `start` command check branch and feature names with `check_ref`. `GuardError` messages never repeat the refused value.
+- [Guardrails](../domain/guards.py) hold `check_command`, `check_ref` and `git_argv`, which prefixes git calls with `NO_HOOKS` (`core.hooksPath=/dev/null`). `infrastructure/process.py` runs every command through `check_command`: `git` and `gh` only with the subcommands the factory uses and without options that run a program or write a file. `LocalPorts` and the CLI `start` command check branch and feature names with `check_ref`. `GuardError` messages never repeat the refused value.
 - [Replies](../domain/replies.py) defines exact JSON keys for each role/stage and validates types, task paths and verdict consistency.
 - [MCP test server](../orchestrator/make_tests_server.py) exposes a parameterless `make_tests` tool. It combines Developer code with hidden project tests in a temporary copy and returns a bounded report.
 - [Logging](../infrastructure/logs.py) validates closed event metadata and writes owner-only debug and error logs, rejecting symlinks at the final log-file entries. Exception diagnostics retain structural frames. CLI and MCP boundaries return safe error notices. Logging failures warn without replacing the original operation outcome.
@@ -59,4 +61,4 @@ Checkpoints live in `.runs/orchestrator.sqlite`, overridden by `FACTORY_RUNS_DIR
 
 The graph allows three attempts per bounded stage and three answered PO question rounds before escalation (`MAX_QUESTION_ROUNDS`). Human rework reruns the stage without consuming an additional attempt. Protocol and missing-state failures leave a pending node for CLI `retry`. PO and Reviewer snapshots detect writes outside their permitted scope, including changes to already-dirty files.
 
-`make check` runs Ruff, the `lint-imports` layer contracts, pytest with graph coverage and the Bandit security hooks. Current `verify_code` runs pytest. Target lint, type and build checks described by the design remain future integration work.
+`make check` runs Ruff, the `lint-imports` layer contracts, pytest with graph coverage and the Bandit security hooks. Current `verify_code` runs pytest in the test container. Target lint, type and build checks described by the design remain future integration work.
