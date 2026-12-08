@@ -303,9 +303,9 @@ docker run --rm --name factory-test-<id> --network none --pull never \
 - с `config/developer-settings.json`: Read тестов, `conftest.py`, `pytest.ini` отклоняется, новый файл в `tests/` не создаётся, Grep и Glob не показывают тесты;
 - `./` в правилах привязан к рабочей папке;
 - в режиме `dontAsk` нужны явные `allow`: без них агент не может править код (исправлено в `config/*.json`);
-- mutmut 3.9.0 работает на Python 3.15 на пилоте на хосте; в образе (Python 3.12) mutmut тоже прошёл на пилоте (версию mutmut в образе записать: она не закреплена, `pip install mutmut` без версии).
+- mutmut 3.9.0 работает на Python 3.15 на пилоте на хосте; в образе (Python 3.12) mutmut тоже прошёл на пилоте (в образе стоит mutmut 3.10.0: версия не закреплена, `pip install mutmut` без версии, а проект пилота закрепляет 3.9.0).
 
-Проверено на пилоте `notes-backend` в настоящем Docker (<дата, версия Docker, ОС хоста>):
+Проверено на пилоте `notes-backend` в настоящем Docker (2026-12-09, Docker 29.9.3, macOS на хосте):
 
 - тесты пилота идут только в контейнере с флагами из раздела 9 (`--network none`, `--cap-drop ALL`, `--read-only`, `/app` и `/tests` только чтение, `/out` запись, `/tmp` и `/work` tmpfs): 33 пройдено, 1 пропущен;
 - отчёт возвращается только через файлы `/out` (`report.xml`, `mutation.json`, `hooks.json`);
