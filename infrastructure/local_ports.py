@@ -13,9 +13,10 @@ from application.agent import AgentPort
 from application.agent import AgentResult as AgentResult
 from application.graph import MUTATION_MIN
 from application.ports import Ports as Ports
+from application.ports import SandboxError
 from domain.guards import check_ref, git_argv
 from domain.path_rules import is_test_path
-from infrastructure import container, logs, workspace
+from infrastructure import container, hooks, logs, workspace
 from infrastructure.llm.claude import ClaudeAgent
 from infrastructure.llm.claude import parse_reply as parse_reply
 from infrastructure.paths import REPO_ROOT
@@ -31,6 +32,10 @@ MUTATION_SCRIPT = REPO_ROOT / "scripts" / "mutation_in_container.py"
 _spec = importlib.util.spec_from_file_location("mutation_in_container", MUTATION_SCRIPT)
 mutation_in_container = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mutation_in_container)
+HOOKS_SCRIPT = REPO_ROOT / "scripts" / "hooks_in_container.py"
+_spec = importlib.util.spec_from_file_location("hooks_in_container", HOOKS_SCRIPT)
+hooks_in_container = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(hooks_in_container)
 
 log = logging.getLogger("orchestrator.ports")
 
@@ -155,14 +160,51 @@ class LocalPorts:
                    error="error" in report)
         return report
 
-    def check_new_tests_fail(self, project, task):
-        report = self._make_tests(project)
-        return report["failed"] > 0 and "error" not in report, report
+    def _format(self, project, stage):
+        hooked = self._run_format(project, stage)
+        if hooked:
+            logs.event(log, "hooks_done", ran=hooked["ran"], taken=len(hooked["taken"]),
+                       rejected=len(hooked["rejected"]), failed=bool(hooked["failed"]))
+        return hooked
 
-    def verify_code(self, project, task):
-        # TODO: linter, types and build checks of the target project.
+    def _run_format(self, project, stage):
+        """The project's declared formatter, run in the container on the files the agent changed
+        and allowed to `stage`; what it changed there is written back. Returns what the agent is
+        told, or None when the project declares no formatter."""
+        command = hooks.declared_command(project)
+        if command is None:
+            return None
+        image = container.image_name(project)
+        container.image_ready(project, image)
+        files, rejected = hooks.split_paths(project, stage, self.changed_paths(project))
+        if not files:
+            return {"ran": False, "taken": [], "rejected": rejected, "failed": ""}
+        found, problem = make_tests.run_hooks_in_container(image, project, command, files)
+        if problem:  # no formatter result: not the agent's failure
+            raise SandboxError(f"the project's formatter: {problem}")
+        if found["over_limit"]:
+            raise SandboxError("the project's formatter changed too many or too large files")
+        if found["run_code"]:  # it may have stopped half way: nothing of it is taken
+            failed = found["log"] or f"the formatter exited with code {found['run_code']}"
+            return {"ran": True, "taken": [], "rejected": rejected, "failed": failed}
+        taken, more = hooks.take_back(project, files, found)
+        return {"ran": True, "taken": taken, "rejected": rejected + more, "failed": ""}
+
+    def check_new_tests_fail(self, project, task):
+        hooked = self._format(project, "qa_tests")
         report = self._make_tests(project)
-        return report["failed"] == 0 and "error" not in report, report
+        ok = report["failed"] > 0 and "error" not in report
+        return ok and not (hooked and hooked["failed"]), self._with(report, hooked)
+
+    def verify_code(self, project, task, stage="developer"):
+        # TODO: linter, types and build checks of the target project.
+        hooked = self._format(project, stage)
+        report = self._make_tests(project)
+        ok = report["failed"] == 0 and "error" not in report
+        return ok and not (hooked and hooked["failed"]), self._with(report, hooked)
+
+    def _with(self, report, hooked):
+        return report if hooked is None else {**report, "hooks": hooked}
 
     def mutation_score(self, project, task):
         return self._mutation(project, task)[0]

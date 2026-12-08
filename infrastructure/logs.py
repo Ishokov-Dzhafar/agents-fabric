@@ -31,7 +31,7 @@ EVENTS = {"command", "reply", "refused", "node_start", "node_wait", "node_failed
           "process_start", "process_done", "process_failed", "make_tests_start",
           "make_tests_done", "make_tests_refused", "make_tests_failed", "mutation",
           "mutants", "escalated", "agent_attempt", "mutation_check",
-          "changed_paths", "replay", "unhandled_error"}
+          "changed_paths", "hooks_done", "replay", "unhandled_error"}
 ENUMS = {
     "command": {"start", "resume", "retry", "status"},
     "reply": {"accept", "rework", "answer"},
@@ -53,7 +53,8 @@ ENUMS = {
 }
 COUNTERS = {"tokens", "violations", "passed", "failed", "runs_left", "paths", "survivors",
             "exit_code", "duration", "score", "error", "ran", "killed", "survived", "no_tests",
-            "crashed", "threshold", "attempt", "attempts", "more", "wrote", "survivors_seen"}
+            "crashed", "threshold", "attempt", "attempts", "more", "wrote", "survivors_seen",
+            "taken", "rejected"}
 # Lists of mutant names (mutmut: `module.function__mutmut_3`), by kind. The one value that is
 # not a number or a word of the vocabulary; an element that doesn't match is left out.
 IDENTIFIERS = {"survived_ids", "no_tests_ids", "crashed_ids"}

@@ -58,6 +58,7 @@ class FakePorts:
         self.invalid = set(invalid)
         self.branch = branch  # the project's checked-out branch if it is not the default one
         self.bases, self.diff_bases, self.pr_bases = [], [], []
+        self.verify_stages = []
 
     def check_sandbox(self, project):
         self.sandbox_checks.append(project)
@@ -101,8 +102,9 @@ class FakePorts:
         self.calls.append("check")
         return self._next("check", (True, {"failed": 1}))
 
-    def verify_code(self, project, task):
+    def verify_code(self, project, task, stage):
         self.calls.append("verify")
+        self.verify_stages.append(stage)
         return self._next("verify", (True, {"passed": 1}))
 
     def mutation_score(self, project, task):
@@ -300,6 +302,12 @@ def test_low_mutation_goes_to_qa_then_back_to_mutation():
     assert count(ports, "developer/code") == 1
     assert "mutation_tests" in gates
     assert "commit 001: mutation tests" in ports.calls
+
+
+def test_the_code_check_is_told_which_stage_it_serves():
+    ports = FakePorts(mutation=[0.5, 0.9])
+    run(ports)
+    assert ports.verify_stages == ["developer", "qa_mutation"]
 
 
 def test_mutation_test_failing_on_code_goes_to_developer():

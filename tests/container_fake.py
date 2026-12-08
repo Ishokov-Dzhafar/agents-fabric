@@ -61,6 +61,29 @@ class MutationRun:
         return container.Result(0, False)
 
 
+class HooksRun:
+    """Stands in for run_container where the command is the hooks script: it notes what it got
+    and writes a canned /out/hooks.json. `raw` is written as it is."""
+
+    def __init__(self, report=None, raw=None, timed_out=False):
+        self.report, self.raw, self.timed_out = report, raw, timed_out
+        self.calls = []
+
+    def __call__(self, image, app, tests, out, cmd, timeout):
+        def files(folder):
+            return sorted(str(p.relative_to(folder)) for p in Path(folder).rglob("*")
+                          if p.is_file())
+        self.calls.append(SimpleNamespace(image=image, cmd=list(cmd), timeout=timeout,
+                                          app=files(app), tests=files(tests)))
+        if self.timed_out:
+            return container.Result(None, True)
+        if self.raw is not None:
+            (Path(out) / "hooks.json").write_bytes(self.raw)
+        elif self.report is not None:
+            (Path(out) / "hooks.json").write_text(json.dumps(self.report))
+        return container.Result(0, False)
+
+
 def image_ready(project, image, dockerfile=None):
     """The image is always there."""
 

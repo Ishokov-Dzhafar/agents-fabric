@@ -11,6 +11,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TIMEOUT = 300
 MUTATION_TIMEOUT = 1800  # the hard cap of one mutation container (e2-plan, В5)
+HOOKS_TIMEOUT = 300  # the project's formatter on a few files; the mutation cap is far too long
+HOOKS_SCRIPT = REPO_ROOT / "scripts" / "hooks_in_container.py"
 MUTATION_SCRIPT = REPO_ROOT / "scripts" / "mutation_in_container.py"
 # No project setting is read: `-c /dev/null` ignores any ini file, even a pytest.ini among the
 # tests; --confcutdir keeps conftest.py lookup at /tests. `python -m` puts the working directory,
@@ -116,6 +118,44 @@ def run_mutation_in_container(image, project, globs):
             return None, f"no usable mutation report: {exc}"
         if not well_formed(report):
             return None, "no usable mutation report: not a mutation report"
+        return report, None
+
+
+def well_formed_hooks(report):
+    """Whether `report` has the shape scripts/hooks_in_container.py writes."""
+    def strings(value):
+        return isinstance(value, list) and all(isinstance(item, str) for item in value)
+    return (isinstance(report, dict) and type(report.get("run_code")) is int
+            and isinstance(report.get("changed"), dict)
+            and all(isinstance(path, str) and isinstance(text, str)
+                    for path, text in report["changed"].items())
+            and strings(report.get("removed")) and strings(report.get("others"))
+            and isinstance(report.get("over_limit"), bool) and isinstance(report.get("log"), str))
+
+
+def run_hooks_in_container(image, project, command, files):
+    """(report, problem): scripts/hooks_in_container.py run in the container over the code and the
+    tests of `project`, with the project's formatter `command` and the changed `files`."""
+    from domain.path_rules import is_test_path
+    from infrastructure import container
+    with tempfile.TemporaryDirectory() as tmp:
+        app, tests, out = (Path(tmp) / name for name in ("app", "tests", "out"))
+        for folder in (app, tests, out):
+            folder.mkdir()
+        copy_files(project, app, lambda rel: not is_test_path(rel))
+        copy_files(project, tests, is_test_path)
+        shutil.copy2(HOOKS_SCRIPT, tests / HOOKS_SCRIPT.name)
+        spec = json.dumps({"command": command, "files": files})
+        cmd = ["python", "-I", f"/tests/{HOOKS_SCRIPT.name}", spec]
+        result = container.run_container(image, app, tests, out, cmd, HOOKS_TIMEOUT)
+        if result.timed_out:
+            return None, f"timed out after {HOOKS_TIMEOUT} s"
+        try:
+            report = container.read_json(out, "hooks.json")
+        except container.ReportError as exc:
+            return None, f"no usable hooks report: {exc}"
+        if not well_formed_hooks(report):
+            return None, "no usable hooks report: not a hooks report"
         return report, None
 
 
