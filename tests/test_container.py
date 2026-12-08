@@ -1,8 +1,12 @@
 """infrastructure/container.py against a fake `docker` first in PATH that records its argv."""
+import importlib.util
+import io
 import json
 import os
+import re
 import stat
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -13,6 +17,16 @@ FAKE_DOCKER = f"""#!{sys.executable}
 import json, os, sys, time
 with open(os.environ["FAKE_DOCKER_LOG"], "a") as log:
     log.write(json.dumps(sys.argv[1:]) + "\\n")
+if sys.argv[1] == "image":
+    sys.stdout.write(os.environ.get("FAKE_DOCKER_LABEL", ""))
+    sys.exit(int(os.environ.get("FAKE_DOCKER_INSPECT_EXIT", "0")))
+if sys.argv[1] == "build":
+    context = sys.argv[-1]
+    files = {{name: open(os.path.join(context, name)).read() for name in os.listdir(context)}}
+    with open(os.environ["FAKE_DOCKER_LOG"] + ".context", "w") as handle:
+        json.dump(files, handle)
+    sys.stderr.write(os.environ.get("FAKE_DOCKER_STDERR", ""))
+    sys.exit(int(os.environ.get("FAKE_DOCKER_BUILD_EXIT", "0")))
 if sys.argv[1] == "run":
     time.sleep(float(os.environ.get("FAKE_DOCKER_SLEEP", "0")))
     sys.stderr.write(os.environ.get("FAKE_DOCKER_STDERR", ""))
@@ -29,6 +43,10 @@ class Docker:
     @property
     def calls(self):
         return [json.loads(line) for line in self.log.read_text().splitlines()]
+
+    @property
+    def context(self):
+        return json.loads(self.log.with_name("calls.jsonl.context").read_text())
 
     @property
     def run_argv(self):
@@ -295,3 +313,209 @@ def test_the_docker_error_text_is_the_first_line_cut_to_200_characters(docker, d
     with pytest.raises(SandboxError) as error:
         run(dirs)
     assert str(error.value) == "docker exited with code 125: " + "e" * 200
+
+
+# --- the test image: built by a human-approved command, never by a run ---
+
+DIGEST = "a" * 64
+ROOT = Path(__file__).resolve().parent.parent
+_spec = importlib.util.spec_from_file_location("build_image", ROOT / "scripts" / "build_image.py")
+build_image = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(build_image)
+
+
+def dockerfile(tmp_path, base=f"python:3.12-slim@sha256:{DIGEST}"):
+    path = tmp_path / "test.Dockerfile"
+    path.write_text(f"# comment\nFROM {base}\nRUN true\n")
+    return path
+
+
+def project(tmp_path, deps=("requests>=2", "attrs"), python=">=3.12", extra=""):
+    folder = tmp_path / "proj"
+    folder.mkdir(exist_ok=True)
+    listed = ", ".join(json.dumps(dep) for dep in deps)
+    (folder / "pyproject.toml").write_text(
+        f'[project]\nname = "p"\nrequires-python = "{python}"\ndependencies = [{listed}]\n{extra}')
+    (folder / "app.py").write_text("SECRET_PROJECT_CODE = 1\n")
+    return folder
+
+
+def test_requirements_are_the_python_minimum_and_the_sorted_dependencies(tmp_path):
+    assert container.read_requirements(project(tmp_path)) == ((3, 12), ["attrs", "requests>=2"])
+
+
+def test_a_project_without_a_readable_pyproject_is_a_sandbox_error(tmp_path):
+    with pytest.raises(SandboxError, match="pyproject.toml"):
+        container.read_requirements(tmp_path)
+    (tmp_path / "pyproject.toml").write_text("not [ toml")
+    with pytest.raises(SandboxError, match="pyproject.toml"):
+        container.read_requirements(tmp_path)
+
+
+def test_a_project_without_a_python_minimum_is_refused(tmp_path):
+    folder = project(tmp_path, python="==3.12.*")
+    with pytest.raises(SandboxError, match="requires-python"):
+        container.read_requirements(folder)
+
+
+@pytest.mark.parametrize("dep", ["--index-url=http://evil", "-r /etc/passwd", "x @ https://e/x.whl",
+                                 "x\ny", "./local", 'x; python_version<"3"'])
+def test_a_dependency_that_is_not_a_plain_requirement_is_refused(tmp_path, dep):
+    with pytest.raises(SandboxError, match="dependency"):
+        container.read_requirements(project(tmp_path, deps=(dep,)))
+
+
+def test_the_label_depends_on_the_dependency_files_only(tmp_path):
+    docker_file = dockerfile(tmp_path)
+    label = container.image_label(project(tmp_path), docker_file)
+    assert label == container.image_label(project(tmp_path, deps=("attrs", "requests>=2")),
+                                          docker_file)  # order does not matter
+    assert label == container.image_label(project(tmp_path, extra='version = "1"\n'), docker_file)
+    assert len(label) == 64 and set(label) <= set("0123456789abcdef")
+    assert label != container.image_label(project(tmp_path, deps=("attrs",)), docker_file)
+    assert label != container.image_label(project(tmp_path, python=">=3.13"), docker_file)
+    docker_file.write_text(docker_file.read_text() + "RUN true\n")  # the image recipe changed
+    assert label != container.image_label(project(tmp_path), docker_file)
+
+
+def test_the_repository_dockerfile_is_pinned_and_keeps_project_code_out():
+    text = container.DOCKERFILE.read_text()
+    assert re.search(r"^FROM python:\d+\.\d+-slim@sha256:(PLACEHOLDER\S*|[0-9a-f]{64})$", text,
+                     re.M)
+    assert "pytest" in text and "mutmut" in text
+    copies = [line for line in text.splitlines() if line.startswith(("COPY", "ADD"))]
+    assert copies == ["COPY requirements.txt /tmp/requirements.txt"]
+    assert "pip install ." not in text and "-e ." not in text
+
+
+def test_a_placeholder_digest_is_refused_with_the_file_and_line(docker, tmp_path):
+    docker_file = dockerfile(tmp_path, "python:3.12-slim@sha256:PLACEHOLDER")
+    with pytest.raises(SandboxError) as error:
+        container.build_plan(project(tmp_path), docker_file)
+    assert f"{docker_file}:2" in str(error.value) and "digest" in str(error.value)
+    assert not docker.log.exists()
+
+
+def test_a_base_image_without_a_digest_or_older_than_the_project_is_refused(tmp_path):
+    with pytest.raises(SandboxError, match="digest"):
+        container.build_plan(project(tmp_path), dockerfile(tmp_path, "python:3.12-slim"))
+    with pytest.raises(SandboxError, match="Python 3.13"):
+        container.build_plan(project(tmp_path, python=">=3.13"), dockerfile(tmp_path))
+    (tmp_path / "empty").write_text("RUN true\n")
+    with pytest.raises(SandboxError, match="FROM"):
+        container.build_plan(project(tmp_path), tmp_path / "empty")
+
+
+def test_the_plan_says_what_will_be_installed(tmp_path):
+    docker_file = dockerfile(tmp_path)
+    plan = container.build_plan(project(tmp_path), docker_file)
+    assert plan.base == f"python:3.12-slim@sha256:{DIGEST}"
+    assert plan.dependencies == ["attrs", "requests>=2"]
+    assert plan.label == container.image_label(project(tmp_path), docker_file)
+
+
+def labelled(tmp_path, monkeypatch, label=None):
+    label = label or container.image_label(project(tmp_path), dockerfile(tmp_path))
+    monkeypatch.setenv("FAKE_DOCKER_LABEL", label)
+
+
+def test_an_image_with_the_current_label_is_ready(docker, tmp_path, monkeypatch):
+    labelled(tmp_path, monkeypatch)
+    container.image_ready(project(tmp_path), "factory-test:x", dockerfile(tmp_path))
+    argv = docker.calls[0]
+    assert argv[:3] == ["image", "inspect", "--format"] and argv[-1] == "factory-test:x"
+    assert container.LABEL in argv[3]
+    assert [call[0] for call in docker.calls] == ["image"]  # nothing is built or pulled
+
+
+@pytest.mark.parametrize("env", [{"FAKE_DOCKER_INSPECT_EXIT": "1"},  # no such image
+                                 {"FAKE_DOCKER_LABEL": "old"}, {}])  # outdated, no label
+def test_a_missing_or_outdated_image_says_how_to_build_it(docker, tmp_path, monkeypatch, env):
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    folder = project(tmp_path)
+    with pytest.raises(SandboxError) as error:
+        container.image_ready(folder, "factory-test:x", dockerfile(tmp_path))
+    command = container.build_command(folder, "factory-test:x")
+    assert command in str(error.value)
+    assert "build_image.py" in command and str(folder) in command and "factory-test:x" in command
+
+
+def test_image_ready_without_docker_is_a_sandbox_error(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(SandboxError, match="docker"):
+        container.image_ready(project(tmp_path), "x", dockerfile(tmp_path))
+
+
+def test_build_sends_only_the_dependencies_and_the_recipe_to_docker(docker, tmp_path):
+    folder, docker_file = project(tmp_path), dockerfile(tmp_path)
+    container.build(folder, "factory-test:x", docker_file)
+    argv = docker.calls[0]
+    assert argv[0] == "build" and pairs(argv, "--tag") == ["factory-test:x"]
+    label = container.image_label(folder, docker_file)
+    assert pairs(argv, "--label") == [f"{container.LABEL}={label}"]
+    assert docker.context == {"requirements.txt": "attrs\nrequests>=2\n",
+                              "test.Dockerfile": docker_file.read_text()}
+    assert pairs(argv, "--file")[0].endswith("test.Dockerfile")
+
+
+def test_a_failed_build_is_a_sandbox_error(docker, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_DOCKER_BUILD_EXIT", "1")
+    monkeypatch.setenv("FAKE_DOCKER_STDERR", "step\nERROR: no such package\n")
+    with pytest.raises(SandboxError, match="code 1: ERROR: no such package"):
+        container.build(project(tmp_path), "x", dockerfile(tmp_path))
+    assert not (tmp_path / "x").exists()
+
+
+def test_a_missing_docker_binary_stops_the_build(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(SandboxError, match="docker"):
+        container.build(project(tmp_path), "x", dockerfile(tmp_path))
+
+
+class Terminal(io.StringIO):
+    def __init__(self, text="", tty=True):
+        super().__init__(text)
+        self.tty = tty
+
+    def isatty(self):
+        return self.tty
+
+
+def build_cli(tmp_path, answer, tty=True):
+    out = io.StringIO()
+    code = build_image.main([str(project(tmp_path)), "--image", "factory-test:x",
+                             "--dockerfile", str(dockerfile(tmp_path))],
+                            stdin=Terminal(answer, tty), stdout=out)
+    return code, out.getvalue()
+
+
+def test_the_build_command_shows_the_plan_and_builds_after_a_yes(docker, tmp_path):
+    code, shown = build_cli(tmp_path, "yes\n")
+    assert code == 0
+    for text in ("attrs", "requests>=2", f"python:3.12-slim@sha256:{DIGEST}",
+                 container.image_label(project(tmp_path), dockerfile(tmp_path)), "download"):
+        assert text in shown
+    assert [call[0] for call in docker.calls] == ["build"]
+
+
+@pytest.mark.parametrize("answer", ["", "no\n", "y\n", "YES please\n"])
+def test_anything_but_yes_builds_nothing(docker, tmp_path, answer):
+    code, shown = build_cli(tmp_path, answer)
+    assert code == 1 and "attrs" in shown
+    assert not docker.log.exists()
+
+
+def test_without_a_terminal_nothing_is_built_even_if_yes_is_piped(docker, tmp_path):
+    code, shown = build_cli(tmp_path, "yes\n", tty=False)
+    assert code == 1 and "terminal" in shown
+    assert not docker.log.exists()
+
+
+def test_a_placeholder_digest_stops_the_build_command_before_the_question(docker, tmp_path):
+    out = io.StringIO()
+    bad = dockerfile(tmp_path, "python:3.12-slim@sha256:PLACEHOLDER")
+    code = build_image.main([str(project(tmp_path)), "--image", "x", "--dockerfile", str(bad)],
+                            stdin=Terminal("yes\n"), stdout=out)
+    assert code == 1 and f"{bad}:2" in out.getvalue()
+    assert not docker.log.exists()

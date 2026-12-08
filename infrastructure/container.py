@@ -1,8 +1,16 @@
 """The only place that calls `docker`: runs tests in a locked-down container (e2-plan, stage 3)."""
+import hashlib
 import json
 import os
+import re
+import shlex
+import shutil
 import stat
+import sys
+import tempfile
+import tomllib
 import uuid
+from pathlib import Path
 from typing import NamedTuple
 
 import defusedxml.ElementTree as ET
@@ -17,6 +25,15 @@ MAX_OUT_BYTES = 5 * 1024 * 1024
 MAX_CASES = 1000
 MAX_TEXT = 300
 USER = "65534:65534"  # nobody: never root inside the container
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DOCKERFILE = REPO_ROOT / "docker" / "test.Dockerfile"
+LABEL = "factory.deps-hash"
+BUILD_TIMEOUT = 1800
+BASE_IMAGE = re.compile(r"python:(\d+)\.(\d+)-slim@sha256:[0-9a-f]{64}")
+PYTHON_MINIMUM = re.compile(r">=\s*(\d+)\.(\d+)")
+# A plain requirement: no pip option, URL, path or marker can come through a project's pyproject.
+REQUIREMENT = re.compile(
+    r"[A-Za-z0-9][A-Za-z0-9._-]*(\[[A-Za-z0-9._, -]*\])?[<>=!~,A-Za-z0-9.* +-]*")
 
 
 class ReportError(Exception):
@@ -116,3 +133,101 @@ def read_junit(out, name):
         if len(cases) == MAX_CASES:
             break
     return cases
+
+
+class BuildPlan(NamedTuple):
+    base: str
+    python: tuple
+    dependencies: list
+    label: str
+
+
+def read_requirements(project):
+    """((major, minor) from `requires-python`, sorted `dependencies`) of the project's
+    pyproject.toml. SandboxError unless every dependency is a plain requirement."""
+    try:
+        data = tomllib.loads((Path(project) / "pyproject.toml").read_text())
+    except (OSError, ValueError):  # a TOML or UTF-8 error is a ValueError
+        raise SandboxError("cannot read the project's pyproject.toml") from None
+    section = data.get("project", {})
+    match = PYTHON_MINIMUM.match(str(section.get("requires-python", "")))
+    if not match:
+        raise SandboxError("the project's requires-python must start with '>=X.Y'")
+    dependencies = sorted(str(dep).strip() for dep in section.get("dependencies", []))
+    if not all(REQUIREMENT.fullmatch(dep) for dep in dependencies):
+        raise SandboxError("a dependency is not a plain requirement (no options, URLs, paths "
+                           "or markers)")
+    return (int(match[1]), int(match[2])), dependencies
+
+
+def base_image(dockerfile):
+    """(image, (major, minor)) of the first FROM line, which must be pinned by digest."""
+    for number, line in enumerate(Path(dockerfile).read_text().splitlines(), 1):
+        if line.startswith("FROM "):
+            image = line[5:].strip()
+            match = BASE_IMAGE.fullmatch(image)
+            if not match:
+                raise SandboxError(f"{dockerfile}:{number}: the base image must be "
+                                   "python:<version>-slim pinned by a real sha256 digest")
+            return image, (int(match[1]), int(match[2]))
+    raise SandboxError(f"{dockerfile}: no FROM line")
+
+
+def image_label(project, dockerfile):
+    """Hash of what is installed: the recipe, the Python minimum and the project's dependencies."""
+    python, dependencies = read_requirements(project)
+    text = json.dumps({"dockerfile": Path(dockerfile).read_text(), "python": python,
+                       "dependencies": dependencies}, sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()
+
+
+def build_plan(project, dockerfile=DOCKERFILE):
+    base, version = base_image(dockerfile)
+    python, dependencies = read_requirements(project)
+    if version < python:
+        raise SandboxError(f"the project needs Python {python[0]}.{python[1]} or newer, the "
+                           f"image has {version[0]}.{version[1]}")
+    return BuildPlan(base, python, dependencies, image_label(project, dockerfile))
+
+
+def build_command(project, image):
+    """The command a human runs to build `image` for `project`."""
+    script = REPO_ROOT / "scripts" / "build_image.py"
+    return shlex.join([sys.executable, str(script), str(project), "--image", image])
+
+
+def image_ready(project, image, dockerfile=DOCKERFILE):
+    """Return if `image` exists and carries the current label; otherwise SandboxError that says
+    which command builds it. Nothing is built or pulled here."""
+    label = image_label(project, dockerfile)
+    argv = ["docker", "image", "inspect", "--format",
+            '{{index .Config.Labels "' + LABEL + '"}}', image]
+    try:
+        proc = process.run(argv, check=False)
+    except FileNotFoundError as exc:
+        raise SandboxError("docker is not installed or not in PATH") from exc
+    if proc.returncode or proc.stdout.strip() != label:
+        state = "is missing" if proc.returncode else "is outdated"
+        raise SandboxError(f"the test image {image} {state}; build it with: "
+                           f"{build_command(project, image)}")
+
+
+def build(project, image, dockerfile=DOCKERFILE):
+    """`docker build` with only the recipe and the dependency list as the build context."""
+    plan = build_plan(project, dockerfile)
+    context = Path(tempfile.mkdtemp(prefix="factory-image-"))
+    try:
+        (context / "requirements.txt").write_text("".join(f"{dep}\n" for dep in plan.dependencies))
+        recipe = context / Path(dockerfile).name
+        shutil.copyfile(dockerfile, recipe)
+        argv = ["docker", "build", "--tag", image, "--label", f"{LABEL}={plan.label}",
+                "--file", str(recipe), str(context)]
+        try:
+            proc = process.run(argv, check=False, timeout=BUILD_TIMEOUT)
+        except FileNotFoundError as exc:
+            raise SandboxError("docker is not installed or not in PATH") from exc
+    finally:
+        shutil.rmtree(context)
+    if proc.returncode:
+        lines = (proc.stderr or "").strip().split("\n")
+        raise SandboxError(f"docker build failed with code {proc.returncode}: {lines[-1][:200]}")

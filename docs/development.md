@@ -20,6 +20,12 @@ Runtime dependencies include `defusedxml` for parsing untrusted JUnit reports wi
 - `make mutation`: mutation score of `application/graph.py` (mutmut, in a temporary copy, about a minute and a half). It fails below the factory's 80% and prints the surviving mutants. Run it after changing `application/graph.py` or its tests. It isn't part of `make check`.
 - `make mutation-llm`: the same 80% gate for `infrastructure/llm/`, `application/agent.py` and the shared `infrastructure/process.py`. Run it after changing these modules or their tests. Hypothesis properties in `tests/test_llm_properties.py` run with the ordinary pytest suite and need no model calls.
 
+## Test image
+
+The test container (`infrastructure/container.py`) runs a prebuilt image; a test run never builds or pulls one. Build it for a project with `venv/bin/python scripts/build_image.py <project> --image <name:tag>`. The command shows the base image, the project's dependencies from its `pyproject.toml`, pytest, mutmut and the image label (a hash of the recipe, the Python minimum and the dependencies), then waits for you to type `yes` on a terminal. Without a terminal it builds nothing.
+
+The build downloads the base image and packages from the internet, so it needs your approval every time; rebuild after changing the dependencies or `docker/test.Dockerfile`. The project's own code is not copied in and the project is not installed. A missing or outdated image makes a run fail with this command in the message. The base image in `docker/test.Dockerfile` must be pinned by a real digest; the build refuses the placeholder.
+
 ## Role evals
 
 `make evals` runs every role on a small fixture project with real `claude -p` calls (9 calls, one per case) and judges the result with code checks only. It spends subscription tokens, so the human runs it; it isn't part of `make check`. Run it after changing `agents/*.md`, `domain/replies.py`, the launch flags, `config/`, the model or the Claude Code version. The offline tests of the checks are part of `make check`.
