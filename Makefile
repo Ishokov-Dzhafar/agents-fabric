@@ -1,7 +1,7 @@
 VENV := venv
 BIN := $(VENV)/bin
 
-.PHONY: install lint test cov check security mutation mutation-llm selftest evals context-refresh context-verify
+.PHONY: install lint test cov check security mutation mutation-llm selftest selftest-container evals context-refresh context-verify
 
 install:
 	python3 -m venv $(VENV)
@@ -36,6 +36,11 @@ mutation-llm:
 # Real `claude` calls: spends subscription tokens. Not part of `make check`.
 selftest:
 	$(BIN)/python scripts/step0_selftest.py
+
+# The container checks only, no tokens, needs Docker and the project's test image.
+# Usage: make selftest-container PROJECT=/path/to/project
+selftest-container:
+	$(BIN)/python scripts/step0_selftest.py --container $(PROJECT)
 
 # Real `claude` calls: spends subscription tokens. Not part of `make check`.
 # One case: make evals CASE=reviewer-planted-bug

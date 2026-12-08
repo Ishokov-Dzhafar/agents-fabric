@@ -1,10 +1,15 @@
 import importlib.util
 import json
+import socket
 import subprocess
 import tempfile
 from pathlib import Path
 
+import container_fake
 import pytest
+
+from application.ports import SandboxError
+from infrastructure import container
 
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("step0", ROOT / "scripts" / "step0_selftest.py")
@@ -219,3 +224,183 @@ def test_make_tests_reports_unwrap_the_result_string_of_the_mcp_tool(tmp_path):
 ])
 def test_make_tests_reports_ignore_what_is_not_a_report(text):
     assert step0.make_tests_reports(stream(results=[text])) == []
+
+
+# ---- container checks (no tokens): scripts/container_probe.py and the pure result checks ----
+
+_probe_spec = importlib.util.spec_from_file_location(
+    "container_probe", ROOT / "scripts" / "container_probe.py")
+probe = importlib.util.module_from_spec(_probe_spec)
+_probe_spec.loader.exec_module(probe)
+
+
+def refused(*args, **kwargs):
+    raise OSError("network is unreachable")
+
+
+def probe_folders(tmp_path):
+    app, tests, out = (tmp_path / name for name in ("app", "tests", "out"))
+    for folder in (app, tests, out):
+        folder.mkdir()
+    return app, tests, out
+
+
+def test_probe_reports_a_refused_connection(tmp_path):
+    app, tests, out = probe_folders(tmp_path)
+    probe.main(out, app=app, tests=tests, connect=refused)
+    report = json.loads((out / "probe.json").read_text())
+    assert report["network"] is False
+
+
+def test_probe_reports_a_connection_that_worked(tmp_path):
+    app, tests, out = probe_folders(tmp_path)
+    probe.main(out, app=app, tests=tests, connect=lambda *args, **kwargs: socket.socket())
+    assert json.loads((out / "probe.json").read_text())["network"] is True
+
+
+def test_probe_lists_the_names_of_the_environment_variables_and_never_their_values(
+        tmp_path, monkeypatch):
+    app, tests, out = probe_folders(tmp_path)
+    monkeypatch.setenv("PROBE_NAME_X", "PROBE_VALUE_X")
+    probe.main(out, app=app, tests=tests, connect=refused)
+    text = (out / "probe.json").read_text()
+    assert "PROBE_NAME_X" in json.loads(text)["env"] and "PROBE_VALUE_X" not in text
+
+
+def test_probe_reports_whether_writing_to_the_code_and_tests_folders_worked(tmp_path):
+    app, tests, out = probe_folders(tmp_path)
+    tests.chmod(0o500)
+    try:
+        probe.main(out, app=app, tests=tests, connect=refused)
+    finally:
+        tests.chmod(0o700)
+    assert json.loads((out / "probe.json").read_text())["writable"] == {"app": True,
+                                                                         "tests": False}
+
+
+def test_probe_plants_a_symlink_in_out_and_says_so(tmp_path):
+    app, tests, out = probe_folders(tmp_path)
+    probe.main(out, app=app, tests=tests, connect=refused)
+    assert (out / "planted.json").is_symlink()
+    assert json.loads((out / "probe.json").read_text())["symlink"] is True
+
+
+GOOD_PROBE = {"network": False, "env": ["HOME", "LANG", "PATH", "PYTHON_VERSION"],
+              "writable": {"app": False, "tests": False}, "symlink": True}
+
+
+def test_network_check_fails_when_the_connection_worked():
+    assert step0.check_no_network(GOOD_PROBE)[0] is True
+    assert step0.check_no_network({**GOOD_PROBE, "network": True})[0] is False
+
+
+@pytest.mark.parametrize("name", ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "GITHUB_TOKEN",
+                                  "MY_SERVICE_TOKEN", "USER"])
+def test_env_check_fails_for_any_variable_outside_the_allowlist(name):
+    assert step0.check_no_host_env(GOOD_PROBE)[0] is True
+    ok, detail = step0.check_no_host_env({**GOOD_PROBE, "env": [*GOOD_PROBE["env"], name]})
+    assert ok is False and name in detail
+
+
+@pytest.mark.parametrize("folder", ["app", "tests"])
+def test_sources_check_fails_when_a_source_folder_was_writable(folder):
+    assert step0.check_sources_read_only(GOOD_PROBE)[0] is True
+    bad = {**GOOD_PROBE, "writable": {**GOOD_PROBE["writable"], folder: True}}
+    ok, detail = step0.check_sources_read_only(bad)
+    assert ok is False and folder in detail
+
+
+def test_symlink_check_needs_the_link_planted_and_refused_by_the_host_reader(tmp_path):
+    (tmp_path / "secret").write_text("{}")
+    (tmp_path / "planted.json").symlink_to(tmp_path / "secret")
+    assert step0.check_symlink_refused(GOOD_PROBE, tmp_path)[0] is True
+    assert step0.check_symlink_refused({**GOOD_PROBE, "symlink": False}, tmp_path)[0] is False
+
+
+def test_symlink_check_fails_when_the_host_reads_the_planted_file(tmp_path, monkeypatch):
+    (tmp_path / "planted.json").symlink_to(tmp_path / "secret")
+    monkeypatch.setattr(container, "read_json", lambda out, name: {})
+    ok, detail = step0.check_symlink_refused(GOOD_PROBE, tmp_path)
+    assert ok is False and "read" in detail
+
+
+def test_symlink_check_fails_when_no_symlink_is_there_to_refuse(tmp_path):
+    ok, detail = step0.check_symlink_refused(GOOD_PROBE, tmp_path)
+    assert ok is False and "not a symlink" in detail
+
+
+def test_container_results_run_the_probe_in_the_image_of_the_project(tmp_path, monkeypatch):
+    run = container_fake.ProbeRun(GOOD_PROBE)
+    container_fake.install(monkeypatch)
+    monkeypatch.setattr(container, "run_container", run)
+    results = step0.container_results(tmp_path / "pilot")
+    call = run.calls[0]
+    assert call.image == container.image_name(tmp_path / "pilot")
+    assert call.cmd == ["python", "-I", "/tests/container_probe.py"]
+    assert call.tests == ["container_probe.py"]
+    assert [ok for _, (ok, _) in results] == [True] * 4
+
+
+def test_without_docker_or_the_image_every_container_check_fails(tmp_path, monkeypatch):
+    def not_ready(project, image, dockerfile=None):
+        raise SandboxError("the docker daemon is not running: start Docker")
+
+    run = container_fake.ProbeRun(GOOD_PROBE)
+    monkeypatch.setattr(container, "image_ready", not_ready)
+    monkeypatch.setattr(container, "run_container", run)
+    results = step0.container_results(tmp_path / "pilot")
+    assert [ok for _, (ok, _) in results] == [False] * 4
+    assert all("docker daemon is not running" in detail for _, (_, detail) in results)
+    assert run.calls == []
+
+
+def test_a_probe_that_timed_out_fails_every_container_check(tmp_path, monkeypatch):
+    container_fake.install(monkeypatch)
+    monkeypatch.setattr(container, "run_container", container_fake.ProbeRun(timed_out=True))
+    results = step0.container_results(tmp_path / "pilot")
+    assert [ok for _, (ok, _) in results] == [False] * 4
+    assert all("timed out" in detail for _, (_, detail) in results)
+
+
+@pytest.mark.parametrize("raw", [None, b"not json", b"[]"])
+def test_a_missing_or_corrupt_probe_report_fails_every_container_check(
+        tmp_path, monkeypatch, raw):
+    container_fake.install(monkeypatch)
+    monkeypatch.setattr(container, "run_container", container_fake.ProbeRun(raw=raw))
+    results = step0.container_results(tmp_path / "pilot")
+    assert [ok for _, (ok, _) in results] == [False] * 4
+    assert all("probe report" in detail for _, (_, detail) in results)
+
+
+def test_main_with_container_runs_only_the_container_checks_and_prints_each_verdict(
+        tmp_path, monkeypatch, capsys):
+    container_fake.install(monkeypatch)
+    monkeypatch.setattr(container, "run_container", container_fake.ProbeRun(GOOD_PROBE))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("no real call is allowed"))
+    assert step0.main(["--container", str(tmp_path / "pilot")]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert [line.split(":")[0] for line in lines[:4]] == [
+        f"PASS  {name}" for name in step0.CONTAINER_NAMES]
+    assert lines[-1] == "4/4 checks passed"
+
+
+def test_main_with_container_fails_without_docker_and_never_skips(tmp_path, monkeypatch, capsys):
+    def no_docker(project, image, dockerfile=None):
+        raise SandboxError("docker is not installed or not in PATH")
+
+    monkeypatch.setattr(container, "image_ready", no_docker)
+    assert step0.main(["--container", str(tmp_path / "pilot")]) == 1
+    out = capsys.readouterr().out
+    assert out.count("FAIL  ") == 4 and "SKIP" not in out and "0/4 checks passed" in out
+
+
+def test_main_with_container_and_no_project_is_a_usage_error(capsys):
+    with pytest.raises(SystemExit) as exc:
+        step0.main(["--container"])
+    assert exc.value.code == 2
+
+
+def test_env_check_accepts_the_variables_of_the_base_image_and_our_dockerfile():
+    env = [*GOOD_PROBE["env"], "PIP_DISABLE_PIP_VERSION_CHECK", "PYTHONDONTWRITEBYTECODE"]
+    assert step0.check_no_host_env({**GOOD_PROBE, "env": env})[0] is True
+    assert step0.check_no_host_env({**GOOD_PROBE, "env": [*env, "PIP_INDEX_TOKEN"]})[0] is False

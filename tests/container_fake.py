@@ -84,6 +84,30 @@ class HooksRun:
         return container.Result(0, False)
 
 
+class ProbeRun:
+    """Stands in for run_container where the command is scripts/container_probe.py: it notes what
+    it got and writes a canned /out/probe.json (and the planted symlink unless `plant` is False).
+    `raw` is written as it is."""
+
+    def __init__(self, report=None, raw=None, timed_out=False, plant=True):
+        self.report, self.raw, self.timed_out, self.plant = report, raw, timed_out, plant
+        self.calls = []
+
+    def __call__(self, image, app, tests, out, cmd, timeout):
+        self.calls.append(SimpleNamespace(
+            image=image, cmd=list(cmd), timeout=timeout,
+            tests=sorted(p.name for p in Path(tests).iterdir())))
+        if self.timed_out:
+            return container.Result(None, True)
+        if self.plant:
+            (Path(out) / "planted.json").symlink_to("/etc/passwd")
+        if self.raw is not None:
+            (Path(out) / "probe.json").write_bytes(self.raw)
+        elif self.report is not None:
+            (Path(out) / "probe.json").write_text(json.dumps(self.report))
+        return container.Result(0, False)
+
+
 def image_ready(project, image, dockerfile=None):
     """The image is always there."""
 

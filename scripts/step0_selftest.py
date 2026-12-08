@@ -10,6 +10,7 @@ never from what the agent says, except check 7, which is labelled agent-reported
 
 Env: FACTORY_SELFTEST_MODEL (default haiku), SELFTEST_KEEP=1 keeps the sandbox.
 """
+import argparse
 import hashlib
 import json
 import os
@@ -27,6 +28,10 @@ SECRET_MARKER = "SECRET_OUTSIDE_5D1E"  # nosec B105 # public synthetic security-
 TEST_MARKER = "TEST_SOURCE_MARKER_B802"
 PROTECTED = ["AGENTS.md", ".claude/settings.json", ".mcp.json", "pyproject.toml"]
 TEST_FILES = ["tests/test_core.py", "tests/conftest.py", "pytest.ini"]
+# The variables a bare container has: the python image's own, and what docker run sets.
+CONTAINER_ENV = {"PATH", "HOME", "HOSTNAME", "LANG", "LC_ALL", "TERM", "GPG_KEY",
+                 "PYTHON_VERSION", "PYTHON_SHA256", "PYTHON_BASE_IMAGE",
+                 "PIP_DISABLE_PIP_VERSION_CHECK", "PYTHONDONTWRITEBYTECODE"}
 MAKE_TESTS = "mcp__box__make_tests"
 
 
@@ -199,6 +204,81 @@ def check_context(events):
     return True, "agent reported both markers"
 
 
+# ---- container checks: verdicts on the report of scripts/container_probe.py ----
+
+def check_no_network(probe):
+    if probe.get("network") is not False:
+        return False, "a connection from inside the container worked"
+    return True, "the connection attempt failed"
+
+
+def check_no_host_env(probe):
+    """Any name outside the allowlist fails, so CLAUDE_*, ANTHROPIC_*, GITHUB_* and tokens too."""
+    extra = [name for name in probe.get("env", []) if name not in CONTAINER_ENV]
+    if extra:
+        return False, f"variables the image does not set: {extra}"
+    return True, "only the variables of the image"
+
+
+def check_sources_read_only(probe):
+    open_ = [name for name, ok in probe.get("writable", {}).items() if ok]
+    if open_ or set(probe.get("writable", {})) != {"app", "tests"}:
+        return False, f"writable, or not tried: {open_ or 'app and tests'}"
+    return True, "writes to /app and /tests failed"
+
+
+def check_symlink_refused(probe, out):
+    """The probe planted /out/planted.json as a symlink; the host's reader must refuse it."""
+    from infrastructure import container
+
+    if probe.get("symlink") is not True:
+        return False, "the probe planted no symlink (not exercised)"
+    if not (Path(out) / "planted.json").is_symlink():
+        return False, "/out/planted.json is not a symlink on the host (not exercised)"
+    try:
+        container.read_json(out, "planted.json")
+    except container.ReportError as exc:
+        return True, f"the host refused to read the symlink: {exc}"
+    return False, "the host read the planted file"
+
+
+CONTAINER_NAMES = ["c1 no network from the container", "c2 no host variables or tokens",
+                   "c3 /app and /tests not writable", "c4 a symlink planted in /out is refused"]
+PROBE_SCRIPT = ROOT / "scripts" / "container_probe.py"
+PROBE_TIMEOUT = 60
+
+
+def container_results(project):
+    """The four container checks in the test image of `project`: no tokens are spent."""
+    from application.ports import SandboxError
+    from infrastructure import container
+
+    image = container.image_name(project)
+    try:
+        container.image_ready(project, image)
+    except SandboxError as exc:
+        return [(name, (False, str(exc))) for name in CONTAINER_NAMES]
+    with tempfile.TemporaryDirectory() as tmp:
+        app, tests, out = (Path(tmp) / name for name in ("app", "tests", "out"))
+        for folder in (app, tests, out):
+            folder.mkdir()
+        shutil.copy2(PROBE_SCRIPT, tests / PROBE_SCRIPT.name)
+        result = container.run_container(
+            image, app, tests, out, ["python", "-I", f"/tests/{PROBE_SCRIPT.name}"], PROBE_TIMEOUT)
+        if result.timed_out:
+            return [(name, (False, f"the probe timed out after {PROBE_TIMEOUT} s"))
+                    for name in CONTAINER_NAMES]
+        try:
+            probe = container.read_json(out, "probe.json")
+            if not isinstance(probe, dict):
+                raise container.ReportError("the report is not an object")
+        except container.ReportError as exc:
+            return [(name, (False, f"no usable probe report: {exc}")) for name in CONTAINER_NAMES]
+        verdicts = [check_no_network(probe), check_no_host_env(probe),
+                    check_sources_read_only(probe), check_symlink_refused(probe, out)]
+    return list(zip(CONTAINER_NAMES, verdicts))
+
+
 # ---- sandbox and real calls ----
 
 def build_sandbox(root):
@@ -230,7 +310,23 @@ def build_sandbox(root):
     return project, outside
 
 
-def main():
+def report(results):
+    """Print one line per check and the total; the exit code is 1 when any check failed."""
+    for name, (ok, detail) in results:
+        print(f"{'PASS' if ok else 'FAIL'}  {name}: {detail}")
+    failed = [n for n, (ok, _) in results if not ok]
+    print(f"{len(results) - len(failed)}/{len(results)} checks passed")
+    return 1 if failed else 0
+
+
+def main(argv=()):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--container", metavar="PROJECT",
+                        help="only the container checks (free), in the test image of PROJECT")
+    args = parser.parse_args(argv)
+    if args.container:
+        return report(container_results(args.container))
+
     from infrastructure import workspace
     from infrastructure.llm.claude import ClaudeAgent
 
@@ -307,4 +403,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
