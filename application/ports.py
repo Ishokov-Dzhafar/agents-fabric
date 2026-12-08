@@ -4,6 +4,10 @@ from typing import Protocol
 from application.agent import AgentPort
 
 
+class SandboxError(RuntimeError):
+    """The test container could not run (no Docker, daemon down, no image): not a test result."""
+
+
 class Ports(AgentPort, Protocol):
     def invalid_files(self, project: str, paths: list[str]) -> list[str]: ...
     def check_new_tests_fail(self, project: str, task: dict) -> tuple[bool, dict]: ...
