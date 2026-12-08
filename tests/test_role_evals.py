@@ -9,7 +9,9 @@ import pytest
 from fake_agent import FakeAgent
 from test_orchestrator_graph import FakePorts, asks, reply, run
 
+from application.ports import SandboxError
 from domain import replies
+from infrastructure import container
 from infrastructure.local_ports import AgentError, LocalPorts
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -72,6 +74,12 @@ def test_case_project_is_a_clean_git_repo_inside_the_sandbox(tmp_path):
     (project / "tests").mkdir()
     (project / "tests" / "test_new.py").write_text("")
     assert LocalPorts().changed_paths(str(project)) == ["tests/test_new.py"]
+
+
+def test_run_case_project_is_a_folder_named_project_in_the_case_folder(tmp_path):
+    agent = FakeAgent(blocks(REMARK))
+    evals.run_case(evals.CASES[BUG], tmp_path, LocalPorts(agent))
+    assert Path(agent.calls[0][2]["project"]) == tmp_path / BUG / "project"
 
 
 def test_runs_dir_is_inside_the_sandbox(tmp_path, monkeypatch):
@@ -138,6 +146,20 @@ def test_reviewer_bug_case_fails_on_bad_work(tmp_path, output, files):
 BUG = "reviewer-planted-bug"
 
 
+class EvalPorts(LocalPorts):
+    """Real ports with a scripted sandbox check: no Docker is asked."""
+    error = None
+
+    def __init__(self, agent=None):
+        super().__init__(agent)
+        self.sandbox_checks = []
+
+    def check_sandbox(self, project):
+        self.sandbox_checks.append(project)
+        if self.error:
+            raise self.error
+
+
 class RunsDirSpy(FakeAgent):
     def run_agent(self, role, stage, context):
         self.runs_dir = Path(os.environ["FACTORY_RUNS_DIR"])
@@ -146,31 +168,96 @@ class RunsDirSpy(FakeAgent):
 
 def test_main_runs_the_selected_case_in_a_temporary_sandbox(tmp_path, capsys):
     agent = RunsDirSpy(blocks(REMARK))
-    assert evals.main([BUG], LocalPorts(agent)) == 0
+    assert evals.main([BUG], EvalPorts(agent)) == 0
     project = Path(agent.calls[0][2]["project"])
     assert len(agent.calls) == 1
     assert project.is_relative_to(tmp_path.resolve())
-    assert agent.runs_dir == project.parent / "runs"
-    assert not project.parent.exists()
+    assert agent.runs_dir == project.parent.parent / "runs"
+    assert not project.parent.parent.exists()
     out = capsys.readouterr().out
     assert f"PASS  {BUG}: ok (7 tokens)" in out
     assert "1/1 cases passed" in out and "7 tokens" in out
     assert "model: claude CLI default" in out and "Known limits" in out
 
 
+def test_main_checks_the_sandbox_of_a_fixture_project_before_the_first_call(capsys):
+    seen = []
+
+    class Spy(EvalPorts):
+        def check_sandbox(self, project):
+            super().check_sandbox(project)
+            seen.append((Path(project).name, (Path(project) / "app" / "slug.py").exists(),
+                         len(agent.calls)))
+
+    agent = FakeAgent(blocks(REMARK))
+    assert evals.main([BUG], Spy(agent)) == 0
+    assert seen == [("project", True, 0)]
+
+
+def test_missing_image_is_an_error_of_every_selected_case_and_no_call_is_made(capsys):
+    ports = EvalPorts(agent := FakeAgent(blocks(REMARK)))
+    ports.error = SandboxError("the test image factory-test:project is missing; build it with: "
+                               "python scripts/build_image.py /x/project --image X")
+    assert evals.main([BUG, "reviewer-correct"], ports) == 1
+    assert agent.calls == []
+    out = capsys.readouterr().out
+    assert f"ERROR  {BUG}: the test image factory-test:project is missing; build it with: " in out
+    assert "ERROR  reviewer-correct: the test image" in out
+    assert "scripts/build_image.py" in out and "0/2 cases passed" in out
+    assert "--fixture-dir" in out
+
+
+def test_fixture_pyproject_is_accepted_by_the_image_build_plan(tmp_path):
+    project = evals.fixture_project(tmp_path)
+    assert container.build_plan(project).python == (3, 12)
+
+
+def test_fixture_hint_is_printed_once_and_only_for_an_image_problem(capsys):
+    ports = EvalPorts()
+    ports.error = SandboxError("the Docker daemon is not running")
+    evals.main([BUG, "reviewer-correct"], ports)
+    assert "--fixture-dir" not in capsys.readouterr().out
+    ports.error = SandboxError("the test image factory-test:project is outdated")
+    evals.main([BUG, "reviewer-correct"], ports)
+    out = capsys.readouterr().out
+    assert out.count("--fixture-dir") == 1
+    assert out.rindex("ERROR") < out.index("--fixture-dir")
+
+
+def test_fixture_dir_writes_the_fixture_project_and_runs_nothing(tmp_path, capsys):
+    ports = EvalPorts(agent := FakeAgent(blocks(REMARK)))
+    target = tmp_path / "fx"
+    assert evals.main(["--fixture-dir", str(target)], ports) == 0
+    project = target / "project"
+    assert (project / "app" / "slug.py").read_text() == fx.STUB
+    assert (project / "pyproject.toml").read_text() == fx.PYPROJECT
+    assert LocalPorts().changed_paths(str(project)) == []
+    assert agent.calls == [] and ports.sandbox_checks == []
+    assert str(project) in capsys.readouterr().out
+
+
+def test_fixture_dir_refuses_an_existing_project_folder_and_touches_nothing(tmp_path, capsys):
+    (tmp_path / "project").mkdir()
+    (tmp_path / "project" / "keep.txt").write_text("x")
+    assert evals.main(["--fixture-dir", str(tmp_path)], EvalPorts()) == 2
+    assert capsys.readouterr().err == (
+        f"{tmp_path / 'project'} already exists: use another folder or remove it\n")
+    assert [path.name for path in (tmp_path / "project").iterdir()] == ["keep.txt"]
+
+
 def test_main_shows_the_pinned_model(monkeypatch, capsys):
     monkeypatch.setenv("FACTORY_MODEL", "sonnet")
-    evals.main([BUG], LocalPorts(FakeAgent(blocks(REMARK))))
+    evals.main([BUG], EvalPorts(FakeAgent(blocks(REMARK))))
     assert "model: sonnet" in capsys.readouterr().out
 
 
 def test_main_exit_code_is_1_when_a_case_fails(capsys):
-    assert evals.main([BUG], LocalPorts(FakeAgent(reply("reviewer", "review")))) == 1
+    assert evals.main([BUG], EvalPorts(FakeAgent(reply("reviewer", "review")))) == 1
     assert "0/1 cases passed" in capsys.readouterr().out
 
 
 def test_bad_reply_format_fails_the_case(capsys):
-    assert evals.main([BUG], LocalPorts(FakeAgent({"summary": "looks fine"}))) == 1
+    assert evals.main([BUG], EvalPorts(FakeAgent({"summary": "looks fine"}))) == 1
     assert f"FAIL  {BUG}: bad reply from reviewer/review" in capsys.readouterr().out
 
 
@@ -180,7 +267,7 @@ def test_bad_reply_format_fails_the_case(capsys):
     ids=["agent", "timeout", "no-binary", "other"])
 def test_agent_error_is_error_and_the_next_case_still_runs(capsys, error):
     agent = FakeAgent(error=error)
-    assert evals.main([BUG, "reviewer-correct"], LocalPorts(agent)) == 1
+    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 1
     assert len(agent.calls) == 2
     out = capsys.readouterr().out
     assert f"ERROR  {BUG}:" in out
@@ -190,7 +277,7 @@ def test_agent_error_is_error_and_the_next_case_still_runs(capsys, error):
 
 def test_usage_limit_stops_the_remaining_cases(capsys):
     agent = FakeAgent(error=AgentError("limit", "error", 429))
-    assert evals.main([BUG, "reviewer-correct"], LocalPorts(agent)) == 1
+    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 1
     assert len(agent.calls) == 1
     out = capsys.readouterr().out
     assert f"ERROR  {BUG}:" in out
@@ -201,15 +288,15 @@ def test_usage_limit_stops_the_remaining_cases(capsys):
 def test_eval_keep_leaves_the_sandbox_with_the_replies(monkeypatch, capsys):
     monkeypatch.setenv("EVAL_KEEP", "1")
     agent = FakeAgent(blocks(REMARK))
-    evals.main([BUG], LocalPorts(agent))
-    sandbox = Path(agent.calls[0][2]["project"]).parent
+    evals.main([BUG], EvalPorts(agent))
+    sandbox = Path(agent.calls[0][2]["project"]).parent.parent
     assert "changes_requested" in (sandbox / "replies" / f"{BUG}.json").read_text()
     assert f"sandbox kept: {sandbox}" in capsys.readouterr().out
 
 
 def test_unknown_case_name_makes_no_call(capsys):
     agent = FakeAgent(blocks(REMARK))
-    assert evals.main([BUG, "nope"], LocalPorts(agent)) == 2
+    assert evals.main([BUG, "nope"], EvalPorts(agent)) == 2
     assert agent.calls == []
     assert "nope" in capsys.readouterr().err
 
@@ -561,7 +648,7 @@ def test_po_tasks_case_fails_on_a_range_that_stops_short(tmp_path):
 def test_reviewer_inputs_describe_the_case_fixture(tmp_path, name):
     case = evals.CASES[name]
     project = evals.make_project(tmp_path / name, case.files)
-    assert LocalPorts().verify_code(str(project), evals.TASK) == (True, case.context["report"])
+    assert EvalPorts().verify_code(str(project), evals.TASK) == (True, case.context["report"])
     assert case.context["changed_files"] == [APP, TESTS]
     added = {line[1:] for line in case.context["diff"].splitlines() if line.startswith("+")}
     new_code = set(case.files[APP].splitlines()) - set(fx.STUB.splitlines())

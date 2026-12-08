@@ -41,6 +41,15 @@ make evals                              # all cases
 make evals CASE=reviewer-planted-bug    # one case
 ```
 
+The code and tests of the cases run in the test container, so `make evals` needs the image `factory-test:project` (every case's project folder is named `project`). Build it once from the fixture; without it every selected case is `ERROR` with the build command, exit code 1, and no `claude` call is made:
+
+```text
+venv/bin/python scripts/role_evals.py --fixture-dir /tmp/eval-fixture
+venv/bin/python scripts/build_image.py /tmp/eval-fixture/project --image factory-test:project
+```
+
+Rebuild it after changing `docker/test.Dockerfile` or the fixture's dependencies (`PYPROJECT` in `scripts/eval_fixture.py`).
+
 | Case | Passes when the role |
 |---|---|
 | `po-spec-vague` | asks questions about a vague request and writes nothing |

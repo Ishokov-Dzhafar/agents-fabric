@@ -6,7 +6,7 @@ AGENTS_MD = """# Project rules
 - Python standard library only.
 - Code lives in `app/`, tests in `tests/`.
 """
-PYPROJECT = '[project]\nname = "slug"\nversion = "0.0.0"\n'
+PYPROJECT = '[project]\nname = "slug"\nversion = "0.0.0"\nrequires-python = ">=3.12"\n'
 EC_IDS = ("EC-01", "EC-02", "EC-03")
 
 SPEC_MD = """# Slugify

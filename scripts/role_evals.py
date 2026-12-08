@@ -2,7 +2,8 @@
 
 Real `claude -p` calls: they spend subscription tokens. Each case is one run of one role in a
 fresh temporary git copy of the fixture; no argument can point it at another project.
-Usage: python scripts/role_evals.py [case ...]. FACTORY_MODEL pins the model, EVAL_KEEP=1
+Usage: python scripts/role_evals.py [case ...] or --fixture-dir <dir> (writes the fixture
+project to <dir>/project for the test image and exits). FACTORY_MODEL pins the model, EVAL_KEEP=1
 keeps the sandbox with the replies.
 """
 import json
@@ -41,6 +42,10 @@ KNOWN_LIMITS = (
 )
 
 
+FIXTURE_HINT = ("the path above is a temporary folder: write the fixture with `python "
+                "scripts/role_evals.py --fixture-dir <dir>` and build <dir>/project instead")
+
+
 def write_files(root, files):
     for rel, text in files.items():
         path = Path(root) / rel
@@ -65,6 +70,12 @@ def make_project(root, files):
             [*git, *args], check=True, capture_output=True,
                        env=drop_git_variables(dict(os.environ)))
     return Path(root)
+
+
+def fixture_project(root):
+    """The fixture a case starts from, in `<root>/project`: the image of every case is built
+    from it, because the image name comes from the folder name."""
+    return make_project(Path(root) / "project", {**BASE, APP: fx.STUB})
 
 
 def prepare_environment(sandbox):
@@ -353,7 +364,7 @@ def context_for(case, project):
 
 def run_case(case, sandbox, ports):
     """(status, detail, tokens) of one real role run: PASS or FAIL. No reply raises."""
-    project = make_project(sandbox / case.name, case.files)
+    project = make_project(sandbox / case.name / "project", case.files)
     result = ports.run_agent(case.role, case.stage, context_for(case, project))
     write_files(sandbox, {f"replies/{case.name}.json": json.dumps(result.output, indent=2)})
     try:  # first what the graph itself requires of a reply
@@ -368,7 +379,16 @@ def run_case(case, sandbox, ports):
 
 
 def main(argv=None, ports=None):
+    from application.ports import SandboxError  # after ROOT is on sys.path, as build_image.py does
+
     names = sys.argv[1:] if argv is None else argv
+    if names[:1] == ["--fixture-dir"] and len(names) == 2:
+        target = Path(names[1]) / "project"
+        if target.exists():
+            print(f"{target} already exists: use another folder or remove it", file=sys.stderr)
+            return 2
+        print(f"fixture written: {fixture_project(names[1])}")
+        return 0
     unknown = sorted(set(names) - set(CASES))
     if unknown:
         print(f"unknown case(s) {unknown}; cases: {', '.join(CASES)}", file=sys.stderr)
@@ -382,6 +402,14 @@ def main(argv=None, ports=None):
     print("\n".join(f"- {limit}" for limit in KNOWN_LIMITS))
     passed = total = 0
     try:
+        try:
+            ports.check_sandbox(str(fixture_project(sandbox / "fixture")))
+        except SandboxError as exc:  # no claude call is paid for without the image
+            for case in cases:
+                print(f"ERROR  {case.name}: {exc}")
+            if "image" in str(exc):
+                print(FIXTURE_HINT)
+            return 1
         for number, case in enumerate(cases, 1):
             print(f"call {number}/{len(cases)}: {case.name}", flush=True)
             out_of_quota = False
