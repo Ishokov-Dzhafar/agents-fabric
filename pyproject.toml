@@ -23,7 +23,7 @@ pythonpath = ["."]
 source_paths = ["orchestrator/", "domain/", "application/", "infrastructure/"]
 only_mutate = ["application/*.py", "infrastructure/llm/*.py", "infrastructure/process.py",
     "infrastructure/container.py"]
-also_copy = ["scripts/", ".claude/hooks/", "agents/", "config/", "tasks/"]
+also_copy = ["scripts/", ".claude/hooks/", "agents/", "config/", "tasks/", "docker/"]
 pytest_add_cli_args_test_selection = ["tests/test_orchestrator_graph.py",
     "tests/test_orchestrator_cli.py", "tests/test_orchestrator_replies.py",
     "tests/test_llm.py", "tests/test_llm_properties.py", "tests/test_orchestrator_launch.py",

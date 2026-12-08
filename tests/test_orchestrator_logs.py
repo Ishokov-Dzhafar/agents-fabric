@@ -12,8 +12,8 @@ from test_orchestrator_graph import FakePorts, asks
 from test_orchestrator_mutation import TASK, FakeMutmut, make_project, stats
 
 from domain.replies import ReplyError
+from infrastructure import container, logs
 from infrastructure import local_ports as ports
-from infrastructure import logs
 from infrastructure.local_ports import AgentError, LocalPorts
 from infrastructure.workspace import REPO_ROOT
 from orchestrator.__main__ import main
@@ -236,16 +236,21 @@ def test_an_unusable_agent_reply_logs_only_the_event(tmp_path, monkeypatch, logs
 
 
 def test_test_mutation_and_path_results_are_logged(tmp_path, monkeypatch, logs_dir):
-    report = {"passed": 1, "failed": 1,
-              "failures": [{"case": "test_a", "message": "первая\nвторая"}]}
+    junit = ('<testsuite><testcase name="test_a"><failure message="первая&#10;вторая"/>'
+             '</testcase><testcase name="test_b"/></testsuite>')
+    report = {"passed": 1, "failed": 1, "failures": [{"case": "test_a", "message": "первая"}]}
     runner = FakeMutmut(stats=stats(killed=1, survived=1), results="SECRET-MUTANT: survived\n")
 
     def run(cmd, **kw):
         if cmd[1:3] in (["-c", "import mutmut"], ["-m", "mutmut"]):
             return runner(cmd, **kw)
-        return subprocess.CompletedProcess(
-            cmd, 0, "M  a.py\0" if "status" in cmd else json.dumps(report), "")
+        return subprocess.CompletedProcess(cmd, 0, "M  a.py\0", "")
+
+    def container_run(image, app, tests, out, cmd, timeout):
+        (out / "report.xml").write_text(junit, encoding="utf-8")
+        return container.Result(1, False)
     monkeypatch.setattr(ports, "run", run)
+    monkeypatch.setattr(container, "run_container", container_run)
     local, project = LocalPorts(), str(make_project(tmp_path))
     with logs.to_files():
         assert local.verify_code(project, TASK) == (False, report)

@@ -302,7 +302,7 @@ TASK_CONTEXT = {"spec_path": SPEC, "task": TASK, "report": None}
 
 def review_context(code, tests, passed):
     """The Reviewer's inputs for a task branch that implements the stub and adds the tests."""
-    report = {"passed": passed, "failed": 0, "failures": [], "runs_left": 0}
+    report = {"passed": passed, "failed": 0, "failures": []}
     return {**TASK_CONTEXT, "report": report, "mutation_score": 0.9,
             "changed_files": [APP, TESTS], "diff": fx.branch_diff(code, tests)}
 

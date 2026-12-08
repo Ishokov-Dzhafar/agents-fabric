@@ -1,18 +1,23 @@
+"""The CLI of scripts/make_tests.py. The container is replaced by tests/container_fake.py, which
+runs the real pytest on the host, so these tests see real pytest results."""
+import contextlib
+import io
 import json
 import os
-import subprocess
-import sys
-from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
-SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "make_tests.py"
+from infrastructure.local_ports import make_tests
 
 
 def run(tmp_path, *args):
-    env = dict(os.environ, FACTORY_RUNS_DIR=str(tmp_path / "runs"))
-    return subprocess.run(
-        [sys.executable, str(SCRIPT), *args],
-        capture_output=True, text=True, env=env, cwd=tmp_path,
-    )
+    """main() in this process, from tmp_path; the result looks like a CompletedProcess."""
+    out, err = io.StringIO(), io.StringIO()
+    with (mock.patch.dict(os.environ, FACTORY_RUNS_DIR=str(tmp_path / "runs")),
+          contextlib.chdir(tmp_path), contextlib.redirect_stdout(out),
+          contextlib.redirect_stderr(err)):
+        returncode = make_tests.main(list(args))
+    return SimpleNamespace(returncode=returncode, stdout=out.getvalue(), stderr=err.getvalue())
 
 
 def make_project(tmp_path, test_source):
@@ -126,53 +131,25 @@ def test_original_project_unchanged(tmp_path):
     assert sorted(p.relative_to(project) for p in project.rglob("*")) == before
 
 
-def test_full_prints_pytest_output_and_keeps_budget(tmp_path):
+def test_full_lists_the_cases_and_keeps_budget(tmp_path):
     project = make_project(tmp_path, FAILING)
     run(tmp_path, "--reset", "2", str(project))
     result = run(tmp_path, "--full", str(project))
     assert result.returncode == 1
-    assert "x == 1" in result.stdout
+    assert "FAILED test_one: AssertionError: TC-001: expected 1" in result.stdout
     assert "1 failed" in result.stdout
     assert json.loads(run(tmp_path, str(project)).stdout)["runs_left"] == 1
 
 
 def test_timeout_reports_error(tmp_path, monkeypatch, capsys):
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("make_tests", SCRIPT)
-    make_tests = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(make_tests)
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
     monkeypatch.setattr(make_tests, "TIMEOUT", 1)
     project = make_project(tmp_path, "import time\n\ndef test_slow():\n    time.sleep(30)\n")
     make_tests.save_runs(project, 1)
     assert make_tests.developer_run(project) == 1
     report = json.loads(capsys.readouterr().out)
-    assert report["error"] == "timeout"
+    assert report["error"] == "timed out after 1 s"
     assert report["runs_left"] == 0
-
-
-def test_uses_project_venv_python(tmp_path):
-    project = make_project(tmp_path, PASSING)
-    marker = tmp_path / "venv_used"
-    fake = project / ".venv" / "bin" / "python"
-    fake.parent.mkdir(parents=True)
-    fake.write_text(f'#!/bin/sh\ntouch "{marker}"\nexec "{sys.executable}" "$@"\n')
-    fake.chmod(0o755)
-    run(tmp_path, "--reset", "1", "project")
-    assert json.loads(run(tmp_path, "project").stdout)["passed"] == 1
-    assert marker.exists()
-
-
-def test_project_tests_run_without_pythonpath_but_with_the_rest_of_the_environment(
-        tmp_path, monkeypatch):
-    # The MCP server gets PYTHONPATH to find the factory; the project's tests must not see it.
-    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "factory"))
-    monkeypatch.setenv("MAKE_TESTS_KEPT", "yes")
-    make_project(tmp_path, "import os\n\n\ndef test_env():\n"
-                 "    assert 'PYTHONPATH' not in os.environ\n"
-                 "    assert os.environ['MAKE_TESTS_KEPT'] == 'yes'\n")
-    run(tmp_path, "--reset", "1", "project")
-    assert json.loads(run(tmp_path, "project").stdout)["passed"] == 1
 
 
 def test_reset_records_active_project(tmp_path):
@@ -188,7 +165,7 @@ def test_zero_testcases_with_exit_0_is_error(tmp_path):
     run(tmp_path, "--reset", "1", str(project))
     result = run(tmp_path, str(project))
     assert result.returncode == 1
-    assert json.loads(result.stdout)["error"] == "pytest exited with code 0"
+    assert json.loads(result.stdout)["error"].startswith("no usable test report")
 
 
 def test_nonzero_exit_without_failures_is_error(tmp_path):
@@ -207,4 +184,4 @@ def test_full_names_passing_tests(tmp_path):
     project = make_project(tmp_path, PASSING)
     result = run(tmp_path, "--full", str(project))
     assert result.returncode == 0
-    assert "PASSED tests/test_app.py::test_one" in result.stdout
+    assert "PASSED test_one" in result.stdout

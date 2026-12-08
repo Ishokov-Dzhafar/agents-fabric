@@ -7,7 +7,6 @@ import os
 import re
 import shutil
 import subprocess  # nosec B404 # Host adapters execute fixed argv without a shell.
-import sys
 import tempfile
 import tomllib
 from pathlib import Path
@@ -131,10 +130,9 @@ class LocalPorts:
         return [path for path in paths if not inside(path)]
 
     def _make_tests(self, project):
-        """Short developer report from make_tests: counts and at most 5 failures."""
-        run([sys.executable, str(MAKE_TESTS), "--reset", "1", project])
-        proc = run([sys.executable, str(MAKE_TESTS), project], check=False)
-        report = json.loads(proc.stdout)
+        """Short developer report from make_tests: counts and at most 5 failures. The tests run in
+        the container; a SandboxError (no Docker, no image) is no report and passes through."""
+        report = make_tests.summarize(*make_tests.run_checked(project, project, project))
         logs.event(log, "make_tests_done", passed=report.get("passed"), failed=report.get("failed"),
                    error="error" in report)
         return report

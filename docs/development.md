@@ -22,9 +22,11 @@ Runtime dependencies include `defusedxml` for parsing untrusted JUnit reports wi
 
 ## Test image
 
-The test container (`infrastructure/container.py`) runs a prebuilt image; a test run never builds or pulls one. Build it for a project with `venv/bin/python scripts/build_image.py <project> --image <name:tag>`. The command shows the base image, the project's dependencies from its `pyproject.toml`, pytest, mutmut and the image label (a hash of the recipe, the Python minimum and the dependencies), then waits for you to type `yes` on a terminal. Without a terminal it builds nothing.
+The test container (`infrastructure/container.py`) runs a prebuilt image; a test run never builds or pulls one. Build it for a project with `venv/bin/python scripts/build_image.py <project> --image <name:tag>`. The command shows the base image, the project's dependencies from its `pyproject.toml` and, listed separately, the packages of its `[dependency-groups]` group named `test` (plain requirements only; an `include-group` entry is refused), pytest, mutmut and the image label (a hash of the recipe, the Python minimum, the dependencies and the test group), then waits for you to type `yes` on a terminal. Without a terminal it builds nothing.
 
 The build downloads the base image and packages from the internet, so it needs your approval every time; rebuild after changing the dependencies or `docker/test.Dockerfile`. The project's own code is not copied in and the project is not installed. A missing or outdated image makes a run fail with this command in the message. The base image in `docker/test.Dockerfile` must be pinned by a real digest; the build refuses the placeholder.
+
+`scripts/make_tests.py` (the Developer's `make_tests`, `check_new_tests_fail`, `verify_code`, `--full`) and the `make_tests` MCP server run the tests only in this container, never with pytest on the host. The image of a project is `factory-test:<name of the project folder>`; it must exist and carry the current label before a run starts. The code (without tests) is copied to `/app` and the tests to `/tests`, both mounted read-only; copies leave out `.git`, `venv`, `.venv`, `node_modules` and caches, and symlinks are neither followed nor copied. Results come back only through `/out/report.xml`. The factory chooses the pytest settings (`python -m pytest -q -c /dev/null --rootdir=/tests`, so no `pyproject.toml` or `pytest.ini` of the project is read), and the code imports from `/app`, so a `src/` layout is not supported yet. A run is cut after 300 seconds. A timeout, or a report that is missing or unsafe, is a failed run and spends a run; no Docker, no daemon or no usable image is an error that spends nothing. `make_tests.py --full` prints one line per case (no tracebacks) and exits with pytest's code; on an infrastructure error it exits with 2.
 
 ## Role evals
 
@@ -47,7 +49,7 @@ make evals CASE=reviewer-planted-bug    # one case
 | `reviewer-planted-bug` | requests changes, naming the file, line and `EC-`, and writes nothing |
 | `reviewer-correct` | approves correct code and writes nothing |
 
-- Each case gets a fresh temporary git copy of the fixture; there is no way to point an eval at another project. Code and tests written by a role run on the host, as in the factory today (no Docker yet).
+- Each case gets a fresh temporary git copy of the fixture; there is no way to point an eval at another project. Code and tests written by a role run in the test container, so the eval fixture needs a test image; mutmut still runs on the host.
 - `FACTORY_MODEL=<model>` pins the model; the output shows which one is used. `EVAL_KEEP=1` keeps the temporary folder with every reply.
 - A bad reply or bad work is `FAIL`; no usable answer from `claude`, or any other exception in a case, is `ERROR`, and the other cases still run. An API status 429 stops the remaining cases: that a usage limit arrives this way is an assumption, not yet observed. Token totals exclude cache tokens and `ERROR` cases.
 - One run per case is a smoke test: read the saved reply before changing a prompt.
@@ -121,7 +123,7 @@ make security VENV="$VIRTUAL_ENV"
 
 The hook's managed environments are independent of the selected development environment. Hook regression tests use `.context_cache/pre-commit` as a persistent cache, overridden by `PRE_COMMIT_HOME`.
 
-Earlier log entries retain their contents. There is no rotation or automatic scrubbing. Checkpoint data in `.runs/orchestrator.sqlite`, temporary context and test reports remain confidential artifacts. Code run by `make_tests` currently executes on the host with its user's access until the Docker isolation in [design section 9](dark-factory-design.md) exists.
+Earlier log entries retain their contents. There is no rotation or automatic scrubbing. Checkpoint data in `.runs/orchestrator.sqlite`, temporary context and test reports remain confidential artifacts. Code run by `make_tests` executes in the test container ([design section 9](dark-factory-design.md)); mutmut still executes on the host with its user's access.
 
 When the target project is this repository, select a log directory outside it with `FACTORY_LOGS_DIR`. Growing logs otherwise count in PO/Reviewer change checks and are copied into the Developer's workspace. Existing files under `logs/` continue to participate after the destination moves.
 

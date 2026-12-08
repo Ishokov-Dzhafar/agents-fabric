@@ -139,12 +139,14 @@ class BuildPlan(NamedTuple):
     base: str
     python: tuple
     dependencies: list
+    test_dependencies: list
     label: str
 
 
 def read_requirements(project):
-    """((major, minor) from `requires-python`, sorted `dependencies`) of the project's
-    pyproject.toml. SandboxError unless every dependency is a plain requirement."""
+    """((major, minor) from `requires-python`, sorted `dependencies`, sorted requirements of the
+    `test` dependency group that `dependencies` do not list) of the project's pyproject.toml.
+    SandboxError unless every one is a plain requirement."""
     try:
         data = tomllib.loads((Path(project) / "pyproject.toml").read_text())
     except (OSError, ValueError):  # a TOML or UTF-8 error is a ValueError
@@ -154,10 +156,12 @@ def read_requirements(project):
     if not match:
         raise SandboxError("the project's requires-python must start with '>=X.Y'")
     dependencies = sorted(str(dep).strip() for dep in section.get("dependencies", []))
-    if not all(REQUIREMENT.fullmatch(dep) for dep in dependencies):
+    group = data.get("dependency-groups", {}).get("test", [])
+    tests = sorted({str(dep).strip() for dep in group} - set(dependencies))
+    if not all(REQUIREMENT.fullmatch(dep) for dep in dependencies + tests):
         raise SandboxError("a dependency is not a plain requirement (no options, URLs, paths "
                            "or markers)")
-    return (int(match[1]), int(match[2])), dependencies
+    return (int(match[1]), int(match[2])), dependencies, tests
 
 
 def base_image(dockerfile):
@@ -175,19 +179,25 @@ def base_image(dockerfile):
 
 def image_label(project, dockerfile):
     """Hash of what is installed: the recipe, the Python minimum and the project's dependencies."""
-    python, dependencies = read_requirements(project)
+    python, dependencies, tests = read_requirements(project)
     text = json.dumps({"dockerfile": Path(dockerfile).read_text(), "python": python,
-                       "dependencies": dependencies}, sort_keys=True)
+                       "dependencies": dependencies, "tests": tests}, sort_keys=True)
     return hashlib.sha256(text.encode()).hexdigest()
 
 
 def build_plan(project, dockerfile=DOCKERFILE):
     base, version = base_image(dockerfile)
-    python, dependencies = read_requirements(project)
+    python, dependencies, tests = read_requirements(project)
     if version < python:
         raise SandboxError(f"the project needs Python {python[0]}.{python[1]} or newer, the "
                            f"image has {version[0]}.{version[1]}")
-    return BuildPlan(base, python, dependencies, image_label(project, dockerfile))
+    return BuildPlan(base, python, dependencies, tests, image_label(project, dockerfile))
+
+
+def image_name(project):
+    """The tag of the test image of `project`, from its folder name (a valid Docker tag)."""
+    tag = re.sub(r"[^A-Za-z0-9_.-]", "-", Path(project).resolve().name).lstrip(".-")[:100]
+    return f"factory-test:{tag or 'project'}"
 
 
 def build_command(project, image):
@@ -217,7 +227,8 @@ def build(project, image, dockerfile=DOCKERFILE):
     plan = build_plan(project, dockerfile)
     context = Path(tempfile.mkdtemp(prefix="factory-image-"))
     try:
-        (context / "requirements.txt").write_text("".join(f"{dep}\n" for dep in plan.dependencies))
+        packages = plan.dependencies + plan.test_dependencies
+        (context / "requirements.txt").write_text("".join(f"{dep}\n" for dep in packages))
         recipe = context / Path(dockerfile).name
         shutil.copyfile(dockerfile, recipe)
         argv = ["docker", "build", "--tag", image, "--label", f"{LABEL}={plan.label}",

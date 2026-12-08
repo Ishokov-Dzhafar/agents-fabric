@@ -26,6 +26,9 @@ def main(argv, stdin=sys.stdin, stdout=sys.stdout):
         say(f"Base image: {plan.base}")
         say(f"Python minimum of the project: {plan.python[0]}.{plan.python[1]}")
         say("Packages to install: " + ", ".join([*plan.dependencies, "pytest", "mutmut"]))
+        if plan.test_dependencies:
+            say("Test group packages (from the project's [dependency-groups] test): "
+                + ", ".join(plan.test_dependencies))
         say(f"Image: {args.image}\nLabel: {plan.label}")
         say("The build downloads the base image and these packages from the internet.")
         if not stdin.isatty():

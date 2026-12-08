@@ -341,7 +341,13 @@ def project(tmp_path, deps=("requests>=2", "attrs"), python=">=3.12", extra=""):
 
 
 def test_requirements_are_the_python_minimum_and_the_sorted_dependencies(tmp_path):
-    assert container.read_requirements(project(tmp_path)) == ((3, 12), ["attrs", "requests>=2"])
+    assert container.read_requirements(project(tmp_path)) == ((3, 12), ["attrs", "requests>=2"], [])
+
+
+def test_the_test_group_is_read_sorted_and_without_what_dependencies_already_list(tmp_path):
+    extra = '[dependency-groups]\ntest = ["pytest==9.2.0", "attrs", "httpx==0.29.0"]\ndev = ["x"]\n'
+    assert container.read_requirements(project(tmp_path, extra=extra)) == (
+        (3, 12), ["attrs", "requests>=2"], ["httpx==0.29.0", "pytest==9.2.0"])
 
 
 def test_a_project_without_a_readable_pyproject_is_a_sandbox_error(tmp_path):
@@ -365,6 +371,14 @@ def test_a_dependency_that_is_not_a_plain_requirement_is_refused(tmp_path, dep):
         container.read_requirements(project(tmp_path, deps=(dep,)))
 
 
+@pytest.mark.parametrize("entry", ['"--index-url=http://evil"', '"x @ https://e/x.whl"',
+                                   '"x; python_version<\'3\'"', '{include-group = "dev"}'])
+def test_a_test_group_entry_that_is_not_a_plain_requirement_is_refused(tmp_path, entry):
+    extra = f"[dependency-groups]\ntest = [{entry}]\n"
+    with pytest.raises(SandboxError, match="dependency"):
+        container.read_requirements(project(tmp_path, extra=extra))
+
+
 def test_the_label_depends_on_the_dependency_files_only(tmp_path):
     docker_file = dockerfile(tmp_path)
     label = container.image_label(project(tmp_path), docker_file)
@@ -374,6 +388,11 @@ def test_the_label_depends_on_the_dependency_files_only(tmp_path):
     assert len(label) == 64 and set(label) <= set("0123456789abcdef")
     assert label != container.image_label(project(tmp_path, deps=("attrs",)), docker_file)
     assert label != container.image_label(project(tmp_path, python=">=3.13"), docker_file)
+    group = '[dependency-groups]\ntest = ["httpx==0.29.0"]\n'
+    with_tests = container.image_label(project(tmp_path, extra=group), docker_file)
+    assert label != with_tests
+    group = '[dependency-groups]\ntest = ["httpx==0.30.0"]\n'
+    assert with_tests != container.image_label(project(tmp_path, extra=group), docker_file)
     docker_file.write_text(docker_file.read_text() + "RUN true\n")  # the image recipe changed
     assert label != container.image_label(project(tmp_path), docker_file)
 
@@ -411,6 +430,7 @@ def test_the_plan_says_what_will_be_installed(tmp_path):
     plan = container.build_plan(project(tmp_path), docker_file)
     assert plan.base == f"python:3.12-slim@sha256:{DIGEST}"
     assert plan.dependencies == ["attrs", "requests>=2"]
+    assert plan.test_dependencies == []
     assert plan.label == container.image_label(project(tmp_path), docker_file)
 
 
@@ -459,6 +479,13 @@ def test_build_sends_only_the_dependencies_and_the_recipe_to_docker(docker, tmp_
     assert pairs(argv, "--file")[0].endswith("test.Dockerfile")
 
 
+def test_build_installs_the_test_group_too(docker, tmp_path):
+    extra = '[dependency-groups]\ntest = ["pytest==9.2.0", "httpx==0.29.0"]\n'
+    container.build(project(tmp_path, extra=extra), "factory-test:x", dockerfile(tmp_path))
+    assert docker.context["requirements.txt"] == (
+        "attrs\nrequests>=2\nhttpx==0.29.0\npytest==9.2.0\n")
+
+
 def test_a_failed_build_is_a_sandbox_error(docker, tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_DOCKER_BUILD_EXIT", "1")
     monkeypatch.setenv("FAKE_DOCKER_STDERR", "step\nERROR: no such package\n")
@@ -499,6 +526,18 @@ def test_the_build_command_shows_the_plan_and_builds_after_a_yes(docker, tmp_pat
     assert [call[0] for call in docker.calls] == ["build"]
 
 
+def test_the_plan_lists_the_test_group_packages_separately(docker, tmp_path):
+    extra = '[dependency-groups]\ntest = ["httpx==0.29.0"]\n'
+    out = io.StringIO()
+    build_image.main([str(project(tmp_path, extra=extra)), "--image", "factory-test:x",
+                      "--dockerfile", str(dockerfile(tmp_path))], stdin=Terminal("no\n"),
+                     stdout=out)
+    lines = out.getvalue().splitlines()
+    assert any(line.startswith("Test group packages") and "httpx==0.29.0" in line
+               for line in lines)
+    assert not any(line.startswith("Packages to install") and "httpx" in line for line in lines)
+
+
 @pytest.mark.parametrize("answer", ["", "no\n", "y\n", "YES please\n"])
 def test_anything_but_yes_builds_nothing(docker, tmp_path, answer):
     code, shown = build_cli(tmp_path, answer)
@@ -519,3 +558,13 @@ def test_a_placeholder_digest_stops_the_build_command_before_the_question(docker
                             stdin=Terminal("yes\n"), stdout=out)
     assert code == 1 and f"{bad}:2" in out.getvalue()
     assert not docker.log.exists()
+
+
+@pytest.mark.parametrize("folder, image", [
+    ("shop", "factory-test:shop"),
+    ("My Shop (v2)", "factory-test:My-Shop--v2-"),
+    (".hidden", "factory-test:hidden"),
+    ("...", "factory-test:project"),
+    ("x" * 300, "factory-test:" + "x" * 100)])
+def test_the_image_of_a_project_is_named_after_its_folder(tmp_path, folder, image):
+    assert container.image_name(tmp_path / folder) == image
