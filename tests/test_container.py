@@ -479,10 +479,10 @@ def labelled(tmp_path, monkeypatch, label=None):
 def test_an_image_with_the_current_label_is_ready(docker, tmp_path, monkeypatch):
     labelled(tmp_path, monkeypatch)
     container.image_ready(project(tmp_path), "factory-test:x", dockerfile(tmp_path))
-    argv = docker.calls[0]
+    argv = docker.calls[1]
     assert argv[:3] == ["image", "inspect", "--format"] and argv[-1] == "factory-test:x"
     assert container.LABEL in argv[3]
-    assert [call[0] for call in docker.calls] == ["image"]  # nothing is built or pulled
+    assert [call[0] for call in docker.calls] == ["version", "image"]  # nothing built or pulled
 
 
 @pytest.mark.parametrize("env", [{"FAKE_DOCKER_INSPECT_EXIT": "1"},  # no such image
@@ -496,6 +496,15 @@ def test_a_missing_or_outdated_image_says_how_to_build_it(docker, tmp_path, monk
     command = container.build_command(folder, "factory-test:x")
     assert command in str(error.value)
     assert "build_image.py" in command and str(folder) in command and "factory-test:x" in command
+
+
+def test_image_ready_with_a_stopped_daemon_says_so_not_that_the_image_is_missing(
+        docker, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_DOCKER_VERSION_EXIT", "1")
+    monkeypatch.setenv("FAKE_DOCKER_INSPECT_EXIT", "1")
+    with pytest.raises(SandboxError, match="daemon") as error:
+        container.image_ready(project(tmp_path), "factory-test:x", dockerfile(tmp_path))
+    assert "missing" not in str(error.value)
 
 
 def test_image_ready_without_docker_is_a_sandbox_error(tmp_path, monkeypatch):

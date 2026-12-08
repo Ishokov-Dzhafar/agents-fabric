@@ -223,6 +223,7 @@ def docker_ready():
 def image_ready(project, image, dockerfile=DOCKERFILE):
     """Return if `image` exists and carries the current label; otherwise SandboxError that says
     which command builds it. Nothing is built or pulled here."""
+    docker_ready()
     label = image_label(project, dockerfile)
     argv = ["docker", "image", "inspect", "--format",
             '{{index .Config.Labels "' + LABEL + '"}}', image]
