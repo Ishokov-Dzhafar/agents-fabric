@@ -3,12 +3,14 @@
 It runs the container command with the host's python, so tests that need real pytest results
 still get them. Production code never does this: it only calls the container.
 """
+import json
 import os
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 from infrastructure import container
 
@@ -29,6 +31,34 @@ def run_container(image, app, tests, out, cmd, timeout):
         except subprocess.TimeoutExpired:
             return container.Result(None, True)
         return container.Result(proc.returncode, False)
+
+
+class MutationRun:
+    """Stands in for run_container where the command is the mutation script: it notes what it
+    got (the files are listed while the folders still exist) and writes a canned /out/mutation.json
+    instead of running mutmut. `raw` is written as it is; `write(out)` may add anything else."""
+
+    def __init__(self, report=None, raw=None, timed_out=False, write=None):
+        self.report, self.raw, self.timed_out, self.write = report, raw, timed_out, write
+        self.calls = []
+
+    def __call__(self, image, app, tests, out, cmd, timeout):
+        def files(folder):
+            return sorted(str(p.relative_to(folder)) for p in Path(folder).rglob("*")
+                          if p.is_file())
+        self.calls.append(SimpleNamespace(
+            image=image, cmd=list(cmd), timeout=timeout, app=files(app), tests=files(tests),
+            scripts={name: (Path(tests) / name).read_text() for name in files(tests)
+                     if name.endswith("mutation_in_container.py")}))
+        if self.timed_out:
+            return container.Result(None, True)
+        if self.write:
+            self.write(Path(out))
+        if self.raw is not None:
+            (Path(out) / "mutation.json").write_bytes(self.raw)
+        elif self.report is not None:
+            (Path(out) / "mutation.json").write_text(json.dumps(self.report))
+        return container.Result(0, False)
 
 
 def image_ready(project, image, dockerfile=None):

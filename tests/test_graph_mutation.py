@@ -38,3 +38,9 @@ def test_gate_fails_below_the_factory_threshold_and_prints_survivors(capsys):
 
 def test_gate_passes_at_exactly_the_threshold():
     assert gate.main(FakePorts(0.8)) == 0
+
+
+def test_gate_runs_the_factorys_own_mutmut_not_the_container(monkeypatch):
+    ports = FakePorts(1.0)
+    monkeypatch.setattr(gate, "FactoryMutation", lambda: ports)
+    assert gate.main() == 0 and ports.asked

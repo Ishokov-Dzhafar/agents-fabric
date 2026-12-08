@@ -5,9 +5,6 @@ import json
 import logging
 import os
 import re
-import shutil
-import subprocess  # nosec B404 # Host adapters execute fixed argv without a shell.
-import tempfile
 import tomllib
 from pathlib import Path
 
@@ -29,6 +26,11 @@ MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
 _spec = importlib.util.spec_from_file_location("make_tests", MAKE_TESTS)
 make_tests = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(make_tests)
+# The entrypoint that runs in the container; its constants are shared, not repeated.
+MUTATION_SCRIPT = REPO_ROOT / "scripts" / "mutation_in_container.py"
+_spec = importlib.util.spec_from_file_location("mutation_in_container", MUTATION_SCRIPT)
+mutation_in_container = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mutation_in_container)
 
 log = logging.getLogger("orchestrator.ports")
 
@@ -85,30 +87,40 @@ def mutmut_glob(path):
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts) + ".*"
 
 
-# `mutmut run` fails with this when the changed sources hold nothing to mutate.
-NO_MUTANTS = "Filtered for specific mutants, but nothing matches"
-
-
 # Mutants whose run crashed or was cut off. Older mutmut versions don't report them.
 CRASHED = ("segfault", "check_was_interrupted_by_user")
-# `mutmut results` statuses that are shown to QA as survivors, with their kind in the log.
-SURVIVOR_KINDS = {"survived": "survived", "no tests": "no_tests", "segfault": "crashed",
-                  "check was interrupted by user": "crashed"}
+SURVIVOR_KINDS = mutation_in_container.SURVIVOR_KINDS
+MAX_SURVIVORS = mutation_in_container.MAX_SURVIVORS  # what the host takes from the report
+MAX_DIFF = mutation_in_container.MAX_DIFF
 LISTED_IN_LOG = 20  # mutants named in one `mutants` event
 
 
 NOTHING_RAN = dict.fromkeys(("ran", "killed", "survived", "no_tests", "crashed"), 0)
 
 
-def mutmut_stats(path):
+def mutmut_stats(found):
     try:
-        found = json.loads(Path(path).read_text())
         return {**{key: int(found[key]) for key in
                    ("killed", "survived", "timeout", "suspicious", "no_tests")},
                 **{key: int(found.get(key, 0)) for key in CRASHED}}
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise RuntimeError(f"could not read mutmut stats ({path}): {exc}. "
-                           "Did `mutmut run` fail?") from exc
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise RuntimeError("mutmut: could not read the stats of the mutation run "
+                           f"({type(exc).__name__}). Did `mutmut run` fail?") from exc
+
+
+def mutmut_found(report):
+    """(stats, survivors, kinds) of the report of mutation_in_container."""
+    stats = mutmut_stats(report["stats"])
+    lost = sum(stats[key] for key in ("survived", "no_tests", *CRASHED))
+    if not lost:
+        return stats, [], []
+    found = [line.strip().rsplit(": ", 1) for line in report["results"].splitlines()
+             if line.strip().endswith(tuple(f": {status}" for status in SURVIVOR_KINDS))]
+    kinds = [(SURVIVOR_KINDS[status], container.first_line(name)) for name, status in found]
+    survivors = [{"name": container.first_line(name),
+                  "diff": report["diffs"].get(name, "")[:MAX_DIFF]}
+                 for name, _ in found[:MAX_SURVIVORS]]
+    return stats, survivors, kinds
 
 
 class LocalPorts:
@@ -176,38 +188,29 @@ class LocalPorts:
         self._last = (key, result)
         return result
 
+    def _mutation_report(self, project, globs):
+        """(report, problem) of mutmut over `globs`, run in the test container."""
+        image = container.image_name(project)
+        container.image_ready(project, image)  # a SandboxError is no mutation result
+        return make_tests.run_mutation_in_container(image, project, globs)
+
     def _run_mutmut(self, project, task):
         sources = [p for p in task["sources"] if p.endswith(".py") and not is_test_path(p)]
         if not sources:
             return 1.0, [], NOTHING_RAN, []  # nothing to mutate
-        python = make_tests.python_for(project)
         configured = mutmut_source_paths(project)
         globs = [mutmut_glob(p) for p in sources
                  if any(Path(p).is_relative_to(root) for root in configured)]
         if not globs:
             return 1.0, [], NOTHING_RAN, []  # changed code is outside mutmut's source_paths
-        if run([python, "-c", "import mutmut"], check=False).returncode != 0:
-            raise RuntimeError(f"mutmut is not installed in the venv of {project}: "
-                               "pip install mutmut there")
-        with tempfile.TemporaryDirectory() as tmp:
-            copy = Path(tmp) / "project"
-            shutil.copytree(project, copy, ignore=lambda d, names: (
-                make_tests.IGNORE(d, names) | ({"mutants"} & set(names))))
-            mutmut = [python, "-m", "mutmut"]
-            try:
-                proc = run([*mutmut, "run", *globs], cwd=copy, check=False,
-                           timeout=make_tests.TIMEOUT)
-                output = proc.stdout + proc.stderr
-                # Surviving mutants exit 0. After a failed run the stats are all zero.
-                if proc.returncode != 0 and NO_MUTANTS not in output:
-                    raise RuntimeError(f"mutmut run failed: {output[-2000:]}")
-                run([*mutmut, "export-cicd-stats"], cwd=copy, check=False,
-                    timeout=make_tests.TIMEOUT)
-                found = mutmut_stats(copy / "mutants" / "mutmut-cicd-stats.json")
-                lost = sum(found[key] for key in ("survived", "no_tests", *CRASHED))
-                survivors, kinds = self._survivors(mutmut, copy) if lost else ([], [])
-            except subprocess.TimeoutExpired as exc:
-                raise RuntimeError(f"mutmut timed out after {exc.timeout}s") from exc
+        found, problem = self._mutation_report(project, globs)
+        if problem:
+            raise RuntimeError(f"mutmut: {problem}")
+        # Surviving mutants exit 0. After a failed run the stats are all zero.
+        if found["run_code"] != 0 and not found["no_mutants"]:
+            raise RuntimeError("mutmut run failed in the container "
+                               f"(exit code {found['run_code']})")
+        found, survivors, kinds = mutmut_found(found)
         # no_tests = no test reaches the mutant: untested code, counted as survived.
         # `total` is ignored: in a scoped run it counts mutants that were not run.
         ran = sum(found.values())  # a crashed mutant isn't killed either
@@ -215,17 +218,6 @@ class LocalPorts:
                   "survived": found["survived"] + found["timeout"] + found["suspicious"],
                   "no_tests": found["no_tests"], "crashed": sum(found[k] for k in CRASHED)}
         return (found["killed"] / ran if ran else 1.0), survivors, counts, kinds
-
-    def _survivors(self, mutmut, copy):
-        out = run([*mutmut, "results", "--all", "true"], cwd=copy, check=False).stdout
-        ends = tuple(f": {status}" for status in SURVIVOR_KINDS)
-        lines = [line.strip() for line in out.splitlines() if line.strip().endswith(ends)]
-        names = [line.split(":")[0].strip() for line in lines]
-        kinds = [(SURVIVOR_KINDS[line.split(":")[1].strip()], name)
-                 for line, name in zip(lines, names)]
-        return [{"name": name,
-                 "diff": run([*mutmut, "show", name], cwd=copy, check=False).stdout}
-                for name in names], kinds
 
     def off_default_branch(self, project):
         """The checked-out branch if it is not the default branch, else None."""

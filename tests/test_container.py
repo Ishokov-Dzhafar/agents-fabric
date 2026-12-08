@@ -103,6 +103,14 @@ def test_run_starts_a_locked_down_container(docker, dirs):
     assert argv[-3:] == ["factory-test:abc", "pytest", "-q"]
 
 
+def test_work_is_a_size_limited_tmpfs_for_the_copy_that_mutmut_writes(docker, dirs):
+    run(dirs)
+    mounts = pairs(docker.run_argv, "--mount")
+    assert f"type=tmpfs,destination=/work,tmpfs-size={container.WORK_BYTES}" in mounts
+    assert 0 < container.WORK_BYTES <= 1024 ** 3
+    assert "--read-only" in docker.run_argv
+
+
 def test_the_result_carries_the_first_stderr_line_cut_and_without_control_characters(
         docker, dirs, monkeypatch):
     monkeypatch.setenv("FAKE_DOCKER_EXIT", "4")

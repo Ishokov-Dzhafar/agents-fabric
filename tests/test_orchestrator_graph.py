@@ -5,7 +5,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 
-from application.graph import build_graph
+from application.graph import SANDBOX_STAGES, build_graph
 from application.ports import SandboxError
 from domain.replies import ReplyError
 from infrastructure.local_ports import AgentResult
@@ -1198,3 +1198,8 @@ def test_a_sandbox_error_in_the_code_check_spends_no_attempt_and_retry_asks_the_
     assert result["__interrupt__"][0].value["gate"] == "code"
     assert count(ports, "developer/code") == 2
     assert graph.get_state(config).values["attempts"] == {"qa_tests": 1, "developer": 1}
+
+
+def test_every_sandbox_stage_is_a_node_of_the_graph():
+    nodes = set(build_graph(FakePorts(), InMemorySaver()).get_graph().nodes)
+    assert {node for node, _ in SANDBOX_STAGES} <= nodes

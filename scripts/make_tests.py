@@ -10,6 +10,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 TIMEOUT = 300
+MUTATION_TIMEOUT = 1800  # the hard cap of one mutation container (e2-plan, В5)
+MUTATION_SCRIPT = REPO_ROOT / "scripts" / "mutation_in_container.py"
 # No project setting is read: `-c /dev/null` ignores any ini file, even a pytest.ini among the
 # tests; --confcutdir keeps conftest.py lookup at /tests. `python -m` puts the working directory,
 # /app, on sys.path.
@@ -39,14 +41,6 @@ def load_runs(project):
 
 def save_runs(project, runs_left):
     state_file(project).write_text(json.dumps({"runs_left": runs_left}))
-
-
-def python_for(project):
-    for venv in (".venv", "venv"):
-        python = Path(project).resolve() / venv / "bin" / "python"
-        if python.exists():
-            return str(python)
-    return sys.executable
 
 
 def copy_files(root, dest, wanted):
@@ -84,6 +78,45 @@ def run_in_container(image, code_root, tests_root, on_detail=None):
             if on_detail and result.detail:
                 on_detail(result.detail)
             return [], result.returncode, f"no usable test report: {exc}"
+
+
+def well_formed(report):
+    """Whether `report` has the shape scripts/mutation_in_container.py writes. The stats inside
+    are checked where they are used."""
+    return (isinstance(report, dict) and type(report.get("run_code")) is int
+            and isinstance(report.get("no_mutants"), bool) and "stats" in report
+            and isinstance(report.get("results"), str) and isinstance(report.get("diffs"), dict)
+            and all(isinstance(name, str) and isinstance(diff, str)
+                    for name, diff in report["diffs"].items()))
+
+
+def run_mutation_in_container(image, project, globs):
+    """(report, problem): scripts/mutation_in_container.py run in the container over the code and
+    the tests of `project`, for the mutmut `globs`. `problem` says why there is no report: a
+    timeout, or a report that is missing or unsafe (the code under test writes /out)."""
+    from domain.path_rules import is_test_path
+    from infrastructure import container
+
+    def own(rel):  # the project's own files: a stale mutants/ folder is not copied
+        return not rel.startswith("mutants/")
+    with tempfile.TemporaryDirectory() as tmp:
+        app, tests, out = (Path(tmp) / name for name in ("app", "tests", "out"))
+        for folder in (app, tests, out):
+            folder.mkdir()
+        copy_files(project, app, lambda rel: own(rel) and not is_test_path(rel))
+        copy_files(project, tests, lambda rel: own(rel) and is_test_path(rel))
+        shutil.copy2(MUTATION_SCRIPT, tests / MUTATION_SCRIPT.name)
+        cmd = ["python", "-I", f"/tests/{MUTATION_SCRIPT.name}", *globs]
+        result = container.run_container(image, app, tests, out, cmd, MUTATION_TIMEOUT)
+        if result.timed_out:
+            return None, f"timed out after {MUTATION_TIMEOUT} s"
+        try:
+            report = container.read_json(out, "mutation.json")
+        except container.ReportError as exc:
+            return None, f"no usable mutation report: {exc}"
+        if not well_formed(report):
+            return None, "no usable mutation report: not a mutation report"
+        return report, None
 
 
 def run_checked(project, code_root, tests_root, on_detail=None):

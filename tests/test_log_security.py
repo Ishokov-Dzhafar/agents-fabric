@@ -12,7 +12,7 @@ from test_make_tests_server import env as env
 from test_make_tests_server import server as server
 from test_orchestrator_graph import FakePorts, asks, reply
 from test_orchestrator_log_events import MutmutPorts, drive
-from test_orchestrator_mutation import FakeMutmut, make_project, stats
+from test_orchestrator_mutation import canned, make_project, stats
 
 from application.agent import AgentError
 from domain.replies import ReplyError
@@ -187,15 +187,10 @@ def test_a_mutant_with_a_secret_in_its_name_diff_and_path_stays_out_of_logs(
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
     secret = "planted-secret-7f3a"
 
-    class SecretMutmut(FakeMutmut):
-        def __call__(self, cmd, cwd=None, check=True, timeout=None):
-            result = super().__call__(cmd, cwd, check, timeout)
-            if cmd[1:3] == ["-m", "mutmut"] and cmd[3] == "show":
-                result.stdout = f"- token = '{secret}'\n+ token = ''\n"
-            return result
-
     results = f"    app/{secret}/x y: survived\n    app.ok__mutmut_1: survived\n"
-    runner = SecretMutmut(stats=stats(killed=1, survived=2), results=results)
+    diff = f"- token = '{secret}'\n+ token = ''\n"
+    runner = canned(stats(killed=1, survived=2), results,
+                    {f"app/{secret}/x y": diff, "app.ok__mutmut_1": diff})
     project = make_project(tmp_path / secret)
     assert drive(capsys, MutmutPorts(monkeypatch, project, runner))["status"] == "escalated"
     for name in ("debug.log", "errors.log"):

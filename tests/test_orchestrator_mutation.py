@@ -1,24 +1,34 @@
+"""LocalPorts.mutation_score and surviving_mutants: mutmut runs only in the test container
+(e2-plan, task 14). container.run_container is replaced by tests/container_fake.MutationRun, which
+writes the report the in-container script would write: nothing here starts mutmut or Docker.
+"""
 import json
 import os
-from types import SimpleNamespace
+import subprocess
 
+import container_fake
 import pytest
 
+from application.ports import SandboxError
+from infrastructure import container
 from infrastructure import local_ports as ports
-from infrastructure.local_ports import LocalPorts
+from infrastructure.local_ports import LocalPorts, make_tests
 
 CONFIG = '[tool.mutmut]\nsource_paths = ["app/"]\npytest_add_cli_args_test_selection = ["tests/"]\n'
 TASK = {"id": "001", "path": "tasks/001-x.md",
         "sources": ["app/api/routes/tasks.py", "tests/test_tasks.py", "README.md"]}
-RESULTS = ("    app.api.routes.tasks.x_get__mutmut_1: survived\n"
-           "    app.api.routes.tasks.x_get__mutmut_2: killed\n"
-           "    app.api.routes.tasks.x_add__mutmut_1: no tests\n")
+RESULTS = ("app.api.routes.tasks.x_get__mutmut_1: survived\n"
+           "app.api.routes.tasks.x_add__mutmut_1: no tests\n")
+DIFFS = {"app.api.routes.tasks.x_get__mutmut_1": "- x = 1\n+ x = 2\n",
+         "app.api.routes.tasks.x_add__mutmut_1": "- y = 1\n+ y = 2\n"}
 
 
 def make_project(tmp_path, pyproject=CONFIG):
     project = tmp_path / "project"
     (project / "app" / "api" / "routes").mkdir(parents=True)
     (project / "app" / "api" / "routes" / "tasks.py").write_text("x = 1\n")
+    (project / "tests").mkdir()
+    (project / "tests" / "test_tasks.py").write_text("def test_x(): pass\n")
     (project / "mutants").mkdir()
     (project / "mutants" / "old.txt").write_text("stale")
     if pyproject is not None:
@@ -26,101 +36,92 @@ def make_project(tmp_path, pyproject=CONFIG):
     return project
 
 
-class FakeMutmut:
-    def __init__(self, stats=None, installed=True, results=RESULTS, stats_text=None,
-                 run_code=0, run_error=""):
-        self.stats, self.installed, self.results = stats, installed, results
-        self.run_code, self.run_error = run_code, run_error
-        self.stats_text = stats_text
-        self.calls = []
-
-    def __call__(self, cmd, cwd=None, check=True, timeout=None):
-        self.calls.append((cmd, cwd, timeout))
-        if cmd[1:3] == ["-c", "import mutmut"]:
-            return SimpleNamespace(returncode=0 if self.installed else 1, stdout="")
-        sub = cmd[3]
-        if sub == "export-cicd-stats":
-            if self.stats_text is not None or self.stats is not None:
-                out = os.path.join(cwd, "mutants")
-                os.makedirs(out, exist_ok=True)
-                with open(os.path.join(out, "mutmut-cicd-stats.json"), "w") as f:
-                    f.write(self.stats_text or json.dumps(self.stats))
-        stdout = {"results": self.results, "show": "- x = 1\n+ x = 2\n"}.get(sub, "")
-        failed = sub == "run"
-        return SimpleNamespace(returncode=self.run_code if failed else 0, stdout=stdout,
-                               stderr=self.run_error if failed else "")
-
-    def mutmut(self, *sub):
-        return [c for c in self.calls if c[0][1:3] == ["-m", "mutmut"] and c[0][3] == sub[0]]
-
-
 def stats(**kw):
     base = dict(killed=0, survived=0, total=0, no_tests=0, skipped=0, suspicious=0, timeout=0)
     return {**base, **kw}
 
 
+def report(**kw):
+    return {"run_code": 0, "no_mutants": False, "stats": stats(), "results": "", "diffs": {}, **kw}
+
+
+def canned(found, results="", diffs=None):
+    """The container of a run whose mutmut found `found` and listed `results`. A survivor without
+    an entry in `diffs` gets a small diff."""
+    names = [line.strip().rsplit(": ", 1)[0] for line in results.splitlines()]
+    shown = {name: "- x = 1\n+ x = 2\n" for name in names} if diffs is None else diffs
+    return container_fake.MutationRun(report(stats=found, results=results, diffs=shown))
+
+
 @pytest.fixture
 def fake(monkeypatch):
-    def install(**kw):
-        runner = FakeMutmut(**kw)
-        monkeypatch.setattr(ports, "run", runner)
-        return runner
+    def install(found=None, raw=None, timed_out=False, write=None, **fields):
+        """The container writes a report with `found` as its stats and `fields` over the rest;
+        `raw` bytes are written instead; `timed_out`: the run is cut."""
+        content = report(**({"stats": found} if found is not None else {}), **fields)
+        run = container_fake.MutationRun(content, raw, timed_out, write)
+        monkeypatch.setattr(container, "run_container", run)
+        return run
     return install
 
 
 def test_score_scoped_total_is_ignored(tmp_path, fake):
-    fake(stats=stats(killed=7, survived=4, no_tests=1, total=200))
+    fake(stats(killed=7, survived=4, no_tests=1, total=200))
     score = LocalPorts().mutation_score(str(make_project(tmp_path)), TASK)
     assert score == pytest.approx(7 / 12)
 
 
 def test_score_counts_timeout_suspicious_and_no_tests_against(tmp_path, fake):
-    fake(stats=stats(killed=6, survived=1, timeout=1, suspicious=1, no_tests=1, skipped=5))
+    fake(stats(killed=6, survived=1, timeout=1, suspicious=1, no_tests=1, skipped=5))
     assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == pytest.approx(0.6)
 
 
 def test_nothing_run_scores_one(tmp_path, fake):
-    fake(stats=stats(total=50))
+    fake(stats(total=50))
     assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == 1.0
 
 
 def test_failed_mutmut_run_raises_instead_of_scoring_one(tmp_path, fake):
-    fake(stats=stats(total=50), run_code=1,
-         run_error="failed to collect stats. runner returned 1")
-    with pytest.raises(RuntimeError, match="failed to collect stats"):
+    fake(stats(total=50), run_code=1)
+    with pytest.raises(RuntimeError, match="mutmut run failed in the container.*exit code 1"):
         LocalPorts().mutation_score(str(make_project(tmp_path)), TASK)
 
 
 def test_no_mutant_in_the_changed_sources_still_scores_one(tmp_path, fake):
-    fake(stats=stats(total=50), run_code=1,
-         run_error="AssertionError: Filtered for specific mutants, but nothing matches")
+    fake(stats(total=50), run_code=1, no_mutants=True)
     assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == 1.0
 
 
-def test_no_changed_source_files_scores_one_without_running_mutmut(tmp_path, fake):
-    runner = fake(stats=stats(killed=1))
+def test_no_changed_source_files_scores_one_without_starting_a_container(tmp_path, fake):
+    run = fake(stats(killed=1))
     task = {**TASK, "sources": ["tests/test_a.py", "README.md", "other/x.py"]}
     assert LocalPorts().mutation_score(str(make_project(tmp_path)), task) == 1.0
-    assert runner.calls == []
+    assert run.calls == []
 
 
-def test_runs_in_a_copy_with_globs_and_timeout(tmp_path, fake):
-    runner = fake(stats=stats(killed=1))
+def test_mutmut_runs_in_the_container_with_the_globs_and_the_30_minute_cap(tmp_path, fake):
+    run = fake(stats(killed=1))
     project = make_project(tmp_path)
     LocalPorts().mutation_score(str(project), TASK)
-    run_cmd, cwd, timeout = runner.mutmut("run")[0]
-    assert run_cmd[-1] == "app.api.routes.tasks.*"
-    assert run_cmd[:3] == [run_cmd[0], "-m", "mutmut"]
-    assert cwd != str(project) and timeout
-    assert not (project / "mutants" / "mutmut-cicd-stats.json").exists()
+    (call,) = run.calls
+    assert call.image == container.image_name(str(project))
+    assert call.cmd == ["python", "-I", "/tests/mutation_in_container.py",
+                        "app.api.routes.tasks.*"]
+    assert call.timeout == 30 * 60
+    assert "pyproject.toml" in call.app and "app/api/routes/tasks.py" in call.app
+    assert not [p for p in call.app if p.startswith("tests/")]
+    assert call.tests == ["mutation_in_container.py", "tests/test_tasks.py"]
+    assert call.scripts["mutation_in_container.py"].startswith('"""Runs mutmut inside')
+    assert not [p for p in call.app + call.tests if p.startswith("mutants/")]
     assert (project / "mutants" / "old.txt").exists()
+    assert not (project / "mutants" / "mutmut-cicd-stats.json").exists()
 
 
 def test_package_init_and_several_files_become_globs(tmp_path, fake):
-    runner = fake(stats=stats(killed=1))
+    run = fake(stats(killed=1))
     task = {**TASK, "sources": ["app/models/__init__.py", "app/db/store.py", "app/b.py"]}
     LocalPorts().mutation_score(str(make_project(tmp_path)), task)
-    assert runner.mutmut("run")[0][0][4:] == ["app.models.*", "app.db.store.*", "app.b.*"]
+    assert run.calls[0].cmd[3:] == ["app.models.*", "app.db.store.*", "app.b.*"]
 
 
 @pytest.mark.parametrize("configured, outside", [
@@ -128,53 +129,158 @@ def test_package_init_and_several_files_become_globs(tmp_path, fake):
     ("app/api/routes/tasks.py", "app/api/routes/tasks.py_extra.py"),
 ])
 def test_source_paths_match_whole_paths(tmp_path, fake, configured, outside):
-    runner = fake(stats=stats(killed=1))
+    run = fake(stats(killed=1))
     project = make_project(tmp_path, CONFIG.replace('"app/"', f'"{configured}"'))
     task = {**TASK, "sources": ["app/api/routes/tasks.py", outside]}
     LocalPorts().mutation_score(str(project), task)
-    assert runner.mutmut("run")[0][0][4:] == ["app.api.routes.tasks.*"]
+    assert run.calls[0].cmd[3:] == ["app.api.routes.tasks.*"]
 
 
 def test_missing_mutmut_config_raises(tmp_path, fake):
-    fake(stats=stats())
+    fake(stats())
     with pytest.raises(RuntimeError, match=r"\[tool.mutmut\]"):
         LocalPorts().mutation_score(str(make_project(tmp_path, "[project]\n")), TASK)
     with pytest.raises(RuntimeError, match=r"\[tool.mutmut\]"):
         LocalPorts().mutation_score(str(make_project(tmp_path / "n", None)), TASK)
 
 
-def test_mutmut_not_installed_raises(tmp_path, fake):
-    fake(installed=False)
-    with pytest.raises(RuntimeError, match="mutmut"):
+@pytest.mark.parametrize("found", [None, "not a dict", {"killed": "x"}, {"killed": 1}])
+def test_unusable_stats_raise_a_clear_error(tmp_path, fake, found):
+    fake(stats=found)
+    with pytest.raises(RuntimeError, match="mutmut: could not read the stats"):
         LocalPorts().mutation_score(str(make_project(tmp_path)), TASK)
 
 
-def test_unparsable_stats_raise_clear_error(tmp_path, fake):
-    fake(stats_text="not json")
-    with pytest.raises(RuntimeError, match="mutmut"):
+def test_a_container_cut_after_the_cap_is_a_failed_mutation_run(tmp_path, fake):
+    fake(timed_out=True)
+    with pytest.raises(RuntimeError, match="mutmut: timed out after 1800 s"):
         LocalPorts().mutation_score(str(make_project(tmp_path)), TASK)
 
 
-def test_missing_stats_file_raises(tmp_path, fake):
-    fake()
-    with pytest.raises(RuntimeError, match="mutmut"):
+def symlink_report(out):
+    (out / "elsewhere.json").write_text("{}")
+    (out / "mutation.json").symlink_to(out / "elsewhere.json")
+
+
+@pytest.mark.parametrize("kwargs, why", [
+    ({}, "cannot open"),  # the script wrote nothing
+    ({"raw": b"not json"}, "not valid JSON"),
+    ({"raw": b"[1]"}, "not a mutation report"),
+    ({"raw": json.dumps({**report(), "run_code": "0"}).encode()}, "not a mutation report"),
+    ({"raw": json.dumps({**report(), "no_mutants": 0}).encode()}, "not a mutation report"),
+    ({"raw": json.dumps({**report(), "results": []}).encode()}, "not a mutation report"),
+    ({"raw": json.dumps({**report(), "diffs": []}).encode()}, "not a mutation report"),
+    ({"raw": json.dumps({**report(), "diffs": {"a": 1}}).encode()}, "not a mutation report"),
+    ({"raw": json.dumps({"run_code": 0, "no_mutants": False, "results": "", "diffs": {}}).encode()},
+     "not a mutation report"),
+    ({"raw": b"x" * (container.MAX_OUT_BYTES + 1)}, "too large"),
+    ({"write": symlink_report, "raw": None}, "cannot open"),
+])
+def test_an_unusable_report_is_a_failed_mutation_run_that_does_not_echo_it(
+        tmp_path, monkeypatch, kwargs, why):
+    run = container_fake.MutationRun(None, **kwargs)
+    monkeypatch.setattr(container, "run_container", run)
+    with pytest.raises(RuntimeError, match=f"mutmut: no usable mutation report: .*{why}") as err:
+        LocalPorts().mutation_score(str(make_project(tmp_path)), TASK)
+    assert "xxxx" not in str(err.value)
+
+
+def test_a_missing_image_is_a_sandbox_error_and_no_container_starts(tmp_path, fake, monkeypatch):
+    run = fake(stats(killed=1))
+
+    def missing(project, image, dockerfile=None):
+        raise SandboxError("the test image is missing")
+
+    monkeypatch.setattr(container, "image_ready", missing)
+    with pytest.raises(SandboxError, match="image is missing"):
+        LocalPorts().mutation_score(str(make_project(tmp_path)), TASK)
+    assert run.calls == []
+
+
+def test_a_docker_failure_during_the_run_is_a_sandbox_error(tmp_path, monkeypatch):
+    def broken(*args):
+        raise SandboxError("docker exited with code 125")
+
+    monkeypatch.setattr(container, "run_container", broken)
+    with pytest.raises(SandboxError, match="125"):
         LocalPorts().mutation_score(str(make_project(tmp_path)), TASK)
 
 
-def test_survivors_from_results_and_show(tmp_path, fake):
-    runner = fake(stats=stats(killed=1, survived=1, no_tests=1))
-    survivors = LocalPorts().surviving_mutants(str(make_project(tmp_path)), TASK)
+def test_the_project_is_never_run_on_the_host(tmp_path, fake, monkeypatch):
+    fake(stats(killed=1))
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("a process was started on the host")
+
+    monkeypatch.setattr(ports, "run", forbidden)
+    monkeypatch.setattr(subprocess, "run", forbidden)
+    monkeypatch.setattr(subprocess, "Popen", forbidden)
+    assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == 1.0
+    assert not hasattr(make_tests, "python_for")
+
+
+def test_survivors_from_the_report_and_the_container_runs_once(tmp_path, fake):
+    run = fake(stats(killed=1, survived=1, no_tests=1), results=RESULTS, diffs=DIFFS)
+    project = str(make_project(tmp_path))
+    survivors = LocalPorts().surviving_mutants(project, TASK)
     assert survivors == [
         {"name": "app.api.routes.tasks.x_get__mutmut_1", "diff": "- x = 1\n+ x = 2\n"},
-        {"name": "app.api.routes.tasks.x_add__mutmut_1", "diff": "- x = 1\n+ x = 2\n"},
+        {"name": "app.api.routes.tasks.x_add__mutmut_1", "diff": "- y = 1\n+ y = 2\n"},
     ]
-    assert runner.mutmut("results")[0][0][4:] == ["--all", "true"]
-    assert len(runner.mutmut("run")) == 1
+    assert len(run.calls) == 1
+
+
+def test_segfault_and_interrupted_count_against_the_score(tmp_path, fake):
+    fake(stats(killed=6, survived=1, segfault=2, check_was_interrupted_by_user=1))
+    assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == pytest.approx(0.6)
+
+
+@pytest.mark.parametrize("status", ["segfault", "check_was_interrupted_by_user"])
+def test_a_run_that_only_crashes_scores_zero(tmp_path, fake, status):
+    fake(stats(**{status: 5}))
+    assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == 0.0
+
+
+@pytest.mark.parametrize("status,line", [("segfault", "segfault"), (
+    "check_was_interrupted_by_user", "check was interrupted by user")])
+def test_crashed_mutants_are_listed_as_survivors(tmp_path, fake, status, line):
+    fake(stats(killed=1, **{status: 1}),
+         results=f"app.api.routes.tasks.x_get__mutmut_1: {line}\n",
+         diffs={"app.api.routes.tasks.x_get__mutmut_1": "d"})
+    survivors = LocalPorts().surviving_mutants(str(make_project(tmp_path)), TASK)
+    assert [s["name"] for s in survivors] == ["app.api.routes.tasks.x_get__mutmut_1"]
+
+
+def test_a_survivor_without_a_diff_has_an_empty_one_and_lines_that_are_not_survivors_are_ignored(
+        tmp_path, fake):
+    fake(stats(killed=1, survived=1),
+         results="a.b: killed\nnot a result line\na.c: survived\n", diffs={})
+    survivors = LocalPorts().surviving_mutants(str(make_project(tmp_path)), TASK)
+    assert survivors == [{"name": "a.c", "diff": ""}]
+
+
+def test_what_the_container_reports_is_cut_before_it_reaches_qa(tmp_path, fake):
+    long_name = "n" * 1000
+    fake(stats(killed=1, survived=1), results=f"{long_name}: survived\n",
+         diffs={long_name: "d" * 100000})
+    (survivor,) = LocalPorts().surviving_mutants(str(make_project(tmp_path)), TASK)
+    assert len(survivor["name"]) == container.MAX_TEXT and len(survivor["diff"]) == 4000
+
+
+def test_only_the_first_survivors_of_the_report_reach_qa(tmp_path, fake, monkeypatch):
+    monkeypatch.setattr(ports, "MAX_SURVIVORS", 2)
+    names = [f"a.m_{n}" for n in range(5)]
+    fake(stats(killed=1, survived=5), results="".join(f"{n}: survived\n" for n in names),
+         diffs={n: "d" for n in names})
+    survivors = LocalPorts().surviving_mutants(str(make_project(tmp_path)), TASK)
+    assert [s["name"] for s in survivors] == names[:2]
 
 
 @pytest.mark.skipif(not os.environ.get("FACTORY_MUTMUT_PROJECT"),
-                    reason="set FACTORY_MUTMUT_PROJECT to a project with mutmut installed")
-def test_real_mutmut_on_a_project():
+                    reason="set FACTORY_MUTMUT_PROJECT to a project whose test image is built; "
+                           "the real Docker is used")
+def test_real_mutmut_in_the_container_on_a_project(monkeypatch):
+    monkeypatch.undo()  # the real run_container and image_ready, not the stand-ins
     project = os.environ["FACTORY_MUTMUT_PROJECT"]
     task = {"id": "001", "path": "t.md",
             "sources": os.environ.get("FACTORY_MUTMUT_SOURCES", "app/api/routes/tasks.py").split()}
@@ -182,24 +288,3 @@ def test_real_mutmut_on_a_project():
     print(f"mutation score: {score}")
     assert 0.0 <= score <= 1.0
     assert isinstance(LocalPorts().surviving_mutants(project, task), list)
-
-
-def test_segfault_and_interrupted_count_against_the_score(tmp_path, fake):
-    fake(stats=stats(killed=6, survived=1, segfault=2, check_was_interrupted_by_user=1))
-    assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == pytest.approx(0.6)
-
-
-@pytest.mark.parametrize("status", ["segfault", "check_was_interrupted_by_user"])
-def test_a_run_that_only_crashes_scores_zero(tmp_path, fake, status):
-    fake(stats=stats(**{status: 5}))
-    assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == 0.0
-
-
-@pytest.mark.parametrize("status,line", [("segfault", "segfault"), (
-    "check_was_interrupted_by_user", "check was interrupted by user")])
-def test_crashed_mutants_are_listed_as_survivors(tmp_path, fake, status, line):
-    fake(stats=stats(killed=1, **{status: 1}),
-         results=f"    app.api.routes.tasks.x_get__mutmut_1: {line}\n"
-                 "    app.api.routes.tasks.x_get__mutmut_2: killed\n")
-    survivors = LocalPorts().surviving_mutants(str(make_project(tmp_path)), TASK)
-    assert [s["name"] for s in survivors] == ["app.api.routes.tasks.x_get__mutmut_1"]

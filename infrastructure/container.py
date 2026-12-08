@@ -22,6 +22,7 @@ from infrastructure import process
 PIDS_LIMIT = 256
 INFRASTRUCTURE_EXIT_CODES = (125, 126, 127)  # docker run failed, or could not start the command
 MAX_OUT_BYTES = 5 * 1024 * 1024
+WORK_BYTES = 1024 ** 3  # the writable copy of the project that mutmut works in
 MAX_CASES = 1000
 MAX_TEXT = 300
 USER = "65534:65534"  # nobody: never root inside the container
@@ -63,6 +64,7 @@ def run_container(image, app, tests, out, cmd, timeout):
             "--security-opt", "no-new-privileges", "--user", USER, "--read-only",
             # The same as `--tmpfs /tmp`; Bandit B108 takes that literal for a host temp file.
             "--mount", "type=tmpfs,destination=/tmp",
+            "--mount", f"type=tmpfs,destination=/work,tmpfs-size={WORK_BYTES}",
             *mount(app, "/app", True), *mount(tests, "/tests", True), *mount(out, "/out", False),
             image, *cmd]
     try:

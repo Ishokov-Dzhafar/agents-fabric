@@ -4,10 +4,10 @@ import re
 
 import pytest
 from test_orchestrator_graph import FakePorts, reply
-from test_orchestrator_mutation import FakeMutmut, make_project, stats
+from test_orchestrator_mutation import canned, make_project, stats
 from test_orchestrator_replay import ESCALATIONS
 
-from infrastructure import local_ports
+from infrastructure import container
 from infrastructure.local_ports import LocalPorts
 from orchestrator.__main__ import main
 
@@ -131,10 +131,10 @@ def test_an_exhausted_mutation_check_logs_the_score_of_the_report_qa_had(capsys,
 
 
 class MutmutPorts(FakePorts):
-    """Fake git and agents, but the real mutation score and survivors, from a fake mutmut."""
+    """Fake git and agents, but the real mutation score and survivors, from a fake container."""
 
     def __init__(self, monkeypatch, project, runner):
-        monkeypatch.setattr(local_ports, "run", runner)
+        monkeypatch.setattr(container, "run_container", runner)
         super().__init__(changed=[TESTS, ["app/api/routes/tasks.py"]])
         self.project, self.real = str(project), LocalPorts()
 
@@ -149,7 +149,7 @@ def test_the_last_lines_after_an_escalation_name_the_stage_the_cause_and_the_num
         capsys, logs_dir, tmp_path, monkeypatch):
     results = "".join(f"    app.m_{i}__mutmut_1: {status}\n" for i, status in enumerate(
         ["survived"] * 3 + ["no tests"] + ["killed"] * 9))
-    runner = FakeMutmut(stats=stats(killed=9, survived=3, no_tests=1), results=results)
+    runner = canned(stats(killed=9, survived=3, no_tests=1), results)
     ports = MutmutPorts(monkeypatch, make_project(tmp_path), runner)
     assert drive(capsys, ports)["status"] == "escalated"
     last = lines(logs_dir)[-30:]

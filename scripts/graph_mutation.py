@@ -6,13 +6,13 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from application.graph import MUTATION_MIN  # noqa: E402
-from infrastructure.local_ports import LocalPorts  # noqa: E402
+from scripts.factory_mutation import FactoryMutation  # noqa: E402
 
 TASK = {"id": "graph", "sources": ["application/graph.py"]}
 
 
 def main(ports=None):
-    ports = ports or LocalPorts()
+    ports = ports or FactoryMutation()
     score = ports.mutation_score(str(ROOT), TASK)  # mutmut runs once, in a temp copy
     for mutant in ports.surviving_mutants(str(ROOT), TASK):
         print(f"--- {mutant['name']}\n{mutant['diff']}")

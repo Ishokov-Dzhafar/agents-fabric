@@ -35,7 +35,9 @@
 | --- | --- | --- |
 | [scripts/import_contracts.py](../scripts/import_contracts.py) | `StdlibOnlyContract`, `ClosedPackagesContract` | Own import-linter contracts: `domain` imports only the standard library and itself; the repository holds no top-level package or Python folder besides the layers and entry points. |
 | [scripts/context.py](../scripts/context.py) | `main` | Refreshes production context and verifies current source signatures and context structure/links using the installed skill. |
-| [scripts/make_tests.py](../scripts/make_tests.py) | `developer_run`, `run_pytest`, `summarize`, `python_for`, `main` | Prototype test runner, project interpreter selection, temporary copies, concise JUnit reports parsed through `defusedxml`, and budget files. |
+| [scripts/make_tests.py](../scripts/make_tests.py) | `developer_run`, `run_in_container`, `run_mutation_in_container`, `summarize`, `main` | Test runner that runs pytest and mutmut only in the test container, temporary copies, concise JUnit reports parsed through `defusedxml`, and budget files. |
+| [scripts/mutation_in_container.py](../scripts/mutation_in_container.py) | `main` | Entrypoint inside the test image: copies code and tests to the `/work` tmpfs, runs mutmut and writes `/out/mutation.json`. |
+| [scripts/factory_mutation.py](../scripts/factory_mutation.py) | `FactoryMutation` | Ports of the factory's own mutation gates: the same script on a temporary copy of the factory, without a container. |
 | [scripts/graph_mutation.py](../scripts/graph_mutation.py) | `main` | Runs the factory mutation gate for `application/graph.py`. |
 | [scripts/llm_mutation.py](../scripts/llm_mutation.py) | `main` | Runs the factory mutation gate for LLM and application modules and the shared process runner. |
 | [scripts/step0_selftest.py](../scripts/step0_selftest.py) | `build_sandbox`, `check_tools`, `check_tests_hidden`, `main` | Real-agent security checks for permissions, hidden tests, tool limits and context. |
@@ -68,7 +70,7 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | [tests/test_llm_properties.py](../tests/test_llm_properties.py) | Hypothesis properties for JSON responses, prompt assembly, diff fences and launch arguments. |
 | [tests/test_llm_mutation.py](../tests/test_llm_mutation.py) | LLM mutation gate scope, threshold and survivor reporting. |
 | [tests/test_log_security.py](../tests/test_log_security.py) | Confidential payload exclusion across CLI, agents, subprocesses, MCP and exception paths, plus protected log destinations. |
-| [tests/test_make_tests.py](../tests/test_make_tests.py) | Runner budgets, reports, interpreter selection, timeouts and original-project preservation. |
+| [tests/test_make_tests.py](../tests/test_make_tests.py) | Runner budgets, reports, timeouts and original-project preservation. |
 | [tests/test_make_tests_server.py](../tests/test_make_tests_server.py) | MCP protocol, hidden tests, Developer edits and run limits. |
 | [tests/test_orchestrator_cli.py](../tests/test_orchestrator_cli.py) | Start/resume/status command shapes, gate refusal behavior and SQLite connection cleanup. |
 | [tests/test_orchestrator_cli_properties.py](../tests/test_orchestrator_cli_properties.py) | Hypothesis properties: malformed command lines print usage with no side effects. |

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from langgraph.types import Command
 
-from application.graph import replay_command
+from application.graph import SANDBOX_STAGES, replay_command
 from application.ports import SandboxError
 from domain.guards import GuardError, check_ref
 from infrastructure import bootstrap, logs
@@ -137,7 +137,11 @@ def execute(args, thread, graph, ports):
                 logs.event(log, "refused", level=logging.WARNING)
                 print(problem, file=sys.stderr)
                 return 2
-            if sandbox_missing(ports, graph.get_state(config).values["project"]):
+            state = graph.get_state(config)
+            node = state.values.get("resume_at") if args[0] == "retry" else None
+            reply = args[2] if args[0] == "resume" else None
+            if ((node or state.next[0]), reply) in SANDBOX_STAGES and sandbox_missing(
+                    ports, state.values["project"]):
                 return 2
             if args[0] == "resume":
                 logs.event(log, "reply", reply=args[2])

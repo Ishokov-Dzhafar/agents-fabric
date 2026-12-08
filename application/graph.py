@@ -66,6 +66,17 @@ CONTINUE = {
 }
 
 
+# (node, reply word) pairs after which a continued thread runs the target project's tests or
+# mutation in the container. The word is None for a node that `retry` runs again: a node that
+# fails, or where an escalated thread continues. A gate's word is the reply that leaves it.
+SANDBOX_STAGES = frozenset({
+    *((node, None) for node in ("next_task", "qa_tests", "developer", "mutation", "qa_mutation",
+                                "commit_tests", "commit_code", "commit_mutation_tests")),
+    *((gate, reply) for gate in ("gate_tests", "gate_code", "gate_mutation_tests", "wait_merge")
+      for reply in ("accept", "rework")),
+    ("gate_tasks", "accept"), ("gate_push", "rework")})
+
+
 # The attempt counter of the stages that have one, by role and stage.
 ATTEMPT_OF = {("qa", "tests"): "qa_tests", ("qa", "mutation"): "qa_mutation",
               ("developer", "code"): "developer"}

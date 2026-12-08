@@ -460,6 +460,7 @@ def test_resume_without_the_sandbox_changes_nothing_and_calls_no_agent(
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
     ports = FakePorts()
     thread = call(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
+    call(capsys, "resume", thread, "accept", ports=ports)  # the next accept runs QA and tests
     waiting = call(capsys, "status", thread, ports=ports)
     calls = list(ports.calls)
 
@@ -472,29 +473,63 @@ def test_resume_without_the_sandbox_changes_nothing_and_calls_no_agent(
     assert ports.calls == calls
     del ports.check_sandbox  # Docker is back
     assert call(capsys, "status", thread, ports=ports) == waiting
+    assert call(capsys, "resume", thread, "accept", ports=ports)["interrupt"]["gate"] == "tests"
+
+
+def test_resume_at_a_gate_that_reaches_no_container_does_not_check_the_sandbox(
+        tmp_path, monkeypatch, capsys):
+    ports = FakePorts()
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    ports.sandbox_checks.clear()  # `start` checked once
     assert call(capsys, "resume", thread, "accept", ports=ports)["interrupt"]["gate"] == "tasks"
+    assert ports.sandbox_checks == []
+
+
+def to_gate(capsys, monkeypatch, tmp_path, ports, gate):
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    for _ in range(50):
+        if call(capsys, "status", thread, ports=ports)["interrupt"]["gate"] == gate:
+            return thread
+        call(capsys, "resume", thread, "accept", ports=ports)
+    raise AssertionError(f"never reached the {gate} gate")
+
+
+def test_accept_at_the_push_gate_needs_no_container_but_rework_does(
+        tmp_path, monkeypatch, capsys):
+    ports = FakePorts()
+    thread = to_gate(capsys, monkeypatch, tmp_path, ports, "push")
+    ports.sandbox_checks.clear()
+    ports.check_sandbox = lambda project: (_ for _ in ()).throw(SandboxError("no docker"))
+    assert main(["resume", thread, "rework", "x"], ports=ports) == 2
+    del ports.check_sandbox
+    assert call(capsys, "resume", thread, "accept", ports=ports)["interrupt"]["gate"] == "merge"
+    assert ports.sandbox_checks == []
 
 
 def test_retry_without_the_sandbox_calls_no_agent_and_works_once_it_is_back(
         tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
     ports = FakePorts()
+    thread = call(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
+    call(capsys, "resume", thread, "accept", ports=ports)
+    run_agent = ports.run_agent
 
-    def boom(*args):
-        raise RuntimeError("boom")
+    def boom(role, *args):
+        if role == "qa":
+            raise RuntimeError("boom")
+        return run_agent(role, *args)
 
     ports.run_agent = boom
-    with pytest.raises(RuntimeError):
-        main(["start", "/p", "short", "make it"], ports=ports)
-    thread = capsys.readouterr().err.split()[1]
+    with pytest.raises(RuntimeError):  # the accept of the tasks starts QA, which fails
+        main(["resume", thread, "accept"], ports=ports)
     del ports.run_agent
     ports.check_sandbox = lambda project: (_ for _ in ()).throw(SandboxError("no docker"))
     calls = list(ports.calls)
     assert main(["retry", thread], ports=ports) == 2
-    assert capsys.readouterr() == ("", "no docker\n")
+    assert capsys.readouterr().err.endswith("no docker\n")
     assert ports.calls == calls
     del ports.check_sandbox
-    assert call(capsys, "retry", thread, ports=ports)["interrupt"]["gate"] == "spec"
+    assert call(capsys, "retry", thread, ports=ports)["interrupt"]["gate"] == "tests"
 
 
 def test_a_sandbox_error_during_a_stage_is_repeated_by_retry(tmp_path, monkeypatch, capsys):
