@@ -48,7 +48,7 @@ The Developer's MCP server runs as `python -P -m orchestrator.make_tests_server`
 
 ## Prototype implementation
 
-Until the LangGraph orchestrator exists, the [/factory skill](../.claude/skills/factory/SKILL.md) makes a Claude Code session the orchestrator. Roles run as subagents from `.claude/agents/factory-*.md`, which point at `agents/*.md`.
+The [/factory skill](../.claude/skills/factory/SKILL.md) is deprecated: it only prints that and names `python -m orchestrator` as the replacement. Roles run as subagents from `.claude/agents/factory-*.md`, which point at `agents/*.md`.
 
 - `scripts/make_tests.py` is the Developer's only way to run code. It runs pytest in a temp copy and returns a short report with no test source.
 - `.claude/hooks/developer_guard.py` keeps the Developer away from tests, test config and repo settings, and denies a call (exit 2) when it cannot check it. Its path rules are in `domain/path_rules.py`; `infrastructure/workspace.py` applies them to the Developer's copy.

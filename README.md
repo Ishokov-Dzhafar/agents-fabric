@@ -16,7 +16,7 @@
 - Документы: спецификация (`docs/dark-factory-design.md`), правила (`docs/factory-rules.md`), схема потока (`docs/factory-workflow.md`).
 - Промпты ролей PO, QA, Разработчик, Ревьюер (`agents/*.md`) и общие правила `agents/global.md`.
 - Формат задач: `tasks/NNN-slug.md` по шаблону `tasks/template.md` (тип Story/Bug, «Blocked by»).
-- Прототип `/factory`: сессия Claude Code в роли оркестратора, `scripts/make_tests.py`, hook `developer_guard.py`.
+- Прототип `/factory` (устарел, замена: `python -m orchestrator`): сессия Claude Code в роли оркестратора, `scripts/make_tests.py`, hook `developer_guard.py`.
 - Оркестратор на LangGraph (`orchestrator/`): весь поток от PO до PR и приёмки, гейты через `interrupt` с сохранением в SQLite, счётчики попыток, проверка изменённых файлов до гейта, коммит только проверенных путей, гейт «можно пушить?», ветка задачи от свежей default-ветки, CLI `python -m orchestrator`.
 - Изоляция разработчика в коде: копия проекта без `.git` и тестов, возврат только разрешённых правок, запреты в `config/*settings.json` на каждый запуск.
 - Сервер `make_tests` (MCP, `orchestrator/make_tests_server.py`) и запуск агента с отдельным `mcp.json` и настройками на каждый запуск; повторяемый автотест `scripts/step0_selftest.py` (`make selftest`, тратит токены подписки).

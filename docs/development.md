@@ -49,7 +49,7 @@ make evals CASE=reviewer-planted-bug    # one case
 
 ## Prototype usage
 
-Known projects are listed in [projects-path.md](../.claude/skills/factory/projects-path.md).
+Known projects are listed in [projects-path.md](../.claude/skills/factory/projects-path.md). The `/factory` skill is deprecated; use `python -m orchestrator`.
 
 ```text
 python -m orchestrator start <project> <feature-slug> "<request>"
