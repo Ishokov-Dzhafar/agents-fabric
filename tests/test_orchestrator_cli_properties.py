@@ -74,8 +74,10 @@ def blanked(draw):
 def truncated(draw):
     """A well-formed command cut short of its required arguments."""
     argv = draw(well_formed)
-    needed = 3 if argv[0] == "resume" and argv[2] != "answer" else len(argv)
-    return argv[:draw(st.integers(0, needed - 1))]
+    cuts = range(len(argv))
+    if argv[0] == "resume":  # `resume <thread>` alone is the paused-run form, not malformed
+        cuts = [n for n in range(3 if argv[2] != "answer" else 4) if n != 2]
+    return argv[:draw(st.sampled_from(cuts))]
 
 
 malformed = st.one_of(

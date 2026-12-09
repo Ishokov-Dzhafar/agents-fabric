@@ -10,20 +10,21 @@ from pathlib import Path
 
 from langgraph.types import Command
 
-from application.agent import AgentError, RunProfile
+from application.agent import AgentError, ErrorCategory, RunProfile
 from application.graph import SANDBOX_STAGES, WAITING_PROVIDER, replay_command
 from application.ports import SandboxError
 from domain.guards import GuardError, check_ref
 from infrastructure import bootstrap, logs
 from infrastructure.bootstrap import open_graph
 from infrastructure.llm import config as llm_config
+from infrastructure.llm.errors import PHRASES
 
 USAGE = """usage:
   python -m orchestrator start [--provider <name>] [--client <name>]
       <project> <feature-slug> "<request>"
   python -m orchestrator resume <thread> accept|rework [comment]
   python -m orchestrator resume <thread> answer "<text>"
-  python -m orchestrator retry [--provider <name> [--client <name>]] <thread>
+  python -m orchestrator resume|retry [--provider <name> [--client <name>]] <thread>
   python -m orchestrator status <thread>"""
 
 
@@ -42,7 +43,7 @@ def matches_usage(args):
             required = [thread]
         case ["resume", thread, "answer", text]:
             required = [thread, text]
-        case ["retry" | "status", thread]:
+        case ["resume" | "retry" | "status", thread]:
             required = [thread]
         case _:
             return False
@@ -55,7 +56,7 @@ def refusal(command, thread, snapshot, reply):
         return None  # escalated or paused: continue at the stage that failed
     if command == "resume" and snapshot.values.get("status") == WAITING_PROVIDER:
         return (f"thread {thread}: waiting for a provider choice, not for a reply. See status, "
-                f"then run: python -m orchestrator retry [--provider <name>] {thread}")
+                f"then run: python -m orchestrator resume [--provider <name>] {thread}")
     if not snapshot.next:
         return f"thread {thread}: nothing to {command} (unknown or finished thread)"
     if command == "resume" and not snapshot.interrupts:
@@ -100,10 +101,10 @@ def follow(graph, step, config):
 
 
 def split_options(args):
-    """The options of `start` and `retry`, only directly after that word (so no text of the
-    request can be one), and the rest of the arguments. None for options when one lacks its
+    """The options of `start`, `resume` and `retry`, only directly after that word (so no text of
+    the request can be one), and the rest of the arguments. None for options when one lacks its
     value or repeats."""
-    if args[:1] not in (["start"], ["retry"]):
+    if args[:1] not in (["start"], ["resume"], ["retry"]):
         return args, {}
     options, i = {}, 1
     while args[i:i + 1] in (["--provider"], ["--client"]):
@@ -117,7 +118,8 @@ def split_options(args):
 def main(argv=None, ports=None):
     args, options = split_options(sys.argv[1:] if argv is None else argv)
     if (options is None or not matches_usage(args)
-            or args[0] == "retry" and options and "provider" not in options):
+            or args[0] in ("resume", "retry") and options and "provider" not in options
+            or args[0] == "resume" and options and len(args) != 2):
         print(USAGE, file=sys.stderr)
         return 2
     if args[0] == "start":
@@ -132,6 +134,8 @@ def main(argv=None, ports=None):
     except AgentError as exc:  # before any file is made or agent is started
         print(exc, file=sys.stderr)
         return 2
+    if args[0] == "resume" and len(args) == 2:  # a paused run: the same as `retry`
+        args = ["retry", thread]
     with logs.to_files(thread), open_graph(ports) as graph:
         return execute(args, thread, graph, ports, profile)
 
@@ -178,6 +182,8 @@ def switch_profile(thread, options):
     if values.get("status") != WAITING_PROVIDER:
         raise AgentError(f"thread {thread}: not waiting for a provider choice. Nothing changed.")
     policy = llm_config.load_policy(values["project"])
+    if not options:  # wait: the same call on the saved profile
+        return saved_profile(thread)
     profile = llm_config.resolve_profile(policy, **options)
     if profile.provider == profile_of(values).provider:
         raise AgentError(f"thread {thread} already runs on provider {profile.provider!r}; "
@@ -196,7 +202,7 @@ def choose_ports(args, options, ports):
         profile = llm_config.resolve_profile(
             policy, **options, caller=os.environ.get("FACTORY_CALLER"))
         llm_config.check_run(policy, profile)
-    elif args[0] == "retry" and options:
+    elif args[0] == "retry" and options or args[0] == "resume" and len(args) == 2:
         profile = switch_profile(args[1], options)
     elif args[0] in ("resume", "retry"):
         profile = saved_profile(args[1])
@@ -275,7 +281,8 @@ def execute(args, thread, graph, ports, profile):
     out = {"thread": thread, "status": status, "reason": snapshot.values.get("reason"),
            "interrupt": pending[0] if pending else None}
     if status == WAITING_PROVIDER:
-        out |= {"alternatives": alternatives(snapshot.values), "qualified": False}
+        out |= {"alternatives": alternatives(snapshot.values), "qualified": False,
+                "message": PHRASES[ErrorCategory(snapshot.values["pause_category"])]}
     print(json.dumps(out, indent=2))
     return 0
 

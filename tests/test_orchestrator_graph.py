@@ -1255,6 +1255,7 @@ def test_a_limit_or_an_unavailable_provider_pauses_the_run_at_the_stage(key, nod
 
     assert state["status"] == "waiting_provider"
     assert state["reason"] == f"provider {category.value}"
+    assert state["pause_category"] == category.value
     assert state["resume_at"] == node
     assert graph.get_state(CONFIG).next == ()
     assert graph.get_state(CONFIG).interrupts == ()

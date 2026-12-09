@@ -424,7 +424,7 @@ def build_graph(ports, checkpointer):
                     raise
                 return Command(goto=END, update={
                     "status": WAITING_PROVIDER, "reason": f"provider {exc.category}",
-                    "resume_at": name})
+                    "pause_category": exc.category.value, "resume_at": name})
         return paused
 
     def add(name, node):

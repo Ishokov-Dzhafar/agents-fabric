@@ -28,5 +28,6 @@ class State(TypedDict, total=False):
     usage: dict[str, int]
     status: str
     reason: str
+    pause_category: str  # the ErrorCategory of a provider pause, never client text
     resume_at: str | None
     profile: dict  # RunProfile.to_dict(): chosen at start, never changed by the graph
