@@ -233,3 +233,37 @@ def test_failed_claude_call_keeps_its_output_out_of_logs_and_messages(
         assert "AgentError" in (logs_dir / "errors.log").read_text()
     for text in texts:
         assert "sk-ant-opaque-token" not in text and "private customer" not in text
+
+
+def test_usage_fields_of_a_log_event_take_numbers_only_and_nothing_else_from_the_client(
+        logs_dir):
+    from infrastructure import logs
+
+    secret = "sk-ant-opaque-token-in-usage"
+    with logs.to_files():
+        logs.event(logging.getLogger("orchestrator.ports"), "agent_done", role="po", stage="spec",
+                   input_tokens=123, output_tokens=secret, model=secret, provider=secret,
+                   service_tier=secret, cache_read_input_tokens=secret)
+        logs.event(logging.getLogger("orchestrator.ports"), "agent_done", role="po", stage="spec",
+                   input_tokens=None, output_tokens=[secret], model=secret)
+    text = (logs_dir / "debug.log").read_text()
+    assert "agent_done role=po stage=spec input_tokens=123" in text
+    assert secret not in text
+    assert text.count("input_tokens") == 1 and "output_tokens" not in text
+
+
+def test_a_usage_block_with_free_text_from_the_client_stays_out_of_the_logs(
+        tmp_path, monkeypatch, logs_dir):
+    from infrastructure import logs
+    from infrastructure.llm import claude
+
+    secret = "private-customer-text-in-usage"
+    raw = json.dumps({"subtype": "success", "result": json.dumps(reply("po", "spec")),
+                      "usage": {"input_tokens": 3, "output_tokens": 4, "service_tier": secret,
+                                "cache_read_input_tokens": 5, "model": secret}})
+    monkeypatch.setattr(claude, "run", lambda cmd, **kwargs: type("Done", (), {"stdout": raw})())
+    with logs.to_files():
+        claude.ClaudeAgent().run_agent("po", "spec", {"project": str(tmp_path)})
+    text = (logs_dir / "debug.log").read_text()
+    assert "input_tokens=8 output_tokens=4" in text
+    assert secret not in text

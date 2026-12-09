@@ -18,6 +18,7 @@ def test_llm_types_keep_existing_ports_imports():
 
 
 def test_claude_agent_runs_a_role_without_local_ports(tmp_path, monkeypatch):
+    from application.agent import Usage
     from infrastructure.llm import AgentResult, claude
 
     seen = {}
@@ -30,7 +31,7 @@ def test_claude_agent_runs_a_role_without_local_ports(tmp_path, monkeypatch):
 
     monkeypatch.setattr(claude, "run", run)
     result = claude.ClaudeAgent().run_agent("po", "spec", {"project": str(tmp_path)})
-    assert result == AgentResult(output={"summary": "done"}, tokens=7)
+    assert result == AgentResult(output={"summary": "done"}, tokens=7, usage=Usage(3, 4))
     assert seen["command"][:2] == ["claude", "-p"]
     assert seen["cwd"] == tmp_path
     assert seen["timeout"] == claude.AGENT_TIMEOUT
@@ -151,3 +152,49 @@ def test_developer_run_isolates_tests_and_only_copies_back_usable_results(
         assert (tmp_path / "app.py").read_text() == "old\n"
     assert (tmp_path / "tests/test_app.py").read_text() == "hidden tests\n"
     assert not (tmp_path / "tests/test_injected.py").exists()
+
+
+# Claude's usage: input_tokens counts only the input that was neither read from nor written to the
+# cache, so the cache counters are added to it (once each); output_tokens is the output. A counter
+# the reply does not carry (absent, null or not a whole number) is unknown (None), never 0.
+def claude_usage(monkeypatch, tmp_path, usage):
+    from infrastructure.llm import claude
+
+    reply = {"subtype": "success", "result": '{"summary": "done"}'}
+    if usage is not None:
+        reply["usage"] = usage
+    monkeypatch.setattr(claude, "run", lambda cmd, **kwargs: SimpleNamespace(
+        stdout=json.dumps(reply)))
+    return claude.ClaudeAgent().run_agent("po", "spec", {"project": str(tmp_path)}).usage
+
+
+@pytest.mark.parametrize("reported, expected", [
+    ({"input_tokens": 3, "output_tokens": 4}, (3, 4)),
+    ({"input_tokens": 3, "output_tokens": 4, "cache_read_input_tokens": 100}, (103, 4)),
+    ({"input_tokens": 3, "output_tokens": 4, "cache_creation_input_tokens": 20}, (23, 4)),
+    ({"input_tokens": 3, "output_tokens": 4, "cache_read_input_tokens": 100,
+      "cache_creation_input_tokens": 20}, (123, 4)),
+    ({"input_tokens": 0, "output_tokens": 0, "cache_read_input_tokens": 0}, (0, 0)),
+])
+def test_claude_input_is_the_new_input_plus_each_cache_counter_once(
+        monkeypatch, tmp_path, reported, expected):
+    from application.agent import Usage
+
+    assert claude_usage(monkeypatch, tmp_path, reported) == Usage(*expected)
+
+
+@pytest.mark.parametrize("reported, expected", [
+    (None, (None, None)),
+    ({}, (None, None)),
+    ({"input_tokens": 3}, (3, None)),
+    ({"output_tokens": 4}, (None, 4)),
+    ({"input_tokens": None, "output_tokens": 4}, (None, 4)),
+    ({"input_tokens": "3", "output_tokens": 4}, (None, 4)),
+    ({"input_tokens": True, "output_tokens": 4}, (None, 4)),
+    ({"output_tokens": 4, "cache_read_input_tokens": 100}, (None, 4)),
+])
+def test_a_claude_counter_that_is_missing_or_not_a_number_is_unknown_not_zero(
+        monkeypatch, tmp_path, reported, expected):
+    from application.agent import Usage
+
+    assert claude_usage(monkeypatch, tmp_path, reported) == Usage(*expected)

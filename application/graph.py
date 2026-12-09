@@ -129,6 +129,21 @@ def attempt(state, stage, report=None, **update):
                                        "comment": None})
 
 
+def add_usage(detail, stage, provider, model, usage):
+    """`detail` with the call added to the stage's entry of this provider and model."""
+    detail = {key: [dict(item) for item in items] for key, items in (detail or {}).items()}
+    entries = detail.setdefault(stage, [])
+    match = next((e for e in entries if (e["provider"], e["model"]) == (provider, model)), None)
+    if match is None:
+        entries.append({"provider": provider, "model": model, "input_tokens": usage.input_tokens,
+                        "output_tokens": usage.output_tokens})
+        return detail
+    for key, value in (("input_tokens", usage.input_tokens),
+                       ("output_tokens", usage.output_tokens)):
+        match[key] = None if None in (match[key], value) else match[key] + value
+    return detail
+
+
 def build_graph(ports, checkpointer):
     def agent(state, role, stage, context):
         """Run a role and check its reply; a bad reply fails the node (CLI: retry)."""
@@ -148,7 +163,13 @@ def build_graph(ports, checkpointer):
                                      result.output)
         usage = dict(state.get("usage") or {})
         usage[stage] = usage.get(stage, 0) + result.tokens
-        return result.output, {"usage": usage, "comment": None, "summary": result.output,
+        profile = state.get("profile") or {}
+        model = (profile.get("roles", {}).get(role) or {}).get("model")
+        return result.output, {"usage": usage,
+                               "usage_detail": add_usage(state.get("usage_detail"), stage,
+                                                         profile.get("provider"), model,
+                                                         result.usage),
+                               "comment": None, "summary": result.output,
                                "paths": None}
 
     def tree_before(state):

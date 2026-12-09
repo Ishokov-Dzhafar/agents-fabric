@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from application.agent import AgentError, AgentResult, ErrorCategory
+from application.agent import AgentError, AgentResult, ErrorCategory, Usage
 from infrastructure import logs, workspace
 from infrastructure.llm.context import REPO_ROOT, load_context
 from infrastructure.llm.errors import failure
@@ -33,6 +33,11 @@ def mcp_config(role, workspace_dir, project, runs_file):
     return {"mcpServers": {"box": {"command": sys.executable,
                                    "args": ["-P", "-m", "orchestrator.make_tests_server"],
                                    "env": env}}}
+
+
+def count(value):
+    """A reported counter, or None when it is not a whole number."""
+    return value if type(value) is int else None
 
 
 def parse_reply(stdout):
@@ -62,8 +67,18 @@ def parse_reply(stdout):
         raise AgentError("the agent's result is not one JSON object",
                          category=ErrorCategory.FORMAT) from exc
     usage = reply.get("usage", {})
-    return output, usage.get("input_tokens", 0) + usage.get("output_tokens", 0)
+    return output, sum(count(usage.get(key)) or 0 for key in ("input_tokens", "output_tokens"))
 
+
+def parse_usage(stdout):
+    """Usage of a reply parse_reply accepted. Input counts the cache read and written once each."""
+    usage = json.loads(stdout).get("usage", {})
+    new, output = count(usage.get("input_tokens")), count(usage.get("output_tokens"))
+    cached = [count(usage.get(key, 0))
+              for key in ("cache_read_input_tokens", "cache_creation_input_tokens")]
+    if new is None or None in cached:
+        return Usage(None, output)
+    return Usage(new + sum(cached), output)
 
 
 class ClaudeAgent:
@@ -137,6 +152,8 @@ class ClaudeAgent:
                 raise
             if before is not None:
                 output["violations"] = workspace.copy_back(cwd, project, before)
+        usage = parse_usage(stdout)
         logs.event(log, "agent_done", role=role, stage=stage, tokens=tokens,
-                   violations=len(output.get("violations", [])))
-        return AgentResult(output=output, tokens=tokens)
+                   violations=len(output.get("violations", [])),
+                   input_tokens=usage.input_tokens, output_tokens=usage.output_tokens)
+        return AgentResult(output=output, tokens=tokens, usage=usage)

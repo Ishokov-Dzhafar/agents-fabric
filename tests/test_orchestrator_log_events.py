@@ -162,3 +162,42 @@ def test_the_last_lines_after_an_escalation_name_the_stage_the_cause_and_the_num
               "result status=escalated"]
     positions = [len(last) - 1 - last[::-1].index(line) for line in wanted]
     assert positions == sorted(positions)
+
+
+def claude_ports(monkeypatch, usage):
+    """LocalPorts running the Claude adapter on a canned reply carrying `usage`."""
+    from infrastructure.llm import claude
+
+    reply = {"subtype": "success", "result": json.dumps(reply_of_po()), "usage": usage}
+    monkeypatch.setattr(claude, "run", lambda cmd, **kwargs: type(
+        "Done", (), {"stdout": json.dumps(reply)})())
+    return LocalPorts()
+
+
+def reply_of_po():
+    return reply("po", "spec")
+
+
+def test_an_agent_call_logs_its_input_and_output_tokens_apart_with_the_cache_counted_once(
+        monkeypatch, tmp_path, logs_dir):
+    from infrastructure import logs
+
+    usage = {"input_tokens": 3, "output_tokens": 4, "cache_read_input_tokens": 100,
+             "cache_creation_input_tokens": 20}
+    with logs.to_files():
+        claude_ports(monkeypatch, usage).run_agent("po", "spec", {"project": str(tmp_path)})
+    done = [m for m in lines(logs_dir) if m.startswith("agent_done")]
+    assert len(done) == 1
+    assert "input_tokens=123" in done[0].split() and "output_tokens=4" in done[0].split()
+
+
+def test_an_agent_call_without_a_reported_counter_logs_no_value_for_it_not_zero(
+        monkeypatch, tmp_path, logs_dir):
+    from infrastructure import logs
+
+    with logs.to_files():
+        claude_ports(monkeypatch, {"output_tokens": 4}).run_agent(
+            "po", "spec", {"project": str(tmp_path)})
+    done = [m for m in lines(logs_dir) if m.startswith("agent_done")][0]
+    assert "output_tokens=4" in done.split()
+    assert "input_tokens" not in done
