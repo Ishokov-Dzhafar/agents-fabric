@@ -63,6 +63,7 @@ class AgentError(RuntimeError):
         super().__init__(message)
         self.subtype, self.api_error_status = subtype, api_error_status
         self.category = category
+        self.retry_after = None  # whole seconds from a Retry-After header, else None
 
 
 class AgentPort(Protocol):

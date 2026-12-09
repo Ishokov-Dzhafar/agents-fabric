@@ -32,7 +32,8 @@ pytest_add_cli_args_test_selection = ["tests/test_orchestrator_graph.py",
     "tests/test_provider_errors.py", "tests/test_review_tools.py",
     "tests/test_review_reply.py", "tests/test_llm_adapter.py",
     "tests/test_structured_capability.py", "tests/test_llm_openai.py",
-    "tests/test_anthropic_messages.py"]
+    "tests/test_anthropic_messages.py", "tests/test_llm_operation.py",
+    "tests/test_llm_retry_after.py"]
 
 [tool.ruff]
 line-length = 100

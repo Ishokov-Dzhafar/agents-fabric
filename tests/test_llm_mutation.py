@@ -26,6 +26,7 @@ def test_gate_mutates_the_llm_package_and_shared_process_runner():
                 "infrastructure/llm/context.py",
                 "infrastructure/llm/errors.py",
                 "infrastructure/llm/openai_chat.py",
+                "infrastructure/llm/operation.py",
                 "infrastructure/llm/review_reply.py",
                 "infrastructure/llm/review_tools.py",
                 "infrastructure/llm/wire.py",
