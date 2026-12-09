@@ -9,6 +9,7 @@ import pytest
 from fake_agent import FakeAgent
 from test_orchestrator_graph import FakePorts, asks, reply, run
 
+from application.agent import ErrorCategory
 from application.ports import SandboxError
 from domain import replies
 from infrastructure import container
@@ -277,12 +278,64 @@ def test_agent_error_is_error_and_the_next_case_still_runs(capsys, error):
 
 def test_usage_limit_stops_the_remaining_cases(capsys):
     agent = FakeAgent(error=AgentError("limit", "error", 429))
-    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 1
+    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 3
     assert len(agent.calls) == 1
     out = capsys.readouterr().out
-    assert f"ERROR  {BUG}:" in out
-    assert "reviewer-correct" not in out
+    assert f"QUOTA  {BUG}:" in out
+    assert "call 2/2" not in out and "PASS  reviewer-correct" not in out
     assert "usage limit" in out
+
+
+@pytest.mark.parametrize("category, status", [
+    (ErrorCategory.AUTH, "ACCESS"), (ErrorCategory.POLICY, "ACCESS"),
+    (ErrorCategory.PAYMENT_REQUIRED, "ACCESS"), (ErrorCategory.UNAVAILABLE, "ACCESS"),
+    (ErrorCategory.LIMIT, "QUOTA"), (ErrorCategory.FORMAT, "INVALID_JSON")])
+def test_agent_error_is_classified_by_category(capsys, category, status):
+    error = AgentError("something unrelated", category=category)
+    quota = status == "QUOTA"
+    assert evals.main([BUG], EvalPorts(FakeAgent(error=error))) == (3 if quota else 1)
+    out = capsys.readouterr().out
+    assert f"{status}  {BUG}: " in out and "ERROR  " not in out
+    assert ("INCOMPLETE: 1 of 1 cases ran" if quota else "0/1 cases passed") in out
+
+
+def test_category_wins_over_the_message_text(capsys):
+    error = AgentError("429 usage limit, please log in", category=ErrorCategory.FORMAT)
+    evals.main([BUG], EvalPorts(FakeAgent(error=error)))
+    assert f"INVALID_JSON  {BUG}: " in capsys.readouterr().out
+
+
+def test_category_wins_over_a_legacy_429_status(capsys):
+    error = AgentError("denied", "error", 429, ErrorCategory.AUTH)
+    evals.main([BUG], EvalPorts(FakeAgent(error=error)))
+    assert f"ACCESS  {BUG}: " in capsys.readouterr().out
+
+
+def test_quota_category_stops_the_remaining_cases(capsys):
+    agent = FakeAgent(error=AgentError("limit", category=ErrorCategory.LIMIT))
+    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 3
+    assert len(agent.calls) == 1
+    out = capsys.readouterr().out
+    assert "call 2/2" not in out and "usage limit" in out
+
+
+@pytest.mark.parametrize("category", [ErrorCategory.AUTH, ErrorCategory.FORMAT])
+def test_other_categories_do_not_stop_the_next_case(capsys, category):
+    agent = FakeAgent(error=AgentError("x", category=category))
+    evals.main([BUG, "reviewer-correct"], EvalPorts(agent))
+    assert len(agent.calls) == 2
+    assert "reviewer-correct:" in capsys.readouterr().out
+
+
+def test_a_reply_that_fails_the_quality_check_stays_fail(capsys):
+    evals.main([BUG], EvalPorts(FakeAgent(reply("reviewer", "review"))))
+    out = capsys.readouterr().out
+    assert f"FAIL  {BUG}: " in out and "ACCESS" not in out and "INVALID_JSON" not in out
+
+
+def test_a_good_reply_stays_pass(capsys):
+    evals.main([BUG], EvalPorts(FakeAgent(blocks(REMARK))))
+    assert f"PASS  {BUG}: ok (7 tokens)" in capsys.readouterr().out
 
 
 def test_eval_keep_leaves_the_sandbox_with_the_replies(monkeypatch, capsys):
@@ -686,3 +739,76 @@ def test_eval_context_matches_what_the_graph_passes():
     mine = evals.CASES["qa-mutation"].context["report"]
     assert set(mine) == set(survivors)
     assert set(mine["survivors"][0]) == set(survivors["survivors"][0])
+
+
+# ---- quota stop: skipped cases, incomplete summary, exit code 3 ----
+
+class QuotaOnSecondCall(FakeAgent):
+    """The first call answers (`output`), the second hits the usage limit."""
+
+    def run_agent(self, role, stage, context):
+        if self.calls:
+            self.calls.append((role, stage, context))
+            raise AgentError("limit", category=ErrorCategory.LIMIT)
+        return super().run_agent(role, stage, context)
+
+
+def test_quota_stop_prints_a_skipped_line_for_every_case_not_run_in_cases_order(capsys):
+    agent = FakeAgent(error=AgentError("limit", category=ErrorCategory.LIMIT))
+    assert evals.main([], EvalPorts(agent)) == 3
+    assert len(agent.calls) == 1
+    names = list(evals.CASES)
+    lines = capsys.readouterr().out.splitlines()
+    assert [line for line in lines if line.startswith("SKIPPED")] == [
+        f"SKIPPED  {name}: not run (quota)" for name in names[1:]]
+    assert any(line.startswith(f"QUOTA  {names[0]}: ") for line in lines)
+
+
+def test_quota_stop_keeps_the_results_already_printed(capsys):
+    agent = QuotaOnSecondCall(blocks(REMARK))
+    assert evals.main([BUG, "reviewer-correct", "developer-code"], EvalPorts(agent)) == 3
+    lines = capsys.readouterr().out.splitlines()
+    wanted = [f"PASS  {BUG}: ok (7 tokens)", lines[lines.index("call 2/3: reviewer-correct") + 1],
+              "SKIPPED  developer-code: not run (quota)"]
+    positions = [lines.index(line) for line in wanted]
+    assert positions == sorted(positions)
+    assert wanted[1].startswith("QUOTA  reviewer-correct: ")
+    assert "SKIPPED  reviewer-correct" not in lines and f"SKIPPED  {BUG}" not in lines
+
+
+def test_quota_stop_summary_says_the_run_is_incomplete(capsys):
+    agent = QuotaOnSecondCall(blocks(REMARK))
+    evals.main([BUG, "reviewer-correct", "developer-code"], EvalPorts(agent))
+    out = capsys.readouterr().out
+    assert "INCOMPLETE: 2 of 3 cases ran" in out
+    assert "cases passed" not in out
+
+
+def test_quota_stop_on_the_first_case_counts_one_case_run(capsys):
+    agent = FakeAgent(error=AgentError("limit", category=ErrorCategory.LIMIT))
+    evals.main([], EvalPorts(agent))
+    out = capsys.readouterr().out
+    assert f"INCOMPLETE: 1 of {len(evals.CASES)} cases ran" in out
+    assert "cases passed" not in out
+
+
+def test_quota_stop_exits_3_even_after_a_real_failure(capsys):
+    agent = QuotaOnSecondCall(reply("reviewer", "review"))
+    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 3
+    out = capsys.readouterr().out
+    assert f"FAIL  {BUG}: " in out and "INCOMPLETE: 2 of 2 cases ran" in out
+
+
+def test_quota_on_the_last_case_has_no_skipped_line_but_is_still_incomplete(capsys):
+    agent = QuotaOnSecondCall(blocks(REMARK))
+    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 3
+    out = capsys.readouterr().out
+    assert "SKIPPED" not in out and "INCOMPLETE: 2 of 2 cases ran" in out
+
+
+def test_a_run_without_quota_has_no_skipped_and_no_incomplete(capsys):
+    agent = FakeAgent(error=AgentError("no JSON"))
+    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 1
+    out = capsys.readouterr().out
+    assert "SKIPPED" not in out and "INCOMPLETE" not in out
+    assert "0/2 cases passed" in out

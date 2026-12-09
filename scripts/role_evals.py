@@ -378,7 +378,20 @@ def run_case(case, sandbox, ports):
     return "PASS" if ok else "FAIL", detail, result.tokens
 
 
+def _error_status(exc, categories):
+    """Outcome of a failed call: by `category`, else the legacy 429 status, else ERROR."""
+    by_category = {
+        categories.AUTH: "ACCESS", categories.POLICY: "ACCESS",
+        categories.PAYMENT_REQUIRED: "ACCESS", categories.UNAVAILABLE: "ACCESS",
+        categories.LIMIT: "QUOTA", categories.FORMAT: "INVALID_JSON"}
+    category = getattr(exc, "category", None)
+    if category is not None:
+        return by_category.get(category, "ERROR")
+    return "QUOTA" if getattr(exc, "api_error_status", None) == 429 else "ERROR"
+
+
 def main(argv=None, ports=None):
+    from application.agent import ErrorCategory
     from application.ports import SandboxError  # after ROOT is on sys.path, as build_image.py does
 
     names = sys.argv[1:] if argv is None else argv
@@ -400,7 +413,8 @@ def main(argv=None, ports=None):
     model = os.environ.get("FACTORY_MODEL") or "claude CLI default (FACTORY_MODEL is not set)"
     print(f"model: {model}\nKnown limits:")
     print("\n".join(f"- {limit}" for limit in KNOWN_LIMITS))
-    passed = total = 0
+    passed = total = ran = 0
+    quota_hit = False
     try:
         try:
             ports.check_sandbox(str(fixture_project(sandbox / "fixture")))
@@ -416,21 +430,30 @@ def main(argv=None, ports=None):
             try:
                 status, detail, tokens = run_case(case, sandbox, ports)
             except Exception as exc:  # one broken case must not lose the paid-for others
-                status, detail, tokens = "ERROR", f"{type(exc).__name__}: {exc}", 0
-                out_of_quota = getattr(exc, "api_error_status", None) == 429
+                status = _error_status(exc, ErrorCategory)
+                detail, tokens = f"{type(exc).__name__}: {exc}", 0
+                out_of_quota = status == "QUOTA"
+            ran = number
             passed += status == "PASS"
             total += tokens
             print(f"{status}  {case.name}: {detail} ({tokens} tokens)")
             if out_of_quota:
                 print("usage limit reached: the remaining cases are not run")
+                quota_hit = True
+                for skipped in cases[number:]:
+                    print(f"SKIPPED  {skipped.name}: not run (quota)")
                 break
     finally:
-        print(f"{passed}/{len(cases)} cases passed; {total} tokens (input and output of "
+        outcome = (f"INCOMPLETE: {ran} of {len(cases)} cases ran" if quota_hit
+                   else f"{passed}/{len(cases)} cases passed")
+        print(f"{outcome}; {total} tokens (input and output of "
               "answered calls, cache not counted)")
         if os.environ.get("EVAL_KEEP"):
             print(f"sandbox kept: {sandbox}")
         else:
             shutil.rmtree(sandbox, ignore_errors=True)
+    if quota_hit:
+        return 3
     return 0 if passed == len(cases) else 1
 
 
