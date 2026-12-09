@@ -10,7 +10,7 @@ class FakeLLMAdapter:
         self.requests = []
 
     def complete(self, messages, response_schema, tools, timeout):
-        self.requests.append({"messages": messages, "response_schema": response_schema,
+        self.requests.append({"messages": list(messages), "response_schema": response_schema,
                               "tools": tools, "timeout": timeout})
         if not self.script:
             raise AssertionError("the FakeLLMAdapter script is exhausted")

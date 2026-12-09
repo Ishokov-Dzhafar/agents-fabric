@@ -412,7 +412,7 @@ def test_gemini_is_one_provider_with_two_clients():
 
 def test_a_client_of_another_provider_is_refused():
     with pytest.raises(AgentError, match="unknown client for this provider") as denied:
-        config.resolve_profile(config.Policy(("codex",)), provider="codex", client="api")
+        config.resolve_profile(config.Policy(("codex",)), provider="codex", client="claude")
 
     assert denied.value.category is ErrorCategory.POLICY
 

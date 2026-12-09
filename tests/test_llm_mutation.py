@@ -21,6 +21,7 @@ def test_gate_mutates_the_llm_package_and_shared_process_runner():
                 "infrastructure/llm/__init__.py",
                 "infrastructure/llm/adapter.py",
                 "infrastructure/llm/anthropic_messages.py",
+                "infrastructure/llm/api_reviewer.py",
                 "infrastructure/llm/api_roles.py",
                 "infrastructure/llm/claude.py",
                 "infrastructure/llm/config.py",
@@ -32,6 +33,7 @@ def test_gate_mutates_the_llm_package_and_shared_process_runner():
                 "infrastructure/llm/review_reply.py",
                 "infrastructure/llm/review_tools.py",
                 "infrastructure/llm/session.py",
+                "infrastructure/llm/transport.py",
                 "infrastructure/llm/wire.py",
                 "infrastructure/process.py"]}
     assert ports.asked == [(str(llm_mutation.ROOT), expected)] * 2

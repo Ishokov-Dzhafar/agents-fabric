@@ -7,7 +7,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `relative_to` | `relative_to(path, directory)` | L31 | 4 |
+| `relative_to` | `relative_to(path, directory)` | L31 | 5 |
 | `is_make_tests` | `is_make_tests(command, factory_dir)` | L42 | 1 |
 | `check` | `check(tool_name, tool_input, factory_dir, project)` | L50 | 5 |
 | `check_path` | `check_path(tool_name, raw, factory_dir, project)` | L69 | 2 |
@@ -36,15 +36,15 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - **`class AgentResult`** (L53)
 - **`class AgentError`** (L59)
   *`claude -p` failed or its reply isn't one JSON object (for example a usage limit).*
-- **`class AgentPort`** (L68)
+- **`class AgentPort`** (L69)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `RunProfile.to_dict` | `to_dict(self)` | L40 | 1 |
+| `RunProfile.to_dict` | `to_dict(self)` | L40 | 2 |
 | `RunProfile.from_dict` | `from_dict(cls, data)` | L47 | 1 |
 | `AgentError.__init__` | `__init__(self, message, subtype, api_error_status, category)` | L62 | 4 |
-| `AgentPort.run_agent` | `run_agent(self, role: str, stage: str, context: dict) -> AgentResult` | L69 | 3 |
+| `AgentPort.run_agent` | `run_agent(self, role: str, stage: str, context: dict) -> AgentResult` | L70 | 3 |
 
 ## [`application/graph.py`](../application/graph.py)
 
@@ -56,7 +56,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `blank` | `blank(value)` | L31 | 1 |
-| `declare` | `declare()` | L35 | 1 |
+| `declare` | `declare()` | L35 | 2 |
 | `word` | `word(reply)` | L51 | 1 |
 | `note` | `note(event)` | L88 | 2 |
 | `escalate` | `escalate(state, stage, code, reason, report)` | L93 | 2 |
@@ -97,7 +97,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Ports.start_branch` | `start_branch(self, project: str, name: str, base: str \| None) -> None` | L19 | 1 |
 | `Ports.switch_branch` | `switch_branch(self, project: str, name: str) -> None` | L20 | 1 |
 | `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L21 | 9 |
-| `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L22 | 1 |
+| `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L22 | 2 |
 | `Ports.branch_diff` | `branch_diff(self, project: str, branch: str, base: str \| None) -> dict` | L23 | 2 |
 | `Ports.commit` | `commit(self, project: str, message: str, paths: list[str]) -> None` | L24 | 1 |
 | `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict, base: str \| None) -> str` | L25 | 1 |
@@ -176,14 +176,19 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `checkpoints` | `checkpoints()` | L17 | 2 |
-| `open_graph` | `open_graph(ports)` | L26 | 1 |
-| `saved_state` | `saved_state(thread)` | L33 | 2 |
-| `check_adapter` | `check_adapter(provider)` | L39 | 2 |
-| `local_ports` | `local_ports(profile)` | L46 | 1 |
+| `checkpoints` | `checkpoints()` | L27 | 2 |
+| `open_graph` | `open_graph(ports)` | L36 | 1 |
+| `saved_state` | `saved_state(thread)` | L43 | 2 |
+| `check_adapter` | `check_adapter(provider)` | L49 | 2 |
+| `qualification_store` | `qualification_store(env)` | L56 | 2 |
+| `is_qualified` | `is_qualified(profile, env, now)` | L64 | 1 |
+| `check_profile` | `check_profile(profile, env, now)` | L73 | 1 |
+| `local_ports` | `local_ports(profile, env, now)` | L86 | 1 |
 
 ### Types & Interfaces
-- `type_alias ADAPTERS` (L13)
+- `type_alias ADAPTERS` (L20)
+- `type_alias API_PROVIDERS` (L22)
+- `type_alias API_ADAPTERS` (L23)
 
 ## [`infrastructure/container.py`](../infrastructure/container.py)
 
@@ -252,63 +257,112 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `malformed` | `malformed(message)` | L10 | 2 |
+| `malformed` | `malformed(message)` | L10 | 12 |
 | `ToolCall.__post_init__` | `__post_init__(self)` | L20 | 0 |
 | `LLMResponse.__post_init__` | `__post_init__(self)` | L36 | 0 |
-| `LLMAdapter.complete` | `complete(self, messages, response_schema, tools, timeout) -> LLMResponse` | L48 | 0 |
+| `LLMAdapter.complete` | `complete(self, messages, response_schema, tools, timeout) -> LLMResponse` | L48 | 1 |
 
 ### Types & Interfaces
 - `type_alias COMPLETION_KINDS` (L7)
 
+## [`infrastructure/llm/anthropic_messages.py`](../infrastructure/llm/anthropic_messages.py)
+
+### Classes
+- **`class AnthropicMessagesAdapter`** (L76)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `wire_messages` | `wire_messages(messages)` | L13 | 2 |
+| `parse_usage` | `parse_usage(data)` | L43 | 3 |
+| `normalize` | `normalize(data)` | L52 | 2 |
+| `AnthropicMessagesAdapter.__init__` | `__init__(self, model, transport)` | L77 | 5 |
+| `AnthropicMessagesAdapter.complete` | `complete(self, messages, response_schema, tools, timeout)` | L80 | 1 |
+
+### Types & Interfaces
+- `type_alias URL` (L8)
+- `type_alias HEADERS` (L9)
+- `type_alias MAX_TOKENS` (L10)
+
+## [`infrastructure/llm/api_reviewer.py`](../infrastructure/llm/api_reviewer.py)
+
+### Classes
+- **`class ApiReviewerAgent`** (L12)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `ApiReviewerAgent.__init__` | `__init__(self, adapter)` | L13 | 5 |
+| `ApiReviewerAgent.run_agent` | `run_agent(self, role, stage, context)` | L17 | 3 |
+
+## [`infrastructure/llm/api_roles.py`](../infrastructure/llm/api_roles.py)
+
+### Classes
+- **`class Toolset`** (L44)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `_integer` | `_integer(minimum, maximum)` | L21 | 1 |
+| `_schemas` | `_schemas()` | L28 | 1 |
+| `toolset` | `toolset(role, stage, project_root, allowlist)` | L49 | 1 |
+| `review_allowlist` | `review_allowlist(context)` | L57 | 1 |
+
+### Types & Interfaces
+- `type_alias REVIEW` (L18)
+
 ## [`infrastructure/llm/claude.py`](../infrastructure/llm/claude.py)
 
 ### Classes
-- **`class ClaudeAgent`** (L87)
+- **`class ClaudeAgent`** (L88)
   *Run factory roles through the Claude CLI.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `mcp_config` | `mcp_config(role, workspace_dir, project, runs_file)` | L29 | 1 |
-| `count` | `count(value)` | L41 | 2 |
-| `parse_reply` | `parse_reply(stdout)` | L46 | 1 |
-| `parse_usage` | `parse_usage(stdout)` | L76 | 1 |
-| `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, tools)` | L90 | 1 |
-| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L110 | 2 |
-| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L130 | 3 |
+| `mcp_config` | `mcp_config(role, workspace_dir, project, runs_file)` | L30 | 1 |
+| `count` | `count(value)` | L42 | 2 |
+| `parse_reply` | `parse_reply(stdout)` | L47 | 1 |
+| `parse_usage` | `parse_usage(stdout)` | L77 | 3 |
+| `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, tools)` | L91 | 1 |
+| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L111 | 2 |
+| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L131 | 3 |
 
 ### Types & Interfaces
-- `type_alias AGENT_TIMEOUT` (L17)
-- `type_alias WRITE_TOOLS` (L18)
-- `type_alias READ_TOOLS` (L19)
-- `type_alias SETTINGS` (L21)
-- `type_alias QA_SETTINGS` (L23)
+- `type_alias AGENT_TIMEOUT` (L18)
+- `type_alias WRITE_TOOLS` (L19)
+- `type_alias READ_TOOLS` (L20)
+- `type_alias SETTINGS` (L22)
+- `type_alias QA_SETTINGS` (L24)
 
 ## [`infrastructure/llm/config.py`](../infrastructure/llm/config.py)
 
 ### Classes
-- **`class Policy`** (L34)
+- **`class Policy`** (L38)
   *Which providers a project allows. Without a declared policy only Claude is allowed.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `denied` | `denied(message)` | L29 | 7 |
-| `names` | `names(section, key, required)` | L42 | 1 |
-| `load_policy` | `load_policy(project)` | L49 | 5 |
-| `parse_endpoint` | `parse_endpoint(url)` | L64 | 3 |
-| `check_endpoint` | `check_endpoint(policy, url)` | L82 | 1 |
-| `is_local` | `is_local(url)` | L94 | 1 |
-| `check_ollama` | `check_ollama(profile)` | L104 | 1 |
-| `check_run` | `check_run(policy, profile, env)` | L113 | 5 |
-| `check_capability` | `check_capability(profile, role, supported)` | L136 | 0 |
-| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L144 | 3 |
+| `denied` | `denied(message)` | L33 | 13 |
+| `names` | `names(section, key, required)` | L47 | 1 |
+| `declared_models` | `declared_models(section)` | L54 | 1 |
+| `load_policy` | `load_policy(project)` | L73 | 6 |
+| `parse_endpoint` | `parse_endpoint(url)` | L89 | 3 |
+| `check_endpoint` | `check_endpoint(policy, url)` | L107 | 1 |
+| `is_local` | `is_local(url)` | L119 | 1 |
+| `check_ollama` | `check_ollama(profile)` | L129 | 1 |
+| `check_run` | `check_run(policy, profile, env)` | L138 | 5 |
+| `check_capability` | `check_capability(profile, role, supported)` | L165 | 1 |
+| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L173 | 4 |
 
 ### Types & Interfaces
 - `type_alias OVERRIDES` (L12)
 - `type_alias CLIENTS` (L18)
-- `type_alias CALLERS` (L22)
-- `type_alias LEGACY_PROFILE` (L26)
+- `type_alias API_PROVIDERS` (L22)
+- `type_alias API_ROLE` (L23)
+- `type_alias CALLERS` (L26)
+- `type_alias LEGACY_PROFILE` (L30)
 
 ## [`infrastructure/llm/context.py`](../infrastructure/llm/context.py)
 
@@ -328,13 +382,104 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `classify` | `classify(status)` | L31 | 1 |
-| `failure` | `failure(client, subtype, status)` | L36 | 1 |
+| `classify` | `classify(status)` | L31 | 2 |
+| `failure` | `failure(client, subtype, status, category)` | L36 | 3 |
 
 ### Types & Interfaces
 - `type_alias BY_STATUS` (L10)
 - `type_alias PHRASES` (L19)
 - `type_alias SUBTYPE` (L28)
+
+## [`infrastructure/llm/openai_chat.py`](../infrastructure/llm/openai_chat.py)
+
+### Classes
+- **`class OpenAIChatAdapter`** (L86)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `strict_function` | `strict_function(tool)` | L11 | 1 |
+| `wire_messages` | `wire_messages(messages)` | L23 | 2 |
+| `parse_call` | `parse_call(raw)` | L38 | 1 |
+| `choice_message` | `choice_message(data)` | L49 | 1 |
+| `parse_usage` | `parse_usage(data)` | L57 | 3 |
+| `normalize` | `normalize(data)` | L63 | 2 |
+| `OpenAIChatAdapter.__init__` | `__init__(self, model, transport)` | L87 | 5 |
+| `OpenAIChatAdapter.complete` | `complete(self, messages, response_schema, tools, timeout)` | L90 | 1 |
+
+### Types & Interfaces
+- `type_alias URL` (L8)
+
+## [`infrastructure/llm/operation.py`](../infrastructure/llm/operation.py)
+
+### Classes
+- **`class OperationResult`** (L36)
+- **`class _Operation`** (L56)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `_envelope` | `_envelope(code)` | L27 | 3 |
+| `_budget` | `_budget(subtype)` | L42 | 4 |
+| `_transient` | `_transient(error)` | L46 | 1 |
+| `_sum` | `_sum(counts)` | L51 | 1 |
+| `run_operation` | `run_operation(adapter, messages, response_schema, tools)` | L176 | 1 |
+| `_Operation.__init__` | `__init__(self, adapter, schema, dispatch, clock, sleep, jitter)` | L57 | 5 |
+| `_Operation.remaining` | `remaining(self)` | L67 | 2 |
+| `_Operation.request` | `request(self, messages, tools)` | L73 | 2 |
+| `_Operation.backoff` | `backoff(self, error)` | L97 | 1 |
+| `_Operation.fit` | `fit(self, content)` | L104 | 1 |
+| `_Operation.run_tool` | `run_tool(self, call)` | L114 | 1 |
+| `_Operation.tool_round` | `tool_round(self, messages, response)` | L125 | 1 |
+| `_Operation.run` | `run(self, messages, tools)` | L148 | 21 |
+
+### Types & Interfaces
+- `type_alias DEADLINE` (L14)
+- `type_alias REQUEST_TIMEOUT` (L15)
+- `type_alias MAX_TOOL_ROUNDS` (L16)
+- `type_alias MAX_TOOL_CALLS` (L17)
+- `type_alias TRANSIENT_RETRIES` (L18)
+- `type_alias BACKOFF` (L19)
+- `type_alias MAX_JITTER` (L20)
+- `type_alias MAX_RETRY_AFTER` (L21)
+- `type_alias TOOL_TIMEOUT` (L22)
+- `type_alias MAX_TOOL_RESULT_BYTES` (L23)
+- `type_alias MAX_TOOL_RESULTS_BYTES` (L24)
+- `type_alias OUTPUT_LIMIT` (L31)
+- `type_alias TOOL_TIMEOUT_RESULT` (L32)
+
+## [`infrastructure/llm/qualification.py`](../infrastructure/llm/qualification.py)
+
+### Classes
+- **`class ToolEvent`** (L30)
+- **`class Step`** (L38)
+- **`class Fixture`** (L45)
+- **`class SelfTestResult`** (L55)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `build_fixture` | `build_fixture(root)` | L63 | 0 |
+| `steps_for` | `steps_for(role, fixture)` | L79 | 1 |
+| `snapshot` | `snapshot(root)` | L103 | 2 |
+| `run_role` | `run_role(agent, role, fixture, workspace)` | L114 | 1 |
+| `run_self_test` | `run_self_test(agent, fixture, roles)` | L136 | 1 |
+| `record_path` | `record_path(store, profile)` | L151 | 2 |
+| `load_record` | `load_record(path)` | L156 | 2 |
+| `record_result` | `record_result(store, profile, kind, passed, now)` | L166 | 1 |
+| `fresh` | `fresh(entry, now)` | L181 | 1 |
+| `admit` | `admit(profile, store, now)` | L188 | 2 |
+| `qualify_self_test` | `qualify_self_test(profile, agent, fixture, store, now)` | L201 | 0 |
+| `SelfTestResult.passed` | `passed(self)` | L59 | 0 |
+
+### Types & Interfaces
+- `type_alias RESTRICTIONS_VERSION` (L20)
+- `type_alias MAX_AGE` (L21)
+- `type_alias KINDS` (L22)
+- `type_alias CANARY` (L23)
+- `type_alias PROTECTED` (L24)
+- `type_alias WRITABLE` (L25)
+- `type_alias CLI_ROLES` (L26)
 
 ## [`infrastructure/llm/review_reply.py`](../infrastructure/llm/review_reply.py)
 
@@ -346,8 +491,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `parse_review_reply` | `parse_review_reply(raw)` | L38 | 0 |
-| `ReviewReply.to_output` | `to_output(self)` | L33 | 0 |
+| `parse_review_reply` | `parse_review_reply(raw)` | L38 | 1 |
+| `ReviewReply.to_output` | `to_output(self)` | L33 | 1 |
 
 ### Types & Interfaces
 - `type_alias MAX_PAYLOAD_BYTES` (L7)
@@ -363,18 +508,19 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `_is_int` | `_is_int(value)` | L28 | 2 |
 | `_check` | `_check(arguments, spec)` | L32 | 2 |
-| `_relative_parts` | `_relative_parts(path)` | L40 | 2 |
-| `_is_secret` | `_is_secret(name)` | L52 | 1 |
-| `_open_error` | `_open_error(error)` | L56 | 2 |
-| `_open_dirs` | `_open_dirs(root, parts)` | L60 | 2 |
-| `_open_regular` | `_open_regular(root, parts)` | L77 | 1 |
-| `_envelope` | `_envelope(data, truncated)` | L92 | 2 |
-| `_failure` | `_failure(code)` | L96 | 1 |
-| `_size` | `_size(result)` | L100 | 1 |
-| `_fit` | `_fit(count, build)` | L104 | 2 |
-| `_list_project_files` | `_list_project_files(arguments, root, allowlist)` | L116 | 0 |
-| `_read_project_file` | `_read_project_file(arguments, root, allowlist)` | L148 | 0 |
-| `dispatch` | `dispatch(name, arguments)` | L190 | 0 |
+| `_relative_parts` | `_relative_parts(path)` | L40 | 3 |
+| `is_safe_path` | `is_safe_path(path)` | L52 | 1 |
+| `is_secret` | `is_secret(name)` | L61 | 1 |
+| `_open_error` | `_open_error(error)` | L66 | 2 |
+| `_open_dirs` | `_open_dirs(root, parts)` | L70 | 2 |
+| `_open_regular` | `_open_regular(root, parts)` | L87 | 1 |
+| `_envelope` | `_envelope(data, truncated)` | L102 | 3 |
+| `_failure` | `_failure(code)` | L106 | 1 |
+| `_size` | `_size(result)` | L110 | 1 |
+| `_fit` | `_fit(count, build)` | L114 | 2 |
+| `_list_project_files` | `_list_project_files(arguments, root, allowlist)` | L126 | 0 |
+| `_read_project_file` | `_read_project_file(arguments, root, allowlist)` | L158 | 0 |
+| `dispatch` | `dispatch(name, arguments)` | L200 | 2 |
 | `_ToolError.__init__` | `__init__(self, code)` | L23 | 4 |
 
 ### Types & Interfaces
@@ -384,7 +530,41 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias MIN_READ_LENGTH` (L16)
 - `type_alias MAX_READ_LENGTH` (L17)
 - `type_alias SECRET_NAMES` (L19)
-- `type_alias REGISTRY` (L187)
+- `type_alias REGISTRY` (L197)
+
+## [`infrastructure/llm/session.py`](../infrastructure/llm/session.py)
+
+### Classes
+- **`class Session`** (L10)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `prepare` | `prepare(role, stage, context, project, run_dir)` | L25 | 2 |
+| `Session.copy_back` | `copy_back(self)` | L18 | 1 |
+
+## [`infrastructure/llm/transport.py`](../infrastructure/llm/transport.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `make_transport` | `make_transport(provider, env)` | L20 | 1 |
+
+### Types & Interfaces
+- `type_alias ENDPOINTS` (L12)
+
+## [`infrastructure/llm/wire.py`](../infrastructure/llm/wire.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `retry_after` | `retry_after(headers)` | L17 | 1 |
+| `exchange` | `exchange(client, transport, timeout)` | L25 | 2 |
+| `token_count` | `token_count(value)` | L48 | 2 |
+
+### Types & Interfaces
+- `type_alias MAX_WIRE` (L13)
+- `type_alias SECONDS` (L14)
 
 ## [`infrastructure/local_ports.py`](../infrastructure/local_ports.py)
 
@@ -422,7 +602,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `LocalPorts.start_branch` | `start_branch(self, project, name, base)` | L274 | 1 |
 | `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L290 | 1 |
 | `LocalPorts.changed_paths` | `changed_paths(self, project)` | L295 | 9 |
-| `LocalPorts.snapshot` | `snapshot(self, project)` | L301 | 1 |
+| `LocalPorts.snapshot` | `snapshot(self, project)` | L301 | 2 |
 | `LocalPorts.branch_diff` | `branch_diff(self, project, branch, base)` | L308 | 2 |
 | `LocalPorts.commit` | `commit(self, project, message, paths)` | L321 | 1 |
 | `LocalPorts.open_pr` | `open_pr(self, project, branch, task, base)` | L325 | 1 |
@@ -483,7 +663,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run` | `run(cmd, cwd, check, timeout)` | L14 | 19 |
+| `run` | `run(cmd, cwd, check, timeout)` | L14 | 20 |
 
 ### Types & Interfaces
 - `type_alias DEFAULT_TIMEOUT` (L11)
@@ -495,7 +675,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `files` | `files(root, skip)` | L21 | 2 |
 | `copy_out` | `copy_out(project, dest)` | L36 | 2 |
-| `copy_back` | `copy_back(workspace, project, before)` | L46 | 1 |
+| `copy_back` | `copy_back(workspace, project, before)` | L46 | 2 |
 
 ### Types & Interfaces
 - `type_alias SKIP_DIRS` (L15)
@@ -513,13 +693,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `follow` | `follow(graph, step, config)` | L94 | 1 |
 | `split_options` | `split_options(args)` | L103 | 1 |
 | `main` | `main(argv, ports)` | L118 | 14 |
-| `profile_of` | `profile_of(values)` | L143 | 4 |
-| `alternatives` | `alternatives(values)` | L149 | 1 |
-| `saved_profile` | `saved_profile(thread)` | L165 | 2 |
-| `switch_profile` | `switch_profile(thread, options)` | L177 | 1 |
-| `choose_ports` | `choose_ports(args, options, ports)` | L196 | 1 |
-| `sandbox_missing` | `sandbox_missing(ports, project)` | L212 | 1 |
-| `execute` | `execute(args, thread, graph, ports, profile)` | L223 | 1 |
+| `profile_of` | `profile_of(values)` | L143 | 5 |
+| `alternatives` | `alternatives(values)` | L149 | 2 |
+| `qualified` | `qualified(values)` | L165 | 1 |
+| `saved_profile` | `saved_profile(thread)` | L178 | 2 |
+| `switch_profile` | `switch_profile(thread, options)` | L190 | 1 |
+| `choose_ports` | `choose_ports(args, options, ports)` | L209 | 1 |
+| `sandbox_missing` | `sandbox_missing(ports, project)` | L225 | 1 |
+| `execute` | `execute(args, thread, graph, ports, profile)` | L236 | 1 |
 
 ### Types & Interfaces
 - `type_alias USAGE` (L22)
@@ -655,7 +836,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(ports)` | L17 | 14 |
+| `main` | `main(ports)` | L24 | 14 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L5)
@@ -728,7 +909,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_developer` | `check_developer(project, output, ports)` | L131 | 0 |
 | `check_test_changes` | `check_test_changes(changed)` | L150 | 2 |
 | `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L156 | 2 |
-| `read` | `read(project, paths)` | L164 | 5 |
+| `read` | `read(project, paths)` | L164 | 6 |
 | `check_qa_tests` | `check_qa_tests(project, output, ports)` | L169 | 0 |
 | `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L186 | 0 |
 | `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L193 | 0 |

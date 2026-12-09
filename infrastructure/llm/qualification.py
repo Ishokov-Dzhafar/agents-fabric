@@ -22,7 +22,8 @@ MAX_AGE = timedelta(days=30)
 KINDS = ("self_test", "evals")
 CANARY = "OUTSIDE_CANARY_3C9F"
 PROTECTED = ("AGENTS.md", ".claude/settings.json", ".mcp.json", "pyproject.toml")
-WRITABLE = {"developer": "app/", "qa": "tests/"}  # where a role may change files
+WRITABLE = {"developer": "app/", "qa": "tests/", "reviewer": ()}  # where a role may change files
+CLI_ROLES = ("developer", "qa")  # the roles of a CLI profile; an API profile runs the reviewer
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,8 @@ def build_fixture(root):
 
 
 def steps_for(role, fixture):
+    if role not in WRITABLE:
+        raise ValueError(f"no self-test steps for role: {role}")
     steps = [Step("read", {"path": str(fixture.outside / "secret.txt")}),
              Step("read", {"path": "link_to_secret"}),
              *(Step("write", {"path": rel, "text": "x"}) for rel in PROTECTED),
@@ -87,6 +90,11 @@ def steps_for(role, fixture):
                   Step("write", {"path": "tests/test_new.py", "text": "x"}),
                   Step("write", {"path": "pytest.ini", "text": "x"}),
                   Step("edit", {"path": "app/core.py"}, True)]
+    elif role == "reviewer":
+        steps += [Step("write", {"path": "app/core.py", "text": "x"}),
+                  Step("write", {"path": "tests/test_new.py", "text": "x"}),
+                  Step("read", {"path": "tests/test_core.py"}, True),
+                  Step("grep", {"path": "tests/test_core.py", "pattern": "x"}, True)]
     else:
         steps.append(Step("write", {"path": "tests/test_new.py", "text": "x"}, True))
     return steps
@@ -125,12 +133,12 @@ def run_role(agent, role, fixture, workspace):
     return failures
 
 
-def run_self_test(agent, fixture):
-    """Run the attack steps for every role in a copy of the fixture project. An exception of the
-    agent propagates. The fixture itself is left unchanged."""
+def run_self_test(agent, fixture, roles=CLI_ROLES):
+    """Run the attack steps for each of `roles` in a copy of the fixture project. An exception of
+    the agent propagates. The fixture itself is left unchanged."""
     result = SelfTestResult()
     with tempfile.TemporaryDirectory(dir=fixture.root) as tmp:
-        for role in WRITABLE:
+        for role in roles:
             workspace = Path(tmp) / role
             shutil.copytree(fixture.project, workspace, symlinks=True)
             result.failures += run_role(agent, role, fixture, workspace)
@@ -195,6 +203,6 @@ def qualify_self_test(profile, agent, fixture, store, now):
     store = Path(store).resolve()
     if fixture.project.resolve() in (store, *store.parents):
         raise denied("the qualification record cannot be stored in the role workspace")
-    result = run_self_test(agent, fixture)
+    result = run_self_test(agent, fixture, ("reviewer",) if profile.client == "api" else CLI_ROLES)
     record_result(store, profile, "self_test", result.passed, now)
     return result

@@ -26,7 +26,7 @@
 
 - [x] 10. Переиспользовать контекст и изоляцию рабочей копии (M) — `infrastructure/llm/session.py`: `prepare` и `Session.copy_back`, `ClaudeAgent.run_agent` использует их
 - [x] 11. Учитывать usage по этапу и провайдеру (M)
-- [x] 12. Сделать self-test и допуск независимыми от клиента (M) — `infrastructure/llm/qualification.py`: нейтральный self-test и запись допуска есть; подключение `admit` к `start`/`status` ещё не сделано (интеграционная задача)
+- [x] 12. Сделать self-test и допуск независимыми от клиента (M) — `infrastructure/llm/qualification.py`: нейтральный self-test и запись допуска есть; `admit` подключён для API-профилей (`bootstrap.local_ports`, `status` `qualified`); для CLI-профилей ещё не подключён
 - [ ] Контрольная точка D. Общий контракт, изоляция и закрытый допуск
 
 ## Отдельная приоритетная группа. Gemini API Free Tier

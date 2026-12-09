@@ -630,7 +630,7 @@ def test_explicit_client_of_the_provider_is_accepted(chosen, capsys):
 
 
 def test_client_of_another_provider_is_refused(chosen, capsys):
-    err = refused_start(capsys, "--client", "api", "/p", "short", "make it")
+    err = refused_start(capsys, "--client", "codex", "/p", "short", "make it")
 
     assert err == "unknown client for this provider\n"
     assert chosen == []
@@ -1109,7 +1109,7 @@ def test_a_provider_that_pauses_again_is_left_out_of_the_new_alternatives(
 
 @pytest.mark.parametrize("words, message", [
     (["--provider", "nope"], "unknown provider"),
-    (["--provider", "codex", "--client", "api"], "unknown client for this provider"),
+    (["--provider", "codex", "--client", "claude"], "unknown client for this provider"),
     (["--provider", "gemini"], "no adapter for provider 'gemini' yet"),
     (["--provider", "claude"], "THREAD already runs on provider 'claude'; choose another"),
     (["--provider", "deepseek"], "provider 'deepseek' is not allowed by the project's policy"),
