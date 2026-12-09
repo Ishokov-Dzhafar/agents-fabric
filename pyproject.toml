@@ -29,7 +29,16 @@ pytest_add_cli_args_test_selection = ["tests/test_orchestrator_graph.py",
     "tests/test_llm.py", "tests/test_llm_properties.py", "tests/test_orchestrator_launch.py",
     "tests/test_orchestrator_workspace.py", "tests/test_orchestrator_logs.py",
     "tests/test_agent_port.py", "tests/test_container.py", "tests/test_provider_config.py",
-    "tests/test_provider_errors.py"]
+    "tests/test_provider_errors.py", "tests/test_review_tools.py",
+    "tests/test_review_reply.py", "tests/test_llm_adapter.py",
+    "tests/test_structured_capability.py", "tests/test_llm_openai.py",
+    "tests/test_anthropic_messages.py", "tests/test_llm_operation.py",
+    "tests/test_llm_retry_after.py", "tests/test_llm_session.py",
+    "tests/test_provider_qualification.py", "tests/test_api_roles.py",
+    "tests/test_llm_transport.py", "tests/test_api_reviewer.py", "tests/test_api_bootstrap.py",
+    "tests/test_api_profile_config.py",
+    "tests/test_api_logs_and_metrics.py", "tests/test_gemini_api_agent.py",
+    "tests/test_gemini_transport.py", "tests/test_gemini_profile.py"]
 
 [tool.ruff]
 line-length = 100

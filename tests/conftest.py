@@ -1,4 +1,5 @@
 import container_fake
+import offline_guard
 import pytest
 from hypothesis import settings
 
@@ -20,3 +21,15 @@ def container_runner(request, monkeypatch):
     test_container.py, which tests the real functions against a fake `docker`, keeps them."""
     if request.module.__name__ != "test_container":
         container_fake.install(monkeypatch)
+
+
+@pytest.fixture(autouse=True, name="offline_guard")
+def offline_guard_fixture(monkeypatch):
+    """No test reaches a live model CLI, a credential store or the network (tests/offline_guard.py).
+    A violation swallowed by the test still fails it at teardown."""
+    for name in offline_guard.KEY_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    offline_guard.install(monkeypatch)
+    yield
+    leftover = offline_guard.take_violations()
+    assert not leftover, f"offline guard violations: {leftover}"

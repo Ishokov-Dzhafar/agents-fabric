@@ -630,7 +630,7 @@ def test_explicit_client_of_the_provider_is_accepted(chosen, capsys):
 
 
 def test_client_of_another_provider_is_refused(chosen, capsys):
-    err = refused_start(capsys, "--client", "api", "/p", "short", "make it")
+    err = refused_start(capsys, "--client", "codex", "/p", "short", "make it")
 
     assert err == "unknown client for this provider\n"
     assert chosen == []
@@ -1020,8 +1020,14 @@ def test_resume_with_a_provider_switches_like_retry(chosen, tmp_path, monkeypatc
     assert ports.calls.count("developer/code") == 2
 
 
+def declare_gemini_model(project):
+    with (project / "pyproject.toml").open("a") as handle:
+        handle.write('\n[tool.factory.llm.models.gemini.api]\nreviewer = "gemini-3.8-flash"\n')
+
+
 def test_resume_takes_the_client_of_the_new_provider(chosen, tmp_path, monkeypatch, capsys):
     ports, thread = paused(chosen, tmp_path, monkeypatch, capsys, adapters=("claude", "gemini"))
+    declare_gemini_model(tmp_path / "project")
 
     call(capsys, "resume", "--client", "api", "--provider", "gemini", thread, ports=ports)
 
@@ -1067,12 +1073,13 @@ def test_the_switch_builds_the_ports_for_the_new_profile(chosen, tmp_path, monke
 def test_the_switch_takes_the_client_of_the_new_provider(chosen, tmp_path, monkeypatch, capsys):
     ports, thread = paused(chosen, tmp_path, monkeypatch, capsys,
                            adapters=("claude", "gemini"))
+    declare_gemini_model(tmp_path / "project")
 
     call(capsys, "retry", "--client", "api", "--provider", "gemini", thread, ports=ports)
 
     assert saved_values(thread)["profile"] == {
         "provider": "gemini", "client": "api", "endpoint": None, "restrictions": "e2-v1",
-        "roles": {}}
+        "roles": {"reviewer": {"model": "gemini-3.8-flash", "effort": None}}}
 
 
 def test_a_provider_the_project_revoked_may_still_be_left(chosen, tmp_path, monkeypatch, capsys):
@@ -1109,7 +1116,7 @@ def test_a_provider_that_pauses_again_is_left_out_of_the_new_alternatives(
 
 @pytest.mark.parametrize("words, message", [
     (["--provider", "nope"], "unknown provider"),
-    (["--provider", "codex", "--client", "api"], "unknown client for this provider"),
+    (["--provider", "codex", "--client", "claude"], "unknown client for this provider"),
     (["--provider", "gemini"], "no adapter for provider 'gemini' yet"),
     (["--provider", "claude"], "THREAD already runs on provider 'claude'; choose another"),
     (["--provider", "deepseek"], "provider 'deepseek' is not allowed by the project's policy"),

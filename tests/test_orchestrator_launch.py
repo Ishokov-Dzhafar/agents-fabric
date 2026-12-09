@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from infrastructure.llm import claude
+from infrastructure.llm import claude, session
 from infrastructure.llm.claude import ClaudeAgent
 from infrastructure.local_ports import REPO_ROOT, AgentError, parse_reply
 
@@ -191,7 +191,7 @@ def test_run_agent_passes_the_stage_to_the_settings_choice(tmp_path, monkeypatch
         seen.append(Path(arg(cmd, "--settings")).name)
         return SimpleNamespace(returncode=0, stdout=reply("{}"), stderr="")
     monkeypatch.setattr(claude, "run", fake_run)
-    monkeypatch.setattr(claude, "load_context", lambda *a, **kw: "CONTEXT")
+    monkeypatch.setattr(session, "load_context", lambda *a, **kw: "CONTEXT")
     ClaudeAgent().run_agent("qa", "acceptance", {"project": str(project)})
     ClaudeAgent().run_agent("qa", "tests", {"project": str(project)})
     assert seen == ["qa-acceptance-settings.json", "qa-settings.json"]

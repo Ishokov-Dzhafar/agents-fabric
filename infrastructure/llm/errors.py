@@ -9,7 +9,7 @@ from application.agent import AgentError, ErrorCategory
 
 BY_STATUS = {
     429: ErrorCategory.LIMIT,
-    500: ErrorCategory.UNAVAILABLE, 502: ErrorCategory.UNAVAILABLE,
+    408: ErrorCategory.UNAVAILABLE, 500: ErrorCategory.UNAVAILABLE, 502: ErrorCategory.UNAVAILABLE,
     503: ErrorCategory.UNAVAILABLE, 504: ErrorCategory.UNAVAILABLE,
     529: ErrorCategory.UNAVAILABLE,
     401: ErrorCategory.AUTH, 403: ErrorCategory.AUTH,
@@ -33,12 +33,13 @@ def classify(status):
     return BY_STATUS.get(status) if type(status) is int else None
 
 
-def failure(client, subtype, status):
+def failure(client, subtype, status, category=None):
     """The AgentError of a failed `client` call. Subtype and status are kept only if they are a
-    short plain word and an HTTP status number; the category comes from the status alone."""
+    short plain word and an HTTP status number; the category comes from the status alone unless
+    the caller names one."""
     subtype = subtype if isinstance(subtype, str) and SUBTYPE.fullmatch(subtype) else None
     status = status if type(status) is int and 100 <= status <= 599 else None
-    category = classify(status)
+    category = category or classify(status)
     kind = f": {category} - {PHRASES[category]}" if category else ""
     return AgentError(f"{client} failed{kind} (subtype={subtype or 'unknown'}, "
                       f"api_error_status={status})", subtype, status, category)
