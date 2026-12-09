@@ -15,6 +15,7 @@ TASK = {"id": "llm", "sources": ["application/agent.py",
         "infrastructure/llm/errors.py", "infrastructure/llm/openai_chat.py",
         "infrastructure/llm/operation.py",
         "infrastructure/llm/review_reply.py", "infrastructure/llm/review_tools.py",
+        "infrastructure/llm/session.py",
         "infrastructure/llm/wire.py", "infrastructure/process.py"]}
 
 

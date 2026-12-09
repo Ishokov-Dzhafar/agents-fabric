@@ -128,11 +128,11 @@ def test_unreadable_policy_denies_the_run(tmp_path, text):
 
 
 def test_denied_provider_starts_no_process_and_reads_no_context(tmp_path, monkeypatch):
-    from infrastructure.llm import claude
+    from infrastructure.llm import claude, session
 
     started = []
     monkeypatch.setattr(claude, "run", lambda *args, **kwargs: started.append(args))
-    monkeypatch.setattr(claude, "load_context", lambda *args: started.append(args))
+    monkeypatch.setattr(session, "load_context", lambda *args: started.append(args))
     declare(tmp_path, '[tool.factory.llm]\nproviders = ["codex"]\n')
 
     with pytest.raises(AgentError):
