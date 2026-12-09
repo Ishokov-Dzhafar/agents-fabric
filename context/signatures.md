@@ -9,7 +9,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `relative_to` | `relative_to(path, directory)` | L31 | 4 |
 | `is_make_tests` | `is_make_tests(command, factory_dir)` | L42 | 1 |
-| `check` | `check(tool_name, tool_input, factory_dir, project)` | L50 | 3 |
+| `check` | `check(tool_name, tool_input, factory_dir, project)` | L50 | 5 |
 | `check_path` | `check_path(tool_name, raw, factory_dir, project)` | L69 | 2 |
 | `check_search` | `check_search(tool_name, tool_input, factory_dir, project)` | L87 | 1 |
 | `active_project` | `active_project(factory_dir)` | L111 | 1 |
@@ -43,7 +43,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `RunProfile.to_dict` | `to_dict(self)` | L40 | 1 |
 | `RunProfile.from_dict` | `from_dict(cls, data)` | L47 | 1 |
-| `AgentError.__init__` | `__init__(self, message, subtype, api_error_status, category)` | L62 | 3 |
+| `AgentError.__init__` | `__init__(self, message, subtype, api_error_status, category)` | L62 | 4 |
 | `AgentPort.run_agent` | `run_agent(self, role: str, stage: str, context: dict) -> AgentResult` | L69 | 3 |
 
 ## [`application/graph.py`](../application/graph.py)
@@ -162,8 +162,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `is_defects` | `is_defects(value)` | L52 | 0 |
 | `formats` | `formats(feature)` | L56 | 2 |
 | `instructions` | `instructions(role, stage, feature)` | L107 | 2 |
-| `check` | `check(role, stage, reply, feature)` | L114 | 3 |
-| `ReplyError.__init__` | `__init__(self, role, stage, problem, reply)` | L19 | 3 |
+| `check` | `check(role, stage, reply, feature)` | L114 | 5 |
+| `ReplyError.__init__` | `__init__(self, role, stage, problem, reply)` | L19 | 4 |
 
 ### Types & Interfaces
 - `type_alias SPEC_PATH` (L9)
@@ -210,7 +210,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `build_command` | `build_command(project, image)` | L207 | 1 |
 | `docker_ready` | `docker_ready()` | L213 | 2 |
 | `image_ready` | `image_ready(project, image, dockerfile)` | L223 | 5 |
-| `build` | `build(project, image, dockerfile)` | L240 | 1 |
+| `build` | `build(project, image, dockerfile)` | L240 | 4 |
 
 ### Types & Interfaces
 - `type_alias PIDS_LIMIT` (L22)
@@ -240,6 +240,25 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Types & Interfaces
 - `type_alias MAX_ARGS` (L10)
 - `type_alias MAX_ARG` (L11)
+
+## [`infrastructure/llm/adapter.py`](../infrastructure/llm/adapter.py)
+
+### Classes
+- **`class ToolCall`** (L15)
+- **`class LLMResponse`** (L27)
+  *One model answer. `text` is a candidate that the caller still validates; only the kind*
+- **`class LLMAdapter`** (L47)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `malformed` | `malformed(message)` | L10 | 2 |
+| `ToolCall.__post_init__` | `__post_init__(self)` | L20 | 0 |
+| `LLMResponse.__post_init__` | `__post_init__(self)` | L36 | 0 |
+| `LLMAdapter.complete` | `complete(self, messages, response_schema, tools, timeout) -> LLMResponse` | L48 | 0 |
+
+### Types & Interfaces
+- `type_alias COMPLETION_KINDS` (L7)
 
 ## [`infrastructure/llm/claude.py`](../infrastructure/llm/claude.py)
 
@@ -274,7 +293,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `denied` | `denied(message)` | L29 | 6 |
+| `denied` | `denied(message)` | L29 | 7 |
 | `names` | `names(section, key, required)` | L42 | 1 |
 | `load_policy` | `load_policy(project)` | L49 | 5 |
 | `parse_endpoint` | `parse_endpoint(url)` | L64 | 3 |
@@ -282,7 +301,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `is_local` | `is_local(url)` | L94 | 1 |
 | `check_ollama` | `check_ollama(profile)` | L104 | 1 |
 | `check_run` | `check_run(policy, profile, env)` | L113 | 5 |
-| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L136 | 3 |
+| `check_capability` | `check_capability(profile, role, supported)` | L136 | 0 |
+| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L144 | 3 |
 
 ### Types & Interfaces
 - `type_alias OVERRIDES` (L12)
@@ -316,6 +336,56 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias PHRASES` (L19)
 - `type_alias SUBTYPE` (L28)
 
+## [`infrastructure/llm/review_reply.py`](../infrastructure/llm/review_reply.py)
+
+### Classes
+- **`class ReviewReplyError`** (L22)
+  *The reply is not a valid review. The message never includes any part of the reply.*
+- **`class ReviewReply`** (L27)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `parse_review_reply` | `parse_review_reply(raw)` | L38 | 0 |
+| `ReviewReply.to_output` | `to_output(self)` | L33 | 0 |
+
+### Types & Interfaces
+- `type_alias MAX_PAYLOAD_BYTES` (L7)
+- `type_alias REVIEW_REPLY_SCHEMA` (L9)
+
+## [`infrastructure/llm/review_tools.py`](../infrastructure/llm/review_tools.py)
+
+### Classes
+- **`class _ToolError`** (L22)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `_is_int` | `_is_int(value)` | L28 | 2 |
+| `_check` | `_check(arguments, spec)` | L32 | 2 |
+| `_relative_parts` | `_relative_parts(path)` | L40 | 2 |
+| `_is_secret` | `_is_secret(name)` | L52 | 1 |
+| `_open_error` | `_open_error(error)` | L56 | 2 |
+| `_open_dirs` | `_open_dirs(root, parts)` | L60 | 2 |
+| `_open_regular` | `_open_regular(root, parts)` | L77 | 1 |
+| `_envelope` | `_envelope(data, truncated)` | L92 | 2 |
+| `_failure` | `_failure(code)` | L96 | 1 |
+| `_size` | `_size(result)` | L100 | 1 |
+| `_fit` | `_fit(count, build)` | L104 | 2 |
+| `_list_project_files` | `_list_project_files(arguments, root, allowlist)` | L116 | 0 |
+| `_read_project_file` | `_read_project_file(arguments, root, allowlist)` | L148 | 0 |
+| `dispatch` | `dispatch(name, arguments)` | L190 | 0 |
+| `_ToolError.__init__` | `__init__(self, code)` | L23 | 4 |
+
+### Types & Interfaces
+- `type_alias MAX_TOOL_INPUT_BYTES` (L13)
+- `type_alias MAX_RESULT_BYTES` (L14)
+- `type_alias MAX_LIST_LIMIT` (L15)
+- `type_alias MIN_READ_LENGTH` (L16)
+- `type_alias MAX_READ_LENGTH` (L17)
+- `type_alias SECRET_NAMES` (L19)
+- `type_alias REGISTRY` (L187)
+
 ## [`infrastructure/local_ports.py`](../infrastructure/local_ports.py)
 
 ### Classes
@@ -333,7 +403,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `mutmut_glob` | `mutmut_glob(path)` | L90 | 1 |
 | `mutmut_stats` | `mutmut_stats(found)` | L107 | 1 |
 | `mutmut_found` | `mutmut_found(report)` | L117 | 1 |
-| `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None, profile: RunProfile \| None)` | L135 | 4 |
+| `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None, profile: RunProfile \| None)` | L135 | 5 |
 | `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L139 | 2 |
 | `LocalPorts.check_sandbox` | `check_sandbox(self, project)` | L143 | 2 |
 | `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L149 | 2 |
@@ -384,10 +454,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `event` | `event(logger, name)` | L73 | 13 |
 | `metadata` | `metadata(record)` | L79 | 1 |
 | `to_files` | `to_files(thread)` | L168 | 2 |
-| `SafeFormatter.__init__` | `__init__(self, thread)` | L105 | 3 |
+| `SafeFormatter.__init__` | `__init__(self, thread)` | L105 | 4 |
 | `SafeFormatter.format` | `format(self, record)` | L110 | 4 |
 | `SafeFormatter.formatException` | `formatException(self, exc_info)` | L120 | 0 |
-| `LogFile.__init__` | `__init__(self, path, warn)` | L134 | 3 |
+| `LogFile.__init__` | `__init__(self, path, warn)` | L134 | 4 |
 | `LogFile._open` | `_open(self)` | L144 | 1 |
 | `LogFile.emit` | `emit(self, record)` | L157 | 0 |
 | `LogFile.handleError` | `handleError(self, record)` | L163 | 1 |
@@ -573,9 +643,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L18 | 3 |
+| `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L18 | 5 |
 | `StdlibOnlyContract.render_broken_contract` | `render_broken_contract(self, check)` | L32 | 0 |
-| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L53 | 3 |
+| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L53 | 5 |
 | `ClosedPackagesContract._members` | `_members(folder)` | L64 | 1 |
 | `ClosedPackagesContract._python_folders` | `_python_folders(self, root)` | L69 | 1 |
 | `ClosedPackagesContract.render_broken_contract` | `render_broken_contract(self, check)` | L76 | 0 |
