@@ -1,3 +1,5 @@
+Статус: одобрено человеком и применено к `docs/dark-factory-design.md` и `docs/adr/0001-architecture-and-ai-boundary.md` (включая необязательный риск 1.9).
+
 # Structured Outputs: предложение правок `docs/dark-factory-design.md` и ADR 0001
 
 Это предложение, а не правка: основную спецификацию и ADR меняет только человек после одобрения. Объём: только то, что реализовано и проверено offline задачами 003–009 ([structured-outputs-todo.md](structured-outputs-todo.md)). Реальных вызовов API не было, поэтому формулировки не обещают работу с живыми провайдерами.
