@@ -158,6 +158,7 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 
 **Features**
 - Adapters for Codex, Gemini through Antigravity CLI, DeepSeek through `dsh`, and local Ollama, alongside Claude.
+- A separate Gemini API Free Tier adapter is the first cloud API integration for testing the factory on synthetic fixtures.
 - Default provider supplied by the calling AI chat, with an explicit orchestrator override; the resolved configuration is saved with the factory run.
 - A per-project allowlist of providers and service endpoints, checked before project context is sent.
 - The same restrictions and reply format for every provider.
@@ -168,6 +169,7 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 - Provider selection and explicit overrides work without code changes; resuming a run keeps its saved configuration until the human explicitly changes it.
 - Each provider passes the restriction self-test and the role evals before use.
 - A full real task cycle passes on Codex; the other added adapters pass their own restriction self-tests and role evals.
+- The Gemini API profile independently passes restriction self-tests and role evals on a synthetic project. It uses a verified Free Tier project without linked billing, pauses when its quota is exhausted or free access is uncertain, and never falls back to a paid model or project.
 - Token use is logged per stage and provider.
 - DeepSeek uses confirmed free quota by default. If payment is required, the factory saves state and offers another provider or separately approved paid continuation; paid use never starts implicitly.
 
@@ -178,6 +180,8 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 **Decided**
 - The purpose is an alternative AI for places where Claude or another tool is not allowed by the company. A complete run must work on one allowed provider without Claude.
 - Reuse one agent interface with multiple implementations. The first set adds Codex, Gemini via Antigravity CLI for an individual account, DeepSeek via its official `dsh` client, and local Ollama; Claude remains supported.
+- Add one Gemini API Free Tier adapter in a separate priority group for live factory testing. Reuse the common agent interface and a controlled tool loop shared with the future Ollama integration. This path can be qualified before the other new adapters are implemented, after its common prerequisites and E2.
+- Gemini API and Antigravity CLI are separate access modes of Gemini. The API profile uses a dedicated Google AI Studio project without linked billing and `GEMINI_API_KEY` from the environment. Confirm the account's actual free quota before real runs. Use synthetic fixtures because free-service content can be used to improve Google products.
 - Each project explicitly allows its providers and service endpoints.
 - The calling AI chat supplies the default provider. An explicit argument when invoking the orchestrator can override it. Preserve the resolved provider and model for an unfinished run; later configuration changes do not silently replace them.
 - On a limit or outage, save state, notify the human and list allowed alternatives. The human chooses how to continue.
