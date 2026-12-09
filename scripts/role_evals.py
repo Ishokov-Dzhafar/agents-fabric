@@ -460,6 +460,7 @@ def main(argv=None, ports=None):
     passed = total = ran = 0
     quota_hit = False
     results, usages = [], []
+    report_failed = False
     try:
         try:
             ports.check_sandbox(str(fixture_project(sandbox / "fixture")))
@@ -502,17 +503,23 @@ def main(argv=None, ports=None):
               f"profile {shown_profile['provider']}/{shown_profile['client']}; "
               f"input {shown['input_tokens']}, output {shown['output_tokens']}")
         if report_path:
-            Path(report_path).write_text(json.dumps({
-                "profile": shown_profile, "usage": used, "results": results,
-                "complete": not quota_hit and len(results) == len(cases)}, indent=2),
-                encoding="utf-8")
+            try:
+                Path(report_path).write_text(json.dumps({
+                    "profile": shown_profile, "usage": used, "results": results,
+                    "complete": not quota_hit and len(results) == len(cases)}, indent=2),
+                    encoding="utf-8")
+            except OSError as exc:
+                print(f"cannot write the report {report_path}: {exc.strerror}", file=sys.stderr)
+                report_failed = True
         if os.environ.get("EVAL_KEEP"):
             print(f"sandbox kept: {sandbox}")
         else:
             shutil.rmtree(sandbox, ignore_errors=True)
     if quota_hit:
         return 3
-    return 0 if passed == len(cases) else 1
+    if passed != len(cases):
+        return 1
+    return 2 if report_failed else 0
 
 
 if __name__ == "__main__":

@@ -987,3 +987,36 @@ def test_report_flag_needs_a_value_and_writes_nothing(tmp_path, monkeypatch, cap
     assert "unknown case" not in captured.err
     assert agent.calls == [] and "call 1/" not in captured.out
     assert list(tmp_path.glob("*.json")) == []
+
+
+# ---- an unwritable --report path must not lose the run's results or exit code ----
+
+def one_stderr_line_naming(path, capsys):
+    captured = capsys.readouterr()
+    assert len(captured.err.strip().splitlines()) == 1
+    assert str(path) in captured.err and "Traceback" not in captured.err
+    return captured.out
+
+
+def test_unwritable_report_after_a_clean_run_exits_2_and_still_prints_the_results(
+        tmp_path, capsys):
+    path = tmp_path / "missing-dir" / "report.json"
+    assert evals.main(["--report", str(path), BUG], EvalPorts(FakeAgent(blocks(REMARK)))) == 2
+    out = one_stderr_line_naming(path, capsys)
+    assert f"PASS  {BUG}: ok (7 tokens)" in out and "1/1 cases passed" in out
+
+
+def test_unwritable_report_after_a_quota_stop_keeps_exit_3_and_the_results(tmp_path, capsys):
+    path = tmp_path  # a directory cannot be written as a file
+    agent = FakeAgent(error=AgentError("limit", category=ErrorCategory.LIMIT))
+    assert evals.main(["--report", str(path)], EvalPorts(agent)) == 3
+    out = one_stderr_line_naming(path, capsys)
+    assert "SKIPPED  " in out and f"INCOMPLETE: 1 of {len(evals.CASES)} cases ran" in out
+
+
+def test_unwritable_report_after_a_failing_run_keeps_exit_1(tmp_path, capsys):
+    path = tmp_path / "missing-dir" / "report.json"
+    ports = EvalPorts(FakeAgent(reply("reviewer", "review")))
+    assert evals.main(["--report", str(path), BUG], ports) == 1
+    out = one_stderr_line_naming(path, capsys)
+    assert "0/1 cases passed" in out
