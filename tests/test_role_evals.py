@@ -812,3 +812,91 @@ def test_a_run_without_quota_has_no_skipped_and_no_incomplete(capsys):
     out = capsys.readouterr().out
     assert "SKIPPED" not in out and "INCOMPLETE" not in out
     assert "0/2 cases passed" in out
+
+
+# ---- choice of the adapter: --provider and --client ----
+
+MODEL = "gemini-test-model"
+
+
+def allow(monkeypatch, *providers, models=()):
+    """The policy the evals load from the repo's own pyproject."""
+    from infrastructure.llm import config
+    policy = config.Policy(("claude", *providers), (), True, tuple(models))
+    monkeypatch.setattr(config, "load_policy", lambda project: policy)
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
+
+
+def record_ports(monkeypatch, agent):
+    from infrastructure import bootstrap
+    profiles = []
+
+    def local_ports(profile=None, *args, **kwargs):
+        profiles.append(profile)
+        return EvalPorts(agent)
+
+    monkeypatch.setattr(bootstrap, "local_ports", local_ports)
+    return profiles
+
+
+def test_provider_and_client_flags_build_the_ports_of_the_resolved_profile(monkeypatch, capsys):
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    agent = FakeAgent(blocks(REMARK))
+    profiles = record_ports(monkeypatch, agent)
+    assert evals.main(["--provider", "gemini", "--client", "api", BUG]) == 0
+    assert [(p.provider, p.client, p.roles["reviewer"].model) for p in profiles] == [
+        ("gemini", "api", MODEL)]
+    assert len(agent.calls) == 1
+    assert "1/1 cases passed" in capsys.readouterr().out
+
+
+def test_the_client_defaults_to_the_usual_one_of_the_provider(monkeypatch):
+    allow(monkeypatch, "deepseek")
+    profiles = record_ports(monkeypatch, FakeAgent(blocks(REMARK)))
+    evals.main(["--provider", "deepseek", BUG])
+    assert [(p.provider, p.client) for p in profiles] == [("deepseek", "dsh")]
+
+
+def test_explicit_ports_win_over_the_flags(monkeypatch):
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    profiles = record_ports(monkeypatch, FakeAgent(blocks(REMARK)))
+    agent = FakeAgent(blocks(REMARK))
+    assert evals.main(["--provider", "gemini", "--client", "api", BUG], EvalPorts(agent)) == 0
+    assert profiles == [] and len(agent.calls) == 1
+
+
+@pytest.mark.parametrize("flags", [
+    ["--provider", "nope"],                       # unknown provider
+    ["--provider", "claude", "--client", "nope"],  # unknown client of the provider
+    ["--provider", "codex"],                      # a provider the policy does not allow
+    ["--provider"],                               # a flag without its value
+])
+def test_a_denied_choice_exits_2_with_a_message_on_stderr_and_runs_nothing(
+        monkeypatch, capsys, flags):
+    profiles = record_ports(monkeypatch, agent := FakeAgent(blocks(REMARK)))
+    assert evals.main([*flags, BUG]) == 2
+    captured = capsys.readouterr()
+    assert captured.err.strip() and "\n" not in captured.err.strip()
+    assert "unknown case" not in captured.err
+    assert "call 1/" not in captured.out and "model:" not in captured.out
+    assert profiles == [] and agent.calls == []
+
+
+def test_a_profile_refused_by_the_ports_exits_2_and_runs_nothing(monkeypatch, capsys):
+    allow(monkeypatch, "codex", models=[("codex", MODEL)])  # allowed, but never qualified
+    assert evals.main(["--provider", "codex", "--client", "api", BUG]) == 2
+    captured = capsys.readouterr()
+    assert captured.err.strip() and "\n" not in captured.err.strip()
+    assert "unknown case" not in captured.err
+    assert "call 1/" not in captured.out and "model:" not in captured.out
+
+
+def test_the_header_of_a_non_claude_profile_names_its_model_provider_and_client(
+        monkeypatch, capsys):
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    record_ports(monkeypatch, FakeAgent(blocks(REMARK)))
+    evals.main(["--provider", "gemini", "--client", "api", BUG])
+    header = next(line for line in capsys.readouterr().out.splitlines()
+                  if line.startswith("model:"))
+    assert MODEL in header and "gemini" in header and "api" in header
+    assert "claude CLI default" not in header

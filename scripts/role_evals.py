@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from domain import replies  # noqa: E402
+from infrastructure import bootstrap  # noqa: E402
+from infrastructure.llm import config  # noqa: E402
 from infrastructure.local_ports import LocalPorts  # noqa: E402
 from infrastructure.workspace import is_protected, is_test_path  # noqa: E402
 from scripts import eval_fixture as fx  # noqa: E402
@@ -390,8 +392,20 @@ def _error_status(exc, categories):
     return "QUOTA" if getattr(exc, "api_error_status", None) == 429 else "ERROR"
 
 
+def split_flags(names):
+    """The --provider and --client options, only at the start, and the case names after them.
+    None for the options when one lacks its value or repeats."""
+    options, i = {}, 0
+    while names[i:i + 1] in (["--provider"], ["--client"]):
+        if names[i][2:] in options or len(names) < i + 2:
+            return None, names
+        options[names[i][2:]] = names[i + 1]
+        i += 2
+    return options, names[i:]
+
+
 def main(argv=None, ports=None):
-    from application.agent import ErrorCategory
+    from application.agent import AgentError, ErrorCategory
     from application.ports import SandboxError  # after ROOT is on sys.path, as build_image.py does
 
     names = sys.argv[1:] if argv is None else argv
@@ -402,15 +416,33 @@ def main(argv=None, ports=None):
             return 2
         print(f"fixture written: {fixture_project(names[1])}")
         return 0
+    options, names = split_flags(names)
+    if options is None:
+        print("usage: role_evals.py [--provider <name> [--client <name>]] [case ...]",
+              file=sys.stderr)
+        return 2
     unknown = sorted(set(names) - set(CASES))
     if unknown:
         print(f"unknown case(s) {unknown}; cases: {', '.join(CASES)}", file=sys.stderr)
         return 2
     cases = [CASES[name] for name in dict.fromkeys(names or CASES)]
-    ports = ports or LocalPorts()
+    profile = None
+    try:  # before the header is printed and before any case runs
+        if options:
+            policy = config.load_policy(ROOT)
+            profile = config.resolve_profile(policy, **options)
+            config.check_run(policy, profile)
+        ports = ports or (bootstrap.local_ports(profile) if options else LocalPorts())
+    except AgentError as exc:
+        print(exc, file=sys.stderr)
+        return 2
     sandbox = Path(tempfile.mkdtemp(prefix="evals-")).resolve()
     prepare_environment(sandbox)
     model = os.environ.get("FACTORY_MODEL") or "claude CLI default (FACTORY_MODEL is not set)"
+    if profile and profile.provider != "claude":
+        reviewer = profile.roles.get("reviewer")
+        model = (f"{reviewer.model if reviewer else 'the CLI default'} "
+                 f"(provider {profile.provider}, client {profile.client})")
     print(f"model: {model}\nKnown limits:")
     print("\n".join(f"- {limit}" for limit in KNOWN_LIMITS))
     passed = total = ran = 0
