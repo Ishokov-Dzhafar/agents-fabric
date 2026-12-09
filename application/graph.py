@@ -9,6 +9,7 @@ from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from application.agent import AgentError, ErrorCategory
 from application.state import State
 from domain import replies
 from domain.path_rules import stage_allows
@@ -16,6 +17,8 @@ from domain.path_rules import stage_allows
 LIMIT = 3
 MAX_QUESTION_ROUNDS = 3  # answered rounds of PO questions before the PO must write the spec
 MUTATION_MIN = 0.80
+WAITING_PROVIDER = "waiting_provider"  # status of a run paused until the human chooses a provider
+PAUSING = (ErrorCategory.LIMIT, ErrorCategory.UNAVAILABLE)  # the only failures that pause a run
 BASE_CHOICES = ("base", "main")  # the answers to the question of a project off its default branch
 BASE_QUESTION = ("The project is not on its default branch. Answer base to branch from the "
                  "current branch, or main to branch from the default branch.")
@@ -107,10 +110,12 @@ def escalate(state, stage, code, reason, report=None, **update):
                                      "reason": reason, "resume_at": node})
 
 
-def replay_command(state):
-    """The step that continues an escalated thread at the node it recorded."""
+def replay_command(state, profile=None):
+    """The step that continues an escalated or paused thread at the node it recorded. `profile`
+    (a RunProfile.to_dict()) replaces the saved run profile: the human's explicit switch."""
     return Command(goto=state["resume_at"],
-                   update={"status": "running", "reason": None, "resume_at": None})
+                   update={"status": "running", "reason": None, "resume_at": None,
+                           **({"profile": profile} if profile else {})})
 
 
 def attempt(state, stage, report=None, **update):
@@ -122,6 +127,21 @@ def attempt(state, stage, report=None, **update):
     attempts[stage] = attempts.get(stage, 0) + 1
     return Command(goto=stage, update={**update, "attempts": attempts, "report": report,
                                        "comment": None})
+
+
+def add_usage(detail, stage, provider, model, usage):
+    """`detail` with the call added to the stage's entry of this provider and model."""
+    detail = {key: [dict(item) for item in items] for key, items in (detail or {}).items()}
+    entries = detail.setdefault(stage, [])
+    match = next((e for e in entries if (e["provider"], e["model"]) == (provider, model)), None)
+    if match is None:
+        entries.append({"provider": provider, "model": model, "input_tokens": usage.input_tokens,
+                        "output_tokens": usage.output_tokens})
+        return detail
+    for key, value in (("input_tokens", usage.input_tokens),
+                       ("output_tokens", usage.output_tokens)):
+        match[key] = None if None in (match[key], value) else match[key] + value
+    return detail
 
 
 def build_graph(ports, checkpointer):
@@ -143,7 +163,13 @@ def build_graph(ports, checkpointer):
                                      result.output)
         usage = dict(state.get("usage") or {})
         usage[stage] = usage.get(stage, 0) + result.tokens
-        return result.output, {"usage": usage, "comment": None, "summary": result.output,
+        profile = state.get("profile") or {}
+        model = (profile.get("roles", {}).get(role) or {}).get("model")
+        return result.output, {"usage": usage,
+                               "usage_detail": add_usage(state.get("usage_detail"), stage,
+                                                         profile.get("provider"), model,
+                                                         result.usage),
+                               "comment": None, "summary": result.output,
                                "paths": None}
 
     def tree_before(state):
@@ -407,9 +433,24 @@ def build_graph(ports, checkpointer):
 
     builder = StateGraph(State)
 
+    def pausing(name, node):
+        """A provider limit or outage ends the thread at this node: the human waits or switches
+        (`retry`). Only the category is kept, never the client's text. No attempt is spent."""
+        @functools.wraps(node)
+        def paused(state):
+            try:
+                return node(state)
+            except AgentError as exc:
+                if exc.category not in PAUSING:
+                    raise
+                return Command(goto=END, update={
+                    "status": WAITING_PROVIDER, "reason": f"provider {exc.category}",
+                    "pause_category": exc.category.value, "resume_at": name})
+        return paused
+
     def add(name, node):
         node.__name__ = name  # a StateError names the stage as the graph does
-        builder.add_node(name, node)
+        builder.add_node(name, pausing(name, node))
 
     for node in (check_branch, gate_base, po_spec, questions, po_tasks, next_task, qa_tests,
                  developer, mutation, qa_mutation, reviewer, open_pr, wait_merge, acceptance):

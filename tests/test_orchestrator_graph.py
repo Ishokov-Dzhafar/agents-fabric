@@ -3,9 +3,11 @@ from collections import defaultdict
 
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 
-from application.graph import SANDBOX_STAGES, build_graph
+from application.agent import AgentError, ErrorCategory
+from application.graph import SANDBOX_STAGES, build_graph, replay_command
 from application.ports import SandboxError
 from domain.replies import ReplyError
 from infrastructure.local_ports import AgentResult
@@ -93,6 +95,8 @@ class FakePorts:
         self._write(role)
         queue = self.agents.get((role, stage))
         output = queue.pop(0) if queue else reply(role, stage)
+        if isinstance(output, Exception):  # a scripted failure of the call
+            raise output
         return AgentResult(output=output, tokens=10)
 
     def invalid_files(self, project, paths):
@@ -1211,3 +1215,137 @@ def test_a_sandbox_error_in_the_code_check_spends_no_attempt_and_retry_asks_the_
 def test_every_sandbox_stage_is_a_node_of_the_graph():
     nodes = set(build_graph(FakePorts(), InMemorySaver()).get_graph().nodes)
     assert {node for node, _ in SANDBOX_STAGES} <= nodes
+
+
+# A provider that hits its limit or is unavailable pauses the run (e5-plan, task 9).
+def failed_call(category):
+    return AgentError("claude failed (subtype=unknown, api_error_status=None)", None, None,
+                      category)
+
+
+def drive(graph, config, step):
+    """Accept every gate until the run ends or fails to wait; the saved state."""
+    result = graph.invoke(step, config)
+    while "__interrupt__" in result:
+        result = graph.invoke(Command(resume=ACCEPT), config)
+    return graph.get_state(config).values
+
+
+START = {"project": "/p", "feature": "short", "request": "make it"}
+CONFIG = {"configurable": {"thread_id": "t"}}
+PAUSING_STAGES = [
+    (("po", "spec"), "po_spec", {}),
+    (("po", "tasks"), "po_tasks", {}),
+    (("qa", "tests"), "qa_tests", {}),
+    (("developer", "code"), "developer", {}),
+    (("qa", "mutation"), "qa_mutation", {"mutation": [0.5]}),
+    (("reviewer", "review"), "reviewer", {}),
+    (("qa", "acceptance"), "acceptance", {}),
+]
+
+
+@pytest.mark.parametrize("category", [ErrorCategory.LIMIT, ErrorCategory.UNAVAILABLE])
+@pytest.mark.parametrize("key, node, extra", PAUSING_STAGES)
+def test_a_limit_or_an_unavailable_provider_pauses_the_run_at_the_stage(key, node, extra,
+                                                                         category):
+    ports = FakePorts(agents={key: [failed_call(category)]}, **extra)
+    graph = build_graph(ports, InMemorySaver())
+
+    state = drive(graph, CONFIG, START)
+
+    assert state["status"] == "waiting_provider"
+    assert state["reason"] == f"provider {category.value}"
+    assert state["pause_category"] == category.value
+    assert state["resume_at"] == node
+    assert graph.get_state(CONFIG).next == ()
+    assert graph.get_state(CONFIG).interrupts == ()
+
+
+def test_a_pause_keeps_the_finished_artifacts_and_the_attempt_counter():
+    ports = FakePorts(agents={("developer", "code"): [failed_call(ErrorCategory.LIMIT)]})
+    graph = build_graph(ports, InMemorySaver())
+
+    state = drive(graph, CONFIG, START)
+
+    assert state["spec_path"] == SPEC
+    assert state["tasks"] == [TASK] and state["current"] == TASK
+    assert state["branch"] == "factory/short-001"
+    assert state["attempts"] == {"qa_tests": 1, "developer": 1}
+    assert state["committed"] == [SPEC, "tasks/001-shorten.md"]
+    assert ports.commits == [("short: spec and tasks", [SPEC, "tasks/001-shorten.md"]),
+                             ("001: tests", ["tests/test_app.py"])]
+
+
+@pytest.mark.parametrize("category", [ErrorCategory.AUTH, ErrorCategory.POLICY,
+                                      ErrorCategory.FORMAT, ErrorCategory.PAYMENT_REQUIRED, None])
+def test_any_other_agent_error_still_fails_the_node_without_pausing(category):
+    ports = FakePorts(agents={("developer", "code"): [failed_call(category)]})
+    graph = build_graph(ports, InMemorySaver())
+
+    with pytest.raises(AgentError):
+        drive(graph, CONFIG, START)
+
+    assert graph.get_state(CONFIG).next == ("developer",)
+    assert graph.get_state(CONFIG).values["attempts"] == {"qa_tests": 1, "developer": 1}
+    assert graph.get_state(CONFIG).values.get("status") is None
+
+
+def test_continuing_a_pause_repeats_only_the_unfinished_call_on_the_same_attempt():
+    ports = FakePorts(agents={("developer", "code"): [failed_call(ErrorCategory.LIMIT)]})
+    graph = build_graph(ports, InMemorySaver())
+    paused = drive(graph, CONFIG, START)
+
+    state = drive(graph, CONFIG, replay_command(paused))
+
+    assert state["status"] == "done"
+    assert state["resume_at"] is None and state["reason"] is None
+    assert count(ports, "developer/code") == 2
+    assert ports.contexts["developer/code"][1] == ports.contexts["developer/code"][0]
+    assert ports.calls.count("commit 001: tests") == 1
+    assert count(ports, "po/spec") == 1 and count(ports, "qa/tests") == 1
+    assert [c for c in ports.commits if c[0] == "short: spec and tasks"] == ports.commits[:1]
+
+
+def test_a_paused_run_continues_after_the_process_restarts(tmp_path):
+    path = str(tmp_path / "runs.sqlite")
+    first = FakePorts(agents={("qa", "tests"): [failed_call(ErrorCategory.UNAVAILABLE)]})
+    with SqliteSaver.from_conn_string(path) as saver:
+        paused = drive(build_graph(first, saver), CONFIG, START)
+    assert paused["status"] == "waiting_provider"
+
+    second = FakePorts()
+    with SqliteSaver.from_conn_string(path) as saver:
+        graph = build_graph(second, saver)
+        state = drive(graph, CONFIG, replay_command(graph.get_state(CONFIG).values))
+
+    assert state["status"] == "done"
+    assert second.calls[0] == "qa/tests"
+    assert "po/spec" not in second.calls and "branch factory/short-001" not in second.calls
+    assert second.commits[0] == ("001: tests", ["tests/test_app.py"])
+    assert state["attempts"]["qa_tests"] == 1
+
+
+CLAUDE = {"provider": "claude", "client": "claude", "endpoint": None, "restrictions": "e2-v1",
+          "roles": {}}
+CODEX = {**CLAUDE, "provider": "codex", "client": "codex"}
+
+
+def test_continuing_a_pause_with_a_profile_replaces_the_saved_one_and_keeps_the_stage():
+    ports = FakePorts(agents={("developer", "code"): [failed_call(ErrorCategory.LIMIT)]})
+    graph = build_graph(ports, InMemorySaver())
+    paused = drive(graph, CONFIG, {**START, "profile": CLAUDE})
+    assert paused["profile"] == CLAUDE
+
+    state = drive(graph, CONFIG, replay_command(paused, CODEX))
+
+    assert state["profile"] == CODEX
+    assert state["status"] == "done"
+    assert count(ports, "developer/code") == 2 and count(ports, "qa/tests") == 1
+
+
+def test_continuing_a_pause_without_a_profile_keeps_the_saved_one():
+    ports = FakePorts(agents={("developer", "code"): [failed_call(ErrorCategory.LIMIT)]})
+    graph = build_graph(ports, InMemorySaver())
+    paused = drive(graph, CONFIG, {**START, "profile": CLAUDE})
+
+    assert drive(graph, CONFIG, replay_command(paused))["profile"] == CLAUDE

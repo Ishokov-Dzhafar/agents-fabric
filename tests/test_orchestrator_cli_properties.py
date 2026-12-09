@@ -9,6 +9,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from infrastructure import bootstrap
+from infrastructure.llm.config import Policy
 from orchestrator import __main__ as cli
 
 # The grammar, restated from USAGE and design §12 on purpose: not read from the code under test.
@@ -73,8 +74,10 @@ def blanked(draw):
 def truncated(draw):
     """A well-formed command cut short of its required arguments."""
     argv = draw(well_formed)
-    needed = 3 if argv[0] == "resume" and argv[2] != "answer" else len(argv)
-    return argv[:draw(st.integers(0, needed - 1))]
+    cuts = range(len(argv))
+    if argv[0] == "resume":  # `resume <thread>` alone is the paused-run form, not malformed
+        cuts = [n for n in range(3 if argv[2] != "answer" else 4) if n != 2]
+    return argv[:draw(st.sampled_from(cuts))]
 
 
 malformed = st.one_of(
@@ -140,10 +143,36 @@ def test_well_formed_command_passes_the_format_check(argv):
         patch.setenv("FACTORY_RUNS_DIR", str(Path(tmp) / "runs"))
         patch.setenv("FACTORY_LOGS_DIR", str(Path(tmp) / "logs"))
         reached = []
+        # The project is a random word here: the choice of the provider is tested elsewhere.
+        patch.setattr(cli.llm_config, "load_policy", lambda project: Policy())
         # Stop right after the check: what a command then does is tested elsewhere.
-        patch.setattr(cli, "execute", lambda args, thread, graph, ports: reached.append(args) or 0)
+        patch.setattr(cli, "execute",
+                      lambda args, thread, graph, ports, profile: reached.append(args) or 0)
 
         result = run(argv, object())
 
         assert result == (0, "", "")
         assert reached == [argv]
+
+
+KNOWN_PROVIDERS = ["claude", "codex", "gemini", "deepseek", "ollama"]
+
+
+@settings(SETTINGS, max_examples=300)
+@given(name=anything.filter(lambda text: text not in KNOWN_PROVIDERS), pass_ports=st.booleans())
+def test_an_unknown_provider_is_refused_before_anything_is_used(name, pass_ports):
+    with tempfile.TemporaryDirectory() as tmp, pytest.MonkeyPatch.context() as patch:
+        root = Path(tmp)
+        patch.setenv("FACTORY_RUNS_DIR", str(root / "runs"))
+        patch.setenv("FACTORY_LOGS_DIR", str(root / "logs"))
+        patch.delenv("FACTORY_CALLER", raising=False)
+        ports, built = UntouchablePorts(), []
+        patch.setattr(bootstrap, "LocalPorts", lambda **kwargs: built.append(True) or ports)
+
+        code, out, err = run(["start", "--provider", name, str(root), "slug", "request"],
+                             ports if pass_ports else None)
+
+        assert (code, out) == (2, "")
+        assert err == "unknown provider\n"
+        assert list(root.iterdir()) == []
+        assert built == [] and ports.used == []

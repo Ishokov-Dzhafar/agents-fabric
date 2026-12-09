@@ -21,6 +21,10 @@ graph TD
     Ports --> Application[application/agent.py]
     Ports --> LLM[infrastructure/llm/claude.py]
     LLM --> Application
+    LLM --> Config[infrastructure/llm/config.py]
+    LLM --> Errors[infrastructure/llm/errors.py]
+    CLI --> Config
+    CLI --> Errors
     Ports --> Process[infrastructure/process.py]
     LLM --> Process
     LLM --> Context[infrastructure/llm/context.py]
@@ -57,7 +61,7 @@ The project requires Python 3.12 or newer. Most dependencies use lower bounds. B
 
 ## Tools and integrations
 
-- `claude -p` launches fresh role processes using repository prompts and permission settings. `FACTORY_MODEL` can select a model.
+- `claude -p` launches fresh role processes using repository prompts and permission settings. `FACTORY_MODEL` can select a model. The project's `[tool.factory.llm]` policy in its `pyproject.toml` lists the allowed providers and endpoints; endpoint-override variables (such as `ANTHROPIC_BASE_URL`) are checked against it.
 - `git` manages target-project branches, diffs and commits. `origin/HEAD` must identify the default branch for branch operations.
 - `gh` creates and inspects pull requests and CI status. Pushes and PR creation occur after the workflow push gate.
 - SQLite stores workflow checkpoints locally. `FACTORY_RUNS_DIR` selects the run directory.

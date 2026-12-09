@@ -13,6 +13,7 @@ from hypothesis import strategies as st
 from hypothesis.stateful import (
     RuleBasedStateMachine,
     initialize,
+    invariant,
     precondition,
     rule,
     run_state_machine_as_test,
@@ -354,6 +355,13 @@ class FactoryMachine(RuleBasedStateMachine):
                 last = data.draw(st.sampled_from([False] * 5 + [True]), label="rework")
                 self.answer(name, takes[-1] if last else takes[0], data.draw(worlds),
                             data.draw(failures))
+
+    @invariant()
+    def every_thread_keeps_the_profile_it_started_with(self):
+        for name in self.threads:
+            assert self.saved(name)[0]["profile"] == {
+                "provider": "claude", "client": "claude", "endpoint": None,
+                "restrictions": "e2-v1", "roles": {}}
 
     @rule(data=st.data())
     def status(self, data):

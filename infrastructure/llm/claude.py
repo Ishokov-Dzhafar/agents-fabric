@@ -8,16 +8,20 @@ import sys
 import tempfile
 from pathlib import Path
 
-from application.agent import AgentError, AgentResult
+from application.agent import AgentError, AgentResult, ErrorCategory, Usage
 from infrastructure import logs, workspace
 from infrastructure.llm.context import REPO_ROOT, load_context
+from infrastructure.llm.errors import failure
 from infrastructure.process import run
 
 AGENT_TIMEOUT = 1800
 WRITE_TOOLS = "Read,Edit,Write,Glob,Grep"
 READ_TOOLS = "Read,Glob,Grep"
-# Roles with their own permission settings; the others use settings.json.
-SETTINGS = {"developer": "developer-settings.json", "reviewer": "reviewer-settings.json"}
+# Permission settings by role; QA's depend on the stage (acceptance may also write bug tasks).
+SETTINGS = {"po": "po-settings.json", "developer": "developer-settings.json",
+            "reviewer": "reviewer-settings.json"}
+QA_SETTINGS = {"tests": "qa-settings.json", "mutation": "qa-settings.json",
+               "acceptance": "qa-acceptance-settings.json"}
 
 log = logging.getLogger("orchestrator.ports")
 
@@ -34,17 +38,21 @@ def mcp_config(role, workspace_dir, project, runs_file):
                                    "env": env}}}
 
 
+def count(value):
+    """A reported counter, or None when it is not a whole number."""
+    return value if type(value) is int else None
+
+
 def parse_reply(stdout):
     """(output dict, tokens) from `claude -p --output-format json`; AgentError on any failure."""
     try:
         reply = json.loads(stdout)
         text = reply["result"]
     except (ValueError, KeyError, TypeError) as exc:
-        raise AgentError(f"claude reply is not JSON with a result: {stdout[:300]!r}") from exc
+        raise AgentError("claude reply is not JSON with a result") from exc
     subtype, status = reply.get("subtype"), reply.get("api_error_status")
     if reply.get("is_error") or subtype != "success":
-        raise AgentError(f"claude failed (subtype={subtype}, api_error_status={status}): {text}",
-                         subtype, status)
+        raise failure("claude", subtype, status)
     try:
         try:
             output = json.loads(text)
@@ -59,10 +67,21 @@ def parse_reply(stdout):
         if not isinstance(output, dict):
             raise ValueError("not an object")
     except ValueError as exc:
-        raise AgentError(f"the agent's result is not one JSON object: {text!r}") from exc
+        raise AgentError("the agent's result is not one JSON object",
+                         category=ErrorCategory.FORMAT) from exc
     usage = reply.get("usage", {})
-    return output, usage.get("input_tokens", 0) + usage.get("output_tokens", 0)
+    return output, sum(count(usage.get(key)) or 0 for key in ("input_tokens", "output_tokens"))
 
+
+def parse_usage(stdout):
+    """Usage of a reply parse_reply accepted. Input counts the cache read and written once each."""
+    usage = json.loads(stdout).get("usage", {})
+    new, output = count(usage.get("input_tokens")), count(usage.get("output_tokens"))
+    cached = [count(usage.get(key, 0))
+              for key in ("cache_read_input_tokens", "cache_creation_input_tokens")]
+    if new is None or None in cached:
+        return Usage(None, output)
+    return Usage(new + sum(cached), output)
 
 
 class ClaudeAgent:
@@ -88,7 +107,8 @@ class ClaudeAgent:
             cmd += ["--model", os.environ["FACTORY_MODEL"]]
         return cmd
 
-    def launch(self, role, prompt, context_text, run_dir, cwd, project, output_format="json"):
+    def launch(self, role, prompt, context_text, run_dir, cwd, project, output_format="json",
+               stage=None):
         """One `claude -p` in a clean session; returns its stdout. The per-run files go in run_dir.
 
         Settings and mcp.json are per-run copies the agent can't change. Only the Developer gets
@@ -96,7 +116,7 @@ class ClaudeAgent:
         """
         run_dir = Path(run_dir)
         developer = role == "developer"
-        name = SETTINGS.get(role, "settings.json")
+        name = QA_SETTINGS[stage] if role == "qa" else SETTINGS[role]
         (run_dir / "context.md").write_text(context_text, encoding="utf-8", errors="replace")
         shutil.copy(REPO_ROOT / "config" / name, run_dir / name)
         (run_dir / "mcp.json").write_text(json.dumps(
@@ -128,7 +148,7 @@ class ClaudeAgent:
                       "reply_format in the stage context says.")
             stdout = self.launch(role, prompt,
                                  load_context(role, stage, context, project),
-                                 run_dir, cwd, project)
+                                 run_dir, cwd, project, stage=stage)
             try:
                 output, tokens = parse_reply(stdout)
             except Exception:  # AgentError, or a TypeError or AttributeError on a null field
@@ -136,6 +156,8 @@ class ClaudeAgent:
                 raise
             if before is not None:
                 output["violations"] = workspace.copy_back(cwd, project, before)
+        usage = parse_usage(stdout)
         logs.event(log, "agent_done", role=role, stage=stage, tokens=tokens,
-                   violations=len(output.get("violations", [])))
-        return AgentResult(output=output, tokens=tokens)
+                   violations=len(output.get("violations", [])),
+                   input_tokens=usage.input_tokens, output_tokens=usage.output_tokens)
+        return AgentResult(output=output, tokens=tokens, usage=usage)

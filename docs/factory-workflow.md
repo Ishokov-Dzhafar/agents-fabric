@@ -20,6 +20,7 @@ flowchart TD
 
 - If the project is not on its default branch when `start` runs, the thread first asks `base` or `main` (an `answer`): `base` makes the current branch the base of all task branches and PRs, `main` branches from the default branch as usual. On the default branch nothing is asked.
 - The PO asks in at most 3 answered rounds, then escalates. Once no questions are open, it writes the goal, out of scope, contract, `EC-` edge cases and acceptance criteria.
+- If the PO needs information from outside the project, it does not search itself: it returns the exact queries and the thread stops at a search gate (✋, never auto-approved). `accept` or `rework "<comment>"` covers all queries at once (changing a query is a rework). `accept` runs each query in its own call that has only `WebSearch` and no project files, and the orchestrator checks strictly that the call used exactly the approved query; `rework` runs nothing and the PO answers again with the comment. The results (each cut to 8000 characters) are untrusted data passed back to the PO and shown to the human at the spec approval gate. Only the PO on the spec stage can search. At most 3 queries per reply and 2 search rounds per spec; the question rounds are counted separately.
 - One task = one verifiable behavior. Every `EC-` belongs to a task.
 - Tasks run strictly one at a time, in order.
 
@@ -71,6 +72,7 @@ flowchart LR
 ```
 
 - QA and the Developer never talk to each other. They are linked only through the spec, the code and the reports.
+- The search call sees only the approved query, never project files; the PO sees its results as untrusted data.
 - The Developer gets the number of passed tests and at most 5 failures, never the test source or the pytest output.
 
 ## 4. Loops and limits
@@ -90,6 +92,8 @@ flowchart LR
 | Docker fails during `check_new_tests_fail`, `verify_code` or the mutation run, or the project's declared formatter cannot run in the container (`SandboxError`: it is no test result) | Run stops like any other failed step, state saved at the stage. Fix Docker, then `retry` runs that stage again from the start, so the agent (QA or Developer) is called again and its tokens are spent again | nothing |
 | Mutation testing in the container exceeds 30 minutes or leaves an unusable `/out/mutation.json` | The `mutation` step fails like any failed step, with no score; `retry` repeats it | see spec §15 |
 | The project's declared formatter (`[tool.factory] format`) exits non-zero on the agent's files | Counts as a failed check: the agent gets `hooks.failed` (first line, at most 300 characters) and a new attempt; nothing of the formatter's output is written back | one attempt |
+| PO asks for a third search round | Human (escalation) | — |
+| The search call fails | Run stops like any failed step; `retry` repeats only the search with the same approved queries | nothing |
 | "Rework" on a stage gate | Same stage, with the comment | nothing |
 | A reply the gate doesn't take (a typo, a wrong word) | Nothing changes; the gate keeps waiting | nothing |
 | "Rework" on the push gate | Developer, with the comment | nothing |
@@ -100,5 +104,10 @@ flowchart LR
 | The PO changed anything but the spec and task files, or the Reviewer changed a file (files that were already there and stayed the same don't count) | Human (the run stops with the paths) | — |
 | Attempts exhausted or PR closed without merge | Human (branch, logs, hypothesis) | — |
 | Subscription limit hit | Pause, save state, resume after reset | nothing |
+| Provider limit or unavailability (E5; today only Claude has an adapter) | Pause (`status` `waiting_provider`), save state, report the safe reason (the category only) and list the allowed alternatives that have an adapter (not yet limited to qualified ones: E5 task 12). `status` also shows a fixed human-readable sentence for the category. The human decides: `resume <thread>` (or `retry <thread>`) to wait and repeat, or `resume --provider <name> <thread>` (or `retry --provider ...`) to switch explicitly; only the unfinished call is repeated, with a clean context. No automatic fallback | nothing |
+| Paid DeepSeek call needed, or free mode can't be proven (E5, planned) | Run stops before any charge. The human picks another provider or approves that one call; a retry, another stage or another provider needs a new approval | nothing |
+| A provider or endpoint the project doesn't allow, or a changed Gemini API project or key without a fresh free-tier confirmation (E5, planned) | Run stops before any context is sent, state saved | nothing |
+
+Provider selection (E5; the workflow above runs on Claude today): `start` takes the provider from the calling chat or an explicit option, the resolved profile is saved with the run, and `resume` and `retry` reuse it until the human explicitly changes it (`resume --provider` or `retry --provider`, only for a run paused by a provider limit or outage).
 
 After every escalation or post-merge bug, the human accepts one factory change (prompt, test, check or environment), and past tasks are re-run.

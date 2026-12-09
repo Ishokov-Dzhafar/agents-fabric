@@ -69,7 +69,13 @@
       "Write(**/test_*.py)",
       "Read(**/*_test.py)",
       "Edit(**/*_test.py)",
-      "Write(**/*_test.py)"
+      "Write(**/*_test.py)",
+      "Edit(./tasks/**)",
+      "Write(./tasks/**)",
+      "Edit(./docs/factory/**)",
+      "Write(./docs/factory/**)",
+      "Bash",
+      "WebFetch"
     ]
   }
 }

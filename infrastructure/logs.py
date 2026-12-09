@@ -54,7 +54,7 @@ ENUMS = {
 COUNTERS = {"tokens", "violations", "passed", "failed", "runs_left", "paths", "survivors",
             "exit_code", "duration", "score", "error", "ran", "killed", "survived", "no_tests",
             "crashed", "threshold", "attempt", "attempts", "more", "wrote", "survivors_seen",
-            "taken", "rejected"}
+            "taken", "rejected", "input_tokens", "output_tokens"}
 # Lists of mutant names (mutmut: `module.function__mutmut_3`), by kind. The one value that is
 # not a number or a word of the vocabulary; an element that doesn't match is left out.
 IDENTIFIERS = {"survived_ids", "no_tests_ids", "crashed_ids"}

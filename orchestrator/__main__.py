@@ -3,23 +3,28 @@ Logs: logs/debug.log and logs/errors.log.
 """
 import json
 import logging
+import os
 import sys
 import uuid
 from pathlib import Path
 
 from langgraph.types import Command
 
-from application.graph import SANDBOX_STAGES, replay_command
+from application.agent import AgentError, ErrorCategory, RunProfile
+from application.graph import SANDBOX_STAGES, WAITING_PROVIDER, replay_command
 from application.ports import SandboxError
 from domain.guards import GuardError, check_ref
 from infrastructure import bootstrap, logs
 from infrastructure.bootstrap import open_graph
+from infrastructure.llm import config as llm_config
+from infrastructure.llm.errors import PHRASES
 
 USAGE = """usage:
-  python -m orchestrator start <project> <feature-slug> "<request>"
+  python -m orchestrator start [--provider <name>] [--client <name>]
+      <project> <feature-slug> "<request>"
   python -m orchestrator resume <thread> accept|rework [comment]
   python -m orchestrator resume <thread> answer "<text>"
-  python -m orchestrator retry <thread>
+  python -m orchestrator resume|retry [--provider <name> [--client <name>]] <thread>
   python -m orchestrator status <thread>"""
 
 
@@ -38,7 +43,7 @@ def matches_usage(args):
             required = [thread]
         case ["resume", thread, "answer", text]:
             required = [thread, text]
-        case ["retry" | "status", thread]:
+        case ["resume" | "retry" | "status", thread]:
             required = [thread]
         case _:
             return False
@@ -48,7 +53,10 @@ def matches_usage(args):
 def refusal(command, thread, snapshot, reply):
     """Why `resume` or `retry` can't act on this thread, or None."""
     if command == "retry" and snapshot.values.get("resume_at"):
-        return None  # escalated: continue at the stage that failed
+        return None  # escalated or paused: continue at the stage that failed
+    if command == "resume" and snapshot.values.get("status") == WAITING_PROVIDER:
+        return (f"thread {thread}: waiting for a provider choice, not for a reply. See status, "
+                f"then run: python -m orchestrator resume [--provider <name>] {thread}")
     if not snapshot.next:
         return f"thread {thread}: nothing to {command} (unknown or finished thread)"
     if command == "resume" and not snapshot.interrupts:
@@ -92,9 +100,26 @@ def follow(graph, step, config):
             logs.event(log, event["event"], **{k: v for k, v in event.items() if k != "event"})
 
 
+def split_options(args):
+    """The options of `start`, `resume` and `retry`, only directly after that word (so no text of
+    the request can be one), and the rest of the arguments. None for options when one lacks its
+    value or repeats."""
+    if args[:1] not in (["start"], ["resume"], ["retry"]):
+        return args, {}
+    options, i = {}, 1
+    while args[i:i + 1] in (["--provider"], ["--client"]):
+        if args[i][2:] in options or len(args) < i + 2:
+            return args, None
+        options[args[i][2:]] = args[i + 1]
+        i += 2
+    return [args[0], *args[i:]], options
+
+
 def main(argv=None, ports=None):
-    args = sys.argv[1:] if argv is None else argv
-    if not matches_usage(args):
+    args, options = split_options(sys.argv[1:] if argv is None else argv)
+    if (options is None or not matches_usage(args)
+            or args[0] in ("resume", "retry") and options and "provider" not in options
+            or args[0] == "resume" and options and len(args) != 2):
         print(USAGE, file=sys.stderr)
         return 2
     if args[0] == "start":
@@ -104,9 +129,84 @@ def main(argv=None, ports=None):
             print(f"invalid feature slug: {exc}", file=sys.stderr)
             return 2
     thread = uuid.uuid4().hex[:8] if args[0] == "start" else args[1]
-    ports = ports or bootstrap.LocalPorts()
+    try:
+        ports, profile = choose_ports(args, options, ports)
+    except AgentError as exc:  # before any file is made or agent is started
+        print(exc, file=sys.stderr)
+        return 2
+    if args[0] == "resume" and len(args) == 2:  # a paused run: the same as `retry`
+        args = ["retry", thread]
     with logs.to_files(thread), open_graph(ports) as graph:
-        return execute(args, thread, graph, ports)
+        return execute(args, thread, graph, ports, profile)
+
+
+def profile_of(values):
+    """The run profile saved in a state (a thread saved before E5: the Claude one)."""
+    return (RunProfile.from_dict(values["profile"]) if "profile" in values
+            else llm_config.LEGACY_PROFILE)
+
+
+def alternatives(values):
+    """The providers a paused run may be switched to: allowed by the project's policy, with an
+    adapter today, and not the current one. The qualification of a provider is not checked yet."""
+    policy = llm_config.load_policy(values["project"])
+    current = profile_of(values).provider
+    found = []
+    for name in policy.providers:
+        if name != current and name in bootstrap.ADAPTERS:
+            try:
+                llm_config.check_run(policy, llm_config.resolve_profile(policy, provider=name))
+            except AgentError:
+                continue
+            found.append(name)
+    return found
+
+
+def saved_profile(thread):
+    """The run profile a thread was started with (a thread saved before E5: the Claude one),
+    checked against the project's current policy; None for an unknown thread. Neither the caller
+    nor the settings of the process change it."""
+    values = bootstrap.saved_state(thread)
+    if "project" not in values:
+        return None
+    profile = profile_of(values)
+    llm_config.check_run(llm_config.load_policy(values["project"]), profile)
+    return profile
+
+
+def switch_profile(thread, options):
+    """The profile a paused thread is switched to, by the human's explicit choice. Raises, with
+    nothing changed, unless the thread waits for a provider choice and the choice is another
+    provider that the project allows and that has an adapter."""
+    values = bootstrap.saved_state(thread)
+    if values.get("status") != WAITING_PROVIDER:
+        raise AgentError(f"thread {thread}: not waiting for a provider choice. Nothing changed.")
+    policy = llm_config.load_policy(values["project"])
+    if not options:  # wait: the same call on the saved profile
+        return saved_profile(thread)
+    profile = llm_config.resolve_profile(policy, **options)
+    if profile.provider == profile_of(values).provider:
+        raise AgentError(f"thread {thread} already runs on provider {profile.provider!r}; "
+                         "choose another")
+    llm_config.check_run(policy, profile)
+    bootstrap.check_adapter(profile.provider)
+    return profile
+
+
+def choose_ports(args, options, ports):
+    """The ports to use and the run profile. At `start` the run profile is chosen first and
+    checked against the project's policy; real ports are then built for it."""
+    profile = None
+    if args[0] == "start":
+        policy = llm_config.load_policy(args[1])
+        profile = llm_config.resolve_profile(
+            policy, **options, caller=os.environ.get("FACTORY_CALLER"))
+        llm_config.check_run(policy, profile)
+    elif args[0] == "retry" and options or args[0] == "resume" and len(args) == 2:
+        profile = switch_profile(args[1], options)
+    elif args[0] in ("resume", "retry"):
+        profile = saved_profile(args[1])
+    return ports or bootstrap.local_ports(profile), profile
 
 
 def sandbox_missing(ports, project):
@@ -120,11 +220,12 @@ def sandbox_missing(ports, project):
     return False
 
 
-def execute(args, thread, graph, ports):
+def execute(args, thread, graph, ports, profile):
     logs.event(log, "command", command=args[0])
     if args[0] == "start":
         project, feature, request = args[1:4]
-        start = {"project": str(Path(project).resolve()), "feature": feature, "request": request}
+        start = {"project": str(Path(project).resolve()), "feature": feature, "request": request,
+                 "profile": profile.to_dict()}
     config = {"configurable": {"thread_id": thread}}
     if args[0] != "status":
         if args[0] == "start":
@@ -155,7 +256,9 @@ def execute(args, thread, graph, ports):
                 values = graph.get_state(config).values
                 if values.get("resume_at"):  # escalated: the thread has ended, continue it
                     logs.event(log, "replay", node=values["resume_at"])
-                    step = replay_command(values)
+                    # a profile that is not the saved one is the human's explicit switch
+                    switched = profile != profile_of(values)
+                    step = replay_command(values, profile.to_dict() if switched else None)
                 else:
                     step = None  # LangGraph: run the pending node again from the saved state
             elif args[2] == "answer":
@@ -175,10 +278,12 @@ def execute(args, thread, graph, ports):
     pending = [i.value for i in snapshot.interrupts]
     status = snapshot.values.get("status", "running")
     logs.event(log, "result", status=status, gate=pending[0]["gate"] if pending else None)
-    print(json.dumps({"thread": thread,
-                      "status": status,
-                      "reason": snapshot.values.get("reason"),
-                      "interrupt": pending[0] if pending else None}, indent=2))
+    out = {"thread": thread, "status": status, "reason": snapshot.values.get("reason"),
+           "interrupt": pending[0] if pending else None}
+    if status == WAITING_PROVIDER:
+        out |= {"alternatives": alternatives(snapshot.values), "qualified": False,
+                "message": PHRASES[ErrorCategory(snapshot.values["pause_category"])]}
+    print(json.dumps(out, indent=2))
     return 0
 
 

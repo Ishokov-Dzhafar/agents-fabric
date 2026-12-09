@@ -1,11 +1,15 @@
 import json
 import sqlite3
+from contextlib import closing
 
 import pytest
 from test_orchestrator_graph import FakePorts, asks
 
+from application.agent import AgentError, ErrorCategory, RunProfile
 from application.ports import SandboxError
+from infrastructure import bootstrap
 from infrastructure.llm.claude import ClaudeAgent
+from infrastructure.llm.errors import PHRASES
 from orchestrator.__main__ import USAGE, main
 
 
@@ -106,13 +110,10 @@ def test_resume_at_questions_takes_only_answer(tmp_path, monkeypatch, capsys, wo
     assert out["interrupt"]["gate"] == "spec"
 
 
-@pytest.mark.parametrize("asked, words", [(False, []), (True, ["answer"])])
-def test_resume_without_word_or_answer_text_is_refused(tmp_path, monkeypatch, capsys,
-                                                       asked, words):
-    agents = {("po", "spec"): [asks("DB?")]} if asked else None
-    ports = FakePorts(agents=agents)
+def test_resume_without_answer_text_is_refused(tmp_path, monkeypatch, capsys):
+    ports = FakePorts(agents={("po", "spec"): [asks("DB?")]})
     thread = start(capsys, monkeypatch, tmp_path, ports)
-    refused(capsys, ports, thread, words, USAGE)
+    refused(capsys, ports, thread, ["answer"], USAGE)
 
 
 def to_merge(capsys, monkeypatch, tmp_path, ports):
@@ -255,7 +256,7 @@ def test_claude_command_is_restricted(tmp_path):
     ["start", "/p", "", "make it"], ["start", "/p", "\t", "make it"],
     ["start", "/p", "short", ""], ["start", "/p", "short", " \n "],
     # resume: no thread or reply, blank thread
-    ["resume"], ["resume", "t1"], ["resume", "accept"],
+    ["resume"], ["resume", ""], ["resume", "accept", ""],
     ["resume", "", "accept"], ["resume", "  ", "rework"], ["resume", "\t", "rework", "fix"],
     ["resume", "", "answer", "SQLite"],
     # resume: unknown reply word
@@ -348,9 +349,10 @@ def test_cli_closes_sqlite_after_each_command(tmp_path, monkeypatch, sqlite_conn
                                              argv, code):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
     assert main(argv, ports=FakePorts()) == code
-    assert len(sqlite_connections) == 1
-    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
-        sqlite_connections[0].execute("SELECT 1")
+    assert sqlite_connections  # `resume` reads the saved profile over a connection of its own
+    for connection in sqlite_connections:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            connection.execute("SELECT 1")
 
 
 def test_cli_closes_sqlite_when_an_agent_fails(tmp_path, monkeypatch, sqlite_connections):
@@ -542,3 +544,658 @@ def test_a_sandbox_error_during_a_stage_is_repeated_by_retry(tmp_path, monkeypat
     assert f"python -m orchestrator retry {thread}" in capsys.readouterr().err
     assert call(capsys, "retry", thread, ports=ports)["interrupt"]["gate"] == "tests"
     assert ports.calls.count("qa/tests") == 2
+
+
+# Choosing the provider at `start` (e5-plan, task 6).
+CLAUDE_PROFILE = RunProfile("claude", "claude", "e2-v1")
+
+
+@pytest.fixture
+def chosen(tmp_path, monkeypatch):
+    """The profiles that `start` hands to the adapter assembly; the ports are a fake."""
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    for name in ("FACTORY_CALLER", "ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "GEMINI_BASE_URL",
+                 "GOOGLE_GEMINI_BASE_URL", "DEEPSEEK_BASE_URL", "OLLAMA_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    built = []
+
+    def assemble(profile=None):
+        built.append(profile)
+        return FakePorts()
+
+    monkeypatch.setattr(bootstrap, "LocalPorts", assemble)
+    return built
+
+
+def project_with(tmp_path, providers):
+    project = tmp_path / "project"
+    project.mkdir()
+    listed = ", ".join(f'"{name}"' for name in providers)
+    (project / "pyproject.toml").write_text(f"[tool.factory.llm]\nproviders = [{listed}]\n")
+    return str(project)
+
+
+def test_start_without_a_choice_uses_claude(chosen, capsys):
+    call(capsys, "start", "/p", "short", "make it", ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+def refused_start(capsys, *words, ports=None):
+    assert main(["start", *words], ports=ports) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    return err
+
+
+def test_start_without_a_choice_is_refused_when_the_project_does_not_allow_claude(
+        chosen, tmp_path, capsys):
+    project = project_with(tmp_path, ["codex"])
+
+    err = refused_start(capsys, project, "short", "make it")
+
+    assert err == ("claude is not allowed by the project's policy (allowed: codex); "
+                   "choose one with --provider\n")
+    assert chosen == []
+
+
+def test_explicit_provider_reaches_the_adapter_assembly(chosen, capsys):
+    call(capsys, "start", "--provider", "claude", "/p", "short", "make it", ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+def test_explicit_provider_not_in_the_policy_is_refused(chosen, tmp_path, capsys):
+    project = project_with(tmp_path, ["codex"])
+
+    err = refused_start(capsys, "--provider", "claude", project, "short", "make it")
+
+    assert err == "provider 'claude' is not allowed by the project's policy\n"
+    assert chosen == []
+
+
+def test_provider_without_an_adapter_is_refused_not_replaced_by_claude(chosen, tmp_path, capsys):
+    project = project_with(tmp_path, ["claude", "codex"])
+
+    err = refused_start(capsys, "--provider", "codex", project, "short", "make it")
+
+    assert err == "no adapter for provider 'codex' yet\n"
+    assert chosen == []
+
+
+def test_explicit_client_of_the_provider_is_accepted(chosen, capsys):
+    call(capsys, "start", "--client", "claude", "/p", "short", "make it", ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+def test_client_of_another_provider_is_refused(chosen, capsys):
+    err = refused_start(capsys, "--client", "api", "/p", "short", "make it")
+
+    assert err == "unknown client for this provider\n"
+    assert chosen == []
+
+
+def test_the_caller_chooses_the_provider_when_nothing_is_explicit(chosen, tmp_path, monkeypatch,
+                                                                  capsys):
+    monkeypatch.setenv("FACTORY_CALLER", "codex")
+    project = project_with(tmp_path, ["claude", "codex"])
+
+    err = refused_start(capsys, project, "short", "make it")
+
+    assert err == "no adapter for provider 'codex' yet\n"
+    assert chosen == []
+
+
+def test_an_explicit_provider_beats_the_caller(chosen, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_CALLER", "codex")
+    project = project_with(tmp_path, ["claude"])
+
+    call(capsys, "start", "--provider", "claude", project, "short", "make it", ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+def test_the_provider_of_the_caller_must_be_allowed_by_the_project(chosen, tmp_path, monkeypatch,
+                                                                    capsys):
+    monkeypatch.setenv("FACTORY_CALLER", "codex")
+    project = project_with(tmp_path, ["claude"])
+
+    err = refused_start(capsys, project, "short", "make it")
+
+    assert err == "provider 'codex' is not allowed by the project's policy\n"
+
+
+@pytest.mark.parametrize("caller", ["", "CODEX", "my-secret-chat"])
+def test_an_unknown_caller_starts_nothing(chosen, monkeypatch, capsys, caller):
+    monkeypatch.setenv("FACTORY_CALLER", caller)
+    ports = FakePorts()
+
+    err = refused_start(capsys, "/p", "short", "make it", ports=ports)
+
+    assert err == "unknown caller identity\n"
+    assert chosen == [] and ports.calls == []
+
+
+def test_the_request_text_cannot_choose_the_provider(chosen, capsys):
+    call(capsys, "start", "/p", "short", "--provider codex", ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+def test_an_unknown_provider_is_refused_without_echoing_it(chosen, capsys):
+    ports = FakePorts()
+
+    err = refused_start(capsys, "--provider", "my-secret-ai", "/p", "short", "make it",
+                        ports=ports)
+
+    assert err == "unknown provider\n"
+    assert chosen == [] and ports.calls == []
+
+
+@pytest.mark.parametrize("words", [
+    ["--provider"],
+    ["--provider", "claude", "--provider", "claude"],
+    ["--client", "claude", "--client", "claude"],
+    ["--provider", "claude", "--client"],
+    ["--provider=claude"],
+    ["--model", "x"],
+    ["--effort", "low"],
+])
+def test_start_options_that_are_not_documented_print_the_usage(chosen, tmp_path, capsys, words):
+    assert main(["start", *words, "/p", "short", "make it"], ports=FakePorts()) == 2
+
+    assert capsys.readouterr() == ("", USAGE + "\n")
+    assert chosen == []
+
+
+@pytest.mark.parametrize("argv", [
+    ["resume", "t", "accept", "--provider", "claude"],
+    ["resume", "--provider", "claude", "t", "accept"],
+    ["status", "--client", "claude", "t"],
+])
+def test_only_start_takes_provider_options(chosen, capsys, argv):
+    assert main(argv, ports=FakePorts()) == 2
+
+    assert capsys.readouterr() == ("", USAGE + "\n")
+
+
+def test_the_options_come_in_any_order_before_the_project(chosen, capsys):
+    call(capsys, "start", "--client", "claude", "--provider", "claude", "/p", "short", "make it",
+         ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+# Keeping the profile with the thread (e5-plan, task 7).
+CODEX_PROFILE = {"provider": "codex", "client": "codex", "endpoint": None,
+                 "restrictions": "e2-v1", "roles": {}}
+CLAUDE_SAVED = {"provider": "claude", "client": "claude", "endpoint": None,
+                "restrictions": "e2-v1", "roles": {}}
+
+
+def saved_values(thread):
+    with bootstrap.open_graph(FakePorts()) as graph:
+        return graph.get_state({"configurable": {"thread_id": thread}}).values
+
+
+def set_policy(project, providers):
+    listed = ", ".join(f'"{name}"' for name in providers)
+    (project / "pyproject.toml").write_text(f"[tool.factory.llm]\nproviders = [{listed}]\n")
+
+
+def test_start_saves_the_chosen_profile_in_the_thread(chosen, tmp_path, capsys):
+    project = project_with(tmp_path, ["claude", "codex"])
+
+    thread = call(capsys, "start", "--provider", "codex", project, "short", "make it",
+                  ports=FakePorts())["thread"]
+
+    assert saved_values(thread)["profile"] == CODEX_PROFILE
+
+
+def test_start_without_a_choice_saves_the_claude_profile(chosen, capsys):
+    thread = call(capsys, "start", "/p", "short", "make it", ports=FakePorts())["thread"]
+
+    assert saved_values(thread)["profile"] == CLAUDE_SAVED
+
+
+CODEX = RunProfile("codex", "codex", "e2-v1")
+
+
+def start_codex(chosen, tmp_path, capsys):
+    """A thread started on Codex with fake ports, so `chosen` stays empty."""
+    project = project_with(tmp_path, ["claude", "codex"])
+    thread = call(capsys, "start", "--provider", "codex", project, "short", "make it",
+                  ports=FakePorts())["thread"]
+    return project, thread
+
+
+@pytest.mark.parametrize("command", [["resume", "accept"], ["retry"]])
+def test_resume_and_retry_build_their_ports_for_the_saved_profile(chosen, tmp_path, monkeypatch,
+                                                                  capsys, command):
+    project, thread = start_codex(chosen, tmp_path, capsys)
+    monkeypatch.setenv("FACTORY_CALLER", "claude")
+    monkeypatch.setattr(bootstrap, "ADAPTERS", ("claude", "codex"))
+
+    main([command[0], thread, *command[1:]], ports=None)
+
+    assert chosen == [CODEX]
+
+
+def test_the_saved_profile_is_kept_when_another_chat_calls_or_the_policy_changes_otherwise(
+        chosen, tmp_path, monkeypatch, capsys):
+    project, thread = start_codex(chosen, tmp_path, capsys)
+    set_policy(tmp_path / "project", ["codex", "claude", "gemini"])  # another list, still allowed
+    monkeypatch.setenv("FACTORY_CALLER", "gemini")
+    monkeypatch.setattr(bootstrap, "ADAPTERS", ("claude", "codex"))
+
+    main(["resume", thread, "accept"], ports=None)
+
+    assert chosen == [CODEX]
+    assert saved_values(thread)["profile"] == CODEX_PROFILE
+
+
+def test_a_revoked_provider_stops_resume_before_any_port_is_built(chosen, tmp_path, monkeypatch,
+                                                                  capsys):
+    project, thread = start_codex(chosen, tmp_path, capsys)
+    set_policy(tmp_path / "project", ["claude"])
+    monkeypatch.setattr(bootstrap, "ADAPTERS", ("claude", "codex"))
+    before = saved_values(thread)
+    ports = FakePorts()
+
+    assert main(["resume", thread, "accept"], ports=ports) == 2
+
+    assert capsys.readouterr() == ("", "provider 'codex' is not allowed by the project's "
+                                       "policy\n")
+    assert chosen == [] and ports.calls == []
+    assert saved_values(thread) == before
+
+
+def test_a_revoked_provider_stops_retry_before_any_port_is_built(chosen, tmp_path, monkeypatch,
+                                                                 capsys):
+    project, thread = start_codex(chosen, tmp_path, capsys)
+    set_policy(tmp_path / "project", ["claude"])
+    ports = FakePorts()
+
+    assert main(["retry", thread], ports=ports) == 2
+
+    assert capsys.readouterr().err == "provider 'codex' is not allowed by the project's policy\n"
+    assert chosen == [] and ports.calls == []
+
+
+def test_the_saved_endpoint_is_checked_against_the_policy_again(chosen, tmp_path, capsys):
+    project = project_with(tmp_path, ["claude", "ollama"])
+    with open(project + "/pyproject.toml", "a") as policy:
+        policy.write('endpoints = ["http://127.0.0.1:11434"]\n')
+    profile = RunProfile("ollama", "ollama", "e2-v1", "http://127.0.0.1:11434")
+    thread = old_thread(project, profile.to_dict())
+    with open(project + "/pyproject.toml", "w") as policy:
+        policy.write('[tool.factory.llm]\nproviders = ["ollama"]\nendpoints = '
+                     '["http://127.0.0.1:9999"]\n')
+    ports = FakePorts()
+
+    assert main(["resume", thread, "accept"], ports=ports) == 2
+
+    assert capsys.readouterr().err == "the endpoint is not allowed by the project's policy\n"
+    assert ports.calls == []
+
+
+def old_thread(project, profile=None):
+    """A thread saved by the code of before E5 (no profile), waiting at the spec gate."""
+    start = {"project": project, "feature": "short", "request": "make it"}
+    with bootstrap.open_graph(FakePorts()) as graph:
+        graph.invoke({**start, **({"profile": profile} if profile else {})},
+                     {"configurable": {"thread_id": "old"}})
+    return "old"
+
+
+def test_a_thread_saved_before_e5_continues_on_the_claude_profile(chosen, tmp_path,
+                                                                  monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_CALLER", "codex")  # does not move an old thread
+    thread = old_thread(project_with(tmp_path, ["claude", "codex"]))
+
+    main(["resume", thread, "accept"], ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+def test_a_thread_saved_before_e5_is_checked_against_the_current_policy(chosen, tmp_path, capsys):
+    thread = old_thread(project_with(tmp_path, ["codex"]))
+    ports = FakePorts()
+
+    assert main(["resume", thread, "accept"], ports=ports) == 2
+
+    assert capsys.readouterr().err == "provider 'claude' is not allowed by the project's policy\n"
+    assert chosen == [] and ports.calls == []
+
+
+# A provider limit pauses the run until the human waits or switches (e5-plan, task 9).
+LIMIT = AgentError("claude failed: limit (subtype=unknown, api_error_status=429)", None, 429,
+                   ErrorCategory.LIMIT)
+UNAVAILABLE = AgentError("claude failed: unavailable (subtype=unknown, api_error_status=503)",
+                         None, 503, ErrorCategory.UNAVAILABLE)
+
+
+def paused(chosen, tmp_path, monkeypatch, capsys, providers=("claude", "codex", "gemini"),
+           adapters=("claude", "codex"), errors=(LIMIT,)):
+    """A thread started on Claude whose Developer call hits the limit. Returns (ports, thread)."""
+    monkeypatch.setattr(bootstrap, "ADAPTERS", adapters)
+    project = project_with(tmp_path, providers)
+    ports = FakePorts(agents={("developer", "code"): list(errors)})
+    thread = call(capsys, "start", project, "short", "make it", ports=ports)["thread"]
+    out = to_end(capsys, ports, thread)
+    assert out["status"] == "waiting_provider"
+    return ports, thread
+
+
+def test_status_of_a_paused_run_shows_the_reason_and_the_allowed_alternatives(
+        chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+
+    assert call(capsys, "status", thread, ports=ports) == {
+        "thread": thread, "status": "waiting_provider", "reason": "provider limit",
+        "interrupt": None, "alternatives": ["codex"], "qualified": False,
+        "message": PHRASES[ErrorCategory.LIMIT]}
+
+
+def test_the_reason_of_an_unavailable_provider_is_its_category_only(chosen, tmp_path,
+                                                                    monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys, errors=(UNAVAILABLE,))
+
+    out = call(capsys, "status", thread, ports=ports)
+
+    assert out["reason"] == "provider unavailable"
+    assert out["message"] == PHRASES[ErrorCategory.UNAVAILABLE]
+    assert "503" not in json.dumps(out) and "claude failed" not in json.dumps(out)
+
+
+def test_only_providers_with_an_adapter_are_offered_today(chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys, adapters=("claude",))
+
+    assert call(capsys, "status", thread, ports=ports)["alternatives"] == []
+
+
+def test_a_provider_that_cannot_be_chosen_without_an_endpoint_is_not_offered(
+        chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys,
+                           providers=("claude", "ollama", "codex"),
+                           adapters=("claude", "codex", "ollama"))
+
+    assert call(capsys, "status", thread, ports=ports)["alternatives"] == ["codex"]
+
+
+def test_a_run_that_is_not_paused_shows_no_alternatives(chosen, capsys):
+    ports = FakePorts()
+    thread = call(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
+
+    assert set(call(capsys, "status", thread, ports=ports)) == {
+        "thread", "status", "reason", "interrupt"}
+
+
+def test_a_reply_to_a_paused_run_is_refused_and_points_to_resume_without_one(
+        chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+    before = call(capsys, "status", thread, ports=ports)
+
+    assert main(["resume", thread, "accept"], ports=ports) == 2
+
+    assert capsys.readouterr().err == (
+        f"thread {thread}: waiting for a provider choice, not for a reply. See status, then "
+        f"run: python -m orchestrator resume [--provider <name>] {thread}\n")
+    assert call(capsys, "status", thread, ports=ports) == before
+
+
+def test_plain_resume_of_a_paused_run_waits_and_repeats_the_call_on_the_same_profile(
+        chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+    calls = ports.calls.count("developer/code")
+
+    out = call(capsys, "resume", thread, ports=ports)
+
+    assert out["status"] == "running" and out["reason"] is None
+    assert out["interrupt"]["gate"] == "code"
+    assert ports.calls.count("developer/code") == calls + 1
+    assert saved_values(thread)["profile"] == CLAUDE_SAVED
+
+
+def test_plain_resume_of_a_run_that_is_not_paused_is_refused(tmp_path, monkeypatch, capsys):
+    ports = FakePorts()
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    before = call(capsys, "status", thread, ports=ports)
+
+    assert main(["resume", thread], ports=ports) == 2
+
+    assert capsys.readouterr().err == (
+        f"thread {thread}: not waiting for a provider choice. Nothing changed.\n")
+    assert call(capsys, "status", thread, ports=ports) == before
+
+
+def test_retry_of_a_paused_run_waits_and_repeats_the_call_on_the_same_profile(
+        chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+    calls = ports.calls.count("developer/code")
+
+    out = call(capsys, "retry", thread, ports=ports)
+
+    assert out["status"] == "running" and out["reason"] is None
+    assert out["interrupt"]["gate"] == "code"
+    assert ports.calls.count("developer/code") == calls + 1
+    assert saved_values(thread)["profile"] == CLAUDE_SAVED
+
+
+def checkpoint_rows(tmp_path):
+    """Everything the checkpoint store holds, to see that a refused command changed nothing."""
+    with closing(sqlite3.connect(tmp_path / "runs" / "orchestrator.sqlite")) as db:
+        return [db.execute(f"SELECT * FROM {table}").fetchall()
+                for table in ("checkpoints", "writes")]
+
+
+def test_retry_with_a_provider_switches_and_repeats_only_the_unfinished_call(
+        chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+    project_calls = list(ports.calls)
+
+    out = call(capsys, "retry", "--provider", "codex", thread, ports=ports)
+
+    assert out["status"] == "running" and out["reason"] is None
+    assert out["interrupt"]["gate"] == "code"
+    assert saved_values(thread)["profile"] == CODEX_PROFILE
+    assert saved_values(thread)["attempts"] == {"qa_tests": 1, "developer": 1}
+    assert ports.calls[:len(project_calls)] == project_calls
+    assert ports.calls[len(project_calls):][0] == "developer/code"
+    assert ports.calls.count("developer/code") == 2
+    assert ports.calls.count("commit 001: tests") == 1
+    assert ports.calls.count("po/spec") == 1 and ports.calls.count("qa/tests") == 1
+    assert ports.contexts["developer/code"][1] == ports.contexts["developer/code"][0]
+
+
+def test_resume_with_a_provider_switches_like_retry(chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+
+    out = call(capsys, "resume", "--provider", "codex", thread, ports=ports)
+
+    assert out["status"] == "running" and out["reason"] is None
+    assert out["interrupt"]["gate"] == "code"
+    assert saved_values(thread)["profile"] == CODEX_PROFILE
+    assert ports.calls.count("developer/code") == 2
+
+
+def test_resume_takes_the_client_of_the_new_provider(chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys, adapters=("claude", "gemini"))
+
+    call(capsys, "resume", "--client", "api", "--provider", "gemini", thread, ports=ports)
+
+    assert saved_values(thread)["profile"]["client"] == "api"
+
+
+@pytest.mark.parametrize("argv", [
+    ["resume", "--client", "api", "T"], ["resume", "--provider", "codex", "T", "accept"],
+    ["resume", "--provider", "codex", "--provider", "codex", "T"], ["resume", "--provider", "T"],
+])
+def test_resume_options_without_a_provider_or_with_a_reply_are_usage_errors(
+        tmp_path, monkeypatch, capsys, argv):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    ports = FakePorts()
+
+    assert main(argv, ports=ports) == 2
+
+    assert capsys.readouterr() == ("", USAGE + "\n")
+    assert list(tmp_path.iterdir()) == [] and ports.calls == []
+
+
+def test_resume_with_a_provider_of_a_run_that_is_not_paused_changes_nothing(
+        tmp_path, monkeypatch, capsys):
+    ports = FakePorts()
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    before = call(capsys, "status", thread, ports=ports)
+
+    assert main(["resume", "--provider", "codex", thread], ports=ports) == 2
+
+    assert capsys.readouterr().err == (
+        f"thread {thread}: not waiting for a provider choice. Nothing changed.\n")
+    assert call(capsys, "status", thread, ports=ports) == before
+
+
+def test_the_switch_builds_the_ports_for_the_new_profile(chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+
+    main(["retry", "--provider", "codex", thread], ports=None)
+
+    assert chosen == [CODEX]
+
+
+def test_the_switch_takes_the_client_of_the_new_provider(chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys,
+                           adapters=("claude", "gemini"))
+
+    call(capsys, "retry", "--client", "api", "--provider", "gemini", thread, ports=ports)
+
+    assert saved_values(thread)["profile"] == {
+        "provider": "gemini", "client": "api", "endpoint": None, "restrictions": "e2-v1",
+        "roles": {}}
+
+
+def test_a_provider_the_project_revoked_may_still_be_left(chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+    set_policy(tmp_path / "project", ["codex"])  # Claude, the saved provider, is revoked
+
+    call(capsys, "retry", "--provider", "codex", thread, ports=ports)
+
+    assert saved_values(thread)["profile"] == CODEX_PROFILE
+
+
+def test_the_switch_does_not_depend_on_the_calling_chat(chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+    monkeypatch.setenv("FACTORY_CALLER", "gemini")
+
+    call(capsys, "retry", "--provider", "codex", thread, ports=ports)
+
+    assert saved_values(thread)["profile"] == CODEX_PROFILE
+
+
+def test_a_provider_that_pauses_again_is_left_out_of_the_new_alternatives(
+        chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys, errors=(LIMIT, UNAVAILABLE))
+
+    out = call(capsys, "retry", "--provider", "codex", thread, ports=ports)
+
+    assert out == {"thread": thread, "status": "waiting_provider",
+                   "reason": "provider unavailable", "interrupt": None,
+                   "alternatives": ["claude"], "qualified": False,
+                   "message": PHRASES[ErrorCategory.UNAVAILABLE]}
+    assert saved_values(thread)["attempts"] == {"qa_tests": 1, "developer": 1}
+    assert saved_values(thread)["profile"] == CODEX_PROFILE
+
+
+@pytest.mark.parametrize("words, message", [
+    (["--provider", "nope"], "unknown provider"),
+    (["--provider", "codex", "--client", "api"], "unknown client for this provider"),
+    (["--provider", "gemini"], "no adapter for provider 'gemini' yet"),
+    (["--provider", "claude"], "THREAD already runs on provider 'claude'; choose another"),
+    (["--provider", "deepseek"], "provider 'deepseek' is not allowed by the project's policy"),
+])
+@pytest.mark.parametrize("command", ["retry", "resume"])
+def test_an_invalid_switch_changes_nothing(chosen, tmp_path, monkeypatch, capsys, words, message,
+                                           command):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+    values, rows, calls = saved_values(thread), checkpoint_rows(tmp_path), list(ports.calls)
+
+    assert main([command, *words, thread], ports=ports) == 2
+
+    assert capsys.readouterr() == ("", message.replace("THREAD", f"thread {thread}") + "\n")
+    assert saved_values(thread) == values
+    assert checkpoint_rows(tmp_path) == rows
+    assert ports.calls == calls and chosen == []
+
+
+@pytest.mark.parametrize("words", [["--client", "api"], ["--provider"], ["--provider", "codex",
+                                                                         "--provider", "codex"]])
+def test_a_switch_option_without_a_provider_or_repeated_prints_the_usage(
+        chosen, tmp_path, monkeypatch, capsys, words):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+    rows = checkpoint_rows(tmp_path)
+
+    assert main(["retry", *words, thread], ports=ports) == 2
+
+    assert capsys.readouterr() == ("", USAGE + "\n")
+    assert checkpoint_rows(tmp_path) == rows
+
+
+@pytest.mark.parametrize("argv", [
+    ["retry", "t", "--provider", "codex"],
+    ["resume", "--provider", "codex", "t", "accept"],
+    ["status", "--provider", "codex", "t"],
+])
+def test_a_provider_option_is_taken_only_directly_after_start_or_retry(chosen, capsys, argv):
+    assert main(argv, ports=FakePorts()) == 2
+
+    assert capsys.readouterr() == ("", USAGE + "\n")
+
+
+@pytest.mark.parametrize("make", ["gate", "unknown", "done"])
+def test_a_switch_of_a_thread_that_is_not_waiting_for_it_changes_nothing(
+        chosen, tmp_path, monkeypatch, capsys, make):
+    monkeypatch.setattr(bootstrap, "ADAPTERS", ("claude", "codex"))
+    project = project_with(tmp_path, ["claude", "codex"])
+    ports = FakePorts()
+    thread = "nope" if make == "unknown" else call(
+        capsys, "start", project, "short", "make it", ports=ports)["thread"]
+    if make == "done":
+        assert to_end(capsys, ports, thread)["status"] == "done"
+    rows, calls = (checkpoint_rows(tmp_path) if make != "unknown" else None), list(ports.calls)
+
+    assert main(["retry", "--provider", "codex", thread], ports=ports) == 2
+
+    assert capsys.readouterr() == (
+        "", f"thread {thread}: not waiting for a provider choice. Nothing changed.\n")
+    assert ports.calls == calls and chosen == []
+    if rows:
+        assert checkpoint_rows(tmp_path) == rows
+
+
+def test_repeating_the_switch_does_not_repeat_finished_work(chosen, tmp_path, monkeypatch,
+                                                           capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+    call(capsys, "retry", "--provider", "codex", thread, ports=ports)
+    rows, calls = checkpoint_rows(tmp_path), list(ports.calls)
+
+    assert main(["retry", "--provider", "codex", thread], ports=ports) == 2
+
+    assert capsys.readouterr().err == (
+        f"thread {thread}: not waiting for a provider choice. Nothing changed.\n")
+    assert checkpoint_rows(tmp_path) == rows and ports.calls == calls
+
+
+def test_a_switch_without_the_sandbox_changes_nothing(chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+    rows = checkpoint_rows(tmp_path)
+
+    def missing(project):
+        raise SandboxError("test image factory-test:project is missing")
+
+    ports.check_sandbox = missing
+
+    assert main(["retry", "--provider", "codex", thread], ports=ports) == 2
+
+    assert checkpoint_rows(tmp_path) == rows
+    assert saved_values(thread)["profile"] == CLAUDE_SAVED

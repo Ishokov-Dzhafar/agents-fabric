@@ -2,11 +2,15 @@
 
 Здесь находится код, который готовит запрос к модели, запускает её и разбирает ответ.
 
-- `claude.py` — адаптер `ClaudeAgent`. `claude_command` собирает команду Claude CLI, `launch` готовит файлы контекста, разрешений и MCP, `run_agent` выполняет этап роли и возвращает результат. `parse_reply` разбирает JSON и расход токенов.
+- `claude.py` — адаптер `ClaudeAgent`. `claude_command` собирает команду Claude CLI, `launch` готовит файлы контекста, разрешений и MCP, `run_agent` выполняет этап роли и возвращает результат. `parse_reply` разбирает JSON и расход токенов. `launch` выбирает файл настроек из `config/` по роли и этапу (`SETTINGS`, `QA_SETTINGS`: у QA на этапах tests и mutation `qa-settings.json`, на acceptance `qa-acceptance-settings.json`) и копирует его в папку запуска.
 - `context.py` — `build_context`, `load_context` и `diff_block` собирают промпт из правил, роли и данных этапа.
+- `config.py` — политика проекта в `pyproject.toml`, секция `[tool.factory.llm]` (`providers`, `endpoints`); без неё разрешён только Claude. `check_run` до чтения контекста и запуска процесса проверяет профиль запуска: провайдера, endpoint и переменные клиента, которые его подменяют (для ollama только локальный endpoint и локальная модель). `resolve_profile` строит профиль `RunProfile` по `--provider`, `--client` или идентичности вызывающего агента. `LEGACY_PROFILE` — профиль треда, сохранённого до E5.
+- `errors.py` — разбор сбоя клиента по структурным признакам, не по тексту. `classify` сопоставляет HTTP-статус с `ErrorCategory`, `failure` собирает `AgentError` из закрытых фактов (категория, короткий подтип, статус) без stdout, stderr и текста ответа, `PHRASES` — подсказки по категориям.
 - `__init__.py` — повторно экспортирует `AgentResult` и `AgentError` из [`application/agent.py`](../../application/agent.py), где объявлен и порт `AgentPort`.
 
 Сюда добавляют адаптеры моделей, подготовку запросов, параметры запуска и разбор ответов. Порядок стадий находится в `application/graph.py`, операции Git и проверки проекта — в `infrastructure/local_ports.py`, копирование рабочего каталога — в `infrastructure/workspace.py`. Тексты ролей и настройки разрешений хранятся в корневых `agents/` и `config/`.
+
+Сегодня адаптер есть только у Claude; остальные провайдеры из `config.py` пока только допускаются политикой.
 
 `LocalPorts` получает агента (`AgentPort`) в конструкторе, по умолчанию `ClaudeAgent`. Прежние импорты типов из `local_ports.py` и функций контекста из `infrastructure/workspace.py` поддерживаются.
 

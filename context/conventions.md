@@ -12,7 +12,7 @@ Side effects belong behind `Ports`. The graph uses `Command` updates and routing
 
 ## Error handling
 
-`StateError` identifies missing or blank stage state. `ReplyError` records malformed role/stage replies. `AgentError` represents failed `claude -p` runs and unusable result payloads. Failures remain checkpointed so the human can correct their cause and invoke `retry`.
+`StateError` identifies missing or blank stage state. `ReplyError` records malformed role/stage replies. `AgentError` represents failed agent runs and unusable result payloads and carries an `ErrorCategory` (`limit`, `unavailable`, `auth`, `policy`, `format`, `payment_required`) derived from structured markers, never from client text; its message holds closed facts only. Only `limit` and `unavailable` pause the run as `waiting_provider` for a human provider choice. Failures remain checkpointed so the human can correct their cause and invoke `retry`.
 
 Budget exhaustion, forbidden changes, disputes and dependency requests can produce explicit escalation status. Unknown gate replies keep the gate waiting. Logging errors issue a warning while preserving the operation's behavior.
 
@@ -50,6 +50,7 @@ make check VENV=/path/to/existing/venv
 - Keep Developer code and context isolated from hidden tests. Return bounded reports and keep surviving mutant details within QA context.
 - Share test/protected path predicates through the Developer guard. Respect symlink and case-folded path handling.
 - Validate changed paths before approval. Commit exactly the approved paths. Track all committed source changes for scoped mutation analysis.
+- Keep run profiles free of secrets, and provider failure messages free of client output. Provider choice is a human action through `--provider`; a project without a declared policy allows only Claude.
 - Keep PO writes within specification/task files and Reviewer read-only behavior enforced through snapshots.
 - Preserve three-attempt limits and five Developer test calls per run. Human rework, including on an open PR at the merge gate, does not consume a new attempt.
 - Keep specification, factory rules, workflow, prompts and permission settings consistent whenever a behavior change touches them.

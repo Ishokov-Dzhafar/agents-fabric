@@ -26,6 +26,9 @@ class State(TypedDict, total=False):
     pr: str
     next: str
     usage: dict[str, int]
+    usage_detail: dict[str, list[dict]]  # per stage: provider, model, input/output (None: unknown)
     status: str
     reason: str
+    pause_category: str  # the ErrorCategory of a provider pause, never client text
     resume_at: str | None
+    profile: dict  # RunProfile.to_dict(): chosen at start, never changed by the graph

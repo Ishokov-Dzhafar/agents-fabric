@@ -125,11 +125,12 @@ def test_invalid_files_rejects_missing_directory_and_escaping_paths(tmp_path):
     assert LocalPorts().invalid_files(str(project), ["tasks/001-a.md", *bad_paths]) == bad_paths
 
 
-def test_non_json_reply_is_not_truncated():
+def test_non_json_reply_text_is_not_in_the_error():
     text = "I did it. " * 100 + "THE END"
     raw = json.dumps({"is_error": False, "subtype": "success", "result": text})
-    with pytest.raises(AgentError, match="THE END"):
+    with pytest.raises(AgentError) as info:
         parse_reply(raw)
+    assert str(info.value) == "the agent's result is not one JSON object"
 
 
 def cli(capsys, *argv, ports, code=0):

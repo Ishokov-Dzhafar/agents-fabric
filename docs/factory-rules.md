@@ -20,6 +20,8 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 9. **The subscription token never reaches an agent.** It stays in the Keychain of the host.
 10. **No personal setup leaks in.** The user's hooks, MCP servers, plugins and settings never reach agents. Subagents stay off in v1 unless the step 0 test proves they inherit every restriction.
 
+**Several AI providers (E5, planned; only Claude is implemented today).** The rules above hold for every provider. A client that cannot enforce them technically stays unavailable; a prompt instruction is no substitute. API keys come only from the factory process environment and never reach an agent, a log, the checkpoint or the test container. The calling chat picks the provider and an explicit orchestrator option overrides it; the chosen profile is saved with the run and changes only when the human asks. A project lists the providers and endpoints it allows, checked before any context is sent. There is no automatic fallback, and DeepSeek runs only on a confirmed free quota unless the human approves one paid call explicitly.
+
 ## Quality
 
 11. **Tests come first.** QA writes them from the contract, before the code exists. New tests must fail on behavior.
@@ -30,11 +32,11 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 
 14. **Developer:** 3 attempts, 5 `make_tests` runs each. A failed linter, type check or build, a review rejection and a red CI each cost an attempt; "rework" and a subscription limit don't. "Rework" on a PR with red CI spends no attempt either.
 15. **QA:** 3 attempts per check.
-16. **Subscription limit hit:** the factory saves state, tells the human, and resumes after the reset.
+16. **Subscription limit hit:** the factory saves state, tells the human, and resumes after the reset. With E5 (planned) the human may instead switch to an allowed, qualified provider; the factory never switches by itself.
 
 ## Escalation to the human
 
-17. Escalate on: exhausted attempts, a disputed test, an `already_implemented` mark, a new dependency, a PR closed without merge, or any switch to the paid API.
+17. Escalate on: exhausted attempts, a disputed test, an `already_implemented` mark, a new dependency, a PR closed without merge, or any switch to the paid API (with E5, a paid DeepSeek call needs its own explicit approval for that one call).
 18. **Every escalation and every bug after merge gets a root cause and one factory change** (prompt, test, check or environment). The human accepts it, and past tasks are re-run.
 
 ## Agent context
@@ -44,7 +46,7 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 
 ## Auto-approval
 
-21. A stage auto-approves after **5 approvals in a row without edits** (configurable per stage). The count is kept per *(stage, prompt, model, effort)*.
+21. A stage auto-approves after **5 approvals in a row without edits** (configurable per stage). The count is kept per *(stage, prompt, model, effort)*; with E5 (planned) it also includes the provider, client and restriction profile.
 22. **Resets:** a DoR/DoD template change resets that stage. An `AGENTS.md` change resets every stage. Merge is never auto-approved.
 
 ## Operations

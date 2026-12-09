@@ -19,6 +19,9 @@
 - Для DeepSeek по умолчанию допустима только подтверждённая бесплатная квота. Если требуется оплата, фабрика останавливается и предлагает смену провайдера либо платное продолжение после отдельного явного одобрения.
 - Необходимые API-ключи берутся из окружения процесса фабрики. Подписочный вход CLI использует штатную аутентификацию клиента.
 - Полный приёмочный цикл выполняется на Codex. Для каждого другого адаптера обязательны self-test ограничений и все role evals.
+- Ollama (решение человека, 2026-12-09): собственный небольшой цикл инструментов поверх `/api/chat` с переиспользованием задачи 29. Первые модели для evals — `qwen3:14b` и `qwen3.8:27b-mlx` (установлены локально; название `qwen3.8` подтверждено человеком), effort medium. При медленной работе перезапуск с минимальным effort (в терминах плана `low`).
+- Кандидаты на бесплатные облачные API для будущих групп вроде Gemini API: [awesome-free-llm-apis](https://github.com/mnfst/awesome-free-llm-apis#provider-apis). Условия бесплатных тарифов проверяются отдельно, как в задаче 27.
+- Codex у человека установлен с платной подпиской, но на машине агента `codex` не найден в PATH; путь к нему надо уточнить до проверки в задаче 1 и 13.
 
 ## Предлагаемые технические решения
 
@@ -155,7 +158,7 @@ E2 остаётся обязательной зависимостью для р�
 - Описание — выделить из Claude только реально общую подготовку роли, которую используют новые клиенты. Сохранить текущую сборку промпта, проверки путей и копирование Developer.
 - Приёмка — каждый адаптер получает глобальные правила, проектный `AGENTS.md`, роль и контекст этапа в прежнем порядке. Developer не получает тесты и git-историю, копирование назад применяет те же правила. Claude сохраняет существующий нормальный путь запуска и MCP `-P`.
 - Проверка — `venv/bin/pytest tests/test_llm.py tests/test_orchestrator_workspace.py tests/test_make_tests_server.py`, `make mutation-llm`.
-- Зависимости — 4, завершённый E2. Файлы — `infrastructure/llm/claude.py`, новый `infrastructure/llm/session.py`, `infrastructure/workspace.py`, `tests/test_llm.py`, `tests/test_orchestrator_workspace.py`.
+- Зависимости — 4, завершённый E2, а также отдельная задача человека про валидацию сообщений между агентами и единый формат ответов (выполняется в другой сессии, до начала 10). Файлы — `infrastructure/llm/claude.py`, новый `infrastructure/llm/session.py`, `infrastructure/workspace.py`, `tests/test_llm.py`, `tests/test_orchestrator_workspace.py`.
 
 **11. Учитывать usage по этапу и провайдеру** (M)
 
@@ -321,6 +324,7 @@ E2 остаётся обязательной зависимостью для р�
 - Описание — после разрешения человека запустить весь набор ограничений для Claude, Codex, Gemini через Antigravity и через API, DeepSeek и локального Ollama. Успех API-профиля из задачи 32 учитывается для той же квалификационной комбинации. Использовать точные версии и профили из задачи 1.
 - Приёмка — для каждого профиля подтверждены ограничения E2 по событиям инструментов и состоянию файлов. Токены, расход и локальность соответствуют выбранному режиму, нет неразрешённых внешних адресов. Ошибка любого профиля сохраняется как блокер этого адаптера и не заменяется результатом Codex.
 - Проверка — `make selftest` с выбором профиля через интерфейс, введённый в задаче 12. Точная команда фиксируется после реализации, вместе с датой и версиями. Самодельная команда до этого не считается существующей.
+- Обязательно, не выполнено: когда появится бесплатный тестовый провайдер, выполнить настоящие `make selftest` и `make evals` (E2, задача 17), включая сверку шаблонов путей PO и QA новых `config/*-settings.json` с настоящим Claude.
 - Зависимости — 22 и готовые ограничения проверяемого профиля из 14, 16, 19, 21 или 30–31, готовый E2, разрешённые установки и реальные вызовы. Файлы — квалификационные записи вне рабочих каталогов ролей, результаты в `docs/plans/e5-plan.md`.
 
 **24. Выполнить реальные role evals всех профилей** (S, реальные вызовы)
@@ -394,4 +398,77 @@ E2 остаётся обязательной зависимостью для р�
 
 ## Результаты выполнения
 
-Пока отсутствуют. Проверка установленного `codex --help`, `codex exec --help`, `ollama --help` и `dsh --help` при обсуждении подтверждает наличие команд. Реальные ролевые запуски, ограничения, бесплатность dsh, локальность Ollama и полный цикл ими не подтверждены.
+### Задача 1. Способы запуска клиентов (2026-12-09)
+
+Модели не вызывались, секреты и каталоги авторизации не читались, ничего не устанавливалось. Статусы: **В** — проверено локальной командой, **Д** — по официальной документации (ссылка, дата 2026-12-09), **П** — предположение или непроверено. Практически закрыта только часть задачи: Codex и Antigravity не установлены, их данные взяты из документации (Д) и требуют повтора на установленных версиях. Ранее записанное в этом разделе утверждение о наличии `codex --help` не воспроизведено: `codex` не найден в `PATH`, `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin`, `~/.local/bin`, `/Applications`.
+
+#### Установленность и версии
+
+| Клиент | Статус | Версия | Команды |
+|---|---|---|---|
+| Codex CLI | не установлен (В) | не проверена | `command -v codex` — пусто |
+| Antigravity CLI (`agy`) | не установлен (В); поиск `agy`, `antigravity`, `gemini` — пусто | не проверена; флага версии в справочнике нет (Д) | `command -v agy antigravity gemini` |
+| `dsh` | `~/.npm-global/bin/dsh` (В) | `0.2.2-rc.1` | `dsh --version`, `dsh --help`, `dsh headless --help`, `dsh --profile headless --dump-config-schema` (только схема, без конфигурации пользователя) |
+| Ollama | `/usr/local/bin/ollama` (В) | `0.40.16` | `ollama --version`, `ollama --help`, `ollama serve --help`, `ollama run --help`, `ollama launch --help`, `ollama list`, `ollama ps`, `curl localhost:11434/api/version`, `/api/tags`, `/api/show` (только метаданные) |
+
+#### Сводная таблица клиентов
+
+| Аспект | Codex CLI | Antigravity CLI (`agy`) | `dsh` (DeepSeek Harness) |
+|---|---|---|---|
+| Headless-вход | `codex exec "<prompt>"`, `codex exec -` читает prompt из stdin (Д) | `agy -p "<prompt>"` (`--print`, `--prompt`) (Д) | `dsh --profile headless [опции] <задача>` или `dsh headless`; `-` читает stdin (В) |
+| Структурированный вывод | `--json` — JSONL: `thread.started`, `turn.started`, `turn.completed`, `turn.failed`, `item.*`, `error`; `--output-schema <file>`; `-o/--output-last-message <path>` (Д) | `--output-format text\|json\|stream-json`; `--json-schema <schema/файл>` даёт `structured_output`; `--input-format stream-json` (Д) | `--json` — NDJSON-события запуска вместо финального сообщения; схема событий и `--output-schema` аналога в `--help` нет (В) |
+| Авторизация | сохранённый вход (`~/.codex/auth.json`) либо `CODEX_API_KEY` на один запуск (Д) | кэшированный вход после интерактивного `agy`; без терминала и входа — ошибка `authentication required`; `GEMINI_API_KEY` при `modelProvider="gemini"` (Д) | account-маршрут `deepseek-account`: токен аккаунта, заголовок `x-dsh-auth-token`, без отката на API-ключ; ключи через `apiKeyEnv` в схеме профиля (Д, В) |
+| Модель и effort | ключи `model`, `model_reasoning_effort` в конфигурации, переопределение флагом `-c key=value` и `--model` — **П**: страница non-interactive их не описывает (Д) | `--model <slug>` (список `agy models`), `--effort low\|medium\|high\|xhigh\|max`; неизвестная модель — ошибка без fallback (Д) | в схеме профиля есть `model`, `reasoningEffort`, `thinking.effort`, `modelOverrides`; в `dsh headless --help` флагов модели нет — выбор только через профиль или `--patch` (В) |
+| Инструменты и ограничения | `--sandbox read-only\|workspace-write\|danger-full-access`, `approval_policy=never`, `features.shell_tool`, `mcp_servers.<id>.enabled=false`, `--add-dir` (Д); `--ignore-user-config`, `--ignore-rules`, `--ephemeral` (Д); флага полного отключения AGENTS.md не найдено (П) | `--sandbox` (может не работать, если недоступен), `--mode`, `--dangerously-skip-permissions` (запретить), `--disable-slash-commands`, `permissions.allow` в `~/.gemini/antigravity-cli/settings.json`, `agy mcp ...`; отдельного флага отключения shell и игнорирования пользовательских настроек нет (Д); необходимые действия без разрешения тихо отклоняются с кодом 0 | `--permission-mode <preset>`, `--approval-policy ask\|never`, `--add-dir`; в схеме профиля есть `tool-bash`, `bash-sandbox`, `fs-sandbox`, `sandbox-policy`, `mcp-resources`, `shell-env`; набор инструментов собирается слоями `--patch` (В) |
+| Usage | `turn.completed`: `input_tokens`, `cached_input_tokens`, `output_tokens`, `reasoning_output_tokens` (Д) | `usage`: `input_tokens`, `output_tokens`, `thinking_tokens`, `cache_read_tokens`, `total_tokens`; кумулятивно за сессию в stream-json (Д) | поля не документированы, схема событий не найдена (П) |
+| Сессии | `codex exec resume <id>`, `--ephemeral` (Д) | `conversation_id`, `--conversation`, `--continue` (Д) | `--session-id <id>` (В) |
+| Известные проблемы | MCP с `required=true` при сбое запуска даёт ошибку выхода (Д) | пустой stdout и зависание `-p` без TTY в issue [#76](https://github.com/google-antigravity/antigravity-cli/issues/76) и [#318](https://github.com/google-antigravity/antigravity-cli/issues/318), версия не установлена — **П**; запрос о допустимости внешней оркестрации по подписке [открыт на форуме](https://discuss.ai.google.dev/t/is-external-orchestration-of-antigravity-cli-headless-mode-supported-with-account-based-usage/183051) | версия `rc`, README: возможны несовместимые изменения (Д) |
+
+Источники: Codex — [non-interactive](https://learn.chatgpt.com/docs/non-interactive-mode), [config reference](https://learn.chatgpt.com/docs/config-file/config-reference) (прочитаны первые 100 000 из 166 588 знаков); Antigravity — [headless](https://antigravity.google/docs/cli/headless), [CLI reference](https://antigravity.google/docs/cli/reference), [объявление Google](https://github.com/google-gemini/gemini-cli/discussions/28017) (бинарь `agy` назван в документации, установка `curl … | bash` не выполнялась); dsh — [cli-help](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/cli-help.md), [account route](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/llm/llm-deepseek-account/README.md).
+
+#### DeepSeek: вход и условия бесплатного и платного исполнения
+
+- Вход (Д): профиль монтирует `@deepseek-ai/dsh-deepseek-auth`; маршрут `llm-deepseek-account` использует токен аккаунта и никогда не переходит на API-ключ. Без входа ошибка `ACCOUNT_SIGN_IN_REQUIRED`, каталог моделей пуст. Конкретная команда входа в `--help` лаунчера не найдена и не проверялась (П); вход не выполнялся.
+- Сигналы режима (Д): HTTP 402 или SSE-ошибка квоты на account-маршруте превращается в `ACCOUNT_QUOTA` (показывает действие пополнения), на API-ключе остаётся `QUOTA`. Это единственный документированный признак исчерпания квоты.
+- **Бесплатность исполнения не подтверждена**: официальные страницы не говорят, какие аккаунты и модели бесплатны. Вторичные источники ([The Next Web](https://thenextweb.com/news/deepseek-price-increase-harness-claude-code-rival-v4-pro), [Capital & Compute](https://capitalandcompute.net/blog/deepseek-harness/)) утверждают: сам harness бесплатен (MIT), модель оплачивается через API-ключ либо через аккаунт с пополненной квотой, цены меняются, пиковые и внепиковые тарифы. Это П.
+- Вывод для плана: наличие входа не доказывает бесплатность. Разрешённым считать только подтверждённый человеком режим; `ACCOUNT_QUOTA`, неизвестный режим и любой API-ключ — стоп. Способ программно отличить «бесплатную квоту» от «списания денег» не найден, нужен вопрос человеку и ручная проверка баланса в кабинете (П). Платное исполнение остаётся только по отдельному одобрению (задача 18).
+
+#### Ollama
+
+| Вопрос | Результат |
+|---|---|
+| Хост | `hw.memsize` = 51 539 607 552 байт (48 ГиБ), В; `sysctl hw.memsize` |
+| Локальные модели (`ollama list`, `/api/tags`, В) | `qwen3.8:27b-mlx` (18 ГБ, nvfp4, tools+thinking+vision, контекст 262144), `qwen3:14b` (9,3 ГБ, Q4_K_M, tools+thinking, 40960), `qwen3.5:4b` (4,0 ГБ, tools, 262144), `gemma4:e2b` (7,5 ГБ, tools, 131072), `nomic-embed-text` (embedding, не годится). Все имеют capability `tools`; поля `remote_host`/`remote_model` у них отсутствуют. Загруженных моделей (`ollama ps`) нет. Реальная работа tool calling на моделях не проверялась (П) |
+| Облачные модели через localhost | Да: облачные модели доступны через локальный сервер с суффиксом `:cloud` и входом `ollama signin` ([cloud](https://docs.ollama.com/cloud), Д). `OLLAMA_NO_CLOUD=1` или `"disable_ollama_cloud": true` в `~/.ollama/server.json` отключает облако, в логах «Ollama cloud disabled: true» ([FAQ](https://docs.ollama.com/faq), Д). В окружении этой сессии переменные `OLLAMA_*` не заданы (В), файл `server.json` не читался. Признак облачной модели: имя с `:cloud` и поле `remote_host` в `/api/tags` или `/api/show` — по стороннему клиенту (П), на локальном сервере формат не подтверждён, так как облачных моделей нет. Допуск: allowlist точных локальных имён + проверка отсутствия `remote_host`/`remote_model`, `:cloud` в имени и запуск сервера с `OLLAMA_NO_CLOUD=1`; отдельный тест на отсутствие внешних запросов |
+| API | `/api/chat` с `tools` и `tool_calls`, результат — сообщение `role: "tool"` с `tool_name`; параметр `format` и `think` ([tool calling](https://docs.ollama.com/capabilities/tool-calling), Д). Поля usage `prompt_eval_count`/`eval_count` — П (страница не перечисляет) |
+| Готовые клиенты | `ollama launch` запускает интеграции (`codex`, `claude`, `dsh`, `opencode`, `qwen` …) на локальной модели (В). Это путь, но он добавляет клиентов, чьи ограничения надо проверять отдельно |
+
+**Рекомендация (П, требует решения человека):** для Ollama небольшой собственный цикл на `/api/chat` с tool calling — те же ограничения, что планируются для API-транспорта (задача 29), без неподконтрольного shell и пользовательских настроек. Использование Codex/dsh через `ollama launch` оправдано только после того, как их ограничения (задача 2) подтверждены; иначе профиль Ollama наследует все их риски, плюс небольшие модели хуже держат формат. Первый кандидат для evals — `qwen3:14b` или `qwen3.8:27b-mlx` (48 ГиБ памяти хватает на обе по размеру); допуск только по результатам evals.
+
+#### Доверенная идентичность вызывающего (открытая проверка)
+
+| Клиент | Что известно |
+|---|---|
+| Codex | Документированной переменной с идентификатором вызывающего чата не найдено (П). Доступны `shell_environment_policy.set` и `mcp_servers.<id>.env` для передачи значений порождённым процессам, а также события `thread.started` с id (Д) |
+| Antigravity | Документация не описывает переменные для подпроцессов и хуков (Д); есть `conversation_id` в выводе |
+| dsh | Не найдено (П); есть `--session-id` и `shell-env` в схеме профиля (В) |
+| Ollama | Клиентской метаинформации нет, это HTTP API |
+
+Вывод: ни один клиент не отдаёт проверенный идентификатор вызывающего. Доверять нужно только значению, которое выставляет сам вызывающий адаптер (например, переменная окружения или аргумент при запуске оркестратора) и которое оркестратор сверяет с сохранённым профилем; значения из окружения клиента, текста запроса или вывода модели не доверенные.
+
+#### Непроверенное и блокеры
+
+- Codex и Antigravity не установлены: версии, реальный набор флагов, `--model`/`-c` для effort, отключение shell, игнорирование пользовательской конфигурации и AGENTS.md, поведение `agy -p` без TTY неизвестны; нужна одобренная установка и повтор задачи 1 для них.
+- dsh: способ входа, формат JSON-событий, usage, флаги модели в headless, граница бесплатной квоты.
+- Ollama: формат облачных моделей в `/api/tags`, работа tool calling на локальных моделях, usage-поля; `server.json` не читался.
+- Страницы Codex config reference прочитаны не полностью.
+
+### Уточнение по Codex (2026-12-09, локальная проверка)
+
+Человек установил `codex` (`/opt/homebrew/bin/codex`, `codex-cli 0.175.0`). Проверены только `--version` и `codex exec --help`, без вызовов модели, без чтения авторизации.
+
+- Подтверждено локально: `codex exec` с `--json` (события JSONL), `--output-schema <FILE>`, `-o/--output-last-message`, `-m/--model`, `-s/--sandbox read-only|workspace-write|danger-full-access`, `--ignore-user-config` (авторизация остаётся в `CODEX_HOME`), `--ignore-rules`, `--ephemeral`, `--add-dir`, `-C/--cd`, `--skip-git-repo-check`, `--disable <FEATURE>` / `--enable <FEATURE>`.
+- Effort задаётся через `-c model_reasoning_effort=...` (в справке `-c` помечен как устаревший, поэтому надо проверить актуальный способ).
+- Не найден флаг, отключающий загрузку `AGENTS.md` проекта и MCP пользователя; может ли `--disable` выключить shell-инструмент, не проверено (задача 2).
+- Есть `--oss --local-provider ollama|lmstudio`: Codex умеет работать на локальной модели. Это возможный готовый клиент для Ollama, но его ограничения надо проверить по задаче 2 до решения о собственном цикле инструментов.
+- Остаётся непроверенным: формат событий `--json`, поля usage, поведение при лимите, действие `--disable` на shell.
