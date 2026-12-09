@@ -144,7 +144,8 @@ def test_well_formed_command_passes_the_format_check(argv):
         # The project is a random word here: the choice of the provider is tested elsewhere.
         patch.setattr(cli.llm_config, "load_policy", lambda project: Policy())
         # Stop right after the check: what a command then does is tested elsewhere.
-        patch.setattr(cli, "execute", lambda args, thread, graph, ports: reached.append(args) or 0)
+        patch.setattr(cli, "execute",
+                      lambda args, thread, graph, ports, profile: reached.append(args) or 0)
 
         result = run(argv, object())
 

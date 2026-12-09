@@ -350,9 +350,10 @@ def test_cli_closes_sqlite_after_each_command(tmp_path, monkeypatch, sqlite_conn
                                              argv, code):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
     assert main(argv, ports=FakePorts()) == code
-    assert len(sqlite_connections) == 1
-    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
-        sqlite_connections[0].execute("SELECT 1")
+    assert sqlite_connections  # `resume` reads the saved profile over a connection of its own
+    for connection in sqlite_connections:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            connection.execute("SELECT 1")
 
 
 def test_cli_closes_sqlite_when_an_agent_fails(tmp_path, monkeypatch, sqlite_connections):
@@ -726,3 +727,145 @@ def test_the_options_come_in_any_order_before_the_project(chosen, capsys):
          ports=None)
 
     assert chosen == [CLAUDE_PROFILE]
+
+
+# Keeping the profile with the thread (e5-plan, task 7).
+CODEX_PROFILE = {"provider": "codex", "client": "codex", "endpoint": None,
+                 "restrictions": "e2-v1", "roles": {}}
+CLAUDE_SAVED = {"provider": "claude", "client": "claude", "endpoint": None,
+                "restrictions": "e2-v1", "roles": {}}
+
+
+def saved_values(thread):
+    with bootstrap.open_graph(FakePorts()) as graph:
+        return graph.get_state({"configurable": {"thread_id": thread}}).values
+
+
+def set_policy(project, providers):
+    listed = ", ".join(f'"{name}"' for name in providers)
+    (project / "pyproject.toml").write_text(f"[tool.factory.llm]\nproviders = [{listed}]\n")
+
+
+def test_start_saves_the_chosen_profile_in_the_thread(chosen, tmp_path, capsys):
+    project = project_with(tmp_path, ["claude", "codex"])
+
+    thread = call(capsys, "start", "--provider", "codex", project, "short", "make it",
+                  ports=FakePorts())["thread"]
+
+    assert saved_values(thread)["profile"] == CODEX_PROFILE
+
+
+def test_start_without_a_choice_saves_the_claude_profile(chosen, capsys):
+    thread = call(capsys, "start", "/p", "short", "make it", ports=FakePorts())["thread"]
+
+    assert saved_values(thread)["profile"] == CLAUDE_SAVED
+
+
+CODEX = RunProfile("codex", "codex", "e2-v1")
+
+
+def start_codex(chosen, tmp_path, capsys):
+    """A thread started on Codex with fake ports, so `chosen` stays empty."""
+    project = project_with(tmp_path, ["claude", "codex"])
+    thread = call(capsys, "start", "--provider", "codex", project, "short", "make it",
+                  ports=FakePorts())["thread"]
+    return project, thread
+
+
+@pytest.mark.parametrize("command", [["resume", "accept"], ["retry"]])
+def test_resume_and_retry_build_their_ports_for_the_saved_profile(chosen, tmp_path, monkeypatch,
+                                                                  capsys, command):
+    project, thread = start_codex(chosen, tmp_path, capsys)
+    monkeypatch.setenv("FACTORY_CALLER", "claude")
+    monkeypatch.setattr(bootstrap, "ADAPTERS", ("claude", "codex"))
+
+    main([command[0], thread, *command[1:]], ports=None)
+
+    assert chosen == [CODEX]
+
+
+def test_the_saved_profile_is_kept_when_another_chat_calls_or_the_policy_changes_otherwise(
+        chosen, tmp_path, monkeypatch, capsys):
+    project, thread = start_codex(chosen, tmp_path, capsys)
+    set_policy(tmp_path / "project", ["codex", "claude", "gemini"])  # another list, still allowed
+    monkeypatch.setenv("FACTORY_CALLER", "gemini")
+    monkeypatch.setattr(bootstrap, "ADAPTERS", ("claude", "codex"))
+
+    main(["resume", thread, "accept"], ports=None)
+
+    assert chosen == [CODEX]
+    assert saved_values(thread)["profile"] == CODEX_PROFILE
+
+
+def test_a_revoked_provider_stops_resume_before_any_port_is_built(chosen, tmp_path, monkeypatch,
+                                                                  capsys):
+    project, thread = start_codex(chosen, tmp_path, capsys)
+    set_policy(tmp_path / "project", ["claude"])
+    monkeypatch.setattr(bootstrap, "ADAPTERS", ("claude", "codex"))
+    before = saved_values(thread)
+    ports = FakePorts()
+
+    assert main(["resume", thread, "accept"], ports=ports) == 2
+
+    assert capsys.readouterr() == ("", "provider 'codex' is not allowed by the project's "
+                                       "policy\n")
+    assert chosen == [] and ports.calls == []
+    assert saved_values(thread) == before
+
+
+def test_a_revoked_provider_stops_retry_before_any_port_is_built(chosen, tmp_path, monkeypatch,
+                                                                 capsys):
+    project, thread = start_codex(chosen, tmp_path, capsys)
+    set_policy(tmp_path / "project", ["claude"])
+    ports = FakePorts()
+
+    assert main(["retry", thread], ports=ports) == 2
+
+    assert capsys.readouterr().err == "provider 'codex' is not allowed by the project's policy\n"
+    assert chosen == [] and ports.calls == []
+
+
+def test_the_saved_endpoint_is_checked_against_the_policy_again(chosen, tmp_path, capsys):
+    project = project_with(tmp_path, ["claude", "ollama"])
+    with open(project + "/pyproject.toml", "a") as policy:
+        policy.write('endpoints = ["http://127.0.0.1:11434"]\n')
+    profile = RunProfile("ollama", "ollama", "e2-v1", "http://127.0.0.1:11434")
+    thread = old_thread(project, profile.to_dict())
+    with open(project + "/pyproject.toml", "w") as policy:
+        policy.write('[tool.factory.llm]\nproviders = ["ollama"]\nendpoints = '
+                     '["http://127.0.0.1:9999"]\n')
+    ports = FakePorts()
+
+    assert main(["resume", thread, "accept"], ports=ports) == 2
+
+    assert capsys.readouterr().err == "the endpoint is not allowed by the project's policy\n"
+    assert ports.calls == []
+
+
+def old_thread(project, profile=None):
+    """A thread saved by the code of before E5 (no profile), waiting at the spec gate."""
+    start = {"project": project, "feature": "short", "request": "make it"}
+    with bootstrap.open_graph(FakePorts()) as graph:
+        graph.invoke({**start, **({"profile": profile} if profile else {})},
+                     {"configurable": {"thread_id": "old"}})
+    return "old"
+
+
+def test_a_thread_saved_before_e5_continues_on_the_claude_profile(chosen, tmp_path,
+                                                                  monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_CALLER", "codex")  # does not move an old thread
+    thread = old_thread(project_with(tmp_path, ["claude", "codex"]))
+
+    main(["resume", thread, "accept"], ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+def test_a_thread_saved_before_e5_is_checked_against_the_current_policy(chosen, tmp_path, capsys):
+    thread = old_thread(project_with(tmp_path, ["codex"]))
+    ports = FakePorts()
+
+    assert main(["resume", thread, "accept"], ports=ports) == 2
+
+    assert capsys.readouterr().err == "provider 'claude' is not allowed by the project's policy\n"
+    assert chosen == [] and ports.calls == []

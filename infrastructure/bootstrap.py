@@ -14,13 +14,26 @@ ADAPTERS = ("claude",)  # the providers that have an AgentPort implementation
 
 
 @contextmanager
-def open_graph(ports=None):
-    """The graph on `ports` (default: LocalPorts), its state in .runs/orchestrator.sqlite."""
-    ports = ports or LocalPorts()
+def checkpoints():
+    """The SQLite checkpoint saver, .runs/orchestrator.sqlite."""
     runs = Path(os.environ.get("FACTORY_RUNS_DIR", REPO_ROOT / ".runs"))
     runs.mkdir(parents=True, exist_ok=True)
     with SqliteSaver.from_conn_string(str(runs / "orchestrator.sqlite")) as saver:
+        yield saver
+
+
+@contextmanager
+def open_graph(ports=None):
+    """The graph on `ports` (default: LocalPorts), its state in .runs/orchestrator.sqlite."""
+    ports = ports or LocalPorts()
+    with checkpoints() as saver:
         yield build_graph(ports, saver)
+
+
+def saved_state(thread):
+    """The saved state of a thread; empty for an unknown one. No port is built or used."""
+    with checkpoints() as saver:
+        return build_graph(None, saver).get_state({"configurable": {"thread_id": thread}}).values
 
 
 def local_ports(profile=None):

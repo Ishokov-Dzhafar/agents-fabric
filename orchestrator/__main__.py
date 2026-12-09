@@ -10,7 +10,7 @@ from pathlib import Path
 
 from langgraph.types import Command
 
-from application.agent import AgentError
+from application.agent import AgentError, RunProfile
 from application.graph import SANDBOX_STAGES, replay_command
 from application.ports import SandboxError
 from domain.guards import GuardError, check_ref
@@ -123,24 +123,39 @@ def main(argv=None, ports=None):
             return 2
     thread = uuid.uuid4().hex[:8] if args[0] == "start" else args[1]
     try:
-        ports = choose_ports(args, options, ports)
+        ports, profile = choose_ports(args, options, ports)
     except AgentError as exc:  # before any file is made or agent is started
         print(exc, file=sys.stderr)
         return 2
     with logs.to_files(thread), open_graph(ports) as graph:
-        return execute(args, thread, graph, ports)
+        return execute(args, thread, graph, ports, profile)
+
+
+def saved_profile(thread):
+    """The run profile a thread was started with (a thread saved before E5: the Claude one),
+    checked against the project's current policy; None for an unknown thread. Neither the caller
+    nor the settings of the process change it."""
+    values = bootstrap.saved_state(thread)
+    if "project" not in values:
+        return None
+    profile = (RunProfile.from_dict(values["profile"]) if "profile" in values
+               else llm_config.LEGACY_PROFILE)
+    llm_config.check_run(llm_config.load_policy(values["project"]), profile)
+    return profile
 
 
 def choose_ports(args, options, ports):
-    """The ports to use. At `start` the run profile is chosen first and checked against the
-    project's policy; real ports are then built for it."""
+    """The ports to use and the run profile. At `start` the run profile is chosen first and
+    checked against the project's policy; real ports are then built for it."""
     profile = None
     if args[0] == "start":
         policy = llm_config.load_policy(args[1])
         profile = llm_config.resolve_profile(
             policy, **options, caller=os.environ.get("FACTORY_CALLER"))
         llm_config.check_run(policy, profile)
-    return ports or bootstrap.local_ports(profile)
+    elif args[0] in ("resume", "retry"):
+        profile = saved_profile(args[1])
+    return ports or bootstrap.local_ports(profile), profile
 
 
 def sandbox_missing(ports, project):
@@ -154,11 +169,12 @@ def sandbox_missing(ports, project):
     return False
 
 
-def execute(args, thread, graph, ports):
+def execute(args, thread, graph, ports, profile):
     logs.event(log, "command", command=args[0])
     if args[0] == "start":
         project, feature, request = args[1:4]
-        start = {"project": str(Path(project).resolve()), "feature": feature, "request": request}
+        start = {"project": str(Path(project).resolve()), "feature": feature, "request": request,
+                 "profile": profile.to_dict()}
     config = {"configurable": {"thread_id": thread}}
     if args[0] != "status":
         if args[0] == "start":

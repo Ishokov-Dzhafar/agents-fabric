@@ -1,5 +1,6 @@
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.types import Command
 from test_orchestrator_graph import ACCEPT, FakePorts, asks, reply, two_tasks
 
@@ -102,3 +103,23 @@ def test_replay_with_no_task_ready_escalates_again_with_the_same_reason():
     again = drive(graph, CONFIG, replay_command(first), {})
     assert again["status"] == "escalated" and again["reason"] == first["reason"]
     assert again["resume_at"] == "next_task"
+
+
+CODEX_PROFILE = {"provider": "codex", "client": "codex", "endpoint": None,
+                 "restrictions": "e2-v1", "roles": {"po": {"model": "m", "effort": "high"}}}
+
+
+def test_the_run_profile_survives_an_escalation_and_a_reopened_sqlite_checkpoint(tmp_path):
+    database = str(tmp_path / "runs.sqlite")
+    ports = FakePorts(check=[BAD_CHECK] * 3)
+    with SqliteSaver.from_conn_string(database) as saver:
+        state = drive(build_graph(ports, saver), CONFIG, {**START, "profile": CODEX_PROFILE}, {})
+    assert state["status"] == "escalated"
+
+    with SqliteSaver.from_conn_string(database) as saver:
+        graph = build_graph(FakePorts(), saver)
+        assert graph.get_state(CONFIG).values["profile"] == CODEX_PROFILE
+        state = drive(graph, CONFIG, replay_command(graph.get_state(CONFIG).values), {})
+
+    assert state["status"] == "done"
+    assert state["profile"] == CODEX_PROFILE

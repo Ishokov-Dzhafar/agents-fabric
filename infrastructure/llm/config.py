@@ -22,6 +22,10 @@ CLIENTS = {"claude": ("claude",), "codex": ("codex",), "gemini": ("antigravity",
 CALLERS = {"claude": "claude", "codex": "codex", "gemini": "gemini", "deepseek": "deepseek"}
 
 
+# The profile of a thread saved before E5, which had no choice of provider.
+LEGACY_PROFILE = RunProfile("claude", "claude", "e2-v1")
+
+
 def denied(message):
     return AgentError(message, category=ErrorCategory.POLICY)
 

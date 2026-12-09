@@ -134,7 +134,7 @@ class LocalPorts:
 
     def __init__(self, agent: AgentPort | None = None, profile: RunProfile | None = None):
         self.agent = agent or ClaudeAgent()
-        self.profile = profile or RunProfile("claude", "claude", "e2-v1")
+        self.profile = profile or config.LEGACY_PROFILE
 
     def run_agent(self, role, stage, context):
         config.check_run(config.load_policy(context["project"]), self.profile)

@@ -29,3 +29,4 @@ class State(TypedDict, total=False):
     status: str
     reason: str
     resume_at: str | None
+    profile: dict  # RunProfile.to_dict(): chosen at start, never changed by the graph
