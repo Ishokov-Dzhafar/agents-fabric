@@ -202,14 +202,15 @@ def test_a_mutant_with_a_secret_in_its_name_diff_and_path_stays_out_of_logs(
     assert "mutants survived_ids=app.ok__mutmut_1" in text
 
 
-@pytest.mark.parametrize("stdout", [
-    json.dumps({"is_error": True, "subtype": "error_during_execution", "api_error_status": 429,
-                "result": "sk-ant-opaque-token and private customer text"}),
-    "Traceback: sk-ant-opaque-token and private customer text",
-    json.dumps({"subtype": "success", "result": "sk-ant-opaque-token and private customer text"}),
+@pytest.mark.parametrize("stdout, pauses", [
+    (json.dumps({"is_error": True, "subtype": "error_during_execution", "api_error_status": 429,
+                 "result": "sk-ant-opaque-token and private customer text"}), True),
+    ("Traceback: sk-ant-opaque-token and private customer text", False),
+    (json.dumps({"subtype": "success", "result": "sk-ant-opaque-token and private customer text"}),
+     False),
 ])
 def test_failed_claude_call_keeps_its_output_out_of_logs_and_messages(
-        stdout, tmp_path, monkeypatch, capsys, logs_dir):
+        stdout, pauses, tmp_path, monkeypatch, capsys, logs_dir):
     from infrastructure.llm.claude import parse_reply
 
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
@@ -218,11 +219,17 @@ def test_failed_claude_call_keeps_its_output_out_of_logs_and_messages(
         def run_agent(self, role, stage, context):
             parse_reply(stdout)
 
-    with pytest.raises(AgentError):
-        main(["start", "/p", "short", "request"], ports=ClaudePorts())
-    captured = capsys.readouterr()
-    assert "failed; the state is saved" in captured.err
-    for text in (captured.out, captured.err, (logs_dir / "debug.log").read_text(),
-                 (logs_dir / "errors.log").read_text()):
+    if pauses:  # a limit pauses the run: no failure, the reason is the category only
+        assert main(["start", "/p", "short", "request"], ports=ClaudePorts()) == 0
+        assert '"reason": "provider limit"' in capsys.readouterr().out
+        texts = [(logs_dir / "debug.log").read_text()]
+    else:
+        with pytest.raises(AgentError):
+            main(["start", "/p", "short", "request"], ports=ClaudePorts())
+        captured = capsys.readouterr()
+        assert "failed; the state is saved" in captured.err
+        texts = [captured.out, captured.err, (logs_dir / "debug.log").read_text(),
+                 (logs_dir / "errors.log").read_text()]
+        assert "AgentError" in (logs_dir / "errors.log").read_text()
+    for text in texts:
         assert "sk-ant-opaque-token" not in text and "private customer" not in text
-    assert "AgentError" in (logs_dir / "errors.log").read_text()

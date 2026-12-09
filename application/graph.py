@@ -9,6 +9,7 @@ from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
+from application.agent import AgentError, ErrorCategory
 from application.state import State
 from domain import replies
 from domain.path_rules import stage_allows
@@ -16,6 +17,8 @@ from domain.path_rules import stage_allows
 LIMIT = 3
 MAX_QUESTION_ROUNDS = 3  # answered rounds of PO questions before the PO must write the spec
 MUTATION_MIN = 0.80
+WAITING_PROVIDER = "waiting_provider"  # status of a run paused until the human chooses a provider
+PAUSING = (ErrorCategory.LIMIT, ErrorCategory.UNAVAILABLE)  # the only failures that pause a run
 BASE_CHOICES = ("base", "main")  # the answers to the question of a project off its default branch
 BASE_QUESTION = ("The project is not on its default branch. Answer base to branch from the "
                  "current branch, or main to branch from the default branch.")
@@ -107,10 +110,12 @@ def escalate(state, stage, code, reason, report=None, **update):
                                      "reason": reason, "resume_at": node})
 
 
-def replay_command(state):
-    """The step that continues an escalated thread at the node it recorded."""
+def replay_command(state, profile=None):
+    """The step that continues an escalated or paused thread at the node it recorded. `profile`
+    (a RunProfile.to_dict()) replaces the saved run profile: the human's explicit switch."""
     return Command(goto=state["resume_at"],
-                   update={"status": "running", "reason": None, "resume_at": None})
+                   update={"status": "running", "reason": None, "resume_at": None,
+                           **({"profile": profile} if profile else {})})
 
 
 def attempt(state, stage, report=None, **update):
@@ -407,9 +412,24 @@ def build_graph(ports, checkpointer):
 
     builder = StateGraph(State)
 
+    def pausing(name, node):
+        """A provider limit or outage ends the thread at this node: the human waits or switches
+        (`retry`). Only the category is kept, never the client's text. No attempt is spent."""
+        @functools.wraps(node)
+        def paused(state):
+            try:
+                return node(state)
+            except AgentError as exc:
+                if exc.category not in PAUSING:
+                    raise
+                return Command(goto=END, update={
+                    "status": WAITING_PROVIDER, "reason": f"provider {exc.category}",
+                    "resume_at": name})
+        return paused
+
     def add(name, node):
         node.__name__ = name  # a StateError names the stage as the graph does
-        builder.add_node(name, node)
+        builder.add_node(name, pausing(name, node))
 
     for node in (check_branch, gate_base, po_spec, questions, po_tasks, next_task, qa_tests,
                  developer, mutation, qa_mutation, reviewer, open_pr, wait_merge, acceptance):

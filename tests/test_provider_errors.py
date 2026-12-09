@@ -132,8 +132,8 @@ class FailingPorts(FakePorts):
         return super().run_agent(role, stage, context)
 
 
-@pytest.mark.parametrize("category", [
-    ErrorCategory.LIMIT, ErrorCategory.UNAVAILABLE, ErrorCategory.AUTH, None])
+# LIMIT and UNAVAILABLE pause the run instead (tests/test_orchestrator_graph.py).
+@pytest.mark.parametrize("category", [ErrorCategory.AUTH, None])
 @pytest.mark.parametrize("failing, attempts, gates", [
     (("qa", "tests"), {"qa_tests": 1}, ["spec", "tasks"]),
     (("developer", "code"), {"qa_tests": 1, "developer": 1}, ["spec", "tasks", "tests"]),

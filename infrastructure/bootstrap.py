@@ -36,12 +36,17 @@ def saved_state(thread):
         return build_graph(None, saver).get_state({"configurable": {"thread_id": thread}}).values
 
 
+def check_adapter(provider):
+    """Raise unless the provider has an AgentPort implementation."""
+    if provider not in ADAPTERS:
+        raise AgentError(f"no adapter for provider {provider!r} yet",
+                         category=ErrorCategory.UNAVAILABLE)
+
+
 def local_ports(profile=None):
     """The real ports for the run profile of a `start`, or the defaults without one. Only
     providers with an adapter are served."""
     if profile is None:
         return LocalPorts()
-    if profile.provider not in ADAPTERS:
-        raise AgentError(f"no adapter for provider {profile.provider!r} yet",
-                         category=ErrorCategory.UNAVAILABLE)
+    check_adapter(profile.provider)
     return LocalPorts(profile=profile)
