@@ -8,9 +8,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-from application.agent import AgentError, AgentResult
+from application.agent import AgentError, AgentResult, ErrorCategory
 from infrastructure import logs, workspace
 from infrastructure.llm.context import REPO_ROOT, load_context
+from infrastructure.llm.errors import failure
 from infrastructure.process import run
 
 AGENT_TIMEOUT = 1800
@@ -40,11 +41,10 @@ def parse_reply(stdout):
         reply = json.loads(stdout)
         text = reply["result"]
     except (ValueError, KeyError, TypeError) as exc:
-        raise AgentError(f"claude reply is not JSON with a result: {stdout[:300]!r}") from exc
+        raise AgentError("claude reply is not JSON with a result") from exc
     subtype, status = reply.get("subtype"), reply.get("api_error_status")
     if reply.get("is_error") or subtype != "success":
-        raise AgentError(f"claude failed (subtype={subtype}, api_error_status={status}): {text}",
-                         subtype, status)
+        raise failure("claude", subtype, status)
     try:
         try:
             output = json.loads(text)
@@ -59,7 +59,8 @@ def parse_reply(stdout):
         if not isinstance(output, dict):
             raise ValueError("not an object")
     except ValueError as exc:
-        raise AgentError(f"the agent's result is not one JSON object: {text!r}") from exc
+        raise AgentError("the agent's result is not one JSON object",
+                         category=ErrorCategory.FORMAT) from exc
     usage = reply.get("usage", {})
     return output, usage.get("input_tokens", 0) + usage.get("output_tokens", 0)
 

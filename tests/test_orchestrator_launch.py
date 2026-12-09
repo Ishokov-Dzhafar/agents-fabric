@@ -124,7 +124,8 @@ def test_is_error_raises_with_details():
         parse_reply(raw)
     assert info.value.subtype == "error_during_execution"
     assert info.value.api_error_status == 429
-    assert "usage limit reached" in str(info.value)
+    assert str(info.value) == (
+        "claude failed: limit (subtype=error_during_execution, api_error_status=429)")
 
 
 def test_non_success_subtype_raises():
