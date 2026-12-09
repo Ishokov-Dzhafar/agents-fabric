@@ -246,6 +246,7 @@ def test_the_default_clock_is_the_real_one_for_admission(env, transports):
 
 def test_all_roles_of_the_run_use_the_one_api_profile_and_other_roles_are_refused_first(
         env, transports, tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)  # a developer machine may set it
     monkeypatch.setenv("FACTORY_GLOBAL_AGENTS", str(tmp_path / "global.md"))
     project = project_dir(tmp_path)
     profile = api()

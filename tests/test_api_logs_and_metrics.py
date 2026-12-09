@@ -305,6 +305,7 @@ def test_the_whole_bootstrap_path_with_the_real_transport_keeps_the_key_and_body
         project, logs_dir, tmp_path, monkeypatch):
     from test_api_bootstrap import api, qualify
 
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)  # a developer machine may set it
     env = {"ANTHROPIC_API_KEY": KEY, "FACTORY_RUNS_DIR": str(tmp_path / "runs")}
     profile = api("claude")
     qualify(env, profile, at=bootstrap_now())

@@ -345,6 +345,7 @@ def test_self_test_profile_local_ports_and_the_api_loop_work_with_no_key_and_no_
         tmp_path, monkeypatch, wire, provider):
     for name in offline_guard.KEY_VARIABLES:
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)  # a developer machine may set it
     monkeypatch.setenv("HOME", str(tmp_path / "empty-home"))
     monkeypatch.setenv("FACTORY_GLOBAL_AGENTS", str(tmp_path / "global.md"))
     project = project_dir(tmp_path)
