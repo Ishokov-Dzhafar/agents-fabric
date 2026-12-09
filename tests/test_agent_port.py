@@ -19,9 +19,10 @@ def test_ports_include_the_agent_port():
     assert agent.AgentPort in ports.Ports.__mro__
 
 
-def test_local_ports_use_claude_by_default(monkeypatch):
+def test_local_ports_use_claude_by_default(tmp_path, monkeypatch):
     monkeypatch.setattr(claude.ClaudeAgent, "run_agent", lambda self, *args: args)
-    assert ports.LocalPorts().run_agent("po", "spec", {}) == ("po", "spec", {})
+    context = {"project": str(tmp_path)}
+    assert ports.LocalPorts().run_agent("po", "spec", context) == ("po", "spec", context)
 
 
 def test_local_ports_with_a_fake_agent_never_launch_claude(tmp_path, monkeypatch):

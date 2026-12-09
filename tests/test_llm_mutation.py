@@ -20,6 +20,7 @@ def test_gate_mutates_the_llm_package_and_shared_process_runner():
     expected = {"id": "llm", "sources": ["application/agent.py",
                 "infrastructure/llm/__init__.py",
                 "infrastructure/llm/claude.py",
+                "infrastructure/llm/config.py",
                 "infrastructure/llm/context.py",
                 "infrastructure/process.py"]}
     assert ports.asked == [(str(llm_mutation.ROOT), expected)] * 2

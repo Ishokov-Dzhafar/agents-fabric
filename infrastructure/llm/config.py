@@ -1,0 +1,121 @@
+"""The project's policy on AI providers: `[tool.factory.llm]` in its pyproject.toml."""
+import ipaddress
+import os
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from application.agent import AgentError, ErrorCategory
+
+# Client settings that move a client to another endpoint, by provider.
+OVERRIDES = {"claude": ("ANTHROPIC_BASE_URL",), "codex": ("OPENAI_BASE_URL",),
+             "gemini": ("GOOGLE_GEMINI_BASE_URL", "GEMINI_BASE_URL"),
+             "deepseek": ("DEEPSEEK_BASE_URL",), "ollama": ("OLLAMA_HOST",)}
+
+
+def denied(message):
+    return AgentError(message, category=ErrorCategory.POLICY)
+
+
+@dataclass(frozen=True)
+class Policy:
+    """Which providers a project allows. Without a declared policy only Claude is allowed."""
+
+    providers: tuple[str, ...] = ("claude",)
+    endpoints: tuple[str, ...] = ()
+    declared: bool = False  # False: the project declares no policy, so nothing but the provider
+
+
+def names(section, key, required):
+    value = section.get(key, None if required else [])
+    if not (isinstance(value, list) and all(isinstance(item, str) and item for item in value)):
+        raise denied(f"the project's policy needs {key} as a list of strings")
+    return tuple(value)
+
+
+def load_policy(project):
+    try:
+        data = tomllib.loads((Path(project) / "pyproject.toml").read_text())
+    except FileNotFoundError:
+        return Policy()
+    except (OSError, ValueError):  # a TOML or UTF-8 error is a ValueError
+        raise denied("cannot read the project's pyproject.toml for its provider policy") from None
+    section = data.get("tool", {}).get("factory", {}).get("llm")
+    if section is None:
+        return Policy()
+    if not isinstance(section, dict):
+        raise denied("the project's policy [tool.factory.llm] must be a table")
+    return Policy(names(section, "providers", True), names(section, "endpoints", False), True)
+
+
+def parse_endpoint(url):
+    """(scheme, host, port, path) of an http(s) endpoint without credentials, query or fragment,
+    or None for anything else."""
+    if any(ord(char) <= 32 or char in "\\%" for char in url):
+        return None
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return None
+    path = parts.path.rstrip("/")
+    if (parts.scheme not in ("http", "https") or not parts.hostname or "@" in parts.netloc
+            or parts.query or parts.fragment or {".", ".."} & set(path.split("/"))):
+        return None
+    default_port = 80 if parts.scheme == "http" else 443
+    return parts.scheme, parts.hostname.rstrip("."), port or default_port, path
+
+
+def check_endpoint(policy, url):
+    """Raise a policy AgentError unless `url` lies at an allowed endpoint: the same scheme, host
+    and port, and the same path or one below it. Also meant for every redirect target."""
+    found = parse_endpoint(url)
+    if found is not None:
+        for allowed in map(parse_endpoint, policy.endpoints):
+            if (allowed and found[:3] == allowed[:3]
+                    and (found[3] == allowed[3] or found[3].startswith(allowed[3] + "/"))):
+                return
+    raise denied("the endpoint is not allowed by the project's policy")
+
+
+def is_local(url):
+    found = parse_endpoint(url)
+    if found is None:
+        return False
+    try:
+        return ipaddress.ip_address(found[1]).is_loopback
+    except ValueError:
+        return found[1] == "localhost"
+
+
+def check_ollama(profile):
+    """Ollama may serve cloud models through the local route, so only a local model is allowed."""
+    if profile.endpoint is None or not is_local(profile.endpoint):
+        raise denied("ollama needs an explicit local endpoint")
+    for settings in profile.roles.values():
+        if settings.model.endswith(("-cloud", ":cloud")):
+            raise denied("ollama model is routed to the cloud, only local models are allowed")
+
+
+def check_run(policy, profile, env=None):
+    """Raise a policy AgentError unless the run profile is allowed, with the client settings of
+    `env` (default: the process environment). Call it before any context is read or any process
+    is started."""
+    if profile.provider not in policy.providers:
+        raise denied(f"provider {profile.provider!r} is not allowed by the project's policy")
+    if profile.provider == "ollama":
+        check_ollama(profile)
+    if not policy.declared:
+        return
+    env = os.environ if env is None else env
+    endpoint = profile.endpoint
+    for name in OVERRIDES.get(profile.provider, ()):
+        override = env.get(name)
+        if override:
+            override = override if "://" in override else f"http://{override}"
+            if endpoint is not None and parse_endpoint(override) != parse_endpoint(endpoint):
+                raise denied(f"{name} differs from the endpoint of the run profile")
+            endpoint = override
+    if endpoint is not None:
+        check_endpoint(policy, endpoint)

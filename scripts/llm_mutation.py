@@ -10,7 +10,7 @@ from scripts.factory_mutation import FactoryMutation  # noqa: E402
 
 TASK = {"id": "llm", "sources": ["application/agent.py",
         "infrastructure/llm/__init__.py",
-        "infrastructure/llm/claude.py",
+        "infrastructure/llm/claude.py", "infrastructure/llm/config.py",
         "infrastructure/llm/context.py", "infrastructure/process.py"]}
 
 

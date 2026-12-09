@@ -9,7 +9,7 @@ import tomllib
 from pathlib import Path
 
 from application.agent import AgentError as AgentError
-from application.agent import AgentPort
+from application.agent import AgentPort, RunProfile
 from application.agent import AgentResult as AgentResult
 from application.graph import MUTATION_MIN
 from application.ports import Ports as Ports
@@ -17,6 +17,7 @@ from application.ports import SandboxError
 from domain.guards import check_ref, git_argv
 from domain.path_rules import is_test_path
 from infrastructure import container, hooks, logs, workspace
+from infrastructure.llm import config
 from infrastructure.llm.claude import ClaudeAgent
 from infrastructure.llm.claude import parse_reply as parse_reply
 from infrastructure.paths import REPO_ROOT
@@ -131,10 +132,12 @@ def mutmut_found(report):
 class LocalPorts:
     """Real ports on the host: git, gh, scripts/make_tests.py and an agent (`claude -p`)."""
 
-    def __init__(self, agent: AgentPort | None = None):
+    def __init__(self, agent: AgentPort | None = None, profile: RunProfile | None = None):
         self.agent = agent or ClaudeAgent()
+        self.profile = profile or RunProfile("claude", "claude", "e2-v1")
 
     def run_agent(self, role, stage, context):
+        config.check_run(config.load_policy(context["project"]), self.profile)
         return self.agent.run_agent(role, stage, context)
 
     def check_sandbox(self, project):
