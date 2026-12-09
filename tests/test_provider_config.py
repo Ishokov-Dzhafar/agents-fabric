@@ -399,3 +399,58 @@ def test_policy_that_lists_an_unusable_endpoint_allows_nothing():
 
     with pytest.raises(AgentError, match="endpoint"):
         config.check_endpoint(policy, "api.example.com")
+
+
+def test_gemini_is_one_provider_with_two_clients():
+    policy = config.Policy(("gemini",))
+
+    assert config.resolve_profile(policy, provider="gemini") == RunProfile(
+        "gemini", "antigravity", "e2-v1")
+    assert config.resolve_profile(policy, provider="gemini", client="api") == RunProfile(
+        "gemini", "api", "e2-v1")
+
+
+def test_a_client_of_another_provider_is_refused():
+    with pytest.raises(AgentError, match="unknown client for this provider") as denied:
+        config.resolve_profile(config.Policy(("codex",)), provider="codex", client="api")
+
+    assert denied.value.category is ErrorCategory.POLICY
+
+
+@pytest.mark.parametrize("caller, expected", [
+    ("claude", RunProfile("claude", "claude", "e2-v1")),
+    ("codex", RunProfile("codex", "codex", "e2-v1")),
+    ("gemini", RunProfile("gemini", "antigravity", "e2-v1")),
+    ("deepseek", RunProfile("deepseek", "dsh", "e2-v1")),
+])
+def test_the_caller_names_the_provider_when_nothing_is_explicit(caller, expected):
+    assert config.resolve_profile(config.Policy(("claude",)), caller=caller) == expected
+
+
+def test_an_explicit_provider_beats_the_caller_and_keeps_its_own_client():
+    profile = config.resolve_profile(config.Policy(("claude",)), provider="claude",
+                                     caller="gemini")
+
+    assert profile == RunProfile("claude", "claude", "e2-v1")
+
+
+def test_an_explicit_client_applies_to_the_provider_of_the_caller():
+    profile = config.resolve_profile(config.Policy(("claude",)), client="api", caller="gemini")
+
+    assert profile == RunProfile("gemini", "api", "e2-v1")
+
+
+@pytest.mark.parametrize("caller", ["", "Claude", " claude", "claude\n", "chatgpt", "ollama"])
+def test_an_unknown_caller_is_refused_even_when_a_provider_is_explicit(caller):
+    with pytest.raises(AgentError, match="unknown caller identity") as denied:
+        config.resolve_profile(config.Policy(("claude",)), provider="claude", caller=caller)
+
+    assert denied.value.category is ErrorCategory.POLICY
+
+
+def test_without_a_choice_the_refusal_lists_the_allowed_providers():
+    with pytest.raises(AgentError) as denied:
+        config.resolve_profile(config.Policy(("codex", "gemini")))
+
+    assert str(denied.value) == ("claude is not allowed by the project's policy "
+                                 "(allowed: codex, gemini); choose one with --provider")

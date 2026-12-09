@@ -73,12 +73,14 @@ Rebuild it after changing `docker/test.Dockerfile` or the fixture's dependencies
 Known projects are listed in [projects-path.md](../.claude/skills/factory/projects-path.md). The `/factory` skill is deprecated; use `python -m orchestrator`.
 
 ```text
-python -m orchestrator start <project> <feature-slug> "<request>"
+python -m orchestrator start [--provider <name>] [--client <name>] <project> <feature-slug> "<request>"
 python -m orchestrator resume <thread> accept|rework [comment]
 python -m orchestrator resume <thread> answer "<text>"
 python -m orchestrator retry <thread>
 python -m orchestrator status <thread>
 ```
+
+`start` chooses the AI provider of the run (E5), in this order: `--provider <name>` (`claude`, `codex`, `gemini`, `deepseek`, `ollama`); else the identity the launching agent declares in the environment variable `FACTORY_CALLER` (`claude`, `codex`, `gemini` or `deepseek`; any other value, even an empty one, is refused); else, for a manual call with neither, Claude, but only if the project's policy allows it (otherwise the command asks for `--provider`). `--client <name>` picks the client of the provider (`gemini`: `antigravity`, the default, or `api`; the other providers have one client). The options stand directly after `start`; the text of the request, the project's files and the prompt never choose a provider, and the factory does not guess the caller from installed programs, processes or chat files. The choice must be allowed by the project's policy (`[tool.factory.llm]`). An unknown caller, provider or client, a provider the policy denies, and a provider without an adapter (only `claude` has one so far) end the command with exit code 2 before any file is made, context read or agent started; a provider is never replaced by Claude. `resume`, `retry` and `status` take no such options.
 
 Each wait takes only its own words, spelled exactly (the waiting gate lists them as `takes` in `status`):
 

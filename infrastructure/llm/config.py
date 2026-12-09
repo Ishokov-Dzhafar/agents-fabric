@@ -6,12 +6,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from application.agent import AgentError, ErrorCategory
+from application.agent import AgentError, ErrorCategory, RunProfile
 
 # Client settings that move a client to another endpoint, by provider.
 OVERRIDES = {"claude": ("ANTHROPIC_BASE_URL",), "codex": ("OPENAI_BASE_URL",),
              "gemini": ("GOOGLE_GEMINI_BASE_URL", "GEMINI_BASE_URL"),
              "deepseek": ("DEEPSEEK_BASE_URL",), "ollama": ("OLLAMA_HOST",)}
+
+
+# Clients of each provider, the usual one first. A provider is not its client.
+CLIENTS = {"claude": ("claude",), "codex": ("codex",), "gemini": ("antigravity", "api"),
+           "deepseek": ("dsh",), "ollama": ("ollama",)}
+
+# The caller identities a launching agent may declare, and the provider each one stands for.
+CALLERS = {"claude": "claude", "codex": "codex", "gemini": "gemini", "deepseek": "deepseek"}
 
 
 def denied(message):
@@ -119,3 +127,21 @@ def check_run(policy, profile, env=None):
             endpoint = override
     if endpoint is not None:
         check_endpoint(policy, endpoint)
+
+
+def resolve_profile(policy, provider=None, client=None, caller=None):
+    """The run profile a `start` asks for. The provider is the explicit `provider`, else the
+    one of the `caller` (the identity the launching agent declares), else Claude if the project
+    allows it. The client is the explicit `client` or the usual one of the provider."""
+    if caller is not None and caller not in CALLERS:
+        raise denied("unknown caller identity")
+    if provider is None:
+        provider = CALLERS[caller] if caller is not None else "claude"
+        if caller is None and "claude" not in policy.providers:
+            raise denied("claude is not allowed by the project's policy "
+                         f"(allowed: {', '.join(policy.providers)}); choose one with --provider")
+    if provider not in CLIENTS:
+        raise denied("unknown provider")
+    if client is not None and client not in CLIENTS[provider]:
+        raise denied("unknown client for this provider")
+    return RunProfile(provider, client or CLIENTS[provider][0], "e2-v1")

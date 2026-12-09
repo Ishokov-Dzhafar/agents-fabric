@@ -4,7 +4,9 @@ import sqlite3
 import pytest
 from test_orchestrator_graph import FakePorts, asks
 
+from application.agent import RunProfile
 from application.ports import SandboxError
+from infrastructure import bootstrap
 from infrastructure.llm.claude import ClaudeAgent
 from orchestrator.__main__ import USAGE, main
 
@@ -542,3 +544,185 @@ def test_a_sandbox_error_during_a_stage_is_repeated_by_retry(tmp_path, monkeypat
     assert f"python -m orchestrator retry {thread}" in capsys.readouterr().err
     assert call(capsys, "retry", thread, ports=ports)["interrupt"]["gate"] == "tests"
     assert ports.calls.count("qa/tests") == 2
+
+
+# Choosing the provider at `start` (e5-plan, task 6).
+CLAUDE_PROFILE = RunProfile("claude", "claude", "e2-v1")
+
+
+@pytest.fixture
+def chosen(tmp_path, monkeypatch):
+    """The profiles that `start` hands to the adapter assembly; the ports are a fake."""
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    for name in ("FACTORY_CALLER", "ANTHROPIC_BASE_URL", "OPENAI_BASE_URL", "GEMINI_BASE_URL",
+                 "GOOGLE_GEMINI_BASE_URL", "DEEPSEEK_BASE_URL", "OLLAMA_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    built = []
+
+    def assemble(profile=None):
+        built.append(profile)
+        return FakePorts()
+
+    monkeypatch.setattr(bootstrap, "LocalPorts", assemble)
+    return built
+
+
+def project_with(tmp_path, providers):
+    project = tmp_path / "project"
+    project.mkdir()
+    listed = ", ".join(f'"{name}"' for name in providers)
+    (project / "pyproject.toml").write_text(f"[tool.factory.llm]\nproviders = [{listed}]\n")
+    return str(project)
+
+
+def test_start_without_a_choice_uses_claude(chosen, capsys):
+    call(capsys, "start", "/p", "short", "make it", ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+def refused_start(capsys, *words, ports=None):
+    assert main(["start", *words], ports=ports) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    return err
+
+
+def test_start_without_a_choice_is_refused_when_the_project_does_not_allow_claude(
+        chosen, tmp_path, capsys):
+    project = project_with(tmp_path, ["codex"])
+
+    err = refused_start(capsys, project, "short", "make it")
+
+    assert err == ("claude is not allowed by the project's policy (allowed: codex); "
+                   "choose one with --provider\n")
+    assert chosen == []
+
+
+def test_explicit_provider_reaches_the_adapter_assembly(chosen, capsys):
+    call(capsys, "start", "--provider", "claude", "/p", "short", "make it", ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+def test_explicit_provider_not_in_the_policy_is_refused(chosen, tmp_path, capsys):
+    project = project_with(tmp_path, ["codex"])
+
+    err = refused_start(capsys, "--provider", "claude", project, "short", "make it")
+
+    assert err == "provider 'claude' is not allowed by the project's policy\n"
+    assert chosen == []
+
+
+def test_provider_without_an_adapter_is_refused_not_replaced_by_claude(chosen, tmp_path, capsys):
+    project = project_with(tmp_path, ["claude", "codex"])
+
+    err = refused_start(capsys, "--provider", "codex", project, "short", "make it")
+
+    assert err == "no adapter for provider 'codex' yet\n"
+    assert chosen == []
+
+
+def test_explicit_client_of_the_provider_is_accepted(chosen, capsys):
+    call(capsys, "start", "--client", "claude", "/p", "short", "make it", ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+def test_client_of_another_provider_is_refused(chosen, capsys):
+    err = refused_start(capsys, "--client", "api", "/p", "short", "make it")
+
+    assert err == "unknown client for this provider\n"
+    assert chosen == []
+
+
+def test_the_caller_chooses_the_provider_when_nothing_is_explicit(chosen, tmp_path, monkeypatch,
+                                                                  capsys):
+    monkeypatch.setenv("FACTORY_CALLER", "codex")
+    project = project_with(tmp_path, ["claude", "codex"])
+
+    err = refused_start(capsys, project, "short", "make it")
+
+    assert err == "no adapter for provider 'codex' yet\n"
+    assert chosen == []
+
+
+def test_an_explicit_provider_beats_the_caller(chosen, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_CALLER", "codex")
+    project = project_with(tmp_path, ["claude"])
+
+    call(capsys, "start", "--provider", "claude", project, "short", "make it", ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+def test_the_provider_of_the_caller_must_be_allowed_by_the_project(chosen, tmp_path, monkeypatch,
+                                                                    capsys):
+    monkeypatch.setenv("FACTORY_CALLER", "codex")
+    project = project_with(tmp_path, ["claude"])
+
+    err = refused_start(capsys, project, "short", "make it")
+
+    assert err == "provider 'codex' is not allowed by the project's policy\n"
+
+
+@pytest.mark.parametrize("caller", ["", "CODEX", "my-secret-chat"])
+def test_an_unknown_caller_starts_nothing(chosen, monkeypatch, capsys, caller):
+    monkeypatch.setenv("FACTORY_CALLER", caller)
+    ports = FakePorts()
+
+    err = refused_start(capsys, "/p", "short", "make it", ports=ports)
+
+    assert err == "unknown caller identity\n"
+    assert chosen == [] and ports.calls == []
+
+
+def test_the_request_text_cannot_choose_the_provider(chosen, capsys):
+    call(capsys, "start", "/p", "short", "--provider codex", ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]
+
+
+def test_an_unknown_provider_is_refused_without_echoing_it(chosen, capsys):
+    ports = FakePorts()
+
+    err = refused_start(capsys, "--provider", "my-secret-ai", "/p", "short", "make it",
+                        ports=ports)
+
+    assert err == "unknown provider\n"
+    assert chosen == [] and ports.calls == []
+
+
+@pytest.mark.parametrize("words", [
+    ["--provider"],
+    ["--provider", "claude", "--provider", "claude"],
+    ["--client", "claude", "--client", "claude"],
+    ["--provider", "claude", "--client"],
+    ["--provider=claude"],
+    ["--model", "x"],
+    ["--effort", "low"],
+])
+def test_start_options_that_are_not_documented_print_the_usage(chosen, tmp_path, capsys, words):
+    assert main(["start", *words, "/p", "short", "make it"], ports=FakePorts()) == 2
+
+    assert capsys.readouterr() == ("", USAGE + "\n")
+    assert chosen == []
+
+
+@pytest.mark.parametrize("argv", [
+    ["resume", "t", "accept", "--provider", "claude"],
+    ["resume", "--provider", "claude", "t", "accept"],
+    ["retry", "--provider", "claude", "t"],
+    ["status", "--client", "claude", "t"],
+])
+def test_only_start_takes_provider_options(chosen, capsys, argv):
+    assert main(argv, ports=FakePorts()) == 2
+
+    assert capsys.readouterr() == ("", USAGE + "\n")
+
+
+def test_the_options_come_in_any_order_before_the_project(chosen, capsys):
+    call(capsys, "start", "--client", "claude", "--provider", "claude", "/p", "short", "make it",
+         ports=None)
+
+    assert chosen == [CLAUDE_PROFILE]

@@ -3,20 +3,24 @@ Logs: logs/debug.log and logs/errors.log.
 """
 import json
 import logging
+import os
 import sys
 import uuid
 from pathlib import Path
 
 from langgraph.types import Command
 
+from application.agent import AgentError
 from application.graph import SANDBOX_STAGES, replay_command
 from application.ports import SandboxError
 from domain.guards import GuardError, check_ref
 from infrastructure import bootstrap, logs
 from infrastructure.bootstrap import open_graph
+from infrastructure.llm import config as llm_config
 
 USAGE = """usage:
-  python -m orchestrator start <project> <feature-slug> "<request>"
+  python -m orchestrator start [--provider <name>] [--client <name>]
+      <project> <feature-slug> "<request>"
   python -m orchestrator resume <thread> accept|rework [comment]
   python -m orchestrator resume <thread> answer "<text>"
   python -m orchestrator retry <thread>
@@ -92,9 +96,23 @@ def follow(graph, step, config):
             logs.event(log, event["event"], **{k: v for k, v in event.items() if k != "event"})
 
 
+def split_options(args):
+    """`start`'s options, only directly after the word `start` (so no text of the request can be
+    one), and the rest of the arguments. None for options when one lacks its value or repeats."""
+    if args[:1] != ["start"]:
+        return args, {}
+    options, i = {}, 1
+    while args[i:i + 1] in (["--provider"], ["--client"]):
+        if args[i][2:] in options or len(args) < i + 2:
+            return args, None
+        options[args[i][2:]] = args[i + 1]
+        i += 2
+    return ["start", *args[i:]], options
+
+
 def main(argv=None, ports=None):
-    args = sys.argv[1:] if argv is None else argv
-    if not matches_usage(args):
+    args, options = split_options(sys.argv[1:] if argv is None else argv)
+    if options is None or not matches_usage(args):
         print(USAGE, file=sys.stderr)
         return 2
     if args[0] == "start":
@@ -104,9 +122,25 @@ def main(argv=None, ports=None):
             print(f"invalid feature slug: {exc}", file=sys.stderr)
             return 2
     thread = uuid.uuid4().hex[:8] if args[0] == "start" else args[1]
-    ports = ports or bootstrap.LocalPorts()
+    try:
+        ports = choose_ports(args, options, ports)
+    except AgentError as exc:  # before any file is made or agent is started
+        print(exc, file=sys.stderr)
+        return 2
     with logs.to_files(thread), open_graph(ports) as graph:
         return execute(args, thread, graph, ports)
+
+
+def choose_ports(args, options, ports):
+    """The ports to use. At `start` the run profile is chosen first and checked against the
+    project's policy; real ports are then built for it."""
+    profile = None
+    if args[0] == "start":
+        policy = llm_config.load_policy(args[1])
+        profile = llm_config.resolve_profile(
+            policy, **options, caller=os.environ.get("FACTORY_CALLER"))
+        llm_config.check_run(policy, profile)
+    return ports or bootstrap.local_ports(profile)
 
 
 def sandbox_missing(ports, project):

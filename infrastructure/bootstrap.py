@@ -5,9 +5,12 @@ from pathlib import Path
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 
+from application.agent import AgentError, ErrorCategory
 from application.graph import build_graph
 from infrastructure.local_ports import LocalPorts
 from infrastructure.paths import REPO_ROOT
+
+ADAPTERS = ("claude",)  # the providers that have an AgentPort implementation
 
 
 @contextmanager
@@ -18,3 +21,14 @@ def open_graph(ports=None):
     runs.mkdir(parents=True, exist_ok=True)
     with SqliteSaver.from_conn_string(str(runs / "orchestrator.sqlite")) as saver:
         yield build_graph(ports, saver)
+
+
+def local_ports(profile=None):
+    """The real ports for the run profile of a `start`, or the defaults without one. Only
+    providers with an adapter are served."""
+    if profile is None:
+        return LocalPorts()
+    if profile.provider not in ADAPTERS:
+        raise AgentError(f"no adapter for provider {profile.provider!r} yet",
+                         category=ErrorCategory.UNAVAILABLE)
+    return LocalPorts(profile=profile)
