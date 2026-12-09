@@ -82,6 +82,7 @@
 - [ ] `make mutation-llm` после изменений адаптеров или их тестов
 - [ ] `make context-refresh SKILL_DIR=…` после изменений кода
 - [ ] `make context-verify SKILL_DIR=…`
+- [ ] ОБЯЗАТЕЛЬНО, не выполнено: при появлении бесплатного тестового провайдера настоящие `make selftest` и `make evals` (самопроверка ролей, включая сверку шаблонов путей PO и QA новых `config/*-settings.json` с настоящим Claude; E2, задача 17)
 - [ ] Реальные self-test и role evals для Claude, Codex, Gemini через Antigravity и через API, DeepSeek и локального Ollama
 - [ ] Синтетический сквозной сценарий Gemini API до гейта push
 - [ ] Подтверждённый Free-проект Gemini без подключённого billing, ключ через `GEMINI_API_KEY`

@@ -244,25 +244,26 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/claude.py`](../infrastructure/llm/claude.py)
 
 ### Classes
-- **`class ClaudeAgent`** (L84)
+- **`class ClaudeAgent`** (L87)
   *Run factory roles through the Claude CLI.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `mcp_config` | `mcp_config(role, workspace_dir, project, runs_file)` | L26 | 1 |
-| `count` | `count(value)` | L38 | 2 |
-| `parse_reply` | `parse_reply(stdout)` | L43 | 1 |
-| `parse_usage` | `parse_usage(stdout)` | L73 | 1 |
-| `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, tools)` | L87 | 1 |
-| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format)` | L107 | 2 |
-| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L126 | 3 |
+| `mcp_config` | `mcp_config(role, workspace_dir, project, runs_file)` | L29 | 1 |
+| `count` | `count(value)` | L41 | 2 |
+| `parse_reply` | `parse_reply(stdout)` | L46 | 1 |
+| `parse_usage` | `parse_usage(stdout)` | L76 | 1 |
+| `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, tools)` | L90 | 1 |
+| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L110 | 2 |
+| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L130 | 3 |
 
 ### Types & Interfaces
 - `type_alias AGENT_TIMEOUT` (L17)
 - `type_alias WRITE_TOOLS` (L18)
 - `type_alias READ_TOOLS` (L19)
 - `type_alias SETTINGS` (L21)
+- `type_alias QA_SETTINGS` (L23)
 
 ## [`infrastructure/llm/config.py`](../infrastructure/llm/config.py)
 
