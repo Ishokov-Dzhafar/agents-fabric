@@ -133,6 +133,14 @@ def check_run(policy, profile, env=None):
         check_endpoint(policy, endpoint)
 
 
+def check_capability(profile, role, supported):
+    """Raise a policy AgentError unless the provider and the model of `role` are one of the
+    `supported` (provider, model) pairs. The message never names the model or the endpoint."""
+    settings = profile.roles.get(role)
+    if settings is None or (profile.provider, settings.model) not in supported:
+        raise denied("the provider or model has no structured output support")
+
+
 def resolve_profile(policy, provider=None, client=None, caller=None):
     """The run profile a `start` asks for. The provider is the explicit `provider`, else the
     one of the `caller` (the identity the launching agent declares), else Claude if the project
