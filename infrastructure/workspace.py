@@ -51,6 +51,7 @@ def copy_back(workspace, project, before):
     violations = []
     for rel in sorted(changed):
         if (after.get(rel, "") is None or is_test_path(rel) or is_protected(rel)
+                or rel.casefold().startswith(("tasks/", "docs/factory/"))
                 or ENV_DIRS & set(rel.split("/")[:-1])):
             violations.append(rel)
         elif rel in after:

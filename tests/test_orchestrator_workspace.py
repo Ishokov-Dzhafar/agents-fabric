@@ -115,7 +115,8 @@ def deny(name):
 
 
 def test_settings_deny_edits_of_protected_paths():
-    for name in ("settings.json", "developer-settings.json", "reviewer-settings.json"):
+    for name in ("po-settings.json", "qa-settings.json", "qa-acceptance-settings.json",
+                 "developer-settings.json", "reviewer-settings.json"):
         rules = deny(name)
         for path in (".claude/**", ".git/**", ".mcp.json", "AGENTS.md", "pyproject.toml"):
             assert f"Edit(./{path})" in rules
@@ -131,7 +132,8 @@ def test_developer_settings_deny_test_paths_for_every_guard_test_file():
         assert f"Read(**/{name})" in rules
     for directory in path_rules.TEST_DIRS - {"__pycache__", ".pytest_cache"}:
         assert f"Read(./{directory}/**)" in rules
-    assert "Read(" not in " ".join(deny("settings.json"))
+    for name in ("po-settings.json", "qa-settings.json", "qa-acceptance-settings.json"):
+        assert "Read(" not in " ".join(deny(name))
 
 
 def test_claude_command_uses_given_settings(tmp_path):
@@ -241,16 +243,16 @@ def allow(name):
 
 def test_settings_allow_exactly_the_bare_file_tools():
     # dontAsk refuses everything not allowed; deny rules still win (checked manually, step 0).
-    for name in ("settings.json", "developer-settings.json"):
-        assert allow(name) == ["Read", "Edit", "Write", "Glob", "Grep"]
-        assert all("(" not in rule for rule in allow(name))
+    assert allow("developer-settings.json") == ["Read", "Edit", "Write", "Glob", "Grep"]
+    assert all("(" not in rule for rule in allow("developer-settings.json"))
 
 
 def test_make_tests_tool_is_allowed_by_the_launch_command_not_settings():
     cmd = ClaudeAgent().claude_command("go", Path("c.md"), Path("s.json"), Path("m.json"),
                                        "mcp__box__make_tests")
     assert cmd[cmd.index("--allowedTools") + 1] == "mcp__box__make_tests"
-    for name in ("settings.json", "developer-settings.json"):
+    for name in ("po-settings.json", "qa-settings.json", "qa-acceptance-settings.json",
+                 "developer-settings.json"):
         assert "make_tests" not in (ROOT / "config" / name).read_text()
 
 
@@ -611,3 +613,38 @@ def test_orchestrator_git_runs_no_hooks_of_the_project(tmp_path, monkeypatch):
     log = subprocess.run(["git", "-C", str(project), "log", "--format=%s"], check=True,
                          capture_output=True, text=True).stdout
     assert log.strip() == "add app"
+
+
+def test_copy_back_reports_developer_changes_to_tasks_and_factory_docs(tmp_path):
+    project = make_project(tmp_path / "project")
+    (project / "tasks").mkdir()
+    (project / "tasks" / "001.md").write_text("task\n")
+    (project / "docs" / "factory" / "x").mkdir(parents=True)
+    (project / "docs" / "factory" / "x" / "spec.md").write_text("spec\n")
+    ws = tmp_path / "ws"
+    before = workspace.copy_out(project, ws)
+    (ws / "tasks" / "001.md").write_text("hacked\n")
+    (ws / "tasks" / "002.md").write_text("new\n")
+    (ws / "docs" / "factory" / "x" / "spec.md").unlink()
+    (ws / "docs" / "factory" / "x" / "notes.md").write_text("new\n")
+    (ws / "app.py").write_text("one = 3\n")
+    violations = workspace.copy_back(ws, project, before)
+    assert violations == ["docs/factory/x/notes.md", "docs/factory/x/spec.md",
+                          "tasks/001.md", "tasks/002.md"]
+    assert (project / "tasks" / "001.md").read_text() == "task\n"
+    assert not (project / "tasks" / "002.md").exists()
+    assert (project / "docs" / "factory" / "x" / "spec.md").read_text() == "spec\n"
+    assert not (project / "docs" / "factory" / "x" / "notes.md").exists()
+    assert (project / "app.py").read_text() == "one = 3\n"
+
+
+def test_copy_back_still_copies_other_docs_and_code_folders(tmp_path):
+    project = make_project(tmp_path / "project")
+    ws = tmp_path / "ws"
+    before = workspace.copy_out(project, ws)
+    (ws / "docs").mkdir()
+    (ws / "docs" / "guide.md").write_text("guide\n")
+    (ws / "tasks_helper.py").write_text("x = 1\n")
+    assert workspace.copy_back(ws, project, before) == []
+    assert (project / "docs" / "guide.md").read_text() == "guide\n"
+    assert (project / "tasks_helper.py").read_text() == "x = 1\n"

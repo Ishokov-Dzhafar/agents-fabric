@@ -25,7 +25,9 @@
       "Edit(./.gitattributes)",
       "Write(./.gitattributes)",
       "Edit(./**/.gitattributes)",
-      "Write(./**/.gitattributes)"
+      "Write(./**/.gitattributes)",
+      "Bash",
+      "WebFetch"
     ]
   }
 }
