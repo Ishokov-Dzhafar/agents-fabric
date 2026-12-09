@@ -9,7 +9,7 @@ Status: **Partial** = some of it exists in the repository; **Planned** = describ
 | Epic | Title | Status | Depends on |
 |---|---|---|---|
 | E1 | Architecture rules and import linting | Implemented | none |
-| E2 | Per-role restrictions | Partial | E1 |
+| E2 | Per-role restrictions | Partial (container done; per-role settings moved to E5) | E1 |
 | E3 | Telegram bot for commands and queries | Planned | none (E2 advised) |
 | E4 | More test types for factory projects | Partial | E2 advised |
 | E5 | Several AI providers | Not started | E2 |
@@ -90,7 +90,11 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 - `make_tests` never runs agent-written code on the host; without Docker it stops with an error.
 - `make selftest` checks these and passes.
 
-**Depends on:** E1 (it moves the agent launch code). **Status:** Partial. Developer and Reviewer have their own settings; PO and QA share `settings.json`, which allows writing outside their job. Shell is off. `make_tests` runs on the host in a temporary copy; there is no Dockerfile.
+**Depends on:** E1 (it moves the agent launch code). **Status:** Partial.
+
+*Done and verified in real pilot runs:* tests, mutation testing and the project's declared formatter run only in a container with no network and no token (image `factory-test:<project folder>`, built in advance); the project's git hooks never run; Docker preflight at `start` (at `resume` and `retry` only before steps that use the container); a Docker failure (`SandboxError`) spends no attempt; `make selftest-container PROJECT=…` checks the container without tokens (4/4 on the pilot); `make evals` needs the eval image and fails with `ERROR` before spending tokens without it (8/9 on the pilot; the `po-tasks` failure is a PO-prompt finding for E5); the `/factory` skill is a deprecated stub. Shell is off for every role; Developer and Reviewer have their own settings.
+
+*Not done:* separate settings for PO and QA (they share `settings.json`, which allows writing outside their job; tasks 4–8 of the plan), the step 0 probes (task 0) and the role self-test (task 17), and web search for the PO by consent. These moved to E5: probing needs real model calls, which E5 provides on free providers instead of spending subscription tokens. The acceptance criteria on per-role settings, search and `make selftest` therefore stay open.
 
 **Spec:** agents on the host and the test container follow §9. Web search for the PO extends it.
 
@@ -167,7 +171,7 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 - Token use is logged per stage and provider.
 - No paid API call happens without the human's approval.
 
-**Depends on:** E2 (current restrictions are Claude CLI flags and would not carry over). **Status:** Not started. `infrastructure/llm/` holds only `ClaudeAgent`; only `FACTORY_MODEL` selects a Claude model.
+**Depends on:** E2 (current restrictions are Claude CLI flags and would not carry over). **Status:** Not started. It also takes over from E2 the per-role settings, the step 0 probes and the role self-test, which need token-spending model calls (free providers). `infrastructure/llm/` holds only `ClaudeAgent`; only `FACTORY_MODEL` selects a Claude model.
 
 **Spec:** conflicts with §2 (Codex and AI switching are v2) and §8 (official `claude -p` on a subscription; paid API only with approval). Also affects §7 (the approval counter is keyed on stage, prompt, model, effort, not provider), §9 and §13 (provider terms).
 
@@ -251,7 +255,7 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 
 **Depends on:** E2. **Status:** Not started. `pyproject.toml` uses lower bounds (`>=`) and there is no lockfile.
 
-**Spec:** extends §9 ("Запуск кода": dependencies are in the image; a new dependency and rebuild need approval). The test container stays without network, so the proxy serves builds, not test runs.
+**Spec:** extends §9 ("Запуск кода": dependencies are in the image; a new dependency and rebuild need approval). The human builds the image with `scripts/build_image.py`; a new dependency means a rebuild, which needs approval each time. The test container stays without network, so the proxy serves builds, not test runs.
 
 **Open questions**
 - Sonatype Nexus itself or a lighter proxy? Where does it run?
@@ -275,7 +279,7 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 - A dependency request reaches the human with name and reason.
 - Tests and `make selftest` cover these denials.
 
-**Depends on:** none. Code run by tests can still install packages until E2; E8 limits which versions exist. **Status:** Partial. CLI roles have no shell; settings deny editing root `pyproject.toml` and `setup.cfg`; the Developer's copy-back rejects those names; the Developer prompt forbids adding dependencies and a `dependency` reply escalates. `requirements*.txt`, lockfiles and other manifests are not covered.
+**Depends on:** none. Code run by tests no longer has network (E2 container); E8 limits which versions exist. **Status:** Partial. CLI roles have no shell; settings deny editing root `pyproject.toml` and `setup.cfg`; the Developer's copy-back rejects those names; the Developer prompt forbids adding dependencies and a `dependency` reply escalates. `requirements*.txt`, lockfiles and other manifests are not covered.
 
 **Spec:** extends §9 (protected paths list does not name dependency files). Consistent with §9 "Запуск кода" and factory rule 17 (a new dependency escalates).
 

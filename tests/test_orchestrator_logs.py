@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 from test_orchestrator_graph import FakePorts, asks
-from test_orchestrator_mutation import TASK, FakeMutmut, make_project, stats
+from test_orchestrator_mutation import TASK, canned, make_project, stats
 
 from domain.replies import ReplyError
+from infrastructure import container, logs
 from infrastructure import local_ports as ports
-from infrastructure import logs
 from infrastructure.local_ports import AgentError, LocalPorts
 from infrastructure.workspace import REPO_ROOT
 from orchestrator.__main__ import main
@@ -178,7 +178,7 @@ def test_failed_subprocess_logs_counts_without_streams(tmp_path, logs_dir):
 
 
 def test_the_claude_prompt_is_not_logged(monkeypatch, logs_dir):
-    monkeypatch.setattr(ports.subprocess, "run",
+    monkeypatch.setattr(subprocess, "run",
                         lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, "", ""))
     with logs.to_files():
         ports.run(["claude", "-p", "SECRET-PROMPT", "--tools", "Read"])
@@ -236,16 +236,21 @@ def test_an_unusable_agent_reply_logs_only_the_event(tmp_path, monkeypatch, logs
 
 
 def test_test_mutation_and_path_results_are_logged(tmp_path, monkeypatch, logs_dir):
-    report = {"passed": 1, "failed": 1,
-              "failures": [{"case": "test_a", "message": "первая\nвторая"}]}
-    runner = FakeMutmut(stats=stats(killed=1, survived=1), results="SECRET-MUTANT: survived\n")
+    junit = ('<testsuite><testcase name="test_a"><failure message="первая&#10;вторая"/>'
+             '</testcase><testcase name="test_b"/></testsuite>')
+    report = {"passed": 1, "failed": 1, "failures": [{"case": "test_a", "message": "первая"}]}
+    runner = canned(stats(killed=1, survived=1), "SECRET-MUTANT: survived\n")
 
     def run(cmd, **kw):
-        if cmd[1:3] in (["-c", "import mutmut"], ["-m", "mutmut"]):
-            return runner(cmd, **kw)
-        return subprocess.CompletedProcess(
-            cmd, 0, "M  a.py\0" if "status" in cmd else json.dumps(report), "")
+        return subprocess.CompletedProcess(cmd, 0, "M  a.py\0", "")
+
+    def container_run(image, app, tests, out, cmd, timeout):
+        if "-I" in cmd:  # the mutation script
+            return runner(image, app, tests, out, cmd, timeout)
+        (out / "report.xml").write_text(junit, encoding="utf-8")
+        return container.Result(1, False)
     monkeypatch.setattr(ports, "run", run)
+    monkeypatch.setattr(container, "run_container", container_run)
     local, project = LocalPorts(), str(make_project(tmp_path))
     with logs.to_files():
         assert local.verify_code(project, TASK) == (False, report)
@@ -258,16 +263,15 @@ def test_test_mutation_and_path_results_are_logged(tmp_path, monkeypatch, logs_d
     assert "первая" not in text
     assert text.count("mutation ran=2 killed=1 survived=1 no_tests=0 crashed=0 score=0.5 "
                       "threshold=0.8 survivors=1") == 1
-    assert len(runner.mutmut("run")) == 1
+    assert len(runner.calls) == 1
     assert "changed_paths paths=1" in text
     assert "SECRET" not in text and "- x = 1" not in text and "+ x = 2" not in text
     assert not (logs_dir / "errors.log").exists()
 
 
 def mutation_log(tmp_path, monkeypatch, logs_dir, killed, survived, no_tests, results, task=TASK):
-    runner = FakeMutmut(stats=stats(killed=killed, survived=survived, no_tests=no_tests),
-                        results=results)
-    monkeypatch.setattr(ports, "run", runner)
+    runner = canned(stats(killed=killed, survived=survived, no_tests=no_tests), results)
+    monkeypatch.setattr(container, "run_container", runner)
     with logs.to_files():
         LocalPorts().surviving_mutants(str(make_project(tmp_path)), task)
     return read(logs_dir)

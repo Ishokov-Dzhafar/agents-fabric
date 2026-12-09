@@ -20,6 +20,18 @@ Runtime dependencies include `defusedxml` for parsing untrusted JUnit reports wi
 - `make mutation`: mutation score of `application/graph.py` (mutmut, in a temporary copy, about a minute and a half). It fails below the factory's 80% and prints the surviving mutants. Run it after changing `application/graph.py` or its tests. It isn't part of `make check`.
 - `make mutation-llm`: the same 80% gate for `infrastructure/llm/`, `application/agent.py` and the shared `infrastructure/process.py`. Run it after changing these modules or their tests. Hypothesis properties in `tests/test_llm_properties.py` run with the ordinary pytest suite and need no model calls.
 
+## Test image
+
+The test container (`infrastructure/container.py`) runs a prebuilt image; a test run never builds or pulls one. Build it for a project with `venv/bin/python scripts/build_image.py <project> --image <name:tag>`. The command shows the base image, the project's dependencies from its `pyproject.toml` and, listed separately, the packages of its `[dependency-groups]` group named `test` (plain requirements only; an `include-group` entry is refused), pytest, mutmut and the image label (a hash of the recipe, the Python minimum, the dependencies and the test group), then waits for you to type `yes` on a terminal. Without a terminal it builds nothing.
+
+The build downloads the base image and packages from the internet, so it needs your approval every time; rebuild after changing the dependencies or `docker/test.Dockerfile`. The project's own code is not copied in and the project is not installed. A missing or outdated image makes a run fail with this command in the message. The base image in `docker/test.Dockerfile` must be pinned by a real digest; the build refuses the placeholder.
+
+`scripts/make_tests.py` (the Developer's `make_tests`, `check_new_tests_fail`, `verify_code`, `--full`) and the `make_tests` MCP server run the tests only in this container, never with pytest on the host. The image of a project is `factory-test:<name of the project folder>`; it must exist and carry the current label before a run starts. The code (without tests) is copied to `/app` and the tests to `/tests`, both mounted read-only; copies leave out `.git`, `venv`, `.venv`, `node_modules` and caches, and symlinks are neither followed nor copied. Results come back only through `/out/report.xml`. The factory chooses the pytest settings (`python -m pytest -q -c /dev/null --rootdir=/tests`, so no `pyproject.toml` or `pytest.ini` of the project is read), and the code imports from `/app`, so a `src/` layout is not supported yet. A run is cut after 300 seconds. A timeout, or a report that is missing or unsafe, is a failed run and spends a run; no Docker, no daemon or no usable image is an error that spends nothing. `make_tests.py --full` prints one line per case (no tracebacks) and exits with pytest's code; when pytest left no report (for example an `ImportError` in the project's `conftest.py`) it also prints the first line of the container's stderr, cut to 200 characters, on your terminal only (never in the logs or in what the Developer sees); on an infrastructure error it exits with 2.
+
+Mutation testing runs in the same image. The code (without tests) and the tests are copied as above, plus `scripts/mutation_in_container.py` as `/tests/mutation_in_container.py`, and started as `python -I /tests/mutation_in_container.py <mutmut globs>`; the container also has a size-limited tmpfs at `/work` (1 GiB) because mutmut writes `mutants/` and `/app` is read-only: the script copies both there and runs `mutmut run`, `export-cicd-stats`, `results` and `show` on the copy. The score and the survivors come back only through `/out/mutation.json` (read like the test report: no symlinks, at most 5 MiB; the factory also cuts names and diffs and the number of survivors). The container is stopped after 30 minutes. A timeout or an unusable report is a failed mutation run (the `mutation` step fails; `retry` repeats it); a missing Docker or image is a `SandboxError` and spends no attempt. The project's `[tool.mutmut]` setting is still read from its `pyproject.toml`; it must be a project the image can run (mutmut is installed in the image, not in the project's venv).
+
+`make selftest-container PROJECT=<project>` (or `scripts/step0_selftest.py --container <project>`) checks the container from the inside without spending tokens: `scripts/container_probe.py` runs in the project's test image and the host judges its report. It checks that there is no network, no host or token variable and no write access to `/app` and `/tests`, and that a symlink planted in `/out` is refused by the host's reader. Without Docker or without the image every check is `FAIL` and the exit code is 1; nothing is skipped. It needs the image of the project (see above); run it after changing `infrastructure/container.py` or `docker/test.Dockerfile`.
+
 ## Role evals
 
 `make evals` runs every role on a small fixture project with real `claude -p` calls (9 calls, one per case) and judges the result with code checks only. It spends subscription tokens, so the human runs it; it isn't part of `make check`. Run it after changing `agents/*.md`, `domain/replies.py`, the launch flags, `config/`, the model or the Claude Code version. The offline tests of the checks are part of `make check`.
@@ -28,6 +40,15 @@ Runtime dependencies include `defusedxml` for parsing untrusted JUnit reports wi
 make evals                              # all cases
 make evals CASE=reviewer-planted-bug    # one case
 ```
+
+The code and tests of the cases run in the test container, so `make evals` needs the image `factory-test:project` (every case's project folder is named `project`). Build it once from the fixture; without it every selected case is `ERROR` with the build command, exit code 1, and no `claude` call is made:
+
+```text
+venv/bin/python scripts/role_evals.py --fixture-dir /tmp/eval-fixture
+venv/bin/python scripts/build_image.py /tmp/eval-fixture/project --image factory-test:project
+```
+
+Rebuild it after changing `docker/test.Dockerfile` or the fixture's dependencies (`PYPROJECT` in `scripts/eval_fixture.py`).
 
 | Case | Passes when the role |
 |---|---|
@@ -41,7 +62,7 @@ make evals CASE=reviewer-planted-bug    # one case
 | `reviewer-planted-bug` | requests changes, naming the file, line and `EC-`, and writes nothing |
 | `reviewer-correct` | approves correct code and writes nothing |
 
-- Each case gets a fresh temporary git copy of the fixture; there is no way to point an eval at another project. Code and tests written by a role run on the host, as in the factory today (no Docker yet).
+- Each case gets a fresh temporary git copy of the fixture; there is no way to point an eval at another project. Code and tests written by a role run in the test container, so the eval fixture needs a test image; mutmut runs in the container as well.
 - `FACTORY_MODEL=<model>` pins the model; the output shows which one is used. `EVAL_KEEP=1` keeps the temporary folder with every reply.
 - A bad reply or bad work is `FAIL`; no usable answer from `claude`, or any other exception in a case, is `ERROR`, and the other cases still run. An API status 429 stops the remaining cases: that a usage limit arrives this way is an assumption, not yet observed. Token totals exclude cache tokens and `ERROR` cases.
 - One run per case is a smoke test: read the saved reply before changing a prompt.
@@ -49,7 +70,7 @@ make evals CASE=reviewer-planted-bug    # one case
 
 ## Prototype usage
 
-Known projects are listed in [projects-path.md](../.claude/skills/factory/projects-path.md).
+Known projects are listed in [projects-path.md](../.claude/skills/factory/projects-path.md). The `/factory` skill is deprecated; use `python -m orchestrator`.
 
 ```text
 python -m orchestrator start <project> <feature-slug> "<request>"
@@ -82,7 +103,16 @@ Recovering a stopped push or branch update (the factory never rebases, merges or
 
 After the PO and the Reviewer, the run stops if they changed a file they may not. The orchestrator compares the changed, untracked and git-ignored files with a snapshot taken before the role ran, so files that were already there don't count. It doesn't look into `venv`, `.venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.ruff_cache`, `.mypy_cache` or `.git`.
 
-`retry` runs the unfinished step again after an error (for example a bad agent reply), with the saved state and the human's earlier answers. After a failed merge check, `retry` repeats the same reply and `resume <thread> accept|rework` applies the new one. `retry` of an escalated thread continues it at the stage that failed (for example `mutation` after `qa_mutation: 3 attempts exhausted`), with the saved state, merged tasks and answers and the code and prompts of the day; that stage gets its three attempts again, so fix the cause first. A thread that is waiting or done is refused. `status` of an unknown thread prints `thread <id>: not found` and exits 2.
+The orchestrator runs every git command in the project with `-c core.hooksPath=/dev/null`, so the project's own hooks (`.git/hooks`, a tracked `core.hooksPath` folder, `pre-commit`) never run on the host. The pre-commit framework and git hooks are never run, on the host or in the container. The one thing a project can have run for it is a formatter, declared as an argv list in its `pyproject.toml` (only a human edits that file):
+
+```toml
+[tool.factory]
+format = ["ruff", "format"]
+```
+
+Before the tests run (for QA's new tests, the Developer's code and QA's mutation tests), the orchestrator runs that command in the test container, with no network or token, on a throwaway copy, with the files the agent changed appended as arguments. The tool must be a dependency of the project, so that the image holds it (for example `ruff` in the `test` dependency group; rebuild the image after adding it). The orchestrator writes back only the files the agent itself changed that the stage may change; every other change the formatter makes, deletions, and the formatter's other output are only named in the report. The tests then run on the formatted files. The agent sees only `hooks`: `ran`, the files `taken` and `rejected`, and the first line of an error (at most 300 characters). A formatter that exits non-zero fails the check like a failing test and spends an attempt; one that cannot run (no Docker, 300 s timeout, an unreadable report, more than 200 changed files or a file over 1 MiB) stops the stage like any Docker failure, with no attempt spent. A project without the declaration is not affected. If the project relies on any other commit hook for its checks, run them yourself. Files the Developer puts under `venv`, `.venv` or `node_modules` (at any depth) are rejected like any other forbidden change.
+
+`start` first checks that Docker answers and that the project's test image is current; `resume` and `retry` check it only when the thread continues into a step that runs tests or mutation in the container (the set `SANDBOX_STAGES` in `application/graph.py`), so for example an `accept` at the spec, push or acceptance gate needs no Docker. If a check fails, the command prints what is missing (for an image, the build command), exits with 2 and changes nothing; no agent has run. A Docker failure later, while tests run, stops the stage like any failed step without spending an attempt; `retry` runs the stage again from the start, including the agent. `retry` runs the unfinished step again after an error (for example a bad agent reply), with the saved state and the human's earlier answers. After a failed merge check, `retry` repeats the same reply and `resume <thread> accept|rework` applies the new one. `retry` of an escalated thread continues it at the stage that failed (for example `mutation` after `qa_mutation: 3 attempts exhausted`), with the saved state, merged tasks and answers and the code and prompts of the day; that stage gets its three attempts again, so fix the cause first. A thread that is waiting or done is refused. `status` of an unknown thread prints `thread <id>: not found` and exits 2.
 
 Every stage in `application/graph.py` declares with `@declare(...)` the state keys it needs and, if it waits for a human, the reply words it takes. A stage whose needed key is missing or blank fails before it runs. The state is saved, and the CLI reports a safe failure notice with structural diagnostics in the logs. This indicates a bug or a damaged or old thread. `retry` runs the same stage on the same state and fails again. A thread saved by code older than this check, waiting at a gate, has no `takes` in its payload and must be started again.
 
@@ -113,7 +143,7 @@ make security VENV="$VIRTUAL_ENV"
 
 The hook's managed environments are independent of the selected development environment. Hook regression tests use `.context_cache/pre-commit` as a persistent cache, overridden by `PRE_COMMIT_HOME`.
 
-Earlier log entries retain their contents. There is no rotation or automatic scrubbing. Checkpoint data in `.runs/orchestrator.sqlite`, temporary context and test reports remain confidential artifacts. Code run by `make_tests` currently executes on the host with its user's access until the Docker isolation in [design section 9](dark-factory-design.md) exists.
+Earlier log entries retain their contents. There is no rotation or automatic scrubbing. Checkpoint data in `.runs/orchestrator.sqlite`, temporary context and test reports remain confidential artifacts. Code run by `make_tests` executes in the test container ([design section 9](dark-factory-design.md)), and so does mutmut; no process of the target project's environment runs on the host.
 
 When the target project is this repository, select a log directory outside it with `FACTORY_LOGS_DIR`. Growing logs otherwise count in PO/Reviewer change checks and are copied into the Developer's workspace. Existing files under `logs/` continue to participate after the destination moves.
 

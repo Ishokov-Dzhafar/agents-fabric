@@ -20,5 +20,6 @@ def test_mcp_rejects_entity_expansion_in_untrusted_pytest_report(env, request):
         "atexit.register(replace_report)\n"
         "def one():\n    return 1\n")
     result = call_tool(request.getfixturevalue("server"))
-    assert result.get("isError") is True
     assert "arbitrary-confidential-record" not in json.dumps(result)
+    report = json.loads(result["content"][0]["text"])  # a failed run, not an infrastructure error
+    assert report["error"] == "no usable test report: the report is not valid JUnit XML"

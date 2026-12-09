@@ -2,24 +2,20 @@
 
 Run as `python -m orchestrator.make_tests_server`. The orchestrator sets the paths in env, so
 the agent can't choose them: FACTORY_WORKSPACE (the Developer's copy, no tests),
-FACTORY_PROJECT (the real project: source of the tests and of the venv python),
+FACTORY_PROJECT (the real project: source of the tests and of the image name),
 FACTORY_RUNS_FILE (JSON run counter) and FACTORY_MAX_RUNS (default 5).
 
-For now this runs on the host in a temp copy; the Docker container comes later (design §9).
+The tests run only in the Docker container (see scripts/make_tests.py): no pytest on the host.
 """
 import json
 import logging
 import os
-import shutil
-import subprocess  # nosec B404 # Host adapters execute fixed argv without a shell.
-import tempfile
 from pathlib import Path
 
 from mcp.server.mcpserver.exceptions import ToolError
 
 from infrastructure import logs
 from infrastructure.local_ports import make_tests as script
-from infrastructure.workspace import SKIP_DIRS, files, is_test_path
 
 log = logging.getLogger("orchestrator.make_tests")  # not __name__: "__main__" under -m
 
@@ -50,24 +46,9 @@ def run_tests():
         logs.event(log, "make_tests_refused", runs_left=0)
         return json.dumps({"error": "no runs left", "runs_left": 0})
     logs.event(log, "make_tests_start", runs_left=left)
-    left -= 1
+    result = script.summarize(*script.run_checked(project, workspace, project))
+    left -= 1  # only after the run: a SandboxError above costs nothing
     runs_file.write_text(json.dumps({"runs_left": left}))
-    with tempfile.TemporaryDirectory() as tmp:
-        combined = Path(tmp) / "combined"
-        shutil.copytree(workspace, combined, symlinks=True)
-        for rel, digest in files(project, SKIP_DIRS).items():
-            if digest is not None and is_test_path(rel) and "__pycache__" not in rel:
-                (combined / rel).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(project / rel, combined / rel)
-        out_dir = Path(tmp) / "out"
-        out_dir.mkdir()
-        try:
-            proc = script.run_pytest(combined, out_dir, python=script.python_for(project),
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                     timeout=script.TIMEOUT)
-            result = script.summarize(out_dir / "report.xml", proc.returncode)
-        except subprocess.TimeoutExpired:
-            result = {"passed": 0, "failed": 0, "failures": [], "error": "timeout"}
     result["runs_left"] = left
     logs.event(log, "make_tests_done", passed=result.get("passed"), failed=result.get("failed"),
                error="error" in result, runs_left=left)

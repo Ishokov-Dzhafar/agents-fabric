@@ -38,19 +38,19 @@ This section is the one record of the packages and import rules; other documents
 
 Not caught by these checks: code in a subfolder of a layer without `__init__.py`, and `__import__`. `infrastructure/local_ports.py` loads `scripts/make_tests.py` by file path.
 
-The Developer's MCP server runs as `python -P -m orchestrator.make_tests_server` with `PYTHONPATH` set to the repository root and the project copy as its working directory. `-P` (Python 3.11+) keeps the working directory off `sys.path`, so a target project's own `domain/`, `application/` or `infrastructure/` folder cannot shadow the factory's; `PYTHONPATH` is still honoured and is how the server finds the factory. `scripts/make_tests.py` starts the project's pytest without `PYTHONPATH`, so the project's tests never see the factory's path. Rule: the launch keeps `-P` (`infrastructure/llm/claude.py`, `mcp_config`). Changing the launch flags means re-running `make selftest` (`AGENTS.md`); it has not been re-run since `-P` was added.
+The Developer's MCP server runs as `python -P -m orchestrator.make_tests_server` with `PYTHONPATH` set to the repository root and the project copy as its working directory. `-P` (Python 3.11+) keeps the working directory off `sys.path`, so a target project's own `domain/`, `application/` or `infrastructure/` folder cannot shadow the factory's; `PYTHONPATH` is still honoured and is how the server finds the factory. The project's pytest runs in the container, so its tests never see the factory's path. Rule: the launch keeps `-P` (`infrastructure/llm/claude.py`, `mcp_config`). Changing the launch flags means re-running `make selftest` (`AGENTS.md`); it has not been re-run since `-P` was added.
 
 ## Agent configuration
 
 - `agents/global.md` is the factory's global `AGENTS.md`, given to every role first.
 - `agents/*.md` contains role prompts.
-- `config/*settings.json` contains per-run permission settings. The Developer and the read-only Reviewer get their own.
+- `config/*settings.json` contains per-run permission settings. The Developer and the read-only Reviewer get their own; PO and QA still share `settings.json` (per-role settings are not done yet).
 
 ## Prototype implementation
 
-Until the LangGraph orchestrator exists, the [/factory skill](../.claude/skills/factory/SKILL.md) makes a Claude Code session the orchestrator. Roles run as subagents from `.claude/agents/factory-*.md`, which point at `agents/*.md`.
+The [/factory skill](../.claude/skills/factory/SKILL.md) is deprecated: it only prints that and names `python -m orchestrator` as the replacement. Roles run as subagents from `.claude/agents/factory-*.md`, which point at `agents/*.md`.
 
-- `scripts/make_tests.py` is the Developer's only way to run code. It runs pytest in a temp copy and returns a short report with no test source.
+- `scripts/make_tests.py` is the Developer's only way to run code. It runs pytest in the project's test container (no network, no token) and returns a short report with no test source. Mutation testing and the project's formatter run in the same container ([development reference](development.md#test-image)).
 - `.claude/hooks/developer_guard.py` keeps the Developer away from tests, test config and repo settings, and denies a call (exit 2) when it cannot check it. Its path rules are in `domain/path_rules.py`; `infrastructure/workspace.py` applies them to the Developer's copy.
 - Tests for both are in `tests/`.
 - The LangGraph workflow is in `application/graph.py`, with CLI entry points in `orchestrator/`. Its LLM adapter and prompt assembly live in [`infrastructure/llm/`](../infrastructure/llm/README.md). `LocalPorts` ([`infrastructure/local_ports.py`](../infrastructure/local_ports.py)) takes an `AgentPort` ([`application/agent.py`](../application/agent.py)) for role launches, `ClaudeAgent` by default. The graph's side-effect interface `Ports` is declared in [`application/ports.py`](../application/ports.py). Tests run the workflow with fake ports, and real-agent verification remains covered by step 0.

@@ -30,3 +30,12 @@ def is_protected(path):
     parts = path.casefold().split(os.sep)
     return (parts[-1] in PROTECTED_FILES or bool(PROTECTED_DIRS & set(parts))
             or bool(RULES_PATHS.fullmatch(path.casefold())))
+
+
+def stage_allows(stage, path):
+    """Whether `stage` (qa_tests, qa_mutation or developer) may change `path`."""
+    if stage == "developer":
+        return not (is_test_path(path) or is_protected(path))
+    if stage in ("qa_tests", "qa_mutation"):
+        return is_test_path(path)
+    raise ValueError(f"unknown stage: {stage}")

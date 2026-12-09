@@ -157,7 +157,7 @@ class WorldPorts(FakePorts):
         self.calls.append("check")
         return self.world.red, {"failed": int(self.world.red)}
 
-    def verify_code(self, project, task):
+    def verify_code(self, project, task, stage):
         self.calls.append("verify")
         return self.world.green, {"passed": int(self.world.green)}
 

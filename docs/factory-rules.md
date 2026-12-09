@@ -15,8 +15,8 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 
 5. **Clean context per agent and per attempt.** Agents share only artifacts: the spec, tasks, code and reports.
 6. **The Developer never sees tests.** They are absent from the Developer's workspace and from the git history it can reach. The orchestrator adds tests to the PR.
-7. **Code runs only through `make_tests`,** in a Docker container with no network and no token. `/out` is untrusted: no symlinks are followed and size is capped.
-8. **Agents have no shell.** File tools work only in the role's workspace. `.claude/`, `.mcp.json`, `.git/`, `AGENTS.md` and `.gitattributes` are read-only for agents. The Developer also may not change `domain/path_rules.py`, the path rules themselves, or anything Python would import instead of it (`path_rules/`, `path_rules*.so`); the Developer hook denies the call if its own check fails.
+7. **Code runs only in a Docker container with no network and no token:** tests through `make_tests`, mutation testing and the project's declared formatter through the orchestrator. The image is built in advance, one per project; without Docker the step stops with an error and spends no attempt. The project's git hooks never run. `/out` is untrusted: no symlinks are followed and size is capped.
+8. **Agents have no shell.** File tools work only in the role's workspace. Today the Developer and the Reviewer have their own settings files; PO and QA still share one (per-role settings are postponed to epic E5). `.claude/`, `.mcp.json`, `.git/`, `AGENTS.md` and `.gitattributes` are read-only for agents. The Developer also may not change `domain/path_rules.py`, the path rules themselves, or anything Python would import instead of it (`path_rules/`, `path_rules*.so`); the Developer hook denies the call if its own check fails.
 9. **The subscription token never reaches an agent.** It stays in the Keychain of the host.
 10. **No personal setup leaks in.** The user's hooks, MCP servers, plugins and settings never reach agents. Subagents stay off in v1 unless the step 0 test proves they inherit every restriction.
 

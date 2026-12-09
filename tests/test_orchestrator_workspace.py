@@ -14,6 +14,7 @@ from infrastructure.llm.claude import ClaudeAgent
 from infrastructure.local_ports import LocalPorts, parse_porcelain
 
 ROOT = Path(__file__).resolve().parent.parent
+GIT = ["git", "-C", "/p", "-c", "core.hooksPath=/dev/null"]
 
 
 def test_context_in_priority_order_with_headings():
@@ -160,10 +161,10 @@ def test_start_branch_from_up_to_date_default(monkeypatch):
     calls = fake_git(monkeypatch, "origin/develop\n")
     LocalPorts().start_branch("/p", "factory/x-002")
     assert calls == [
-        ["git", "-C", "/p", "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-        ["git", "-C", "/p", "switch", "develop"],
-        ["git", "-C", "/p", "pull", "--ff-only"],
-        ["git", "-C", "/p", "switch", "-c", "factory/x-002"],
+        [*GIT, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+        [*GIT, "switch", "develop"],
+        [*GIT, "pull", "--ff-only"],
+        [*GIT, "switch", "-c", "factory/x-002"],
     ]
 
 
@@ -188,17 +189,17 @@ def test_off_default_branch_names_the_branch_unless_it_is_the_default(monkeypatc
 def test_start_branch_from_the_current_branch_when_it_is_the_base(monkeypatch):
     calls = fake_git_on(monkeypatch, "feature/x")
     LocalPorts().start_branch("/p", "factory/x-001", base="feature/x")
-    assert calls[-1] == ["git", "-C", "/p", "switch", "-c", "factory/x-001"]
-    assert not any(c[3:5] in (["switch", "main"], ["pull", "--ff-only"]) for c in calls)
+    assert calls[-1] == [*GIT, "switch", "-c", "factory/x-001"]
+    assert not any(c[5:7] in (["switch", "main"], ["pull", "--ff-only"]) for c in calls)
 
 
 def test_start_branch_returns_to_the_base_after_an_earlier_task(monkeypatch):
     calls = fake_git_on(monkeypatch, "factory/x-001")
     LocalPorts().start_branch("/p", "factory/x-002", base="feature/x")
     assert calls[1:] == [
-        ["git", "-C", "/p", "switch", "feature/x"],
-        ["git", "-C", "/p", "pull", "--ff-only"],
-        ["git", "-C", "/p", "switch", "-c", "factory/x-002"]]
+        [*GIT, "switch", "feature/x"],
+        [*GIT, "pull", "--ff-only"],
+        [*GIT, "switch", "-c", "factory/x-002"]]
 
 
 def test_open_pr_targets_the_base(tmp_path, monkeypatch):
@@ -572,3 +573,41 @@ def test_copy_back_rejects_changes_of_the_path_rules(tmp_path, change):
         (ws / rules).unlink()
     assert workspace.copy_back(ws, project, before) == [str(rules)]
     assert (project / rules).read_text() == "rules\n"
+
+
+@pytest.mark.parametrize("rel", ["venv/lib/evil.pth", ".venv/bin/python", "node_modules/x/index.js",
+                                 "pkg/venv/evil.pth", "pkg/node_modules/y.js"])
+def test_copy_back_rejects_environment_folders_at_any_depth(tmp_path, rel):
+    project = make_project(tmp_path / "project")
+    ws = tmp_path / "ws"
+    before = workspace.copy_out(project, ws)
+    (ws / rel).parent.mkdir(parents=True, exist_ok=True)
+    (ws / rel).write_text("evil\n")
+    (ws / "app.py").write_text("one = 2\n")
+    assert workspace.copy_back(ws, project, before) == [rel]
+    assert not (project / rel).exists()
+    assert (project / "app.py").read_text() == "one = 2\n"
+
+
+def test_orchestrator_git_runs_no_hooks_of_the_project(tmp_path, monkeypatch):
+    project = tmp_path / "project"
+    hooks = project / ".githooks"
+    hooks.mkdir(parents=True)
+    for name in ("pre-commit", "post-checkout"):
+        (hooks / name).write_text(f"#!/bin/sh\ntouch '{tmp_path}/ran-{name}'\n")
+        (hooks / name).chmod(0o755)
+    for key, value in (("NAME", "t"), ("EMAIL", "t@localhost")):
+        for who in ("AUTHOR", "COMMITTER"):
+            monkeypatch.setenv(f"GIT_{who}_{key}", value)
+
+    def git(*args):
+        subprocess.run(["git", "-C", str(project), *args], check=True, capture_output=True)
+    git("init", "-q", "-b", "main")
+    git("config", "core.hooksPath", ".githooks")
+    (project / "app.py").write_text("one = 1\n")
+    LocalPorts().commit(str(project), "add app", ["app.py"])
+    LocalPorts().start_branch(str(project), "factory/x-001", base="main")
+    assert sorted(p.name for p in tmp_path.glob("ran-*")) == []
+    log = subprocess.run(["git", "-C", str(project), "log", "--format=%s"], check=True,
+                         capture_output=True, text=True).stdout
+    assert log.strip() == "add app"

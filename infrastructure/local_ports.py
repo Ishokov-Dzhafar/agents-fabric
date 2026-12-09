@@ -5,10 +5,6 @@ import json
 import logging
 import os
 import re
-import shutil
-import subprocess  # nosec B404 # Host adapters execute fixed argv without a shell.
-import sys
-import tempfile
 import tomllib
 from pathlib import Path
 
@@ -17,9 +13,10 @@ from application.agent import AgentPort
 from application.agent import AgentResult as AgentResult
 from application.graph import MUTATION_MIN
 from application.ports import Ports as Ports
-from domain.guards import check_ref
+from application.ports import SandboxError
+from domain.guards import check_ref, git_argv
 from domain.path_rules import is_test_path
-from infrastructure import logs, workspace
+from infrastructure import container, hooks, logs, workspace
 from infrastructure.llm.claude import ClaudeAgent
 from infrastructure.llm.claude import parse_reply as parse_reply
 from infrastructure.paths import REPO_ROOT
@@ -30,13 +27,22 @@ MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
 _spec = importlib.util.spec_from_file_location("make_tests", MAKE_TESTS)
 make_tests = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(make_tests)
+# The entrypoint that runs in the container; its constants are shared, not repeated.
+MUTATION_SCRIPT = REPO_ROOT / "scripts" / "mutation_in_container.py"
+_spec = importlib.util.spec_from_file_location("mutation_in_container", MUTATION_SCRIPT)
+mutation_in_container = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mutation_in_container)
+HOOKS_SCRIPT = REPO_ROOT / "scripts" / "hooks_in_container.py"
+_spec = importlib.util.spec_from_file_location("hooks_in_container", HOOKS_SCRIPT)
+hooks_in_container = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(hooks_in_container)
 
 log = logging.getLogger("orchestrator.ports")
 
 
 def default_branch(project):
     """origin/HEAD, for example "origin/main" (as in SKILL.md step 1)."""
-    head = run(["git", "-C", project, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+    head = run(git_argv(project, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"),
                check=False)
     if head.returncode != 0:
         raise RuntimeError(f"no default branch: origin/HEAD is not set in {project}; "
@@ -86,30 +92,40 @@ def mutmut_glob(path):
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts) + ".*"
 
 
-# `mutmut run` fails with this when the changed sources hold nothing to mutate.
-NO_MUTANTS = "Filtered for specific mutants, but nothing matches"
-
-
 # Mutants whose run crashed or was cut off. Older mutmut versions don't report them.
 CRASHED = ("segfault", "check_was_interrupted_by_user")
-# `mutmut results` statuses that are shown to QA as survivors, with their kind in the log.
-SURVIVOR_KINDS = {"survived": "survived", "no tests": "no_tests", "segfault": "crashed",
-                  "check was interrupted by user": "crashed"}
+SURVIVOR_KINDS = mutation_in_container.SURVIVOR_KINDS
+MAX_SURVIVORS = mutation_in_container.MAX_SURVIVORS  # what the host takes from the report
+MAX_DIFF = mutation_in_container.MAX_DIFF
 LISTED_IN_LOG = 20  # mutants named in one `mutants` event
 
 
 NOTHING_RAN = dict.fromkeys(("ran", "killed", "survived", "no_tests", "crashed"), 0)
 
 
-def mutmut_stats(path):
+def mutmut_stats(found):
     try:
-        found = json.loads(Path(path).read_text())
         return {**{key: int(found[key]) for key in
                    ("killed", "survived", "timeout", "suspicious", "no_tests")},
                 **{key: int(found.get(key, 0)) for key in CRASHED}}
-    except (OSError, ValueError, KeyError, TypeError) as exc:
-        raise RuntimeError(f"could not read mutmut stats ({path}): {exc}. "
-                           "Did `mutmut run` fail?") from exc
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise RuntimeError("mutmut: could not read the stats of the mutation run "
+                           f"({type(exc).__name__}). Did `mutmut run` fail?") from exc
+
+
+def mutmut_found(report):
+    """(stats, survivors, kinds) of the report of mutation_in_container."""
+    stats = mutmut_stats(report["stats"])
+    lost = sum(stats[key] for key in ("survived", "no_tests", *CRASHED))
+    if not lost:
+        return stats, [], []
+    found = [line.strip().rsplit(": ", 1) for line in report["results"].splitlines()
+             if line.strip().endswith(tuple(f": {status}" for status in SURVIVOR_KINDS))]
+    kinds = [(SURVIVOR_KINDS[status], container.first_line(name)) for name, status in found]
+    survivors = [{"name": container.first_line(name),
+                  "diff": report["diffs"].get(name, "")[:MAX_DIFF]}
+                 for name, _ in found[:MAX_SURVIVORS]]
+    return stats, survivors, kinds
 
 
 class LocalPorts:
@@ -121,6 +137,12 @@ class LocalPorts:
     def run_agent(self, role, stage, context):
         return self.agent.run_agent(role, stage, context)
 
+    def check_sandbox(self, project):
+        """Docker answers and the project's test image is current; otherwise a SandboxError that
+        says what to do. Nothing is built."""
+        container.docker_ready()
+        container.image_ready(project, container.image_name(project))
+
     def invalid_files(self, project, paths):
         """The paths that aren't a file inside the project, with symlinks resolved."""
         root = Path(project).resolve()
@@ -131,22 +153,58 @@ class LocalPorts:
         return [path for path in paths if not inside(path)]
 
     def _make_tests(self, project):
-        """Short developer report from make_tests: counts and at most 5 failures."""
-        run([sys.executable, str(MAKE_TESTS), "--reset", "1", project])
-        proc = run([sys.executable, str(MAKE_TESTS), project], check=False)
-        report = json.loads(proc.stdout)
+        """Short developer report from make_tests: counts and at most 5 failures. The tests run in
+        the container; a SandboxError (no Docker, no image) is no report and passes through."""
+        report = make_tests.summarize(*make_tests.run_checked(project, project, project))
         logs.event(log, "make_tests_done", passed=report.get("passed"), failed=report.get("failed"),
                    error="error" in report)
         return report
 
-    def check_new_tests_fail(self, project, task):
-        report = self._make_tests(project)
-        return report["failed"] > 0 and "error" not in report, report
+    def _format(self, project, stage):
+        hooked = self._run_format(project, stage)
+        if hooked:
+            logs.event(log, "hooks_done", ran=hooked["ran"], taken=len(hooked["taken"]),
+                       rejected=len(hooked["rejected"]), failed=bool(hooked["failed"]))
+        return hooked
 
-    def verify_code(self, project, task):
-        # TODO: linter, types and build checks of the target project.
+    def _run_format(self, project, stage):
+        """The project's declared formatter, run in the container on the files the agent changed
+        and allowed to `stage`; what it changed there is written back. Returns what the agent is
+        told, or None when the project declares no formatter."""
+        command = hooks.declared_command(project)
+        if command is None:
+            return None
+        image = container.image_name(project)
+        container.image_ready(project, image)
+        files, rejected = hooks.split_paths(project, stage, self.changed_paths(project))
+        if not files:
+            return {"ran": False, "taken": [], "rejected": rejected, "failed": ""}
+        found, problem = make_tests.run_hooks_in_container(image, project, command, files)
+        if problem:  # no formatter result: not the agent's failure
+            raise SandboxError(f"the project's formatter: {problem}")
+        if found["over_limit"]:
+            raise SandboxError("the project's formatter changed too many or too large files")
+        if found["run_code"]:  # it may have stopped half way: nothing of it is taken
+            failed = found["log"] or f"the formatter exited with code {found['run_code']}"
+            return {"ran": True, "taken": [], "rejected": rejected, "failed": failed}
+        taken, more = hooks.take_back(project, files, found)
+        return {"ran": True, "taken": taken, "rejected": rejected + more, "failed": ""}
+
+    def check_new_tests_fail(self, project, task):
+        hooked = self._format(project, "qa_tests")
         report = self._make_tests(project)
-        return report["failed"] == 0 and "error" not in report, report
+        ok = report["failed"] > 0 and "error" not in report
+        return ok and not (hooked and hooked["failed"]), self._with(report, hooked)
+
+    def verify_code(self, project, task, stage="developer"):
+        # TODO: linter, types and build checks of the target project.
+        hooked = self._format(project, stage)
+        report = self._make_tests(project)
+        ok = report["failed"] == 0 and "error" not in report
+        return ok and not (hooked and hooked["failed"]), self._with(report, hooked)
+
+    def _with(self, report, hooked):
+        return report if hooked is None else {**report, "hooks": hooked}
 
     def mutation_score(self, project, task):
         return self._mutation(project, task)[0]
@@ -172,38 +230,29 @@ class LocalPorts:
         self._last = (key, result)
         return result
 
+    def _mutation_report(self, project, globs):
+        """(report, problem) of mutmut over `globs`, run in the test container."""
+        image = container.image_name(project)
+        container.image_ready(project, image)  # a SandboxError is no mutation result
+        return make_tests.run_mutation_in_container(image, project, globs)
+
     def _run_mutmut(self, project, task):
         sources = [p for p in task["sources"] if p.endswith(".py") and not is_test_path(p)]
         if not sources:
             return 1.0, [], NOTHING_RAN, []  # nothing to mutate
-        python = make_tests.python_for(project)
         configured = mutmut_source_paths(project)
         globs = [mutmut_glob(p) for p in sources
                  if any(Path(p).is_relative_to(root) for root in configured)]
         if not globs:
             return 1.0, [], NOTHING_RAN, []  # changed code is outside mutmut's source_paths
-        if run([python, "-c", "import mutmut"], check=False).returncode != 0:
-            raise RuntimeError(f"mutmut is not installed in the venv of {project}: "
-                               "pip install mutmut there")
-        with tempfile.TemporaryDirectory() as tmp:
-            copy = Path(tmp) / "project"
-            shutil.copytree(project, copy, ignore=lambda d, names: (
-                make_tests.IGNORE(d, names) | ({"mutants"} & set(names))))
-            mutmut = [python, "-m", "mutmut"]
-            try:
-                proc = run([*mutmut, "run", *globs], cwd=copy, check=False,
-                           timeout=make_tests.TIMEOUT)
-                output = proc.stdout + proc.stderr
-                # Surviving mutants exit 0. After a failed run the stats are all zero.
-                if proc.returncode != 0 and NO_MUTANTS not in output:
-                    raise RuntimeError(f"mutmut run failed: {output[-2000:]}")
-                run([*mutmut, "export-cicd-stats"], cwd=copy, check=False,
-                    timeout=make_tests.TIMEOUT)
-                found = mutmut_stats(copy / "mutants" / "mutmut-cicd-stats.json")
-                lost = sum(found[key] for key in ("survived", "no_tests", *CRASHED))
-                survivors, kinds = self._survivors(mutmut, copy) if lost else ([], [])
-            except subprocess.TimeoutExpired as exc:
-                raise RuntimeError(f"mutmut timed out after {exc.timeout}s") from exc
+        found, problem = self._mutation_report(project, globs)
+        if problem:
+            raise RuntimeError(f"mutmut: {problem}")
+        # Surviving mutants exit 0. After a failed run the stats are all zero.
+        if found["run_code"] != 0 and not found["no_mutants"]:
+            raise RuntimeError("mutmut run failed in the container "
+                               f"(exit code {found['run_code']})")
+        found, survivors, kinds = mutmut_found(found)
         # no_tests = no test reaches the mutant: untested code, counted as survived.
         # `total` is ignored: in a scoped run it counts mutants that were not run.
         ran = sum(found.values())  # a crashed mutant isn't killed either
@@ -212,20 +261,9 @@ class LocalPorts:
                   "no_tests": found["no_tests"], "crashed": sum(found[k] for k in CRASHED)}
         return (found["killed"] / ran if ran else 1.0), survivors, counts, kinds
 
-    def _survivors(self, mutmut, copy):
-        out = run([*mutmut, "results", "--all", "true"], cwd=copy, check=False).stdout
-        ends = tuple(f": {status}" for status in SURVIVOR_KINDS)
-        lines = [line.strip() for line in out.splitlines() if line.strip().endswith(ends)]
-        names = [line.split(":")[0].strip() for line in lines]
-        kinds = [(SURVIVOR_KINDS[line.split(":")[1].strip()], name)
-                 for line, name in zip(lines, names)]
-        return [{"name": name,
-                 "diff": run([*mutmut, "show", name], cwd=copy, check=False).stdout}
-                for name in names], kinds
-
     def off_default_branch(self, project):
         """The checked-out branch if it is not the default branch, else None."""
-        current = run(["git", "-C", project, "symbolic-ref", "--short", "HEAD"]).stdout.strip()
+        current = run(git_argv(project, "symbolic-ref", "--short", "HEAD")).stdout.strip()
         if current == default_branch(project).removeprefix("origin/"):
             return None
         return check_ref(current)
@@ -238,29 +276,29 @@ class LocalPorts:
             base = default_branch(project).removeprefix("origin/")
         else:
             check_ref(base)
-            current = run(["git", "-C", project, "symbolic-ref", "--short", "HEAD"]).stdout.strip()
+            current = run(git_argv(project, "symbolic-ref", "--short", "HEAD")).stdout.strip()
             if current == base:
-                run(["git", "-C", project, "switch", "-c", name])
+                run(git_argv(project, "switch", "-c", name))
                 return
-        run(["git", "-C", project, "switch", base])
-        run(["git", "-C", project, "pull", "--ff-only"])
-        run(["git", "-C", project, "switch", "-c", name])
+        run(git_argv(project, "switch", base))
+        run(git_argv(project, "pull", "--ff-only"))
+        run(git_argv(project, "switch", "-c", name))
 
     def switch_branch(self, project, name):
         check_ref(name)
-        run(["git", "-C", project, "switch", name])
-        run(["git", "-C", project, "pull", "--ff-only"])  # commits added on GitHub
+        run(git_argv(project, "switch", name))
+        run(git_argv(project, "pull", "--ff-only"))  # commits added on GitHub
 
     def changed_paths(self, project):
-        proc = run(["git", "-C", project, "status", "--porcelain", "-z", "--untracked-files=all"])
+        proc = run(git_argv(project, "status", "--porcelain", "-z", "--untracked-files=all"))
         paths = parse_porcelain(proc.stdout)
         logs.event(log, "changed_paths", level=logging.DEBUG, paths=len(paths))
         return paths
 
     def snapshot(self, project):
         """{path: digest} of every changed, untracked and ignored file outside UNCHECKED_DIRS."""
-        proc = run(["git", "-C", project, "status", "--porcelain", "-z", "--untracked-files=all",
-                    "--ignored"])
+        proc = run(git_argv(project, "status", "--porcelain", "-z", "--untracked-files=all",
+                            "--ignored"))
         return {path: digest(Path(project) / path) for path in parse_porcelain(proc.stdout)
                 if not workspace.UNCHECKED_DIRS & set(path.split("/")[:-1])}
 
@@ -270,15 +308,16 @@ class LocalPorts:
         if base is not None:
             check_ref(base)
         # --text: a .gitattributes must not hide source from the review.
-        diff = ["git", "-C", project, "diff", "--text", "--no-color", "--no-ext-diff",
-                "--no-textconv", "--no-renames", f"{base or default_branch(project)}...{branch}"]
+        diff = git_argv(project, "diff", "--text", "--no-color", "--no-ext-diff",
+                        "--no-textconv", "--no-renames",
+                        f"{base or default_branch(project)}...{branch}")
         names = run([*diff, "--name-only", "-z"]).stdout.split("\0")
         return {"changed_files": [name for name in names if name],
                 "diff": omit_binary(run(diff).stdout)}
 
     def commit(self, project, message, paths):
-        run(["git", "-C", project, "add", "-A", "--", *paths])
-        run(["git", "-C", project, "commit", "-m", message])
+        run(git_argv(project, "add", "-A", "--", *paths))
+        run(git_argv(project, "commit", "-m", message))
 
     def open_pr(self, project, branch, task, base=None):
         check_ref(branch)
@@ -289,7 +328,7 @@ class LocalPorts:
         pr = json.loads(existing.stdout) if existing.returncode == 0 else None
         if pr and pr["state"] != "OPEN":  # a push there would reach no review
             raise RuntimeError(f"{pr['url']} is {pr['state'].lower()}: nothing pushed")
-        run(["git", "-C", project, "push", "-u", "origin", branch])
+        run(git_argv(project, "push", "-u", "origin", branch))
         if pr:
             return pr["url"]
         title = f"{task['id']}: {Path(task['path']).stem}"

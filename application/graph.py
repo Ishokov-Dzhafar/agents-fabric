@@ -11,7 +11,7 @@ from langgraph.types import Command, interrupt
 
 from application.state import State
 from domain import replies
-from domain.path_rules import is_protected, is_test_path
+from domain.path_rules import stage_allows
 
 LIMIT = 3
 MAX_QUESTION_ROUNDS = 3  # answered rounds of PO questions before the PO must write the spec
@@ -64,6 +64,17 @@ CONTINUE = {
     "reviewer": ("snapshot_reviewer", None),
     "wait_merge": ("open_pr", None),  # PR closed without merge
 }
+
+
+# (node, reply word) pairs after which a continued thread runs the target project's tests or
+# mutation in the container. The word is None for a node that `retry` runs again: a node that
+# fails, or where an escalated thread continues. A gate's word is the reply that leaves it.
+SANDBOX_STAGES = frozenset({
+    *((node, None) for node in ("next_task", "qa_tests", "developer", "mutation", "qa_mutation",
+                                "commit_tests", "commit_code", "commit_mutation_tests")),
+    *((gate, reply) for gate in ("gate_tests", "gate_code", "gate_mutation_tests", "wait_merge")
+      for reply in ("accept", "rework")),
+    ("gate_tasks", "accept"), ("gate_push", "rework")})
 
 
 # The attempt counter of the stages that have one, by role and stage.
@@ -243,7 +254,7 @@ def build_graph(ports, checkpointer):
                                 f"developer {key}: {out[key]}", **update)
         if out.get("violations"):
             return attempt(state, "developer", {"violations": out["violations"]}, **update)
-        ok, report = ports.verify_code(state["project"], state["current"])
+        ok, report = ports.verify_code(state["project"], state["current"], "developer")
         if not ok:
             return attempt(state, "developer", report, **update)
         return Command(goto="check_code",
@@ -262,7 +273,7 @@ def build_graph(ports, checkpointer):
     @declare("project", "feature", "spec_path", "current")
     def qa_mutation(state):
         _, update = agent(state, "qa", "mutation", task_context(state))
-        ok, report = ports.verify_code(state["project"], state["current"])
+        ok, report = ports.verify_code(state["project"], state["current"], "qa_mutation")
         return Command(goto="check_mutation_tests", update={
             **update, "summary": report, "code_report": report,
             "next": "mutation" if ok else "developer"})
@@ -406,11 +417,10 @@ def build_graph(ports, checkpointer):
     for stage in ("po_spec", "po_tasks", "reviewer"):
         add(f"snapshot_{stage}", snapshotter(stage))
     # Gates only route. The path check runs before the gate, the commit once per accept.
-    def code_path(path):
-        return not (is_test_path(path) or is_protected(path))
-    add("check_tests", checker("tests", is_test_path, "qa_tests"))
-    add("check_code", checker("code", code_path, "developer"))
-    add("check_mutation_tests", checker("mutation_tests", is_test_path, "qa_mutation"))
+    add("check_tests", checker("tests", functools.partial(stage_allows, "qa_tests"), "qa_tests"))
+    add("check_code", checker("code", functools.partial(stage_allows, "developer"), "developer"))
+    add("check_mutation_tests",
+        checker("mutation_tests", functools.partial(stage_allows, "qa_mutation"), "qa_mutation"))
     add("commit_tests", committer("tests", lambda s: attempt(s, "developer"), "attempts"))
     add("commit_code", committer("code", lambda s: Command(
         goto="mutation", update={"sources": sorted({*s.get("sources", []), *s["paths"]})})))

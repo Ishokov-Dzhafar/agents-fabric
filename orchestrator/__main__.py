@@ -9,9 +9,10 @@ from pathlib import Path
 
 from langgraph.types import Command
 
-from application.graph import replay_command
+from application.graph import SANDBOX_STAGES, replay_command
+from application.ports import SandboxError
 from domain.guards import GuardError, check_ref
-from infrastructure import logs
+from infrastructure import bootstrap, logs
 from infrastructure.bootstrap import open_graph
 
 USAGE = """usage:
@@ -103,11 +104,23 @@ def main(argv=None, ports=None):
             print(f"invalid feature slug: {exc}", file=sys.stderr)
             return 2
     thread = uuid.uuid4().hex[:8] if args[0] == "start" else args[1]
+    ports = ports or bootstrap.LocalPorts()
     with logs.to_files(thread), open_graph(ports) as graph:
-        return execute(args, thread, graph)
+        return execute(args, thread, graph, ports)
 
 
-def execute(args, thread, graph):
+def sandbox_missing(ports, project):
+    """Whether the test sandbox is unusable; then say why. Checked before any agent is paid for."""
+    try:
+        ports.check_sandbox(project)
+    except SandboxError as exc:
+        logs.event(log, "refused", level=logging.WARNING)
+        print(exc, file=sys.stderr)
+        return True
+    return False
+
+
+def execute(args, thread, graph, ports):
     logs.event(log, "command", command=args[0])
     if args[0] == "start":
         project, feature, request = args[1:4]
@@ -115,12 +128,20 @@ def execute(args, thread, graph):
     config = {"configurable": {"thread_id": thread}}
     if args[0] != "status":
         if args[0] == "start":
+            if sandbox_missing(ports, start["project"]):
+                return 2
             step = start
         else:
             problem = refusal(args[0], thread, graph.get_state(config), args[2:])
             if problem:
                 logs.event(log, "refused", level=logging.WARNING)
                 print(problem, file=sys.stderr)
+                return 2
+            state = graph.get_state(config)
+            node = state.values.get("resume_at") if args[0] == "retry" else None
+            reply = args[2] if args[0] == "resume" else None
+            if ((node or state.next[0]), reply) in SANDBOX_STAGES and sandbox_missing(
+                    ports, state.values["project"]):
                 return 2
             if args[0] == "resume":
                 logs.event(log, "reply", reply=args[2])

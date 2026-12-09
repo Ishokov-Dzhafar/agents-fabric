@@ -9,9 +9,9 @@
 | [infrastructure/bootstrap.py](../infrastructure/bootstrap.py) | `open_graph` | Builds the graph on `LocalPorts`. Manages the SQLite checkpoint connection for the full command and closes it on return or error. |
 | [application/graph.py](../application/graph.py) | `build_graph`, `declare`, `attempt`, `StateError` | Fixed workflow, state contracts, gates, retry budgets and escalation. Nested stage functions live inside `build_graph`. |
 | [application/state.py](../application/state.py) | `State` | Optional-key `TypedDict` for persisted workflow state. |
-| [infrastructure/local_ports.py](../infrastructure/local_ports.py) | `LocalPorts` | Host adapters for snapshots, tests, mutation analysis, Git and PR operations. Delegates role runs to an injected `AgentPort` and re-exports its result types and parser for existing callers. |
+| [infrastructure/local_ports.py](../infrastructure/local_ports.py) | `LocalPorts` | Adapters for snapshots, Git and PR operations on the host; tests, mutation analysis and the formatter run in the container. `check_sandbox` verifies Docker and the image. Delegates role runs to an injected `AgentPort` and re-exports its result types and parser for existing callers. |
 | [application/__init__.py](../application/__init__.py) | Package marker | Defines the application layer: workflow, state and ports. |
-| [application/ports.py](../application/ports.py) | `Ports` | Aggregated side-effect interface of the graph; includes `AgentPort`. |
+| [application/ports.py](../application/ports.py) | `Ports`, `SandboxError` | Aggregated side-effect interface of the graph (includes `AgentPort` and `check_sandbox`) and the error for a missing Docker daemon or image. |
 | [application/agent.py](../application/agent.py) | `AgentPort`, `AgentResult`, `AgentError` | AI-call port with its result and execution error types. |
 | [infrastructure/llm/__init__.py](../infrastructure/llm/__init__.py) | `AgentResult`, `AgentError` | Re-exports the application result and error types. |
 | [infrastructure/llm/claude.py](../infrastructure/llm/claude.py) | `ClaudeAgent`, `mcp_config`, `parse_reply` | Claude CLI commands, launch permissions, MCP configuration, role execution and response decoding. |
@@ -20,9 +20,11 @@
 | [infrastructure/paths.py](../infrastructure/paths.py) | `REPO_ROOT` | The one definition of the repository root. |
 | [infrastructure/process.py](../infrastructure/process.py) | `run` | Logged subprocess execution shared by LLM and host adapters. Checks every command with `check_command` first. |
 | [infrastructure/workspace.py](../infrastructure/workspace.py) | `copy_out`, `copy_back`, `files` | Test-free copies, file digests and guarded copy-back. Re-exports context helpers for existing callers. |
+| [infrastructure/container.py](../infrastructure/container.py) | `run_container`, `docker_ready`, `image_ready`, `build`, `build_plan`, `read_junit`, `Result`, `ReportError` | The only `docker` caller: runs the no-network test container and reads its bounded reports; checks and builds the image. |
+| [infrastructure/hooks.py](../infrastructure/hooks.py) | `declared_command`, `split_paths`, `take_back` | Project formatter declaration and which of its changes the host takes back. Runs nothing. |
 | [domain/__init__.py](../domain/__init__.py) | Package marker | Defines the domain layer, standard library only. |
-| [domain/guards.py](../domain/guards.py) | `check_command`, `check_ref`, `GuardError` | Guardrails: allowlisted `git` and `gh` subcommands, forbidden program-running or file-writing options, plain branch and feature names. Standard library only. |
-| [domain/path_rules.py](../domain/path_rules.py) | `is_test_path`, `is_protected` | Test and protected path rules. |
+| [domain/guards.py](../domain/guards.py) | `check_command`, `check_ref`, `git_argv`, `NO_HOOKS`, `GuardError` | Guardrails: `git_argv` disables git hooks; allowlisted `git` and `gh` subcommands, forbidden program-running or file-writing options, plain branch and feature names. Standard library only. |
+| [domain/path_rules.py](../domain/path_rules.py) | `is_test_path`, `is_protected`, `stage_allows` | Test and protected path rules, and which paths a stage may write. |
 | [domain/replies.py](../domain/replies.py) | `formats`, `instructions`, `check`, `ReplyError` | Exact role/stage reply schemas and referenced task-file validation. |
 | [orchestrator/make_tests_server.py](../orchestrator/make_tests_server.py) | `make_tests`, `run_tests`, `runs_left`, `main` | Developer MCP tool, hidden-test assembly and run budget. |
 | [infrastructure/logs.py](../infrastructure/logs.py) | `event`, `SafeFormatter`, `to_files`, `folder`, `LogFile` | Closed technical log metadata (allowed event and exception names, source files), structural exception diagnostics, owner-only log files that reject symlinks, and resilient file handlers. |
@@ -35,7 +37,12 @@
 | --- | --- | --- |
 | [scripts/import_contracts.py](../scripts/import_contracts.py) | `StdlibOnlyContract`, `ClosedPackagesContract` | Own import-linter contracts: `domain` imports only the standard library and itself; the repository holds no top-level package or Python folder besides the layers and entry points. |
 | [scripts/context.py](../scripts/context.py) | `main` | Refreshes production context and verifies current source signatures and context structure/links using the installed skill. |
-| [scripts/make_tests.py](../scripts/make_tests.py) | `developer_run`, `run_pytest`, `summarize`, `python_for`, `main` | Prototype test runner, project interpreter selection, temporary copies, concise JUnit reports parsed through `defusedxml`, and budget files. |
+| [scripts/make_tests.py](../scripts/make_tests.py) | `developer_run`, `run_in_container`, `run_mutation_in_container`, `summarize`, `main` | Test runner that runs pytest and mutmut only in the test container, temporary copies, concise JUnit reports parsed through `defusedxml`, and budget files. |
+| [scripts/build_image.py](../scripts/build_image.py) | `main` | Shows the image plan and builds the test image only after a typed `yes`. |
+| [scripts/hooks_in_container.py](../scripts/hooks_in_container.py) | `main` | Entrypoint inside the test image: runs the declared formatter on a copy in `/work` and writes `/out/hooks.json`. |
+| [scripts/container_probe.py](../scripts/container_probe.py) | `main` | Probes the container from inside (network, host variables, read-only sources) for the self-test. |
+| [scripts/mutation_in_container.py](../scripts/mutation_in_container.py) | `main` | Entrypoint inside the test image: copies code and tests to the `/work` tmpfs, runs mutmut and writes `/out/mutation.json`. |
+| [scripts/factory_mutation.py](../scripts/factory_mutation.py) | `FactoryMutation` | Ports of the factory's own mutation gates: the same script on a temporary copy of the factory, without a container. |
 | [scripts/graph_mutation.py](../scripts/graph_mutation.py) | `main` | Runs the factory mutation gate for `application/graph.py`. |
 | [scripts/llm_mutation.py](../scripts/llm_mutation.py) | `main` | Runs the factory mutation gate for LLM and application modules and the shared process runner. |
 | [scripts/step0_selftest.py](../scripts/step0_selftest.py) | `build_sandbox`, `check_tools`, `check_tests_hidden`, `main` | Real-agent security checks for permissions, hidden tests, tool limits and context. |
@@ -68,7 +75,7 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | [tests/test_llm_properties.py](../tests/test_llm_properties.py) | Hypothesis properties for JSON responses, prompt assembly, diff fences and launch arguments. |
 | [tests/test_llm_mutation.py](../tests/test_llm_mutation.py) | LLM mutation gate scope, threshold and survivor reporting. |
 | [tests/test_log_security.py](../tests/test_log_security.py) | Confidential payload exclusion across CLI, agents, subprocesses, MCP and exception paths, plus protected log destinations. |
-| [tests/test_make_tests.py](../tests/test_make_tests.py) | Runner budgets, reports, interpreter selection, timeouts and original-project preservation. |
+| [tests/test_make_tests.py](../tests/test_make_tests.py) | Runner budgets, reports, timeouts and original-project preservation. |
 | [tests/test_make_tests_server.py](../tests/test_make_tests_server.py) | MCP protocol, hidden tests, Developer edits and run limits. |
 | [tests/test_orchestrator_cli.py](../tests/test_orchestrator_cli.py) | Start/resume/status command shapes, gate refusal behavior and SQLite connection cleanup. |
 | [tests/test_orchestrator_cli_properties.py](../tests/test_orchestrator_cli_properties.py) | Hypothesis properties: malformed command lines print usage with no side effects. |

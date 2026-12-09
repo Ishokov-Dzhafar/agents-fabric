@@ -12,6 +12,10 @@ from infrastructure.llm.claude import mcp_config
 from orchestrator import make_tests_server
 
 ROOT = Path(__file__).resolve().parent.parent
+TESTS_DIR = Path(__file__).resolve().parent
+# The server process starts with the container replaced, as conftest.py does in this one.
+FAKE_CONTAINER = os.pathsep.join(
+    [str(ROOT), str(TESTS_DIR), str(TESTS_DIR / "container_fake_site")])
 MARKER = "TEST_SOURCE_MARKER"
 TESTS = f'''from app import one
 
@@ -90,15 +94,6 @@ def test_runs_are_counted_and_exhausted(env, monkeypatch):
     assert json.loads(env.runs.read_text()) == {"runs_left": 0}
 
 
-def test_uses_the_project_venv_python(env):
-    python = env.project / ".venv" / "bin" / "python"
-    python.parent.mkdir(parents=True)
-    python.write_text(f'#!/bin/sh\ntouch "{env.project}/venv_used"\nexec {sys.executable} "$@"\n')
-    python.chmod(0o755)
-    call()
-    assert (env.project / "venv_used").exists()
-
-
 def test_tool_has_no_parameters():
     import inspect
     assert not inspect.signature(make_tests_server.make_tests).parameters
@@ -113,7 +108,7 @@ def rpc(proc, message):
 @pytest.fixture
 def server(env):
     """The server as `claude` starts it, initialized over stdio."""
-    server_env = dict(os.environ, PYTHONPATH=str(ROOT), FACTORY_WORKSPACE=str(env.workspace),
+    server_env = dict(os.environ, PYTHONPATH=FAKE_CONTAINER, FACTORY_WORKSPACE=str(env.workspace),
                       FACTORY_PROJECT=str(env.project), FACTORY_RUNS_FILE=str(env.runs))
     proc = subprocess.Popen([sys.executable, "-m", "orchestrator.make_tests_server"],
                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
@@ -195,3 +190,16 @@ def test_a_project_with_its_own_layer_folders_cannot_shadow_the_factorys(tmp_pat
     # Without -P the working directory comes first: this is what the flag prevents.
     assert resolved_packages([a for a in args if a != "-P"], project) == [
         str(project / "domain" / "__init__.py"), str(project / "infrastructure" / "__init__.py")]
+
+
+def test_the_server_command_does_not_run_an_orchestrator_folder_planted_in_the_project(tmp_path):
+    planted = tmp_path / "project" / "orchestrator"
+    planted.mkdir(parents=True)
+    marker = tmp_path / "executed"
+    for name in ("__init__.py", "make_tests_server.py"):
+        (planted / name).write_text(f"open({str(marker)!r}, 'w').close()\n")
+    box = mcp_config("developer", planted.parent, tmp_path, tmp_path / "runs.json")[
+        "mcpServers"]["box"]
+    subprocess.run([box["command"], *box["args"]], cwd=planted.parent, stdin=subprocess.DEVNULL,
+                   capture_output=True, timeout=60, check=False, env={**os.environ, **box["env"]})
+    assert not marker.exists()

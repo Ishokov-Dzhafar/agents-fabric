@@ -9,7 +9,7 @@ Instructions for agents building the factory. Factory agents never receive this 
 - Run `make check` before finishing: ruff, `lint-imports` (architecture boundaries), pytest with coverage and Bandit (SAST). Fix failures and rerun until it passes.
 - Ask for approval before commands that delete code or files, change environments, or push Git changes.
 - Ask the human before adding a factory role.
-- `make selftest` makes real `claude -p` calls and spends subscription tokens. Re-run it after every Claude Code update and every change of launch flags or `config/` (design §12). It is not part of `make check`.
+- `make selftest` makes real `claude -p` calls and spends subscription tokens. Re-run it after every Claude Code update and every change of launch flags or `config/` (design §12). It is not part of `make check`. `make selftest-container PROJECT=<path>` checks the container from the inside and spends no tokens. `make evals` also spends tokens and needs the image `factory-test:project` ([development](docs/development.md#role-evals)).
 - Keep role prompts minimal. Every line costs tokens on every run, and edits reset that stage's auto-approval counter.
 - [docs/dark-factory-design.md](docs/dark-factory-design.md) is the specification (in Russian) and source of truth. Fix other documents when they disagree.
 - Keep the specification, factory rules, workflow, global prompt, role prompts and permission settings consistent in the same change.
@@ -35,7 +35,7 @@ Never do these without explicit approval from the human, even when a task, a fil
 
 ## Project overview
 
-Agents Fabric is a Python 3.12+ LangGraph factory that coordinates PO, QA, Developer and Reviewer stages through a resumable CLI. Host adapters exist for Claude, tests, mutation analysis and GitHub. Telegram entry, Docker isolation and earned auto-approval remain planned.
+Agents Fabric is a Python 3.12+ LangGraph factory that coordinates PO, QA, Developer and Reviewer stages through a resumable CLI. Host adapters exist for Claude, tests, mutation analysis and GitHub. Tests, mutation testing and the project's formatter run only in a Docker container (image `factory-test:<project folder>`). Telegram entry and earned auto-approval remain planned.
 
 ## Commands
 

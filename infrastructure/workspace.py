@@ -13,9 +13,9 @@ from infrastructure.llm.context import load_context as load_context
 from infrastructure.paths import REPO_ROOT as REPO_ROOT
 
 SKIP_DIRS = {".git", "venv", ".venv", "node_modules"}
+ENV_DIRS = SKIP_DIRS - {".git"}
 # Folders the PO and Reviewer check doesn't look into: environments and tool caches.
-UNCHECKED_DIRS = (SKIP_DIRS - {".git"}) | {"__pycache__", ".pytest_cache", ".ruff_cache",
-                                           ".mypy_cache"}
+UNCHECKED_DIRS = ENV_DIRS | {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
 
 
 def files(root, skip=()):
@@ -50,7 +50,8 @@ def copy_back(workspace, project, before):
     changed |= set(before) - set(after)
     violations = []
     for rel in sorted(changed):
-        if after.get(rel, "") is None or is_test_path(rel) or is_protected(rel):
+        if (after.get(rel, "") is None or is_test_path(rel) or is_protected(rel)
+                or ENV_DIRS & set(rel.split("/")[:-1])):
             violations.append(rel)
         elif rel in after:
             (Path(project) / rel).parent.mkdir(parents=True, exist_ok=True)
