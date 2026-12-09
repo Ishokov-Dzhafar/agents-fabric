@@ -12,7 +12,7 @@ Status: **Partial** = some of it exists in the repository; **Planned** = describ
 | E2 | Per-role restrictions | Partial (container done; per-role settings moved to E5) | E1 |
 | E3 | Telegram bot for commands and queries | Planned | none (E2 advised) |
 | E4 | More test types for factory projects | Partial | E2 advised |
-| E5 | Several AI providers | Not started | E2 |
+| E5 | Several AI providers | Partial (shared groundwork and reviewer-only API clients; no other provider) | E2 |
 | E6 | Factory memory and project memory | Not started | none |
 | E7 | Git hooks for developed projects | Not started | E1, E4 (for what they run) |
 | E8 | Self-hosted package proxy (Nexus) | Not started | E2 |

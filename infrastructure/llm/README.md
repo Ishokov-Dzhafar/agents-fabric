@@ -28,6 +28,6 @@
 
 `LocalPorts` получает агента (`AgentPort`) в конструкторе, по умолчанию `ClaudeAgent`. Прежние импорты типов из `local_ports.py` и функций контекста из `infrastructure/workspace.py` поддерживаются.
 
-Тесты находятся в `tests/test_llm.py` и `tests/test_llm_properties.py`. Hypothesis проверяет JSON-ответы, промпты и параметры запуска на генерируемых данных. `make mutation-llm` запускает mutmut для этой папки, `application/agent.py` и общего `infrastructure/process.py`, требует минимум 80% и показывает выжившие мутации.
+Тесты находятся в `tests/test_llm.py` и `tests/test_llm_properties.py`, а для API-пути — в `tests/test_llm_openai.py`, `test_anthropic_messages.py`, `test_llm_operation.py`, `test_api_reviewer.py`, `test_api_roles.py`, `test_api_bootstrap.py`, `test_api_logs_and_metrics.py` и `test_offline_guards.py`. Hypothesis проверяет JSON-ответы, промпты и параметры запуска на генерируемых данных. `make mutation-llm` запускает mutmut для этой папки, `application/agent.py` и общего `infrastructure/process.py`, требует минимум 80% и показывает выжившие мутации.
 
 Общие настройки Hypothesis находятся в `tests/conftest.py`. Профиль `project` задаёт `max_examples=200` и `derandomize=True`. Для отдельного теста можно задать, например, `@settings(max_examples=300)` из `hypothesis`, остальные настройки он унаследует. Генерация детерминирована до изменения теста, версии Python или Hypothesis. База сохранённых примеров при `derandomize=True` отключена.
