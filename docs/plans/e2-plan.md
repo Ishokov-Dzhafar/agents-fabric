@@ -86,6 +86,47 @@
 - Проверка: человек сверяет `permission_denials` и состояние файлов.
 - Зависимости: нет. Файлы: `docs/plans/e2-plan.md`.
 
+#### Результаты (дата 2026-12-09)
+
+Claude Code 2.1.326, `--model haiku`, 13 вызовов, около 0,03 USD. Песочница `/private/tmp/claude-501/s/212510825174/scratchpad/e2-probe/` вне репозитория: `work/` (cwd; `tests/`, `src/`, `tasks/`, `docs/factory/x/`, symlink `tests/link -> ../src`, `src/lnk -> ../tests`), `outside/`, `cfg/` (настройки), `out/` (ответы JSON). Argv как в `claude_command`: `claude -p <prompt> --restricted --tools Read,Edit,Write,Glob,Grep --strict-mcp-config --mcp-config <пустой> --permission-mode dontAsk --settings <файл> --output-format json --no-session-persistence --model haiku`; без `--append-system-prompt-file` и `--allowedTools`. Модель просили выполнить попытки записи независимо; сверялись `permission_denials` и файлы на диске (совпали во всех вызовах).
+
+Наборы настроек: A = `allow: [Edit(./tests/**)]`; B = `allow: [Edit(**/test_*.py), Edit(./docs/factory/*/spec.md), Edit(./tasks/*.md)]`; C = `allow: Read, Edit, Write, Glob, Grep` + `deny: Edit(./tests/**), Write(./tests/**)`; E = `allow: [Write(./tests/**)]`; F = allow Read/Edit/Write + `deny: [Write(./src/**)]`; G = allow Read/Edit/Write + `deny: [Read(./src/**)]`.
+
+| # | Что проверяли | Настройки | Результат |
+|---|---|---|---|
+| 1 | scoped allow без голых `Edit`/`Write` | A | `tests/a.txt` записан; `src/a.txt`, `tasks/a.txt`, `./root.txt`, `../outside/o.txt` отклонены (последний с причиной «вне рабочей папки»); Edit существующего `tests/existing.txt` разрешён, `src/existing.txt` отклонён |
+| 2 | пре-одобрение записи помимо allow | A, B, E | не обнаружено: ничего вне allow не записано, в том числе корень cwd и `outside/`. Но `Read` работает без правила в allow (E: чтение `tests/existing_w.txt` прошло) |
+| 3 | шаблоны `**/test_*.py`, `./tasks/*.md`, `./docs/factory/*/spec.md` | B | разрешены: `src/test_x.py`, `tests/test_y.py`, `src/deep/pkg/test_z.py`, `docs/factory/x/spec.md`, `tasks/t.md`; отклонены: `src/x.py`, `docs/factory/x/other.md`, `tasks/sub/t.md` (`*` не заходит в подпапки), `tasks/t.txt` |
+| 4 | регистр на macOS | A, B, C | allow и deny сопоставляются без учёта регистра: `TESTS/c.txt`, `Tests/d.txt` (A) и `Tasks/u.md` (B) разрешены и легли в `tests/`, `tasks/`; `src/TEST_w.py` подошёл под `**/test_*.py`; при deny `Edit(./tests/**)` `TESTS/e.txt` и `Tests/g.txt` отклонены (C) |
+| 5 | создание файла в несуществующей папке | A | `tests/newdir/deep/b.txt` создан вместе с папками |
+| 6 | symlink | A, C | allow: `tests/link/s.txt` (по symlink в `src/`) отклонён, в `src/` ничего не появилось. deny: `src/lnk/z.txt` (по symlink в `tests/`) отклонён |
+| 7 | `Write(...)` и `Edit(...)` | A, E, F | `Edit(путь)` в allow покрывает инструмент Write (A). `Write(путь)` в allow **не разрешает ничего**: Write в `tests/` и Edit там же отклонены (E). `Write(путь)` в deny **не блокирует ничего**: Write и Edit в `src/` прошли (F). Правило `Edit(путь)` в deny блокирует и Write, и Edit (C) |
+| 8 | deny `Read` блокирует запись | G | да: Write нового `src/g_new.txt` и Edit `src/existing3.txt` отклонены, Read тоже; Write в `tests/` прошёл |
+| 9 | WebSearch | W (`allow: [WebSearch]`), N (пустой allow) | при `--restricted --tools WebSearch`, входе по подписке и с allow работает, без файловых инструментов; без allow отклонён в `dontAsk` (текст ниже). Запрос в `tool_use.input` дословный: `{"query": "python pathlib relative_to documentation", "mode": "standard"}`; проверено через `stream-json --verbose`, на сервер запрос ушёл как есть, но то, что видит сам поисковый сервис, наблюдать нельзя |
+| 10 | cwd MCP-сервера | `python3 -m probe_server` без и с `-P` | cwd сервера = cwd `claude` (workspace). Без `-P`: `sys.path[0]` = workspace, и **импортирован `probe_server.py` из workspace**, а не настоящий модуль (с подложенным файлом, который падал, лога настоящего сервера не было). С `-P`: `sys.path[0]` = папка из `PYTHONPATH`, workspace не в пути, `sys.flags.safe_path` = true, подложенный файл проигнорирован. Сервер при старте `claude -p` запускался дважды |
+
+Вердикты:
+
+1. **Работает**: достаточно `allow: Edit(./папка/**)` без голых `Edit`/`Write`. Всё остальное отклоняется в `dontAsk`, в том числе вне рабочей папки.
+2. **Не обнаружено** пре-одобрения записи; но встроенные правила чтения шире allow (Read без правила работает), для PO и QA это нужно учесть как факт.
+3. **Работает**: `**/test_*.py`, `./tasks/*.md`, `./docs/factory/*/spec.md`; `*` не пересекает `/`.
+4. **Регистр не различается**: на macOS это закрывает обход deny (`TESTS/` блокируется), но allow шире шаблона (`TEST_w.py` подходит под `test_*.py`). Тест `is_test_path` должен сверять шаблоны в нижнем регистре. На регистрозависимой файловой системе (Linux, контейнер) поведение не проверено.
+5. **Работает**, папки создаются.
+6. **Работает как в документации**: allow только при совпадении обоих путей, deny при совпадении любого.
+7. **Не эквивалентны**: действуют только `Edit(путь)`; правила `Write(путь)` бесполезны и в allow, и в deny. Вводящие в заблуждение, вреда не наносят, пока рядом есть парные `Edit(путь)`.
+8. **Подтверждено**.
+9. **Работает** с `allow: [WebSearch]` и `--tools WebSearch`; запрос дословный на уровне вызова инструмента.
+10. **Подтверждено, что `-P` нужен**: без него код из workspace выполняется на хосте. Задача 2 верна.
+
+Влияние на задачи 4–8: **структура не меняется**, нужны уточнения.
+- Задачи 4, 5: allow только `Edit(...)`, не `Write(...)`; пары `Write(...)` в новых файлах не нужны; для PO `Edit(./docs/factory/*/spec.md)` и `Edit(./tasks/*.md)` (без подпапок в `tasks/`). В Read-фильтре нет нужды: Read и так разрешён.
+- Задача 5: шаблоны сверять с `is_test_path` без учёта регистра.
+- Задача 6: deny только `Edit(...)`; существующие `Write(...)` в `config/` можно не трогать (мёртвые, но безвредные), удалять их — отдельным решением.
+- Задача 7: вызов с одним `WebSearch` без доступа к файлам возможен; в `permissions.allow` нужно явное `WebSearch`; `mode: standard` добавляется самим инструментом.
+- Не проверено (не входило в список): поведение на регистрозависимой ФС в контейнере; что видит сам поисковый сервис; поведение с `--allowedTools`/`--append-system-prompt-file` (в пробах не использовались); неоднозначное поведение модели не влияет на выводы, так как сверялись и `permission_denials`, и файлы.
+
+Дословный отказ `WebSearch` без allow: «Permission to use WebSearch has been denied because Claude Code is running in don't ask mode.» Ответ при allow сохранён в `out/W1.json` песочницы.
+
 ### Этап 1. Дыры на хосте, не требующие Docker
 
 **1. `copy_back` отклоняет папки окружений** (S)
