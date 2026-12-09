@@ -364,10 +364,13 @@ def context_for(case, project):
             "reply_format": replies.instructions(case.role, case.stage, FEATURE)}
 
 
-def run_case(case, sandbox, ports):
-    """(status, detail, tokens) of one real role run: PASS or FAIL. No reply raises."""
+def run_case(case, sandbox, ports, usages=None):
+    """(status, detail, tokens) of one real role run: PASS or FAIL. No reply raises.
+    The usage of the answered call is appended to `usages`."""
     project = make_project(sandbox / case.name / "project", case.files)
     result = ports.run_agent(case.role, case.stage, context_for(case, project))
+    if usages is not None:
+        usages.append(result.usage)
     write_files(sandbox, {f"replies/{case.name}.json": json.dumps(result.output, indent=2)})
     try:  # first what the graph itself requires of a reply
         paths = replies.check(case.role, case.stage, result.output, FEATURE)
@@ -392,11 +395,18 @@ def _error_status(exc, categories):
     return "QUOTA" if getattr(exc, "api_error_status", None) == 429 else "ERROR"
 
 
+def sum_usage(usages):
+    """Input and output tokens of the answered calls; None when any call didn't report them."""
+    return {key: None if any(getattr(usage, key) is None for usage in usages)
+            else sum(getattr(usage, key) for usage in usages)
+            for key in ("input_tokens", "output_tokens")}
+
+
 def split_flags(names):
-    """The --provider and --client options, only at the start, and the case names after them.
-    None for the options when one lacks its value or repeats."""
+    """The --provider, --client and --report options, only at the start, and the case names
+    after them. None for the options when one lacks its value or repeats."""
     options, i = {}, 0
-    while names[i:i + 1] in (["--provider"], ["--client"]):
+    while names[i:i + 1] in (["--provider"], ["--client"], ["--report"]):
         if names[i][2:] in options or len(names) < i + 2:
             return None, names
         options[names[i][2:]] = names[i + 1]
@@ -418,13 +428,15 @@ def main(argv=None, ports=None):
         return 0
     options, names = split_flags(names)
     if options is None:
-        print("usage: role_evals.py [--provider <name> [--client <name>]] [case ...]",
+        print("usage: role_evals.py [--provider <name> [--client <name>]] [--report <path>] "
+              "[case ...]",
               file=sys.stderr)
         return 2
     unknown = sorted(set(names) - set(CASES))
     if unknown:
         print(f"unknown case(s) {unknown}; cases: {', '.join(CASES)}", file=sys.stderr)
         return 2
+    report_path = options.pop("report", None)
     cases = [CASES[name] for name in dict.fromkeys(names or CASES)]
     profile = None
     try:  # before the header is printed and before any case runs
@@ -447,6 +459,7 @@ def main(argv=None, ports=None):
     print("\n".join(f"- {limit}" for limit in KNOWN_LIMITS))
     passed = total = ran = 0
     quota_hit = False
+    results, usages = [], []
     try:
         try:
             ports.check_sandbox(str(fixture_project(sandbox / "fixture")))
@@ -460,12 +473,13 @@ def main(argv=None, ports=None):
             print(f"call {number}/{len(cases)}: {case.name}", flush=True)
             out_of_quota = False
             try:
-                status, detail, tokens = run_case(case, sandbox, ports)
+                status, detail, tokens = run_case(case, sandbox, ports, usages)
             except Exception as exc:  # one broken case must not lose the paid-for others
                 status = _error_status(exc, ErrorCategory)
                 detail, tokens = f"{type(exc).__name__}: {exc}", 0
                 out_of_quota = status == "QUOTA"
             ran = number
+            results.append({"name": case.name, "status": status, "detail": detail})
             passed += status == "PASS"
             total += tokens
             print(f"{status}  {case.name}: {detail} ({tokens} tokens)")
@@ -474,12 +488,24 @@ def main(argv=None, ports=None):
                 quota_hit = True
                 for skipped in cases[number:]:
                     print(f"SKIPPED  {skipped.name}: not run (quota)")
+                    results.append({"name": skipped.name, "status": "SKIPPED",
+                                    "detail": "not run (quota)"})
                 break
     finally:
         outcome = (f"INCOMPLETE: {ran} of {len(cases)} cases ran" if quota_hit
                    else f"{passed}/{len(cases)} cases passed")
+        used = sum_usage(usages)
+        shown = {key: "unknown" if value is None else value for key, value in used.items()}
+        shown_profile = (profile or config.LEGACY_PROFILE).to_dict()
         print(f"{outcome}; {total} tokens (input and output of "
-              "answered calls, cache not counted)")
+              "answered calls, cache not counted); "
+              f"profile {shown_profile['provider']}/{shown_profile['client']}; "
+              f"input {shown['input_tokens']}, output {shown['output_tokens']}")
+        if report_path:
+            Path(report_path).write_text(json.dumps({
+                "profile": shown_profile, "usage": used, "results": results,
+                "complete": not quota_hit and len(results) == len(cases)}, indent=2),
+                encoding="utf-8")
         if os.environ.get("EVAL_KEEP"):
             print(f"sandbox kept: {sandbox}")
         else:

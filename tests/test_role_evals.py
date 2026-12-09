@@ -1,5 +1,6 @@
 """Offline tests of the role evals: fake agents, real git and make_tests. No claude calls."""
 import importlib.util
+import json
 import os
 import subprocess
 import tempfile
@@ -9,7 +10,7 @@ import pytest
 from fake_agent import FakeAgent
 from test_orchestrator_graph import FakePorts, asks, reply, run
 
-from application.agent import ErrorCategory
+from application.agent import AgentResult, ErrorCategory, Usage
 from application.ports import SandboxError
 from domain import replies
 from infrastructure import container
@@ -900,3 +901,89 @@ def test_the_header_of_a_non_claude_profile_names_its_model_provider_and_client(
                   if line.startswith("model:"))
     assert MODEL in header and "gemini" in header and "api" in header
     assert "claude CLI default" not in header
+
+
+# ---- the run report: --report PATH ----
+
+class UsageAgent(FakeAgent):
+    """Answers with known token usage; `quota_at` (1-based call number) hits the usage limit."""
+
+    def __init__(self, *args, quota_at=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.quota_at = quota_at
+
+    def run_agent(self, role, stage, context):
+        if self.quota_at == len(self.calls) + 1:
+            self.calls.append((role, stage, context))
+            raise AgentError("limit", category=ErrorCategory.LIMIT)
+        result = super().run_agent(role, stage, context)
+        return AgentResult(result.output, 13, Usage(10, 3))
+
+
+def reported(tmp_path, argv, ports):
+    path = tmp_path / "report.json"
+    code = evals.main(["--report", str(path), *argv], ports)
+    return code, json.loads(path.read_text())
+
+
+def test_report_of_a_full_run_has_profile_summed_usage_results_and_complete(tmp_path, capsys):
+    agent = UsageAgent(blocks(REMARK))
+    code, report = reported(tmp_path, [BUG, BUG_TWIN := "reviewer-correct"], EvalPorts(agent))
+    assert code == 1  # the second case fails on a blocking reply
+    assert report["profile"]["provider"] == "claude"
+    assert report["usage"] == {"input_tokens": 20, "output_tokens": 6}
+    assert [(r["name"], r["status"]) for r in report["results"]] == [
+        (BUG, "PASS"), (BUG_TWIN, "FAIL")]
+    assert all(isinstance(r["detail"], str) and r["detail"] for r in report["results"])
+    assert report["complete"] is True  # a failing run still ran every case
+    assert "(13 tokens)" in capsys.readouterr().out
+
+
+def test_unknown_usage_is_null_in_the_report_and_unknown_on_stdout_never_0(tmp_path, capsys):
+    code, report = reported(tmp_path, [BUG], EvalPorts(FakeAgent(blocks(REMARK))))
+    assert code == 0
+    assert report["usage"] == {"input_tokens": None, "output_tokens": None}
+    out = capsys.readouterr().out
+    assert "unknown" in out.split("1/1 cases passed", 1)[1]
+    assert f"PASS  {BUG}: ok (7 tokens)" in out
+
+
+def test_known_usage_and_the_profile_are_shown_in_the_stdout_summary(tmp_path, capsys):
+    reported(tmp_path, [BUG, "reviewer-correct"], EvalPorts(UsageAgent(blocks(REMARK))))
+    summary = capsys.readouterr().out.split("cases passed", 1)[1]
+    assert "20" in summary and "6" in summary and "claude" in summary
+    assert "unknown" not in summary
+
+
+def test_a_quota_stop_keeps_earlier_results_and_the_report_is_incomplete(tmp_path):
+    names = [BUG, "reviewer-correct", "developer-code"]
+    agent = UsageAgent(blocks(REMARK), quota_at=2)
+    code, report = reported(tmp_path, names, EvalPorts(agent))
+    assert code == 3
+    assert [(r["name"], r["status"]) for r in report["results"]] == [
+        (BUG, "PASS"), ("reviewer-correct", "QUOTA"), ("developer-code", "SKIPPED")]
+    assert report["usage"] == {"input_tokens": 10, "output_tokens": 3}
+    assert report["complete"] is False
+
+
+def test_report_of_a_non_claude_profile_is_the_resolved_profile_without_secrets(
+        tmp_path, monkeypatch):
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    record_ports(monkeypatch, UsageAgent(blocks(REMARK)))
+    code, report = reported(tmp_path, ["--provider", "gemini", "--client", "api", BUG], None)
+    assert code == 0
+    profile = report["profile"]
+    assert (profile["provider"], profile["client"]) == ("gemini", "api")
+    assert profile["roles"]["reviewer"]["model"] == MODEL
+    assert report["complete"] is True
+
+
+def test_report_flag_needs_a_value_and_writes_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    agent = FakeAgent(blocks(REMARK))
+    assert evals.main(["--report"], EvalPorts(agent)) == 2
+    captured = capsys.readouterr()
+    assert captured.err.strip() and "\n" not in captured.err.strip()
+    assert "unknown case" not in captured.err
+    assert agent.calls == [] and "call 1/" not in captured.out
+    assert list(tmp_path.glob("*.json")) == []
