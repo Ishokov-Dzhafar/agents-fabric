@@ -125,7 +125,8 @@ def test_is_error_raises_with_details():
     assert info.value.subtype == "error_during_execution"
     assert info.value.api_error_status == 429
     assert str(info.value) == (
-        "claude failed: limit (subtype=error_during_execution, api_error_status=429)")
+        "claude failed: limit - usage limit reached, choose another provider or wait for the "
+        "reset (subtype=error_during_execution, api_error_status=429)")
 
 
 def test_non_success_subtype_raises():

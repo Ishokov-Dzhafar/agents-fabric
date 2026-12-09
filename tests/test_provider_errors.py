@@ -59,8 +59,10 @@ def test_a_limit_hidden_in_free_text_is_not_a_limit():
 
 
 @pytest.mark.parametrize("status, message", [
-    (429, "claude failed: limit (subtype=error_during_execution, api_error_status=429)"),
-    (529, "claude failed: unavailable (subtype=error_during_execution, api_error_status=529)"),
+    (429, "claude failed: limit - usage limit reached, choose another provider or wait for "
+          "the reset (subtype=error_during_execution, api_error_status=429)"),
+    (529, "claude failed: unavailable - provider is unavailable, choose another provider or "
+          "try again later (subtype=error_during_execution, api_error_status=529)"),
     (None, "claude failed (subtype=error_during_execution, api_error_status=None)"),
     (404, "claude failed (subtype=error_during_execution, api_error_status=404)"),
 ])
@@ -70,6 +72,29 @@ def test_claude_failure_message_is_fixed_and_leaves_out_the_reply_text(status, m
     with pytest.raises(AgentError) as failure:
         parse_reply(failed_reply(status))
     assert str(failure.value) == message
+
+
+@pytest.mark.parametrize("status, phrase", [
+    (429, "usage limit reached, choose another provider or wait for the reset"),
+    (503, "provider is unavailable, choose another provider or try again later"),
+    (401, "authentication failed, check the provider's sign-in or access"),
+    (402, "payment required, check the provider's billing or plan"),
+    (400, "the provider rejected the request as malformed"),
+])
+def test_each_category_has_its_fixed_phrase(status, phrase):
+    from infrastructure.llm.errors import failure
+
+    category = classify(status)
+    assert str(failure("claude", "error_max_turns", status)) == (
+        f"claude failed: {category} - {phrase} (subtype=error_max_turns, "
+        f"api_error_status={status})")
+
+
+def test_a_policy_failure_has_a_phrase_and_no_client_text():
+    from infrastructure.llm.errors import PHRASES
+
+    assert set(PHRASES) == set(ErrorCategory)
+    assert PHRASES[ErrorCategory.POLICY] == "the provider refused the request by its policy"
 
 
 @pytest.mark.parametrize("subtype, shown", [

@@ -16,6 +16,15 @@ BY_STATUS = {
     402: ErrorCategory.PAYMENT_REQUIRED,
     400: ErrorCategory.FORMAT, 413: ErrorCategory.FORMAT, 422: ErrorCategory.FORMAT,
 }
+PHRASES = {
+    ErrorCategory.LIMIT: "usage limit reached, choose another provider or wait for the reset",
+    ErrorCategory.UNAVAILABLE:
+        "provider is unavailable, choose another provider or try again later",
+    ErrorCategory.AUTH: "authentication failed, check the provider's sign-in or access",
+    ErrorCategory.PAYMENT_REQUIRED: "payment required, check the provider's billing or plan",
+    ErrorCategory.FORMAT: "the provider rejected the request as malformed",
+    ErrorCategory.POLICY: "the provider refused the request by its policy",
+}
 SUBTYPE = re.compile(r"[a-z_]{1,40}")
 
 
@@ -30,6 +39,6 @@ def failure(client, subtype, status):
     subtype = subtype if isinstance(subtype, str) and SUBTYPE.fullmatch(subtype) else None
     status = status if type(status) is int and 100 <= status <= 599 else None
     category = classify(status)
-    kind = f": {category}" if category else ""
+    kind = f": {category} - {PHRASES[category]}" if category else ""
     return AgentError(f"{client} failed{kind} (subtype={subtype or 'unknown'}, "
                       f"api_error_status={status})", subtype, status, category)
