@@ -173,13 +173,23 @@ class _Operation:
             return output
 
 
+def _finish(operation):
+    diagnostics = operation.diagnostics
+    diagnostics["rounds"], diagnostics["tool_calls"] = operation.rounds, operation.tool_calls
+    diagnostics["operation_latency"] = operation.clock() - operation.start
+
+
 def run_operation(adapter, messages, response_schema, tools, *, dispatch, clock, sleep, jitter):
     """The validated ReviewReply of one operation, with the summed usage and diagnostics."""
     operation = _Operation(adapter, response_schema, dispatch, clock, sleep, jitter)
-    output = operation.run(messages, tools)
     diagnostics = operation.diagnostics
-    diagnostics["rounds"], diagnostics["tool_calls"] = operation.rounds, operation.tool_calls
-    diagnostics["operation_latency"] = clock() - operation.start
+    try:
+        output = operation.run(messages, tools)
+    except AgentError as error:
+        _finish(operation)
+        error.diagnostics = diagnostics
+        raise
+    _finish(operation)
     usage = Usage(_sum(u.input_tokens for u in operation.usages),
                   _sum(u.output_tokens for u in operation.usages))
     return OperationResult(output, usage, diagnostics)

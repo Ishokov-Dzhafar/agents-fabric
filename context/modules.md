@@ -16,7 +16,7 @@
 | [infrastructure/llm/__init__.py](../infrastructure/llm/__init__.py) | `AgentResult`, `AgentError` | Re-exports the application result and error types. |
 | [infrastructure/llm/config.py](../infrastructure/llm/config.py) | `Policy`, `load_policy`, `resolve_profile`, `check_run`, `check_endpoint`, `check_ollama`, `check_capability` | Reads the project's provider policy (`[tool.factory.llm]` in its `pyproject.toml`; without one only Claude is allowed; its `models` table declares the reviewer model of each API client), resolves a `RunProfile` and refuses runs the policy, endpoint overrides or caller identity do not allow, with `policy` errors. `check_capability` refuses a role whose structured-output needs the driver does not support. |
 | [infrastructure/llm/transport.py](../infrastructure/llm/transport.py) | `make_transport` | Stdlib HTTPS transport to a fixed OpenAI or Anthropic endpoint: key from the env mapping, no redirects, answer bounded to 1 MiB, connection failures reduced to a bare `OSError`. |
-| [infrastructure/llm/api_reviewer.py](../infrastructure/llm/api_reviewer.py) | `ApiReviewerAgent` | `AgentPort` for the Reviewer's review stage over an `LLMAdapter`, using the shared role preparation, the two read tools and the bounded operation runner. |
+| [infrastructure/llm/api_reviewer.py](../infrastructure/llm/api_reviewer.py) | `ApiReviewerAgent` | `AgentPort` for the Reviewer's review stage over an `LLMAdapter`, using the shared role preparation, the two read tools and the bounded operation runner; logs `api_done` or `api_failed`. |
 | [infrastructure/llm/errors.py](../infrastructure/llm/errors.py) | `classify`, `failure` | Sorts a client failure into an `ErrorCategory` by HTTP status, never by text. Messages hold closed facts only. |
 | [infrastructure/llm/claude.py](../infrastructure/llm/claude.py) | `ClaudeAgent`, `mcp_config`, `parse_reply`, `parse_usage` | Claude CLI commands, launch permissions, MCP configuration, role execution, response decoding and token usage extraction. |
 | [infrastructure/llm/context.py](../infrastructure/llm/context.py) | `build_context`, `load_context`, `diff_block` | Ordered prompt assembly from factory rules, project rules, role prompts and stage inputs. |
@@ -68,7 +68,7 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 
 | File | Coverage focus |
 | --- | --- |
-| [tests/conftest.py](../tests/conftest.py) | Isolated log directories. |
+| [tests/conftest.py](../tests/conftest.py) | Isolated log directories, the container fake and the autouse offline guard. |
 | [tests/fake_agent.py](../tests/fake_agent.py) | `FakeAgent`, an `AgentPort` without `claude` calls. |
 | [tests/test_agent_port.py](../tests/test_agent_port.py) | Agent injection into `LocalPorts`, re-exports and the default agent. |
 | [tests/test_architecture.py](../tests/test_architecture.py) | Import contracts and the `importlib` ban, including deliberate violations. |

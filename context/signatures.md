@@ -287,13 +287,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/api_reviewer.py`](../infrastructure/llm/api_reviewer.py)
 
 ### Classes
-- **`class ApiReviewerAgent`** (L12)
+- **`class ApiReviewerAgent`** (L30)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `ApiReviewerAgent.__init__` | `__init__(self, adapter)` | L13 | 5 |
-| `ApiReviewerAgent.run_agent` | `run_agent(self, role, stage, context)` | L17 | 3 |
+| `_counters` | `_counters(diagnostics)` | L16 | 1 |
+| `ApiReviewerAgent.__init__` | `__init__(self, adapter)` | L31 | 5 |
+| `ApiReviewerAgent.run_agent` | `run_agent(self, role, stage, context)` | L35 | 3 |
 
 ## [`infrastructure/llm/api_roles.py`](../infrastructure/llm/api_roles.py)
 
@@ -423,7 +424,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_budget` | `_budget(subtype)` | L42 | 4 |
 | `_transient` | `_transient(error)` | L46 | 1 |
 | `_sum` | `_sum(counts)` | L51 | 1 |
-| `run_operation` | `run_operation(adapter, messages, response_schema, tools)` | L176 | 1 |
+| `_finish` | `_finish(operation)` | L176 | 1 |
+| `run_operation` | `run_operation(adapter, messages, response_schema, tools)` | L182 | 1 |
 | `_Operation.__init__` | `__init__(self, adapter, schema, dispatch, clock, sleep, jitter)` | L57 | 5 |
 | `_Operation.remaining` | `remaining(self)` | L67 | 2 |
 | `_Operation.request` | `request(self, messages, tools)` | L73 | 2 |
@@ -622,36 +624,36 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/logs.py`](../infrastructure/logs.py)
 
 ### Classes
-- **`class SafeFormatter`** (L102)
+- **`class SafeFormatter`** (L109)
   *Discard unstructured messages and all exception-controlled text.*
-- **`class LogFile`** (L131)
+- **`class LogFile`** (L138)
   *A log file that can't be written warns instead of raising or printing a traceback.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `folder` | `folder()` | L22 | 2 |
-| `event` | `event(logger, name)` | L73 | 13 |
-| `metadata` | `metadata(record)` | L79 | 1 |
-| `to_files` | `to_files(thread)` | L168 | 2 |
-| `SafeFormatter.__init__` | `__init__(self, thread)` | L105 | 4 |
-| `SafeFormatter.format` | `format(self, record)` | L110 | 4 |
-| `SafeFormatter.formatException` | `formatException(self, exc_info)` | L120 | 0 |
-| `LogFile.__init__` | `__init__(self, path, warn)` | L134 | 4 |
-| `LogFile._open` | `_open(self)` | L144 | 1 |
-| `LogFile.emit` | `emit(self, record)` | L157 | 0 |
-| `LogFile.handleError` | `handleError(self, record)` | L163 | 1 |
+| `folder` | `folder()` | L23 | 2 |
+| `event` | `event(logger, name)` | L80 | 14 |
+| `metadata` | `metadata(record)` | L86 | 1 |
+| `to_files` | `to_files(thread)` | L175 | 2 |
+| `SafeFormatter.__init__` | `__init__(self, thread)` | L112 | 4 |
+| `SafeFormatter.format` | `format(self, record)` | L117 | 4 |
+| `SafeFormatter.formatException` | `formatException(self, exc_info)` | L127 | 0 |
+| `LogFile.__init__` | `__init__(self, path, warn)` | L141 | 4 |
+| `LogFile._open` | `_open(self)` | L151 | 1 |
+| `LogFile.emit` | `emit(self, record)` | L164 | 0 |
+| `LogFile.handleError` | `handleError(self, record)` | L170 | 1 |
 
 ### Types & Interfaces
-- `type_alias FORMAT` (L14)
-- `type_alias FILES` (L16)
-- `type_alias EVENTS` (L29)
-- `type_alias ENUMS` (L35)
-- `type_alias COUNTERS` (L54)
-- `type_alias IDENTIFIERS` (L60)
-- `type_alias IDENTIFIER` (L61)
-- `type_alias ERROR_TYPES` (L62)
-- `type_alias SOURCES` (L66)
+- `type_alias FORMAT` (L15)
+- `type_alias FILES` (L17)
+- `type_alias EVENTS` (L30)
+- `type_alias ENUMS` (L37)
+- `type_alias COUNTERS` (L59)
+- `type_alias IDENTIFIERS` (L67)
+- `type_alias IDENTIFIER` (L68)
+- `type_alias ERROR_TYPES` (L69)
+- `type_alias SOURCES` (L73)
 
 ## [`infrastructure/paths.py`](../infrastructure/paths.py)
 
