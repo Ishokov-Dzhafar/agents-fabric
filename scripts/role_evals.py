@@ -438,7 +438,6 @@ def main(argv=None, ports=None):
         print(f"unknown case(s) {unknown}; cases: {', '.join(CASES)}", file=sys.stderr)
         return 2
     report_path = options.pop("report", None)
-    cases = [CASES[name] for name in dict.fromkeys(names or CASES)]
     profile = None
     try:  # before the header is printed and before any case runs
         if options:
@@ -446,6 +445,14 @@ def main(argv=None, ports=None):
             profile = config.resolve_profile(policy, **options)
             config.check_run(policy, profile)
         ports = ports or (bootstrap.local_ports(profile) if options else LocalPorts())
+        allowed = set(profile.roles) if profile and profile.client == "api" else None
+        if allowed is not None and not names:
+            names = [name for name, case in CASES.items() if case.role in allowed]
+        for name in names:
+            if allowed is not None and CASES[name].role not in allowed:
+                raise AgentError(f"case {name} is not a {'/'.join(sorted(allowed))} case: "
+                                 "an api profile runs only those")
+        cases = [CASES[name] for name in dict.fromkeys(names or CASES)]
     except AgentError as exc:
         print(exc, file=sys.stderr)
         return 2

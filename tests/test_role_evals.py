@@ -1164,3 +1164,74 @@ def test_a_partial_selection_of_the_cases_writes_nothing(monkeypatch, tmp_path):
 def test_the_default_claude_run_without_flags_records_nothing(monkeypatch, qual):
     assert evals.main([BUG], EvalPorts(FakeAgent(blocks(REMARK)))) == 0
     assert not qual.exists()
+
+
+# ---- an API profile is evaluated on the reviewer cases only ----
+
+REVIEWER_CASES = [BUG, "reviewer-correct"]
+
+
+class ReviewerAgent(FakeAgent):
+    """Answers each reviewer case well: blocks the planted bug, approves the correct code."""
+
+    def run_agent(self, role, stage, context):
+        self.output = blocks(REMARK) if len(self.calls) == 0 else reply("reviewer", "review")
+        return super().run_agent(role, stage, context)
+
+
+@pytest.fixture
+def api_store(monkeypatch, tmp_path):
+    """Gemini over api with the real CASES; the qualification store is a temporary folder."""
+    from infrastructure import bootstrap
+    store = tmp_path / "qualification"
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    monkeypatch.setattr(bootstrap, "qualification_store", lambda *args, **kwargs: store)
+    return store
+
+
+def test_an_api_profile_without_case_names_runs_exactly_the_reviewer_cases(
+        monkeypatch, api_store, capsys):
+    agent = ReviewerAgent()
+    record_ports(monkeypatch, agent)
+    assert evals.main(FLAGS) == 0
+    out = capsys.readouterr().out
+    assert [(r, s) for r, s, _ in agent.calls] == [("reviewer", "review")] * 2
+    assert "call 1/2" in out and "call 2/2" in out and "/9" not in out
+    assert all(f"PASS  {name}" in out for name in REVIEWER_CASES)
+
+
+def test_an_api_profile_with_a_non_reviewer_case_name_exits_2_before_any_call(
+        monkeypatch, api_store, capsys):
+    agent = ReviewerAgent()
+    record_ports(monkeypatch, agent)
+    assert evals.main([*FLAGS, BUG, "po-spec-vague"]) == 2
+    captured = capsys.readouterr()
+    assert agent.calls == []
+    assert len(captured.err.strip().splitlines()) == 1 and "po-spec-vague" in captured.err
+
+
+def test_a_passing_reviewer_only_api_run_records_nothing_and_is_not_admitted(
+        monkeypatch, api_store):
+    profiles = record_ports(monkeypatch, ReviewerAgent())
+    assert evals.main(FLAGS) == 0
+    assert not api_store.exists()
+    assert admitted(api_store, profiles[0]) is False
+
+
+def test_a_cli_profile_still_defaults_to_all_the_cases(monkeypatch, api_store):
+    allow(monkeypatch, "deepseek")
+    agent = FakeAgent(blocks(REMARK))
+    record_ports(monkeypatch, agent)
+    evals.main(["--provider", "deepseek"])
+    assert len(agent.calls) == len(evals.CASES) > 2
+
+
+def test_the_report_of_an_api_run_lists_the_reviewer_cases_and_is_complete(
+        monkeypatch, api_store, tmp_path):
+    record_ports(monkeypatch, ReviewerAgent())
+    path = tmp_path / "report.json"
+    assert evals.main(["--report", str(path), *FLAGS]) == 0
+    report = json.loads(path.read_text())
+    assert [(r["name"], r["status"]) for r in report["results"]] == [
+        (name, "PASS") for name in REVIEWER_CASES]
+    assert report["complete"] is True
