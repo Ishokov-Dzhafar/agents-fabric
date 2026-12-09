@@ -10,7 +10,8 @@ from scripts.factory_mutation import FactoryMutation  # noqa: E402
 
 TASK = {"id": "llm", "sources": ["application/agent.py",
         "infrastructure/llm/__init__.py", "infrastructure/llm/adapter.py",
-        "infrastructure/llm/anthropic_messages.py", "infrastructure/llm/claude.py",
+        "infrastructure/llm/anthropic_messages.py", "infrastructure/llm/api_roles.py",
+        "infrastructure/llm/claude.py",
         "infrastructure/llm/config.py", "infrastructure/llm/context.py",
         "infrastructure/llm/errors.py", "infrastructure/llm/openai_chat.py",
         "infrastructure/llm/operation.py", "infrastructure/llm/qualification.py",

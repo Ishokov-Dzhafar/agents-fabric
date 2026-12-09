@@ -21,6 +21,7 @@ def test_gate_mutates_the_llm_package_and_shared_process_runner():
                 "infrastructure/llm/__init__.py",
                 "infrastructure/llm/adapter.py",
                 "infrastructure/llm/anthropic_messages.py",
+                "infrastructure/llm/api_roles.py",
                 "infrastructure/llm/claude.py",
                 "infrastructure/llm/config.py",
                 "infrastructure/llm/context.py",

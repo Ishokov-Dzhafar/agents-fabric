@@ -160,6 +160,27 @@ def test_listing_hides_secret_names(root):
     assert b".git" not in wire(result)
 
 
+CASED_SECRETS = ["src/.ENV", ".Env.local", ".Git/config", "src/.GIT/HEAD", "Credentials.JSON",
+                 "src/.NetRC", ".NPMRC"]
+
+
+@pytest.mark.parametrize("path", CASED_SECRETS)
+def test_secret_names_are_forbidden_in_any_letter_case(root, path):
+    put(root, path, "TOKEN=sentinel-secret\n")
+    result = read(root, [path], path, 0, 64)
+    assert code(result) == "forbidden_path"
+    assert b"sentinel-secret" not in wire(result)
+
+
+def test_listing_hides_secret_names_in_any_letter_case(root):
+    names = ["src/a.py", "src/.ENV", "src/.Env.local", "src/.Git/config", "src/Credentials.JSON",
+             "src/.NetRC"]
+    for name in names:
+        put(root, name)
+    result = ls(root, names)
+    assert result["data"]["paths"] == ["src/a.py"]
+
+
 def test_file_outside_allowlist_is_forbidden_before_it_is_read(root):
     put(root, "src/a.txt")
     put(root, "src/b.txt", "hidden-sentinel")

@@ -44,12 +44,22 @@ def _relative_parts(path):
     parts = path.split("/")
     if any(part in ("", ".", "..") for part in parts):
         raise _ToolError("forbidden_path")
-    if any(_is_secret(part) for part in parts):
+    if any(is_secret(part) for part in parts):
         raise _ToolError("forbidden_path")
     return parts
 
 
-def _is_secret(name):
+def is_safe_path(path):
+    """True if `path` passes the same checks as a path the model sends."""
+    try:
+        _relative_parts(path)
+    except _ToolError:
+        return False
+    return True
+
+
+def is_secret(name):
+    name = name.casefold()
     return name in SECRET_NAMES or name == ".env" or name.startswith(".env.")
 
 
