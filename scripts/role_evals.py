@@ -517,8 +517,12 @@ def main(argv=None, ports=None):
         else:
             shutil.rmtree(sandbox, ignore_errors=True)
     if options and len(cases) == len(CASES):
-        qualification.qualify_evals(profile, [result["status"] for result in results],
-                                    bootstrap.qualification_store(), datetime.now(UTC))
+        try:
+            qualification.qualify_evals(profile, [result["status"] for result in results],
+                                        bootstrap.qualification_store(), datetime.now(UTC))
+        except OSError as exc:
+            print(f"cannot record the qualification: {exc.strerror}", file=sys.stderr)
+            report_failed = True
     if quota_hit:
         return 3
     if passed != len(cases):

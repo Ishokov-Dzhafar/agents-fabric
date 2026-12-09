@@ -1104,6 +1104,53 @@ def test_a_quota_stop_keeps_an_earlier_fresh_result(monkeypatch, qual):
     assert qualification.record_path(qual, profile).read_text() == before
 
 
+# ---- an unwritable qualification store must not lose the run's results or exit code ----
+
+@pytest.fixture
+def blocked_store(monkeypatch, qual, tmp_path):
+    """The qualification store sits below a regular file, so writing a record raises OSError."""
+    from infrastructure import bootstrap
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a folder")
+    monkeypatch.setattr(bootstrap, "qualification_store",
+                        lambda *args, **kwargs: blocker / "qualification")
+    return blocker
+
+
+def one_qualification_stderr_line(capsys):
+    captured = capsys.readouterr()
+    lines = captured.err.strip().splitlines()
+    assert len(lines) == 1 and "cannot record the qualification" in lines[0]
+    assert "Traceback" not in captured.err
+    return captured.out
+
+
+def test_unwritable_qualification_store_after_a_clean_run_exits_2_and_keeps_the_report(
+        monkeypatch, blocked_store, tmp_path, capsys):
+    report = tmp_path / "report.json"
+    code, _ = run_flagged(monkeypatch, FakeAgent(blocks(REMARK)), ["--report", str(report), BUG])
+    assert code == 2
+    out = one_qualification_stderr_line(capsys)
+    assert f"PASS  {BUG}: ok (7 tokens)" in out and "1/1 cases passed" in out
+    assert json.loads(report.read_text())["complete"] is True
+
+
+def test_unwritable_qualification_store_after_a_failing_run_keeps_exit_1(
+        monkeypatch, blocked_store, capsys):
+    code, _ = run_flagged(monkeypatch, FakeAgent(reply("reviewer", "review")))
+    assert code == 1
+    out = one_qualification_stderr_line(capsys)
+    assert "0/1 cases passed" in out
+
+
+def test_a_quota_stop_with_an_unwritable_store_prints_no_qualification_line(
+        monkeypatch, blocked_store, capsys):
+    code, _ = run_flagged(monkeypatch, FakeAgent(error=AgentError(
+        "limit", category=ErrorCategory.LIMIT)))
+    assert code == 3
+    assert capsys.readouterr().err == ""
+
+
 def test_a_partial_selection_of_the_cases_writes_nothing(monkeypatch, tmp_path):
     from infrastructure import bootstrap
     store = tmp_path / "qualification"
