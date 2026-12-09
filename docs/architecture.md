@@ -17,6 +17,10 @@ Telegram → PO spec ✋ → PO tasks ✋ → for each task, QA tests ✋ → De
 
 The [factory workflow](factory-workflow.md) contains flow diagrams and the retry/escalation table.
 
+## AI providers
+
+Today `ClaudeAgent` is the only `AgentPort` implementation. E5 (planned, not implemented) adds Codex, Gemini (Antigravity CLI and Gemini API Free Tier), DeepSeek through `dsh` and local Ollama behind the same port, each with the full agent contract from [ADR 0001](adr/0001-architecture-and-ai-boundary.md): restricted tools, `make_tests`, hidden tests, verifiable JSON. The provider is chosen by the calling chat or an explicit option, the resolved profile (provider, client, model and effort per role, endpoint, restriction profile) is saved in the run state and changed only explicitly, and each project allows a list of providers and endpoints. There is no automatic fallback. See [spec §8](dark-factory-design.md#провайдеры-ии-e5-запланировано) and [the E5 plan](plans/e5-plan.md).
+
 ## Package layers
 
 This section is the one record of the packages and import rules; other documents link here. The three layers are top-level folders in the repository root; `orchestrator/` holds only the entry points. The names are generic: a target project's own `domain/` or `infrastructure/` must never be found before the factory's on `sys.path` (see the note below).

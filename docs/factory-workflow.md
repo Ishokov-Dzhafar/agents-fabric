@@ -100,5 +100,10 @@ flowchart LR
 | The PO changed anything but the spec and task files, or the Reviewer changed a file (files that were already there and stayed the same don't count) | Human (the run stops with the paths) | — |
 | Attempts exhausted or PR closed without merge | Human (branch, logs, hypothesis) | — |
 | Subscription limit hit | Pause, save state, resume after reset | nothing |
+| Provider limit or unavailability (E5, planned; today only Claude and its limit above) | Pause, save state, report the safe reason and list the allowed, qualified alternatives. The human decides: wait, or switch explicitly; only the unfinished call is repeated. No automatic fallback | nothing |
+| Paid DeepSeek call needed, or free mode can't be proven (E5, planned) | Run stops before any charge. The human picks another provider or approves that one call; a retry, another stage or another provider needs a new approval | nothing |
+| A provider or endpoint the project doesn't allow, or a changed Gemini API project or key without a fresh free-tier confirmation (E5, planned) | Run stops before any context is sent, state saved | nothing |
+
+Provider selection (E5, planned; the workflow above runs on Claude today): `start` takes the provider from the calling chat or an explicit option, the resolved profile is saved with the run, and `resume` and `retry` reuse it until the human explicitly changes it.
 
 After every escalation or post-merge bug, the human accepts one factory change (prompt, test, check or environment), and past tasks are re-run.
