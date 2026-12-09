@@ -7,6 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from application.agent import AgentError, ErrorCategory, RoleSettings, RunProfile
+from infrastructure.llm.gemini_api import SAFE_MODEL
 
 # Client settings that move a client to another endpoint, by provider.
 OVERRIDES = {"claude": ("ANTHROPIC_BASE_URL",), "codex": ("OPENAI_BASE_URL",),
@@ -19,7 +20,7 @@ CLIENTS = {"claude": ("claude", "api"), "codex": ("codex", "api"), "gemini": ("a
            "deepseek": ("dsh",), "ollama": ("ollama",)}
 
 # The API clients with a structured driver, and the only role an API profile runs.
-API_PROVIDERS = ("claude", "codex")
+API_PROVIDERS = ("claude", "codex", "gemini")
 API_ROLE = "reviewer"
 
 # The caller identities a launching agent may declare, and the provider each one stands for.
@@ -66,6 +67,9 @@ def declared_models(section):
             for model in roles.values():
                 if not isinstance(model, str) or not model:
                     raise denied("the project's policy needs each model as a non-empty string")
+                if provider == "gemini" and not SAFE_MODEL.fullmatch(model):
+                    raise denied("the project's policy needs a Gemini model name that is safe "
+                                 "in a URL path")
                 found.append((provider, model))
     return tuple(found)
 

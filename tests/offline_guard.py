@@ -15,7 +15,7 @@ from pathlib import Path
 BLOCKED_PROGRAMS = {"claude", "codex", "gemini", "security"}
 WRAPPERS = {"sh", "bash", "zsh", "env", "nohup", "xargs", "timeout", "command", "exec"}
 KEY_VARIABLES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_AUTH_TOKEN",
-                 "CLAUDE_CODE_OAUTH_TOKEN")
+                 "CLAUDE_CODE_OAUTH_TOKEN", "GEMINI_API_KEY")
 HOME = Path.home()
 VIOLATIONS: list[str] = []
 

@@ -183,7 +183,21 @@ def test_a_missing_or_blank_key_is_an_auth_error_before_any_connection(monkeypat
     assert "only-the-other-provider" not in str(missing.value)
 
 
-@pytest.mark.parametrize("provider", ["gemini", "codex", "claude", "ollama", "", "OpenAI", None])
+@pytest.mark.parametrize("provider, variable", [("openai", "OPENAI_API_KEY"),
+                                                ("anthropic", "ANTHROPIC_API_KEY")])
+@pytest.mark.parametrize("key", ["key\r\nX-Evil: 1", "key\nx", "key\rx", "key\x00", "k\tx"])
+def test_a_header_unsafe_key_is_an_auth_error_before_any_connection(
+        monkeypatch, provider, variable, key):
+    net = Net(monkeypatch)
+
+    with pytest.raises(AgentError) as unsafe:
+        make_transport(provider, {variable: key})
+
+    assert unsafe.value.category is ErrorCategory.AUTH
+    assert net.connections == [] and "Evil" not in str(unsafe.value)
+
+
+@pytest.mark.parametrize("provider", ["google", "codex", "claude", "ollama", "", "OpenAI", None])
 def test_any_other_provider_is_a_policy_error(provider):
     with pytest.raises(AgentError) as denied:
         make_transport(provider, ENV)

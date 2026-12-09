@@ -12,6 +12,7 @@ from infrastructure.llm import qualification
 from infrastructure.llm.anthropic_messages import AnthropicMessagesAdapter
 from infrastructure.llm.api_reviewer import ApiReviewerAgent
 from infrastructure.llm.config import API_ROLE, denied
+from infrastructure.llm.gemini_api import GeminiApiAdapter
 from infrastructure.llm.openai_chat import OpenAIChatAdapter
 from infrastructure.llm.transport import make_transport
 from infrastructure.local_ports import LocalPorts
@@ -19,8 +20,9 @@ from infrastructure.paths import REPO_ROOT
 
 ADAPTERS = ("claude",)  # the providers that have an AgentPort implementation
 # The providers with an API client (client "api") and the transport of each.
-API_PROVIDERS = {"claude": "anthropic", "codex": "openai"}
-API_ADAPTERS = {"anthropic": AnthropicMessagesAdapter, "openai": OpenAIChatAdapter}
+API_PROVIDERS = {"claude": "anthropic", "codex": "openai", "gemini": "gemini"}
+API_ADAPTERS = {"anthropic": AnthropicMessagesAdapter, "openai": OpenAIChatAdapter,
+                "gemini": GeminiApiAdapter}
 
 
 @contextmanager

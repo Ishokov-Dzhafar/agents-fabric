@@ -194,7 +194,7 @@ def test_a_profile_without_a_reviewer_model_is_a_policy_error_before_any_transpo
     assert transports.made == []
 
 
-@pytest.mark.parametrize("provider", ["gemini", "deepseek", "ollama"])
+@pytest.mark.parametrize("provider", ["deepseek", "ollama"])
 def test_an_api_client_of_another_provider_has_no_adapter(env, transports, provider):
     profile = RunProfile(provider, "api", "e2-v1", roles={"reviewer": RoleSettings("m")})
     qualify(env, profile)
@@ -286,7 +286,8 @@ def test_the_project_policy_still_blocks_an_admitted_api_profile_before_the_tran
 
 def test_the_cli_providers_are_unchanged():
     assert bootstrap.ADAPTERS == ("claude",)
-    assert bootstrap.API_PROVIDERS == {"claude": "anthropic", "codex": "openai"}
+    assert bootstrap.API_PROVIDERS == {"claude": "anthropic", "codex": "openai",
+                                       "gemini": "gemini"}
     bootstrap.check_adapter("claude")
     with pytest.raises(AgentError) as missing:
         bootstrap.check_adapter("codex")

@@ -146,7 +146,7 @@ GEMINI_POLICY = f'[tool.factory.llm]\nproviders = ["gemini"]\nendpoints = ["{GEM
 
 
 def gemini(endpoint):
-    return RunProfile("gemini", "api", "e2-v1", endpoint)
+    return RunProfile("gemini", "antigravity", "e2-v1", endpoint)
 
 
 @pytest.mark.parametrize("endpoint", [
@@ -406,8 +406,11 @@ def test_gemini_is_one_provider_with_two_clients():
 
     assert config.resolve_profile(policy, provider="gemini") == RunProfile(
         "gemini", "antigravity", "e2-v1")
-    assert config.resolve_profile(policy, provider="gemini", client="api") == RunProfile(
-        "gemini", "api", "e2-v1")
+    assert config.resolve_profile(policy, provider="gemini",
+                                  client="antigravity") == RunProfile(
+        "gemini", "antigravity", "e2-v1")
+    with pytest.raises(AgentError, match="no model declared"):  # the api client needs a model
+        config.resolve_profile(policy, provider="gemini", client="api")
 
 
 def test_a_client_of_another_provider_is_refused():
@@ -435,9 +438,10 @@ def test_an_explicit_provider_beats_the_caller_and_keeps_its_own_client():
 
 
 def test_an_explicit_client_applies_to_the_provider_of_the_caller():
-    profile = config.resolve_profile(config.Policy(("claude",)), client="api", caller="gemini")
+    profile = config.resolve_profile(config.Policy(("claude",)), client="antigravity",
+                                     caller="gemini")
 
-    assert profile == RunProfile("gemini", "api", "e2-v1")
+    assert profile == RunProfile("gemini", "antigravity", "e2-v1")
 
 
 @pytest.mark.parametrize("caller", ["", "Claude", " claude", "claude\n", "chatgpt", "ollama"])

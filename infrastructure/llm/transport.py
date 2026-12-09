@@ -4,31 +4,39 @@ No redirect is followed, the answer is read up to 1 MiB + 1 byte, and a connecti
 becomes a bare OSError so that the key can never travel in an exception.
 """
 import http.client
+import re
 
 from application.agent import AgentError, ErrorCategory
 from infrastructure.llm.errors import failure
+from infrastructure.llm.gemini_api import SAFE_MODEL
 from infrastructure.llm.wire import MAX_WIRE
 
+# provider -> host, the pattern the whole path must match, the key variable, the key header
 ENDPOINTS = {
-    "openai": ("api.openai.com", "/v1/chat/completions", "OPENAI_API_KEY",
+    "openai": ("api.openai.com", re.compile(re.escape("/v1/chat/completions")), "OPENAI_API_KEY",
                lambda key: {"Authorization": f"Bearer {key}"}),
-    "anthropic": ("api.anthropic.com", "/v1/messages", "ANTHROPIC_API_KEY",
-                  lambda key: {"x-api-key": key}),
+    "anthropic": ("api.anthropic.com", re.compile(re.escape("/v1/messages")),
+                  "ANTHROPIC_API_KEY", lambda key: {"x-api-key": key}),
+    "gemini": ("generativelanguage.googleapis.com",
+               re.compile(f"/v1beta/models/{SAFE_MODEL.pattern}:generateContent"),
+               "GEMINI_API_KEY", lambda key: {"x-goog-api-key": key}),
 }
 
 
 def make_transport(provider, env):
-    """The transport of `provider` ("openai" or "anthropic"); AUTH error when its key is blank."""
+    """The transport of `provider` ("openai", "anthropic" or "gemini"); AUTH error when its key is
+    blank or holds a control character."""
     if not isinstance(provider, str) or provider not in ENDPOINTS:
         raise AgentError("the API provider is not supported", None, None, ErrorCategory.POLICY)
-    host, path, variable, auth = ENDPOINTS[provider]
+    host, allowed, variable, auth = ENDPOINTS[provider]
     key = env.get(variable)
-    if not isinstance(key, str) or not key.strip():
+    if not isinstance(key, str) or not key.strip() or any(c < " " or c == "\x7f" for c in key):
         raise failure("api", None, None, ErrorCategory.AUTH)
     secret = auth(key)
 
     def transport(*, url, headers, body, timeout):
-        if url != f"https://{host}{path}":
+        path = url[len(f"https://{host}"):] if isinstance(url, str) else ""
+        if not (path and url.startswith(f"https://{host}") and allowed.fullmatch(path)):
             raise AgentError("the request url is not the provider endpoint", None, None,
                              ErrorCategory.POLICY)
         try:

@@ -93,7 +93,7 @@ def test_the_guard_is_installed_for_every_test_without_asking(tmp_path, monkeypa
 
 
 @pytest.mark.parametrize("name", ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_AUTH_TOKEN",
-                                  "CLAUDE_CODE_OAUTH_TOKEN"])
+                                  "CLAUDE_CODE_OAUTH_TOKEN", "GEMINI_API_KEY"])
 def test_model_credential_variables_are_removed_from_the_environment(name):
     assert name in offline_guard.KEY_VARIABLES
     assert name not in os.environ

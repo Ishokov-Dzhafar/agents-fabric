@@ -192,7 +192,7 @@ def test_no_environment_setting_chooses_or_changes_the_model(tmp_path, monkeypat
     '[tool.factory.llm.models.claude.api]\nreviewer = ["a"]\n',          # a list of models
     '[tool.factory.llm.models.claude.api]\ndeveloper = "m"\n',           # a role it cannot run
     '[tool.factory.llm.models.claude.claude]\nreviewer = "m"\n',         # not an API client
-    '[tool.factory.llm.models.gemini.api]\nreviewer = "m"\n',            # no structured driver
+    '[tool.factory.llm.models.deepseek.api]\nreviewer = "m"\n',          # no structured driver
     '[tool.factory.llm.models.nobody.api]\nreviewer = "m"\n',            # unknown provider
 ])
 def test_a_malformed_model_declaration_is_a_policy_error_when_the_policy_loads(tmp_path, body):

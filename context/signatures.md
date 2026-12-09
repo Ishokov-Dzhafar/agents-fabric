@@ -176,19 +176,19 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `checkpoints` | `checkpoints()` | L27 | 2 |
-| `open_graph` | `open_graph(ports)` | L36 | 1 |
-| `saved_state` | `saved_state(thread)` | L43 | 2 |
-| `check_adapter` | `check_adapter(provider)` | L49 | 2 |
-| `qualification_store` | `qualification_store(env)` | L56 | 2 |
-| `is_qualified` | `is_qualified(profile, env, now)` | L64 | 1 |
-| `check_profile` | `check_profile(profile, env, now)` | L73 | 1 |
-| `local_ports` | `local_ports(profile, env, now)` | L86 | 1 |
+| `checkpoints` | `checkpoints()` | L29 | 2 |
+| `open_graph` | `open_graph(ports)` | L38 | 1 |
+| `saved_state` | `saved_state(thread)` | L45 | 2 |
+| `check_adapter` | `check_adapter(provider)` | L51 | 2 |
+| `qualification_store` | `qualification_store(env)` | L58 | 2 |
+| `is_qualified` | `is_qualified(profile, env, now)` | L66 | 1 |
+| `check_profile` | `check_profile(profile, env, now)` | L75 | 1 |
+| `local_ports` | `local_ports(profile, env, now)` | L88 | 1 |
 
 ### Types & Interfaces
-- `type_alias ADAPTERS` (L20)
-- `type_alias API_PROVIDERS` (L22)
-- `type_alias API_ADAPTERS` (L23)
+- `type_alias ADAPTERS` (L21)
+- `type_alias API_PROVIDERS` (L23)
+- `type_alias API_ADAPTERS` (L24)
 
 ## [`infrastructure/container.py`](../infrastructure/container.py)
 
@@ -257,7 +257,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `malformed` | `malformed(message)` | L10 | 12 |
+| `malformed` | `malformed(message)` | L10 | 16 |
 | `ToolCall.__post_init__` | `__post_init__(self)` | L20 | 0 |
 | `LLMResponse.__post_init__` | `__post_init__(self)` | L36 | 0 |
 | `LLMAdapter.complete` | `complete(self, messages, response_schema, tools, timeout) -> LLMResponse` | L48 | 1 |
@@ -274,8 +274,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `wire_messages` | `wire_messages(messages)` | L13 | 2 |
-| `parse_usage` | `parse_usage(data)` | L43 | 3 |
-| `normalize` | `normalize(data)` | L52 | 2 |
+| `parse_usage` | `parse_usage(data)` | L43 | 4 |
+| `normalize` | `normalize(data)` | L52 | 3 |
 | `AnthropicMessagesAdapter.__init__` | `__init__(self, model, transport)` | L77 | 5 |
 | `AnthropicMessagesAdapter.complete` | `complete(self, messages, response_schema, tools, timeout)` | L80 | 1 |
 
@@ -324,7 +324,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `mcp_config` | `mcp_config(role, workspace_dir, project, runs_file)` | L30 | 1 |
 | `count` | `count(value)` | L42 | 2 |
 | `parse_reply` | `parse_reply(stdout)` | L47 | 1 |
-| `parse_usage` | `parse_usage(stdout)` | L77 | 3 |
+| `parse_usage` | `parse_usage(stdout)` | L77 | 4 |
 | `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, tools)` | L91 | 1 |
 | `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L111 | 2 |
 | `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L131 | 3 |
@@ -339,31 +339,31 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/config.py`](../infrastructure/llm/config.py)
 
 ### Classes
-- **`class Policy`** (L38)
+- **`class Policy`** (L39)
   *Which providers a project allows. Without a declared policy only Claude is allowed.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `denied` | `denied(message)` | L33 | 13 |
-| `names` | `names(section, key, required)` | L47 | 1 |
-| `declared_models` | `declared_models(section)` | L54 | 1 |
-| `load_policy` | `load_policy(project)` | L73 | 6 |
-| `parse_endpoint` | `parse_endpoint(url)` | L89 | 3 |
-| `check_endpoint` | `check_endpoint(policy, url)` | L107 | 1 |
-| `is_local` | `is_local(url)` | L119 | 1 |
-| `check_ollama` | `check_ollama(profile)` | L129 | 1 |
-| `check_run` | `check_run(policy, profile, env)` | L138 | 5 |
-| `check_capability` | `check_capability(profile, role, supported)` | L165 | 1 |
-| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L173 | 4 |
+| `denied` | `denied(message)` | L34 | 13 |
+| `names` | `names(section, key, required)` | L48 | 1 |
+| `declared_models` | `declared_models(section)` | L55 | 1 |
+| `load_policy` | `load_policy(project)` | L77 | 6 |
+| `parse_endpoint` | `parse_endpoint(url)` | L93 | 3 |
+| `check_endpoint` | `check_endpoint(policy, url)` | L111 | 1 |
+| `is_local` | `is_local(url)` | L123 | 1 |
+| `check_ollama` | `check_ollama(profile)` | L133 | 1 |
+| `check_run` | `check_run(policy, profile, env)` | L142 | 5 |
+| `check_capability` | `check_capability(profile, role, supported)` | L169 | 1 |
+| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L177 | 4 |
 
 ### Types & Interfaces
-- `type_alias OVERRIDES` (L12)
-- `type_alias CLIENTS` (L18)
-- `type_alias API_PROVIDERS` (L22)
-- `type_alias API_ROLE` (L23)
-- `type_alias CALLERS` (L26)
-- `type_alias LEGACY_PROFILE` (L30)
+- `type_alias OVERRIDES` (L13)
+- `type_alias CLIENTS` (L19)
+- `type_alias API_PROVIDERS` (L23)
+- `type_alias API_ROLE` (L24)
+- `type_alias CALLERS` (L27)
+- `type_alias LEGACY_PROFILE` (L31)
 
 ## [`infrastructure/llm/context.py`](../infrastructure/llm/context.py)
 
@@ -391,6 +391,30 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias PHRASES` (L19)
 - `type_alias SUBTYPE` (L28)
 
+## [`infrastructure/llm/gemini_api.py`](../infrastructure/llm/gemini_api.py)
+
+### Classes
+- **`class GeminiApiAdapter`** (L50)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `check_schema` | `check_schema(node)` | L27 | 1 |
+| `parse_usage` | `parse_usage(data)` | L40 | 4 |
+| `GeminiApiAdapter.__init__` | `__init__(self, model, transport)` | L51 | 5 |
+| `GeminiApiAdapter.wire_contents` | `wire_contents(self, messages)` | L60 | 1 |
+| `GeminiApiAdapter.parse_call` | `parse_call(self, part)` | L97 | 2 |
+| `GeminiApiAdapter.normalize` | `normalize(self, data)` | L112 | 3 |
+| `GeminiApiAdapter.complete` | `complete(self, messages, response_schema, tools, timeout)` | L141 | 1 |
+
+### Types & Interfaces
+- `type_alias SAFE_MODEL` (L15)
+- `type_alias URL` (L16)
+- `type_alias MAX_OUTPUT_TOKENS` (L17)
+- `type_alias KEYWORDS` (L19)
+- `type_alias PART_KEYS` (L22)
+- `type_alias FILTERED` (L23)
+
 ## [`infrastructure/llm/openai_chat.py`](../infrastructure/llm/openai_chat.py)
 
 ### Classes
@@ -399,12 +423,12 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `strict_function` | `strict_function(tool)` | L11 | 1 |
+| `strict_function` | `strict_function(tool)` | L11 | 2 |
 | `wire_messages` | `wire_messages(messages)` | L23 | 2 |
-| `parse_call` | `parse_call(raw)` | L38 | 1 |
+| `parse_call` | `parse_call(raw)` | L38 | 2 |
 | `choice_message` | `choice_message(data)` | L49 | 1 |
-| `parse_usage` | `parse_usage(data)` | L57 | 3 |
-| `normalize` | `normalize(data)` | L63 | 2 |
+| `parse_usage` | `parse_usage(data)` | L57 | 4 |
+| `normalize` | `normalize(data)` | L63 | 3 |
 | `OpenAIChatAdapter.__init__` | `__init__(self, model, transport)` | L87 | 5 |
 | `OpenAIChatAdapter.complete` | `complete(self, messages, response_schema, tools, timeout)` | L90 | 1 |
 
@@ -550,10 +574,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `make_transport` | `make_transport(provider, env)` | L20 | 1 |
+| `make_transport` | `make_transport(provider, env)` | L26 | 1 |
 
 ### Types & Interfaces
-- `type_alias ENDPOINTS` (L12)
+- `type_alias ENDPOINTS` (L15)
 
 ## [`infrastructure/llm/wire.py`](../infrastructure/llm/wire.py)
 
@@ -561,8 +585,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `retry_after` | `retry_after(headers)` | L17 | 1 |
-| `exchange` | `exchange(client, transport, timeout)` | L25 | 2 |
-| `token_count` | `token_count(value)` | L48 | 2 |
+| `exchange` | `exchange(client, transport, timeout)` | L25 | 3 |
+| `token_count` | `token_count(value)` | L48 | 3 |
 
 ### Types & Interfaces
 - `type_alias MAX_WIRE` (L13)
@@ -637,7 +661,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `metadata` | `metadata(record)` | L86 | 1 |
 | `to_files` | `to_files(thread)` | L175 | 2 |
 | `SafeFormatter.__init__` | `__init__(self, thread)` | L112 | 4 |
-| `SafeFormatter.format` | `format(self, record)` | L117 | 4 |
+| `SafeFormatter.format` | `format(self, record)` | L117 | 5 |
 | `SafeFormatter.formatException` | `formatException(self, exc_info)` | L127 | 0 |
 | `LogFile.__init__` | `__init__(self, path, warn)` | L141 | 4 |
 | `LogFile._open` | `_open(self)` | L151 | 1 |
@@ -838,7 +862,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(ports)` | L24 | 14 |
+| `main` | `main(ports)` | L25 | 14 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L5)
