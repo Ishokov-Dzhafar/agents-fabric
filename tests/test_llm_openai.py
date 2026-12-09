@@ -296,7 +296,9 @@ def test_the_module_uses_only_the_standard_library_and_project_packages():
             names |= {a.name.split(".")[0] for a in node.names}
         elif isinstance(node, ast.ImportFrom) and node.level == 0:
             names.add(node.module.split(".")[0])
-    assert names <= set(sys.stdlib_module_names) | {"application", "domain", "infrastructure"}
+    # "mutmut" is the import mutmut injects into the copy it mutates
+    allowed = set(sys.stdlib_module_names) | {"application", "domain", "infrastructure", "mutmut"}
+    assert names <= allowed
 
 
 # ---- normalization table ------------------------------------------------------------------

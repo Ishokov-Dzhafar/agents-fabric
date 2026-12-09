@@ -19,9 +19,16 @@ def test_gate_mutates_the_llm_package_and_shared_process_runner():
     assert llm_mutation.main(ports) == 0
     expected = {"id": "llm", "sources": ["application/agent.py",
                 "infrastructure/llm/__init__.py",
+                "infrastructure/llm/adapter.py",
+                "infrastructure/llm/anthropic_messages.py",
                 "infrastructure/llm/claude.py",
                 "infrastructure/llm/config.py",
                 "infrastructure/llm/context.py",
+                "infrastructure/llm/errors.py",
+                "infrastructure/llm/openai_chat.py",
+                "infrastructure/llm/review_reply.py",
+                "infrastructure/llm/review_tools.py",
+                "infrastructure/llm/wire.py",
                 "infrastructure/process.py"]}
     assert ports.asked == [(str(llm_mutation.ROOT), expected)] * 2
 
