@@ -44,7 +44,7 @@ The Developer's MCP server runs as `python -P -m orchestrator.make_tests_server`
 
 - `agents/global.md` is the factory's global `AGENTS.md`, given to every role first.
 - `agents/*.md` contains role prompts.
-- `config/*settings.json` contains per-run permission settings. The Developer and the read-only Reviewer get their own; PO and QA still share `settings.json` (per-role settings are not done yet).
+- `config/*settings.json` contains per-run permission settings. Each role gets its own file; QA's depends on the stage (`qa-acceptance-settings.json` also lets it write bug tasks).
 
 ## Prototype implementation
 

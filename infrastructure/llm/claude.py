@@ -16,8 +16,11 @@ from infrastructure.process import run
 AGENT_TIMEOUT = 1800
 WRITE_TOOLS = "Read,Edit,Write,Glob,Grep"
 READ_TOOLS = "Read,Glob,Grep"
-# Roles with their own permission settings; the others use settings.json.
-SETTINGS = {"developer": "developer-settings.json", "reviewer": "reviewer-settings.json"}
+# Permission settings by role; QA's depend on the stage (acceptance may also write bug tasks).
+SETTINGS = {"po": "po-settings.json", "developer": "developer-settings.json",
+            "reviewer": "reviewer-settings.json"}
+QA_SETTINGS = {"tests": "qa-settings.json", "mutation": "qa-settings.json",
+               "acceptance": "qa-acceptance-settings.json"}
 
 log = logging.getLogger("orchestrator.ports")
 
@@ -88,7 +91,8 @@ class ClaudeAgent:
             cmd += ["--model", os.environ["FACTORY_MODEL"]]
         return cmd
 
-    def launch(self, role, prompt, context_text, run_dir, cwd, project, output_format="json"):
+    def launch(self, role, prompt, context_text, run_dir, cwd, project, output_format="json",
+               stage=None):
         """One `claude -p` in a clean session; returns its stdout. The per-run files go in run_dir.
 
         Settings and mcp.json are per-run copies the agent can't change. Only the Developer gets
@@ -96,7 +100,7 @@ class ClaudeAgent:
         """
         run_dir = Path(run_dir)
         developer = role == "developer"
-        name = SETTINGS.get(role, "settings.json")
+        name = QA_SETTINGS[stage] if role == "qa" else SETTINGS[role]
         (run_dir / "context.md").write_text(context_text, encoding="utf-8", errors="replace")
         shutil.copy(REPO_ROOT / "config" / name, run_dir / name)
         (run_dir / "mcp.json").write_text(json.dumps(
@@ -128,7 +132,7 @@ class ClaudeAgent:
                       "reply_format in the stage context says.")
             stdout = self.launch(role, prompt,
                                  load_context(role, stage, context, project),
-                                 run_dir, cwd, project)
+                                 run_dir, cwd, project, stage=stage)
             try:
                 output, tokens = parse_reply(stdout)
             except Exception:  # AgentError, or a TypeError or AttributeError on a null field

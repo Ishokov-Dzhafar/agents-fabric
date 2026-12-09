@@ -59,9 +59,10 @@ def test_developer_launch_has_make_tests_server_and_developer_settings(launched,
 
 
 @pytest.mark.parametrize("role,settings", [
-    ("po", "settings.json"), ("qa", "settings.json"), ("reviewer", "reviewer-settings.json")])
+    ("po", "po-settings.json"), ("qa", "qa-settings.json"),
+    ("reviewer", "reviewer-settings.json")])
 def test_other_roles_get_no_mcp_server_and_no_allowed_tool(launched, role, settings):
-    cmd, run_dir, _ = launched(role)
+    cmd, run_dir, _ = launched(role, stage="tests")
     assert json.loads((run_dir / "mcp.json").read_text()) == {"mcpServers": {}}
     assert "--allowedTools" not in cmd
     assert arg(cmd, "--settings") == str(run_dir / settings)
@@ -77,9 +78,8 @@ def test_reviewer_is_launched_read_only(launched):
     cmd, run_dir, _ = launched("reviewer")
     assert arg(cmd, "--tools") == "Read,Glob,Grep"
     mine = json.loads(Path(arg(cmd, "--settings")).read_text())["permissions"]
-    others = json.loads((REPO_ROOT / "config" / "settings.json").read_text())["permissions"]
     assert mine["allow"] == ["Read", "Glob", "Grep"]
-    assert mine["deny"] == others["deny"]
+    assert "Edit(./.claude/**)" in mine["deny"]
 
 
 def test_po_keeps_its_write_tools(launched):
@@ -89,7 +89,7 @@ def test_po_keeps_its_write_tools(launched):
 
 @pytest.mark.parametrize("role", ["developer", "qa"])
 def test_common_flags(launched, role):
-    cmd, run_dir, _ = launched(role)
+    cmd, run_dir, _ = launched(role, stage="tests" if role == "qa" else None)
     assert cmd[:3] == ["claude", "-p", "go"]
     for flag in ("--restricted", "--strict-mcp-config", "--no-session-persistence"):
         assert flag in cmd
@@ -103,7 +103,7 @@ def test_common_flags(launched, role):
 
 def test_model_from_env(launched, monkeypatch):
     monkeypatch.setenv("FACTORY_MODEL", "haiku")
-    cmd, _, _ = launched("qa")
+    cmd, _, _ = launched("qa", stage="tests")
     assert arg(cmd, "--model") == "haiku"
 
 
@@ -138,3 +138,58 @@ def test_non_success_subtype_raises():
 def test_bad_output_raises_clear_error(raw):
     with pytest.raises(AgentError, match="JSON"):
         parse_reply(raw)
+
+
+QA_SETTINGS = [("tests", "qa-settings.json"), ("mutation", "qa-settings.json"),
+               ("acceptance", "qa-acceptance-settings.json")]
+
+
+def test_po_gets_its_own_settings_file(launched):
+    cmd, run_dir, _ = launched("po")
+    assert arg(cmd, "--settings") == str(run_dir / "po-settings.json")
+    assert (run_dir / "po-settings.json").read_text() == (
+        REPO_ROOT / "config" / "po-settings.json").read_text()
+
+
+@pytest.mark.parametrize("stage,name", QA_SETTINGS)
+def test_qa_settings_file_depends_on_the_stage(launched, stage, name):
+    cmd, run_dir, _ = launched("qa", stage=stage)
+    assert arg(cmd, "--settings") == str(run_dir / name)
+    assert (run_dir / name).read_text() == (REPO_ROOT / "config" / name).read_text()
+    assert not (run_dir / "settings.json").exists()
+
+
+@pytest.mark.parametrize("stage", [None, "selftest", "code"])
+def test_qa_without_a_known_stage_is_refused_before_claude_runs(tmp_path, monkeypatch, stage):
+    calls = []
+    monkeypatch.setattr(claude, "run",
+                        lambda *a, **kw: calls.append(a) or SimpleNamespace(stdout=""))
+    with pytest.raises((KeyError, ValueError)):
+        ClaudeAgent().launch("qa", "go", "CONTEXT", tmp_path, tmp_path, str(tmp_path), stage=stage)
+    assert calls == []
+    assert not (tmp_path / "settings.json").exists()
+
+
+def test_unknown_role_gets_no_shared_settings_and_claude_does_not_run(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(claude, "run",
+                        lambda *a, **kw: calls.append(a) or SimpleNamespace(stdout=""))
+    with pytest.raises((KeyError, ValueError)):
+        ClaudeAgent().launch("intruder", "go", "CONTEXT", tmp_path, tmp_path, str(tmp_path))
+    assert calls == []
+    assert not (tmp_path / "settings.json").exists()
+
+
+def test_run_agent_passes_the_stage_to_the_settings_choice(tmp_path, monkeypatch):
+    project = tmp_path / "project"
+    project.mkdir()
+    seen = []
+
+    def fake_run(cmd, cwd=None, check=True, timeout=None):
+        seen.append(Path(arg(cmd, "--settings")).name)
+        return SimpleNamespace(returncode=0, stdout=reply("{}"), stderr="")
+    monkeypatch.setattr(claude, "run", fake_run)
+    monkeypatch.setattr(claude, "load_context", lambda *a, **kw: "CONTEXT")
+    ClaudeAgent().run_agent("qa", "acceptance", {"project": str(project)})
+    ClaudeAgent().run_agent("qa", "tests", {"project": str(project)})
+    assert seen == ["qa-acceptance-settings.json", "qa-settings.json"]

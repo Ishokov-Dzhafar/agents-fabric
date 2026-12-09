@@ -2,10 +2,10 @@
   "permissions": {
     "allow": [
       "Read",
-      "Edit",
-      "Write",
       "Glob",
-      "Grep"
+      "Grep",
+      "Edit(./docs/factory/*/spec.md)",
+      "Edit(./tasks/*.md)"
     ],
     "deny": [
       "Edit(./.claude/**)",
@@ -27,7 +27,9 @@
       "Edit(./.gitattributes)",
       "Write(./.gitattributes)",
       "Edit(./**/.gitattributes)",
-      "Write(./**/.gitattributes)"
+      "Write(./**/.gitattributes)",
+      "Bash",
+      "WebFetch"
     ]
   }
 }

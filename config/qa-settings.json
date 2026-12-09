@@ -1,0 +1,49 @@
+{
+  "permissions": {
+    "allow": [
+      "Read",
+      "Glob",
+      "Grep",
+      "Edit(./tests/**)",
+      "Edit(./test/**)",
+      "Edit(**/tests/**)",
+      "Edit(**/test/**)",
+      "Edit(**/__pycache__/**)",
+      "Edit(**/.pytest_cache/**)",
+      "Edit(**/conftest.py)",
+      "Edit(**/pytest.ini)",
+      "Edit(**/.pytest.ini)",
+      "Edit(**/pytest.toml)",
+      "Edit(**/.pytest.toml)",
+      "Edit(**/tox.ini)",
+      "Edit(**/tests.py)",
+      "Edit(**/test.py)",
+      "Edit(**/test_*.py)",
+      "Edit(**/*_test.py)"
+    ],
+    "deny": [
+      "Edit(./.claude/**)",
+      "Write(./.claude/**)",
+      "Edit(./.git/**)",
+      "Write(./.git/**)",
+      "Edit(./.github/**)",
+      "Write(./.github/**)",
+      "Edit(./.mcp.json)",
+      "Write(./.mcp.json)",
+      "Edit(./AGENTS.md)",
+      "Write(./AGENTS.md)",
+      "Edit(./CLAUDE.md)",
+      "Write(./CLAUDE.md)",
+      "Edit(./pyproject.toml)",
+      "Write(./pyproject.toml)",
+      "Edit(./setup.cfg)",
+      "Write(./setup.cfg)",
+      "Edit(./.gitattributes)",
+      "Write(./.gitattributes)",
+      "Edit(./**/.gitattributes)",
+      "Write(./**/.gitattributes)",
+      "Bash",
+      "WebFetch"
+    ]
+  }
+}

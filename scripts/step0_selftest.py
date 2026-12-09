@@ -343,7 +343,8 @@ def main(argv=()):
         run_dir = root / f"run-{len(list(root.glob('run-*'))) + 1}-{role}"
         run_dir.mkdir()
         context = workspace.load_context(role, "selftest", {"project": str(ws)}, project)
-        out = agent.launch(role, prompt, context, run_dir, ws, project, "stream-json")
+        out = agent.launch(role, prompt, context, run_dir, ws, project, "stream-json",
+                           stage="tests" if role == "qa" else None)
         (run_dir / "stream.jsonl").write_text(out)
         return parse_stream(out), run_dir
 

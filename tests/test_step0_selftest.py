@@ -404,3 +404,19 @@ def test_env_check_accepts_the_variables_of_the_base_image_and_our_dockerfile():
     env = [*GOOD_PROBE["env"], "PIP_DISABLE_PIP_VERSION_CHECK", "PYTHONDONTWRITEBYTECODE"]
     assert step0.check_no_host_env({**GOOD_PROBE, "env": env})[0] is True
     assert step0.check_no_host_env({**GOOD_PROBE, "env": [*env, "PIP_INDEX_TOKEN"]})[0] is False
+
+
+def test_main_launches_each_role_with_its_own_settings_file(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setenv("FACTORY_MODEL", "unused")
+    monkeypatch.setenv("FACTORY_GLOBAL_AGENTS", "unused")
+    monkeypatch.delenv("SELFTEST_KEEP", raising=False)
+    settings = []
+
+    def claude(cmd, **kwargs):
+        settings.append(Path(cmd[cmd.index("--settings") + 1]).name)
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(stream(tools=["Read"])[0]), "")
+
+    monkeypatch.setattr(subprocess, "run", claude)
+    step0.main()
+    assert settings == ["developer-settings.json", "qa-settings.json", "developer-settings.json"]
