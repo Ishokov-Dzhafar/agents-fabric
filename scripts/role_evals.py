@@ -15,6 +15,7 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 from domain import replies  # noqa: E402
 from infrastructure import bootstrap  # noqa: E402
-from infrastructure.llm import config  # noqa: E402
+from infrastructure.llm import config, qualification  # noqa: E402
 from infrastructure.local_ports import LocalPorts  # noqa: E402
 from infrastructure.workspace import is_protected, is_test_path  # noqa: E402
 from scripts import eval_fixture as fx  # noqa: E402
@@ -515,6 +516,9 @@ def main(argv=None, ports=None):
             print(f"sandbox kept: {sandbox}")
         else:
             shutil.rmtree(sandbox, ignore_errors=True)
+    if options and len(cases) == len(CASES):
+        qualification.qualify_evals(profile, [result["status"] for result in results],
+                                    bootstrap.qualification_store(), datetime.now(UTC))
     if quota_hit:
         return 3
     if passed != len(cases):

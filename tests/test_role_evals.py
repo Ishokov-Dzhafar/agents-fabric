@@ -1020,3 +1020,100 @@ def test_unwritable_report_after_a_failing_run_keeps_exit_1(tmp_path, capsys):
     assert evals.main(["--report", str(path), BUG], ports) == 1
     out = one_stderr_line_naming(path, capsys)
     assert "0/1 cases passed" in out
+
+
+# ---- the evals result is recorded in the provider qualification ----
+
+@pytest.fixture
+def qual(monkeypatch, tmp_path):
+    """Gemini over api is allowed, the ports are scripted, the store is a temporary folder."""
+    from infrastructure import bootstrap
+    store = tmp_path / "qualification"
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    monkeypatch.setattr(bootstrap, "qualification_store", lambda *args, **kwargs: store)
+    monkeypatch.setattr(evals, "CASES", {BUG: evals.CASES[BUG]})  # one case is the whole run
+    return store
+
+
+FLAGS = ["--provider", "gemini", "--client", "api"]
+
+
+def run_flagged(monkeypatch, agent, argv=(BUG,)):
+    profiles = record_ports(monkeypatch, agent)
+    code = evals.main([*FLAGS, *argv])
+    return code, profiles[0]
+
+
+def recorded(store, profile):
+    from infrastructure.llm.qualification import record_path
+    path = record_path(store, profile)
+    return json.loads(path.read_text()).get("evals") if path.exists() else None
+
+
+def admitted(store, profile):
+    """Admission with a self-test of the same profile recorded just now."""
+    from datetime import UTC, datetime
+
+    from infrastructure.llm import qualification
+    now = datetime.now(UTC)
+    qualification.record_result(store, profile, "self_test", True, now)
+    try:
+        qualification.admit(profile, store, now)
+    except AgentError:
+        return False
+    return True
+
+
+def test_a_complete_passing_run_records_evals_passed_for_the_resolved_profile(monkeypatch, qual):
+    code, profile = run_flagged(monkeypatch, FakeAgent(blocks(REMARK)))
+    assert code == 0
+    assert recorded(qual, profile)["passed"] is True
+    assert admitted(qual, profile)
+
+
+@pytest.mark.parametrize("agent", [
+    FakeAgent(reply("reviewer", "review")),                      # FAIL: the quality check
+    FakeAgent(error=AgentError("x", category=ErrorCategory.FORMAT))])  # INVALID_JSON
+def test_a_quality_failure_records_evals_failed(monkeypatch, qual, agent):
+    code, profile = run_flagged(monkeypatch, agent)
+    assert code == 1
+    assert recorded(qual, profile)["passed"] is False
+    assert not admitted(qual, profile)
+
+
+@pytest.mark.parametrize("error, code", [
+    (AgentError("x", category=ErrorCategory.AUTH), 1),     # ACCESS
+    (AgentError("x", category=ErrorCategory.LIMIT), 3),    # QUOTA stop
+    (ValueError("boom"), 1)])                              # ERROR
+def test_an_access_quota_or_error_outcome_writes_nothing(monkeypatch, qual, error, code):
+    assert run_flagged(monkeypatch, FakeAgent(error=error))[0] == code
+    assert not qual.exists()
+
+
+def test_a_quota_stop_keeps_an_earlier_fresh_result(monkeypatch, qual):
+    from datetime import UTC, datetime
+
+    from infrastructure.llm import qualification
+    profiles = record_ports(monkeypatch, FakeAgent(error=AgentError(
+        "x", category=ErrorCategory.LIMIT)))
+    assert evals.main([*FLAGS, BUG]) == 3
+    profile = profiles[0]
+    qualification.record_result(qual, profile, "evals", True, datetime.now(UTC))
+    before = qualification.record_path(qual, profile).read_text()
+    assert evals.main([*FLAGS, BUG]) == 3
+    assert qualification.record_path(qual, profile).read_text() == before
+
+
+def test_a_partial_selection_of_the_cases_writes_nothing(monkeypatch, tmp_path):
+    from infrastructure import bootstrap
+    store = tmp_path / "qualification"
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    monkeypatch.setattr(bootstrap, "qualification_store", lambda *args, **kwargs: store)
+    assert len(evals.CASES) > 1  # the real set: BUG alone is a partial selection
+    assert run_flagged(monkeypatch, FakeAgent(blocks(REMARK)))[0] == 0
+    assert not store.exists()
+
+
+def test_the_default_claude_run_without_flags_records_nothing(monkeypatch, qual):
+    assert evals.main([BUG], EvalPorts(FakeAgent(blocks(REMARK)))) == 0
+    assert not qual.exists()

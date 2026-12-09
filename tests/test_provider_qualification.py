@@ -505,3 +505,78 @@ def test_a_cli_profile_keeps_the_developer_and_qa_self_test(tmp_path, fixture):
 
     assert qualify_self_test(profile(), agent, fixture, tmp_path / "store", NOW).passed
     assert seen == ["developer", "qa"]
+
+
+# ---- the evals result: `qualify_evals` -------------------------------------------------------
+
+def stored(store, prof, kind):
+    from infrastructure.llm.qualification import record_path
+    path = record_path(store, prof)
+    return json.loads(path.read_text()).get(kind) if path.exists() else None
+
+
+def test_all_cases_passing_records_evals_passed(tmp_path):
+    from infrastructure.llm.qualification import qualify_evals
+    qualify_evals(profile(), ["PASS", "PASS", "PASS"], tmp_path / "s", NOW)
+
+    assert stored(tmp_path / "s", profile(), "evals") == {"passed": True, "at": NOW.isoformat()}
+
+
+@pytest.mark.parametrize("statuses", [["PASS", "FAIL"], ["INVALID_JSON", "PASS"]])
+def test_a_quality_failure_records_evals_failed_and_revokes_admission(tmp_path, statuses):
+    from infrastructure.llm.qualification import qualify_evals
+    store = tmp_path / "s"
+    prof = qualified(store)
+    qualify_evals(prof, statuses, store, NOW + timedelta(minutes=1))
+
+    assert stored(store, prof, "evals")["passed"] is False
+    blocked(prof, store, NOW + timedelta(minutes=2))
+
+
+@pytest.mark.parametrize("statuses", [
+    ["PASS", "ACCESS"], ["PASS", "QUOTA", "SKIPPED"], ["ERROR"], ["PASS", "SKIPPED"],
+    []])
+def test_an_unfinished_check_writes_nothing_and_keeps_an_earlier_result(tmp_path, statuses):
+    from infrastructure.llm.qualification import qualify_evals, record_path
+    store = tmp_path / "s"
+    qualify_evals(profile(), statuses, store, NOW)
+    assert not record_path(store, profile()).exists()
+
+    prof = qualified(store)
+    before = record_path(store, prof).read_text()
+    qualify_evals(prof, statuses, store, NOW + timedelta(days=1))
+    assert record_path(store, prof).read_text() == before
+
+
+def test_evals_alone_never_admit_but_with_the_self_test_of_the_same_profile_they_do(tmp_path):
+    from infrastructure.llm.qualification import qualify_evals
+    store = tmp_path / "s"
+    qualify_evals(profile(), ["PASS"], store, NOW)
+    blocked(profile(), store)
+
+    record_result(store, profile(), "self_test", True, NOW)
+    admit(profile(), store, NOW + timedelta(minutes=1))
+
+
+def test_the_evals_of_one_profile_do_not_qualify_another(tmp_path):
+    from infrastructure.llm.qualification import qualify_evals
+    store = tmp_path / "s"
+    record_result(store, profile(), "self_test", True, NOW)
+    qualify_evals(profile(), ["PASS"], store, NOW)
+
+    other = profile(provider="gemini", client="api")
+    blocked(other, store)
+    record_result(store, other, "self_test", True, NOW)
+    blocked(other, store)
+
+
+@pytest.mark.parametrize("statuses", [
+    ["FAIL", "ERROR"], ["FAIL", "QUOTA", "SKIPPED"], ["INVALID_JSON", "ACCESS"]])
+def test_a_proven_quality_failure_wins_over_unfinished_outcomes(tmp_path, statuses):
+    from infrastructure.llm.qualification import qualify_evals
+    store = tmp_path / "s"
+    prof = qualified(store)
+    qualify_evals(prof, statuses, store, NOW + timedelta(minutes=1))
+
+    assert stored(store, prof, "evals")["passed"] is False
+    blocked(prof, store, NOW + timedelta(minutes=2))
