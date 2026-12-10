@@ -1,3 +1,5 @@
+import tomllib
+
 from scripts import llm_mutation
 
 
@@ -24,6 +26,7 @@ def test_gate_mutates_the_llm_package_and_shared_process_runner():
                 "infrastructure/llm/api_reviewer.py",
                 "infrastructure/llm/api_roles.py",
                 "infrastructure/llm/claude.py",
+                "infrastructure/llm/codex.py",
                 "infrastructure/llm/config.py",
                 "infrastructure/llm/context.py",
                 "infrastructure/llm/errors.py",
@@ -38,6 +41,12 @@ def test_gate_mutates_the_llm_package_and_shared_process_runner():
                 "infrastructure/llm/wire.py",
                 "infrastructure/process.py"]}
     assert ports.asked == [(str(llm_mutation.ROOT), expected)] * 2
+
+
+def test_mutmut_selects_the_codex_protocol_tests():
+    config = tomllib.loads((llm_mutation.ROOT / "pyproject.toml").read_text())
+    selected = config["tool"]["mutmut"]["pytest_add_cli_args_test_selection"]
+    assert "tests/test_codex_agent.py" in selected
 
 
 def test_gate_fails_below_threshold_and_reports_survivors(capsys):

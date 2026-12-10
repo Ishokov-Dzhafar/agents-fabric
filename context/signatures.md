@@ -257,7 +257,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `malformed` | `malformed(message)` | L10 | 16 |
+| `malformed` | `malformed(message)` | L10 | 17 |
 | `ToolCall.__post_init__` | `__post_init__(self)` | L20 | 0 |
 | `LLMResponse.__post_init__` | `__post_init__(self)` | L36 | 0 |
 | `LLMAdapter.complete` | `complete(self, messages, response_schema, tools, timeout) -> LLMResponse` | L48 | 1 |
@@ -337,6 +337,16 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias SETTINGS` (L22)
 - `type_alias QA_SETTINGS` (L24)
 
+## [`infrastructure/llm/codex.py`](../infrastructure/llm/codex.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `exec_command` | `exec_command(settings, schema_path, prompt)` | L14 | 0 |
+| `reject_constant` | `reject_constant(value)` | L26 | 0 |
+| `unique_object` | `unique_object(pairs)` | L31 | 0 |
+| `parse_reply` | `parse_reply(stdout, returncode)` | L41 | 1 |
+
 ## [`infrastructure/llm/config.py`](../infrastructure/llm/config.py)
 
 ### Classes
@@ -385,7 +395,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `classify` | `classify(status)` | L31 | 2 |
-| `failure` | `failure(client, subtype, status, category)` | L36 | 3 |
+| `failure` | `failure(client, subtype, status, category)` | L36 | 4 |
 
 ### Types & Interfaces
 - `type_alias BY_STATUS` (L10)
@@ -589,7 +599,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `retry_after` | `retry_after(headers)` | L17 | 1 |
 | `exchange` | `exchange(client, transport, timeout)` | L25 | 3 |
-| `token_count` | `token_count(value)` | L48 | 3 |
+| `token_count` | `token_count(value)` | L48 | 4 |
 
 ### Types & Interfaces
 - `type_alias MAX_WIRE` (L13)
