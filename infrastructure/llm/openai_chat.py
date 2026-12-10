@@ -6,6 +6,7 @@ from infrastructure.llm.adapter import LLMResponse, ToolCall, malformed
 from infrastructure.llm.wire import exchange, token_count
 
 URL = "https://api.openai.com/v1/chat/completions"
+MAX_COMPLETION_TOKENS = 8192  # reasoning tokens count against it
 
 
 def strict_function(tool):
@@ -88,7 +89,8 @@ class OpenAIChatAdapter:
         self.model, self.transport = model, transport
 
     def complete(self, messages, response_schema, tools, timeout):
-        body = {"model": self.model, "n": 1, "messages": wire_messages(messages),
+        body = {"model": self.model, "n": 1, "max_completion_tokens": MAX_COMPLETION_TOKENS,
+                "messages": wire_messages(messages),
                 "response_format": {"type": "json_schema", "json_schema": {
                     "name": "response", "strict": True, "schema": response_schema}}}
         if tools:

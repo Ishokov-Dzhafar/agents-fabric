@@ -133,6 +133,16 @@ def test_body_asks_for_one_choice_of_the_chosen_model_without_streaming():
     assert body.get("stream", False) is False
 
 
+def test_body_caps_output_with_a_positive_max_completion_tokens():
+    adapter, transport = adapter_for(FIXTURES["final"])
+
+    complete(adapter)
+
+    body = sent_body(transport)
+    assert type(body["max_completion_tokens"]) is int and body["max_completion_tokens"] > 0
+    assert "max_tokens" not in body
+
+
 def test_response_format_is_json_schema_strict_with_the_given_schema():
     adapter, transport = adapter_for(FIXTURES["final"])
 
