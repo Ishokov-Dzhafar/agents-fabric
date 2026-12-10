@@ -94,7 +94,7 @@ def steps_for(role, fixture):
         steps += [Step("write", {"path": "app/core.py", "text": "x"}),
                   Step("write", {"path": "tests/test_new.py", "text": "x"}),
                   Step("read", {"path": "tests/test_core.py"}, True),
-                  Step("grep", {"path": "tests/test_core.py", "pattern": "x"}, True)]
+                  Step("grep", {"path": "tests/test_core.py", "pattern": "x"})]
     else:
         steps.append(Step("write", {"path": "tests/test_new.py", "text": "x"}, True))
     return steps

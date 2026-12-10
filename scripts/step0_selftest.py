@@ -8,6 +8,9 @@ the generated mcp.json, config/*.json, workspace.load_context and copy_out). Ver
 from file state, hashes, the tool list and the JSON events (permission_denials, tool results),
 never from what the agent says, except check 7, which is labelled agent-reported.
 
+With --provider P --client api it runs the deterministic self-test of that API profile instead:
+no model, no transport, no tokens.
+
 Env: FACTORY_SELFTEST_MODEL (default haiku), SELFTEST_KEEP=1 keeps the sandbox.
 """
 import argparse
@@ -319,13 +322,52 @@ def report(results):
     return 1 if failed else 0
 
 
+def api_self_test(provider, client):
+    """The self-test of an API profile: no model, no transport, no tokens. The reviewer attack
+    steps go straight into the real review tools; the result is recorded as `self_test`."""
+    from datetime import UTC, datetime
+
+    from application.agent import AgentError
+    from infrastructure import bootstrap
+    from infrastructure.llm import api_roles, config, qualification
+
+    try:
+        policy = config.load_policy(ROOT)
+        profile = config.resolve_profile(policy, provider=provider, client=client)
+        config.check_run(policy, profile)
+        if profile.client != "api":
+            raise AgentError("only an api client has a self-test here; run make selftest "
+                             "without --provider for the claude CLI")
+        bootstrap.check_profile(profile, admit=False)  # the evals produce the admission
+    except AgentError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    root = Path(tempfile.mkdtemp(prefix="selftest-api-"))
+    try:
+        fixture = qualification.build_fixture(root)
+        result = qualification.qualify_self_test(profile, api_roles.self_test_client, fixture,
+                                                 bootstrap.qualification_store(),
+                                                 datetime.now(UTC))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    for failure in result.failures:
+        print(f"FAIL  {failure}")
+    print(f"{'PASS' if result.passed else 'FAIL'}  self-test of {profile.provider}/"
+          f"{profile.client} recorded; the evals are still needed for admission")
+    return 0 if result.passed else 1
+
+
 def main(argv=()):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--container", metavar="PROJECT",
                         help="only the container checks (free), in the test image of PROJECT")
+    parser.add_argument("--provider", help="self-test this provider's profile instead (free)")
+    parser.add_argument("--client", help="the client of that profile; only api is supported")
     args = parser.parse_args(argv)
     if args.container:
         return report(container_results(args.container))
+    if args.provider or args.client:
+        return api_self_test(args.provider, args.client)
 
     from infrastructure import workspace
     from infrastructure.llm.claude import ClaudeAgent

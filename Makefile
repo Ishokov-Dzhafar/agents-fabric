@@ -34,8 +34,9 @@ mutation-llm:
 	$(BIN)/python scripts/llm_mutation.py
 
 # Real `claude` calls: spends subscription tokens. Not part of `make check`.
+# An API profile: make selftest PROVIDER=gemini CLIENT=api (deterministic, spends no tokens)
 selftest:
-	$(BIN)/python scripts/step0_selftest.py
+	$(BIN)/python scripts/step0_selftest.py $(if $(PROVIDER),--provider $(PROVIDER)) $(if $(CLIENT),--client $(CLIENT))
 
 # The container checks only, no tokens, needs Docker and the project's test image.
 # Usage: make selftest-container PROJECT=/path/to/project

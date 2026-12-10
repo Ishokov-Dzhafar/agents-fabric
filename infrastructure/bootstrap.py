@@ -72,9 +72,10 @@ def is_qualified(profile, env=None, now=None):
     return True
 
 
-def check_profile(profile, env=None, now=None):
+def check_profile(profile, env=None, now=None, admit=True):
     """Raise unless the profile can run: a CLI profile needs an adapter, an API profile a
-    provider with a driver, a reviewer model and a current qualification."""
+    provider with a driver, a reviewer model and, unless `admit` is false (the evals that
+    qualify it), a current qualification."""
     if profile.client != "api":
         return check_adapter(profile.provider)
     if profile.provider not in API_PROVIDERS:
@@ -82,15 +83,17 @@ def check_profile(profile, env=None, now=None):
                          category=ErrorCategory.UNAVAILABLE)
     if API_ROLE not in profile.roles:
         raise denied("the api profile has no reviewer model")
-    qualification.admit(profile, qualification_store(env), now or datetime.now(UTC))
+    if admit:
+        qualification.admit(profile, qualification_store(env), now or datetime.now(UTC))
 
 
-def local_ports(profile=None, env=None, now=None):
+def local_ports(profile=None, env=None, now=None, admit=True):
     """The real ports for the run profile of a `start`, or the defaults without one. Only
-    providers with an adapter are served; an API profile must be qualified first."""
+    providers with an adapter are served; an API profile must be qualified first, unless
+    `admit` is false (its evals)."""
     if profile is None:
         return LocalPorts()
-    check_profile(profile, env, now)
+    check_profile(profile, env, now, admit)
     if profile.client != "api":
         return LocalPorts(profile=profile)
     transport = make_transport(API_PROVIDERS[profile.provider],

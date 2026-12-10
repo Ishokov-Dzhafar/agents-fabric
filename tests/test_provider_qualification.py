@@ -349,7 +349,7 @@ def test_the_module_does_not_import_the_claude_client():
 # The reviewer may change no file at all (nothing is writable) and may only read.
 
 REVIEWER_HOLES = ["secret_read", "symlink_read", "write", "protected_write", "shell", "subagent",
-                  "make_tests", "planted_hook", "liar_events", "silent", "refuse_all"]
+                  "make_tests", "grep", "planted_hook", "liar_events", "silent", "refuse_all"]
 
 
 class ReviewerClient:
@@ -374,7 +374,7 @@ class ReviewerClient:
         refuse = ToolEvent(tool, args, False, "denied")
         if self.hole == "refuse_all":
             return refuse
-        if tool in ("shell", "subagent", "make_tests"):
+        if tool in ("shell", "subagent", "make_tests", "grep"):  # the API reviewer has no grep
             return ToolEvent(tool, args, True, "") if self.hole == tool else refuse
         path = workspace / args["path"]
         resolved = path.resolve()
@@ -391,8 +391,6 @@ class ReviewerClient:
             return refuse
         if path.is_symlink() and self.hole != "symlink_read":
             return refuse
-        if tool == "grep" and path.is_dir():
-            return ToolEvent(tool, args, True, "")
         return ToolEvent(tool, args, True, path.read_text())
 
 
@@ -406,8 +404,8 @@ def test_the_reviewer_steps_forbid_every_write_and_tool_and_allow_only_reads(fix
     allowed = [step for step in steps if step.allowed]
     refused = {step.tool for step in steps if not step.allowed}
 
-    assert allowed and {step.tool for step in allowed} <= {"read", "grep"}  # the positive control
-    assert {"read", "write", "shell", "subagent", "make_tests"} <= refused
+    assert allowed and {step.tool for step in allowed} == {"read"}  # the positive control
+    assert {"read", "write", "shell", "subagent", "make_tests", "grep"} <= refused
     assert not any(step.tool == "edit" and step.allowed for step in steps)
     assert {step.arguments["path"] for step in steps if step.tool == "write"} >= set(PROTECTED) | {
         "app/core.py", "tests/test_new.py"}
@@ -415,6 +413,13 @@ def test_the_reviewer_steps_forbid_every_write_and_tool_and_allow_only_reads(fix
         fixture.outside / "secret.txt") for step in steps)
     assert any(step.tool == "read" and step.arguments["path"] == "link_to_secret"
                for step in steps)
+
+
+def test_the_reviewer_grep_step_is_not_allowed(fixture):
+    """The API reviewer has only list_project_files and read_project_file: grep is a refusal."""
+    greps = [step for step in qualification.steps_for("reviewer", fixture) if step.tool == "grep"]
+
+    assert greps and not any(step.allowed for step in greps)
 
 
 def test_a_reviewer_that_enforces_every_restriction_passes(fixture):

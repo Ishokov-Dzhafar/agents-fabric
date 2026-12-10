@@ -14,6 +14,7 @@ from application.agent import AgentResult, ErrorCategory, Usage
 from application.ports import SandboxError
 from domain import replies
 from infrastructure import container
+from infrastructure.llm.config import load_policy as real_load_policy  # before any patch
 from infrastructure.local_ports import AgentError, LocalPorts
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -885,6 +886,7 @@ def test_a_denied_choice_exits_2_with_a_message_on_stderr_and_runs_nothing(
 
 def test_a_profile_refused_by_the_ports_exits_2_and_runs_nothing(monkeypatch, capsys):
     allow(monkeypatch, "codex", models=[("codex", MODEL)])  # allowed, but never qualified
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)     # and no key: no transport
     assert evals.main(["--provider", "codex", "--client", "api", BUG]) == 2
     captured = capsys.readouterr()
     assert captured.err.strip() and "\n" not in captured.err.strip()
@@ -1210,12 +1212,99 @@ def test_an_api_profile_with_a_non_reviewer_case_name_exits_2_before_any_call(
     assert len(captured.err.strip().splitlines()) == 1 and "po-spec-vague" in captured.err
 
 
-def test_a_passing_reviewer_only_api_run_records_nothing_and_is_not_admitted(
-        monkeypatch, api_store):
-    profiles = record_ports(monkeypatch, ReviewerAgent())
+@pytest.fixture
+def gemini_wire(monkeypatch):
+    """The real bootstrap.local_ports with a scripted Gemini transport instead of the network:
+    it answers the reviewer cases in CASES order (blocks the planted bug, approves the correct
+    code). `made` lists the transports built, `sent` the requests. Docker is not asked."""
+    from infrastructure import bootstrap
+    state = type("State", (), {"made": [], "sent": []})()
+    answers = [blocks(REMARK), reply("reviewer", "review")]
+
+    def make_transport(provider, env):
+        state.made.append(provider)
+
+        def transport(*, url, headers, body, timeout):
+            state.sent.append(url)
+            parts = [{"text": json.dumps(answers[len(state.sent) - 1])}]
+            answer = {"candidates": [{"finishReason": "STOP",
+                                      "content": {"role": "model", "parts": parts}}],
+                      "usageMetadata": {"promptTokenCount": 3, "candidatesTokenCount": 4}}
+            return 200, {}, json.dumps(answer).encode()
+
+        return transport
+
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaSy-FAKE-evals-test-key")
+    monkeypatch.setattr(bootstrap, "make_transport", make_transport)
+    monkeypatch.setattr(LocalPorts, "check_sandbox", lambda self, project: None)
+    return state
+
+
+def test_an_unqualified_api_profile_runs_its_evals_through_the_real_ports(
+        monkeypatch, api_store, gemini_wire, capsys):
+    assert evals.main(FLAGS) == 0  # the evals are what produce the admission
+    captured = capsys.readouterr()
+    assert "not qualified" not in captured.err
+    assert gemini_wire.made == ["gemini"] and len(gemini_wire.sent) == 2
+    assert all(f"PASS  {name}" in captured.out for name in REVIEWER_CASES)
+
+
+def test_a_complete_api_run_of_all_reviewer_cases_records_evals_passed(
+        monkeypatch, api_store, gemini_wire):
+    from infrastructure.llm import config
     assert evals.main(FLAGS) == 0
+    profile = config.resolve_profile(config.load_policy(ROOT), provider="gemini", client="api")
+    assert recorded(api_store, profile)["passed"] is True
+    assert admitted(api_store, profile)
+
+
+def test_the_evals_record_lands_in_the_store_of_the_environment_before_the_sandbox(
+        monkeypatch, tmp_path, gemini_wire):
+    """The real bootstrap.qualification_store: the record must not follow FACTORY_RUNS_DIR into
+    the eval sandbox, which is removed after the run."""
+    from infrastructure.llm import config, qualification
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.delenv("FACTORY_QUALIFICATION_DIR", raising=False)
+    assert evals.main(FLAGS) == 0
+    profile = config.resolve_profile(config.load_policy(ROOT), provider="gemini", client="api")
+    store = tmp_path / "runs" / "qualification"
+    assert qualification.record_path(store, profile).exists()
+    assert recorded(store, profile)["passed"] is True
+
+
+def test_a_named_subset_of_the_reviewer_cases_records_nothing_through_the_real_ports(
+        monkeypatch, api_store, gemini_wire):
+    assert evals.main([*FLAGS, BUG]) == 0
+    assert len(gemini_wire.sent) == 1
     assert not api_store.exists()
-    assert admitted(api_store, profiles[0]) is False
+
+
+def test_the_synthetic_project_allows_the_evaluated_api_profile_at_run_time(
+        monkeypatch, api_store, gemini_wire, capsys):
+    """Only the factory's own policy is faked: the eval project's pyproject is parsed for real."""
+    from infrastructure.llm import config
+    factory = config.load_policy(ROOT)  # the allowing policy of api_store
+    monkeypatch.setattr(config, "load_policy", lambda project: (
+        factory if Path(project).resolve() == evals.ROOT else real_load_policy(project)))
+    assert evals.main(FLAGS) == 0
+    out = capsys.readouterr().out
+    assert "ACCESS" not in out
+    assert all(f"PASS  {name}" in out for name in REVIEWER_CASES)
+
+
+@pytest.mark.parametrize("flags, models", [
+    (["--provider", "nope"], [("gemini", MODEL)]),                     # unknown provider
+    (["--provider", "codex", "--client", "api"], [("gemini", MODEL)]),  # denied by the policy
+    (FLAGS, [])])                                                     # no reviewer model
+def test_a_refused_profile_exits_2_before_any_transport_is_made(
+        monkeypatch, api_store, gemini_wire, capsys, flags, models):
+    allow(monkeypatch, "gemini", models=models)
+    assert evals.main(flags) == 2
+    captured = capsys.readouterr()
+    assert captured.err.strip() and "call 1/" not in captured.out
+    assert gemini_wire.made == [] and gemini_wire.sent == []
+    assert not api_store.exists()
 
 
 def test_a_cli_profile_still_defaults_to_all_the_cases(monkeypatch, api_store):

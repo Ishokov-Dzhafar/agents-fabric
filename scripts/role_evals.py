@@ -365,10 +365,26 @@ def context_for(case, project):
             "reply_format": replies.instructions(case.role, case.stage, FEATURE)}
 
 
-def run_case(case, sandbox, ports, usages=None):
+def profile_pyproject(profile):
+    """The fixture's pyproject.toml with a policy that allows exactly `profile`: the run-time
+    check reads the policy of the case project. The values were validated by the factory's
+    policy, json.dumps quotes them as TOML strings."""
+    lines = [fx.PYPROJECT, "[tool.factory.llm]",
+             f"providers = [{json.dumps(profile.provider)}]"]
+    if profile.endpoint is not None:
+        lines.append(f"endpoints = [{json.dumps(profile.endpoint)}]")
+    if profile.client == "api" and "reviewer" in profile.roles:
+        lines += [f"[tool.factory.llm.models.{profile.provider}.api]",
+                  f"reviewer = {json.dumps(profile.roles['reviewer'].model)}"]
+    return "\n".join(lines) + "\n"
+
+
+def run_case(case, sandbox, ports, usages=None, pyproject=None):
     """(status, detail, tokens) of one real role run: PASS or FAIL. No reply raises.
-    The usage of the answered call is appended to `usages`."""
-    project = make_project(sandbox / case.name / "project", case.files)
+    The usage of the answered call is appended to `usages`. `pyproject` replaces the
+    fixture's pyproject.toml."""
+    files = case.files if pyproject is None else {**case.files, "pyproject.toml": pyproject}
+    project = make_project(sandbox / case.name / "project", files)
     result = ports.run_agent(case.role, case.stage, context_for(case, project))
     if usages is not None:
         usages.append(result.usage)
@@ -444,7 +460,9 @@ def main(argv=None, ports=None):
             policy = config.load_policy(ROOT)
             profile = config.resolve_profile(policy, **options)
             config.check_run(policy, profile)
-        ports = ports or (bootstrap.local_ports(profile) if options else LocalPorts())
+        # no admission check: the evals are what produce the admission
+        ports = ports or (bootstrap.local_ports(profile, admit=False) if options
+                          else LocalPorts())
         allowed = set(profile.roles) if profile and profile.client == "api" else None
         if allowed is not None and not names:
             names = [name for name, case in CASES.items() if case.role in allowed]
@@ -453,9 +471,11 @@ def main(argv=None, ports=None):
                 raise AgentError(f"case {name} is not a {'/'.join(sorted(allowed))} case: "
                                  "an api profile runs only those")
         cases = [CASES[name] for name in dict.fromkeys(names or CASES)]
+        full_set = {name for name, case in CASES.items() if allowed is None or case.role in allowed}
     except AgentError as exc:
         print(exc, file=sys.stderr)
         return 2
+    store = bootstrap.qualification_store()  # before the sandbox redirects FACTORY_RUNS_DIR
     sandbox = Path(tempfile.mkdtemp(prefix="evals-")).resolve()
     prepare_environment(sandbox)
     model = os.environ.get("FACTORY_MODEL") or "claude CLI default (FACTORY_MODEL is not set)"
@@ -469,6 +489,7 @@ def main(argv=None, ports=None):
     quota_hit = False
     results, usages = [], []
     report_failed = False
+    pyproject = profile_pyproject(profile) if profile else None
     try:
         try:
             ports.check_sandbox(str(fixture_project(sandbox / "fixture")))
@@ -482,7 +503,7 @@ def main(argv=None, ports=None):
             print(f"call {number}/{len(cases)}: {case.name}", flush=True)
             out_of_quota = False
             try:
-                status, detail, tokens = run_case(case, sandbox, ports, usages)
+                status, detail, tokens = run_case(case, sandbox, ports, usages, pyproject)
             except Exception as exc:  # one broken case must not lose the paid-for others
                 status = _error_status(exc, ErrorCategory)
                 detail, tokens = f"{type(exc).__name__}: {exc}", 0
@@ -523,10 +544,10 @@ def main(argv=None, ports=None):
             print(f"sandbox kept: {sandbox}")
         else:
             shutil.rmtree(sandbox, ignore_errors=True)
-    if options and len(cases) == len(CASES):
+    if options and {case.name for case in cases} == full_set:
         try:
             qualification.qualify_evals(profile, [result["status"] for result in results],
-                                        bootstrap.qualification_store(), datetime.now(UTC))
+                                        store, datetime.now(UTC))
         except OSError as exc:
             print(f"cannot record the qualification: {exc.strerror}", file=sys.stderr)
             report_failed = True
