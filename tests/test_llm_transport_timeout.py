@@ -3,14 +3,20 @@
 Seams: `infrastructure.llm.transport.make_transport(provider, env)` and the real
 `ApiReviewerAgent` over `OpenAIChatAdapter`. `http.client.HTTPSConnection` is replaced by a
 factory that records (host, timeout) and connects a plain `HTTPConnection` to a loopback server
-which stalls or trickles. The server force-closes every connection after HOLD seconds, so no
-test can hang. Spec: one API request lasts at most 30 s and never past the 120 s deadline; HTTP
-connection/read timeouts stop I/O; a timeout is a transient (UNAVAILABLE) failure.
+which stalls or trickles; the TLS cases connect a real verifying `HTTPSConnection` to the same
+server behind a throwaway self-signed certificate. The server force-closes every connection after
+HOLD seconds, so no test can hang. Spec: one API request lasts at most 30 s and never past the
+120 s deadline; HTTP connection/read timeouts stop I/O; a timeout is a transient (UNAVAILABLE)
+failure.
 """
 import http.client
+import shutil
 import socket
+import ssl
+import subprocess
 import threading
 import time
+from unittest import mock
 
 import pytest
 
@@ -25,6 +31,7 @@ KEY = "sk-test-FAKE-timeout-0123456789"
 ENV = {"OPENAI_API_KEY": KEY}
 HOLD = 3.0
 TICK = 0.05
+HTTPS = http.client.HTTPSConnection
 HEAD = (b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n"
         b"\r\n")
 
@@ -32,8 +39,8 @@ HEAD = (b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1
 class Server:
     """Loopback HTTP server: counts connections, reads the request head, then behaves."""
 
-    def __init__(self, behavior):
-        self.behavior, self.connections, self.threads = behavior, 0, []
+    def __init__(self, behavior, tls=None):
+        self.behavior, self.tls, self.connections, self.threads = behavior, tls, 0, []
         self.stop = threading.Event()
         self.listener = socket.socket()
         self.listener.bind(("127.0.0.1", 0))
@@ -55,6 +62,13 @@ class Server:
             handler.start()
 
     def handle(self, client):
+        if self.tls:  # the handshake here; the wrapped socket then stalls or trickles
+            with client:
+                client.settimeout(HOLD)
+                try:
+                    client = self.tls.wrap_socket(client, server_side=True)
+                except OSError:
+                    return
         ends = time.monotonic() + HOLD
         with client:
             client.settimeout(TICK)
@@ -64,6 +78,8 @@ class Server:
                     chunk = client.recv(4096)
                 except TimeoutError:
                     continue
+                except OSError:  # the client gave up: a TLS peer may see a reset
+                    break
                 if not chunk:
                     break
                 head += chunk
@@ -88,17 +104,41 @@ class Server:
             thread.join(HOLD + 1)
 
 
+@pytest.fixture(scope="module")
+def certificate(tmp_path_factory):
+    """A throwaway self-signed certificate and key for 127.0.0.1, made at test time."""
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("the openssl CLI is not installed: no certificate for the TLS cases")
+    folder = tmp_path_factory.mktemp("tls")
+    cert, key = folder / "cert.pem", folder / "key.pem"
+    subprocess.run(
+        [openssl, "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
+         "-nodes", "-days", "1", "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
+         "-keyout", str(key), "-out", str(cert)], check=True, capture_output=True)
+    return cert, key
+
+
 @pytest.fixture
-def serve(monkeypatch):
-    """serve(behavior) -> (server, opened); `opened` records (host, timeout) per connection."""
+def serve(monkeypatch, request):
+    """serve(behavior, tls) -> (server, opened); `opened` records (host, timeout) per connection."""
     servers, opened = [], []
 
-    def start(behavior):
-        server = Server(behavior)
+    def start(behavior, tls=False):
+        server_tls = client_tls = None
+        if tls:
+            cert, key = request.getfixturevalue("certificate")
+            server_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server_tls.load_cert_chain(cert, key)
+            client_tls = ssl.create_default_context(cafile=cert)  # verifies cert and hostname
+        server = Server(behavior, server_tls)
         servers.append(server)
 
         def connection(host, port=None, timeout=None, **kwargs):
             opened.append((host, timeout))
+            if client_tls:  # its __init__ looks HTTPSConnection up by name in http.client
+                with mock.patch.object(http.client, "HTTPSConnection", HTTPS):
+                    return HTTPS("127.0.0.1", server.port, timeout=timeout, context=client_tls)
             return http.client.HTTPConnection("127.0.0.1", server.port, timeout=timeout)
 
         monkeypatch.setattr(http.client, "HTTPSConnection", connection)
@@ -125,8 +165,9 @@ def failed_within(timeout, bound):
     assert KEY not in str(raised.value) and KEY not in repr(raised.value)
 
 
-def test_a_stalled_server_fails_the_transport_after_its_timeout(serve):
-    server, opened = serve("stall")
+@pytest.mark.parametrize("tls", [False, True], ids=["plain", "tls"])
+def test_a_stalled_server_fails_the_transport_after_its_timeout(serve, tls):
+    server, opened = serve("stall", tls)
 
     failed_within(0.2, 1.0)
 
@@ -134,9 +175,10 @@ def test_a_stalled_server_fails_the_transport_after_its_timeout(serve):
     assert server.connections == 1
 
 
+@pytest.mark.parametrize("tls", [False, True], ids=["plain", "tls"])
 @pytest.mark.parametrize("behavior", ["trickle_body", "trickle_headers"])
-def test_a_trickling_answer_is_cut_at_the_whole_request_timeout(serve, behavior):
-    server, opened = serve(behavior)
+def test_a_trickling_answer_is_cut_at_the_whole_request_timeout(serve, behavior, tls):
+    server, opened = serve(behavior, tls)
 
     failed_within(0.2, 0.2 + 0.5)
 
@@ -144,10 +186,11 @@ def test_a_trickling_answer_is_cut_at_the_whole_request_timeout(serve, behavior)
     assert server.connections == 1
 
 
+@pytest.mark.parametrize("tls", [False, True], ids=["plain", "tls"])
 def test_a_connect_slower_than_the_timeout_still_ends_the_request_at_the_timeout(
-        serve, monkeypatch):
+        serve, monkeypatch, tls):
     """The timer fires before the socket exists; the trickling answer must not run unbounded."""
-    server, opened = serve("trickle_headers")
+    server, opened = serve("trickle_headers", tls)
     patched = http.client.HTTPSConnection
 
     def slow(*args, **kwargs):

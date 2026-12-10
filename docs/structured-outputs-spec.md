@@ -196,6 +196,6 @@ Offline fake-clock тесты проверяют расчёт latency, а не �
 2. Подтвердить предложенный scope квалификационного Reviewer и численные бюджеты после готовности общей основы E5.
 3. При реализации отдельно одобрить provenance-checked Pydantic/SDK и платную live проверку.
 
-Трассировка EC к тестам находится в [плане](plans/structured-outputs-plan.md#traceability-ec). Все EC покрыты offline-тестами. Ограничения указаны там: EC-15 проверен на loopback без TLS, EC-14 заканчивается на `LocalPorts.run_agent` без `start --client api`.
+Трассировка EC к тестам находится в [плане](plans/structured-outputs-plan.md#traceability-ec). Все EC покрыты offline-тестами. Ограничения указаны там: EC-15 проверен на loopback, в том числе через TLS, но без прерывания DNS, EC-14 заканчивается на `LocalPorts.run_agent` без `start --client api`.
 
 [План](plans/structured-outputs-plan.md) · [Чек-лист](plans/structured-outputs-todo.md)

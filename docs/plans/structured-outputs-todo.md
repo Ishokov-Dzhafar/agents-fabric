@@ -39,14 +39,14 @@ E5 ведётся другим агентом. До принятия основ�
 
 ## Итоговые проверки
 
-- [x] Строгая схема, бизнес-инварианты и все EC-01–EC-18 покрыты тестами (см. traceability в плане; EC-15 — на loopback без TLS)
+- [x] Строгая схема, бизнес-инварианты и все EC-01–EC-18 покрыты тестами (см. traceability в плане; EC-15 — на loopback, включая TLS)
 - [x] OpenAI и Claude проходят общий conformance suite и интеграцию с выбранным профилем E5 (на подменах)
 - [x] Контекст, usage, checkpoint, resume/retry и API tool loop переиспользуют E5, профиль един для запуска
 - [x] Оба безопасных инструмента проверены на аргументы, allowlist, symlink и valid bounded JSON, гонка подмены между проверкой и открытием проверена тестом
 - [x] Deadline, request timeout, retry/repair/round/call/output budgets соблюдаются совместно
 - [x] Latency измеряется монотонно, TTFT указан как неизвестный для non-streaming
-- [x] Полный `make check` проходит без реального API-ключа и Claude login, guards блокируют неожиданный live transport (3579 passed, 1 skipped)
-- [x] `make mutation-llm` после изменений LLM-кода или его тестов (86,7%)
+- [x] Полный `make check` проходит без реального API-ключа и Claude login, guards блокируют неожиданный live transport (3583 passed, 1 skipped)
+- [x] `make mutation-llm` после изменений LLM-кода или его тестов (86,9%)
 - [x] `make mutation` после изменений графа или его тестов, line/branch coverage графа 100% (граф не менялся, mutation не требовался, покрытие 100%)
 - [x] `make context-refresh SKILL_DIR=…` после изменений кода
 - [x] `make context-verify SKILL_DIR=…`

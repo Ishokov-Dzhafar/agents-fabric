@@ -269,6 +269,15 @@ def decoded_store(runs):
     return "\n".join(values), "\n".join(metadata)
 
 
+def error_writes(runs):
+    """(task path, decoded value) of every __error__ write: what a failed node left behind."""
+    serde = JsonPlusSerializer()
+    with closing(sqlite3.connect(runs / "orchestrator.sqlite")) as db:
+        rows = db.execute(
+            "SELECT task_path, type, value FROM writes WHERE channel = '__error__'").fetchall()
+    return [(path, serde.loads_typed((kind, blob))) for path, kind, blob in rows]
+
+
 @pytest.mark.parametrize("provider", ["claude", "codex"])
 @pytest.mark.parametrize("scenario", sorted(SCENARIOS))
 def test_the_checkpoints_of_an_api_review_hold_no_secret_or_provider_text(
@@ -299,3 +308,9 @@ def test_the_checkpoints_of_an_api_review_hold_no_secret_or_provider_text(
     assert PROMPT not in metadata  # the diff may be state (threat model), never metadata
     assert (MARKER.encode() in raw) is (scenario == "success")
     assert (MARKER in values) is (scenario == "success")
+    failed = {  # the positive control of the failures: the reviewer's error itself was saved
+        "auth": f'AgentError("{WIRE[provider]} failed: auth - authentication failed, check the '
+                f'provider\'s sign-in or access (subtype=unknown, api_error_status=401)")',
+        "refusal": "AgentError('the model refused the request')"}.get(scenario)
+    assert error_writes(tmp_path / "runs") == (
+        [("~__pregel_pull, reviewer", failed)] if failed else [])
