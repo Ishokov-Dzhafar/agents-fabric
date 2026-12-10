@@ -9,7 +9,7 @@
 - [x] Приняты общие контракты, профиль, контекст, usage и механизм допуска из [задач E5 4–12](e5-plan.md#этап-1-выбор-и-сохранение-провайдера) (в репозитории есть 4–9, 10, 11; 12 — допуск подключён только для API-профилей, для CLI-профилей нет)
 - [x] Готов общий API tool loop из [задачи E5 29](e5-plan.md#отдельная-приоритетная-группа-gemini-api-free-tier) (`infrastructure/llm/operation.py`, без отдельного `tool_loop.py`; инструмент записи не покрыт)
 - [x] Для 008 доступны применимые ограничения API-ролей из задачи E5 30 (сужено до reviewer/review, `api_roles.py`)
-- [ ] При выборе role-eval пути готов общий runner E5 22 (не готов), обязательная offline-интеграция использует self-test из E5 12 (использует)
+- [x] Готов общий runner E5 22 (`scripts/role_evals.py`, API-профиль запускает только сценарии Reviewer), обязательная offline-интеграция использует self-test из E5 12
 
 E5 ведётся другим агентом. До принятия основы доступны дизайн, синтетические wire fixtures и изолированные проверки. Реализация 003 зависит от внешней готовности, полное закрытие E5 в этот blocker не входит.
 
@@ -50,7 +50,7 @@ E5 ведётся другим агентом. До принятия основ�
 - [x] `make mutation` после изменений графа или его тестов, line/branch coverage графа 100% (граф не менялся, mutation не требовался, покрытие 100%)
 - [x] `make context-refresh SKILL_DIR=…` после изменений кода
 - [x] `make context-verify SKILL_DIR=…`
-- [ ] Спецификация, ADR, правила, workflow, affected prompts и настройки согласованы в каждом runtime change. Рабочие документы согласованы; правки `dark-factory-design.md` и ADR 0001 ждут человека в [structured-outputs-spec-edits.md](structured-outputs-spec-edits.md)
+- [ ] Спецификация, ADR, правила, workflow, affected prompts и настройки согласованы в каждом runtime change. Правки `dark-factory-design.md` и ADR 0001 из [structured-outputs-spec-edits.md](structured-outputs-spec-edits.md) применены коммитом `4d03086`, итоговая приёмка согласованности остаётся открытой
 - [ ] Зависимости добавлены только после provenance-проверки и отдельного approval (Pydantic и SDK не добавлены, реализация на stdlib; решение о добавлении за человеком)
 - [ ] Реальные provider/model smoke и latency measurements имеют отдельное разрешение на вызовы и расход (не выполнялись, разрешения нет)
 - [ ] E5 сохраняет собственные решения, задачи и ограничения
