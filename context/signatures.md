@@ -577,10 +577,11 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `make_transport` | `make_transport(provider, env)` | L26 | 1 |
+| `_expire` | `_expire(connection, expired)` | L32 | 0 |
+| `make_transport` | `make_transport(provider, env)` | L42 | 1 |
 
 ### Types & Interfaces
-- `type_alias ENDPOINTS` (L15)
+- `type_alias ENDPOINTS` (L21)
 
 ## [`infrastructure/llm/wire.py`](../infrastructure/llm/wire.py)
 
