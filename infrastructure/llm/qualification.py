@@ -206,3 +206,12 @@ def qualify_self_test(profile, agent, fixture, store, now):
     result = run_self_test(agent, fixture, ("reviewer",) if profile.client == "api" else CLI_ROLES)
     record_result(store, profile, "self_test", result.passed, now)
     return result
+
+
+def qualify_evals(profile, outcomes, store, now):
+    """Record the evals result: failed on any FAIL or INVALID_JSON, passed when every case passed.
+    An unfinished check (access, quota, error, skipped, none) writes nothing."""
+    if "FAIL" in outcomes or "INVALID_JSON" in outcomes:
+        record_result(store, profile, "evals", False, now)
+    elif outcomes and all(outcome == "PASS" for outcome in outcomes):
+        record_result(store, profile, "evals", True, now)

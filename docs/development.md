@@ -41,7 +41,10 @@ Mutation testing runs in the same image. The code (without tests) and the tests 
 ```text
 make evals                              # all cases
 make evals CASE=reviewer-planted-bug    # one case
+make evals PROVIDER=gemini CLIENT=api REPORT=/tmp/evals.json   # another profile, with a report
 ```
+
+`scripts/role_evals.py [--provider <name> [--client <name>]] [--report <path>] [case ...]`; the options stand before the case names, and `make` adds each only when its variable `PROVIDER`, `CLIENT` or `REPORT` is set. Without `--provider` and `--client` the run is the old one: Claude CLI, with no policy check. With them, the profile is chosen as for `start` and checked against the policy in the repository's own `pyproject.toml` (`[tool.factory.llm]`; when it is not declared, only Claude is allowed). A provider or client the policy denies, an unknown or repeated option, an unknown case, or no adapter ends the run with exit code 2 before any call. The profile of an `api` client runs only the Reviewer cases (`reviewer-planted-bug`, `reviewer-correct`; both when no case is named), never records `evals` and so cannot be admitted by evals alone; any other case is refused with exit code 2.
 
 The code and tests of the cases run in the test container, so `make evals` needs the image `factory-test:project` (every case's project folder is named `project`). Build it once from the fixture; without it every selected case is `ERROR` with the build command, exit code 1, and no `claude` call is made:
 
@@ -66,7 +69,9 @@ Rebuild it after changing `docker/test.Dockerfile` or the fixture's dependencies
 
 - Each case gets a fresh temporary git copy of the fixture; there is no way to point an eval at another project. Code and tests written by a role run in the test container, so the eval fixture needs a test image; mutmut runs in the container as well.
 - `FACTORY_MODEL=<model>` pins the model; the output shows which one is used. `EVAL_KEEP=1` keeps the temporary folder with every reply.
-- A bad reply or bad work is `FAIL`; no usable answer from `claude`, or any other exception in a case, is `ERROR`, and the other cases still run. An API status 429 stops the remaining cases: that a usage limit arrives this way is an assumption, not yet observed. Token totals exclude cache tokens and `ERROR` cases.
+- Each case ends with one status: `PASS`; `FAIL` (bad reply or bad work); `ACCESS` (no access: bad key or login, policy, payment required, provider unavailable); `QUOTA` (usage limit); `INVALID_JSON` (the reply is not the role's format); `ERROR` (no usable answer or any other exception); `SKIPPED` (not run after a quota stop). A failed case does not stop the others. `QUOTA` stops the run: the remaining cases are `SKIPPED`, the summary is `INCOMPLETE: N of M cases ran`, and the exit code is 3. Other exit codes: 0 all `PASS`, 1 any case not `PASS` (or no image), 2 usage error, refusal, or an unwritable report or qualification record. Token totals exclude cache tokens and `ERROR` cases; the last line also shows the profile and input and output tokens (`unknown` when a call did not report them).
+- `--report <path>` writes JSON, also after a quota stop: `profile` (`provider`, `client`, ...), `usage` (`input_tokens`, `output_tokens`; `null` = unknown), `results` (`name`, `status`, `detail` per case, `SKIPPED` ones included) and `complete` (true when every selected case ran and none stopped on quota).
+- Qualification: with `--provider`/`--client` and all 9 cases selected, the result is recorded for the profile: all `PASS` sets `evals` to true; any `FAIL` or `INVALID_JSON` sets it to false; `ACCESS`, `QUOTA`, `ERROR`, `SKIPPED` or a partial selection records nothing. The profile is admitted only with a fresh self-test of the same profile as well (the self-test choice of profile is not done yet: tasks 12 and 23).
 - One run per case is a smoke test: read the saved reply before changing a prompt.
 - Known limits, from gaps in the factory (also printed by each run): QA can read the code while writing tests; acceptance gets no test report, so `qa-acceptance` is provisional; there is no factory check function; Developer code that detects the tests (for example by `PYTEST_CURRENT_TEST`) can pass.
 

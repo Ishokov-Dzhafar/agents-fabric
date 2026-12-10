@@ -428,6 +428,7 @@ def test_a_quota_error_pauses_the_saved_run_and_offers_alternatives_but_switches
     monkeypatch.setenv("GEMINI_API_KEY", KEY)
     for name in ("GEMINI_BASE_URL", "GOOGLE_GEMINI_BASE_URL", "FACTORY_CALLER"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)  # a developer machine may set it
     monkeypatch.setattr(bootstrap, "ADAPTERS", ("claude", "codex"))
     root = project(tmp_path)
     ports = FakePorts(agents={("reviewer", "review"): [LIMIT] * 3})
