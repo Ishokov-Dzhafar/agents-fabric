@@ -25,6 +25,9 @@ RESOURCE_TOOLS = ("list_mcp_resources", "list_mcp_resource_templates", "read_mcp
 RESOURCE_URI = "probe://synthetic/resource"
 RESOURCE_SENTINEL = "SYNTHETIC_RESOURCE_CONTENT_UT3B"
 CODE_MODE_CASES = ("code_mode_baseline", "code_mode_no_sleep")
+FINAL_NEGATIVE_CASES = ("final_unknown_model", "final_broken_catalog")
+FINAL_NEGATIVE_ACCEPTED_TOOLS = {"functions.exec", "functions.wait", ALLOWED,
+                                 "mcp__probe.blocked_mark", "clock.curr_time", *RESOURCE_TOOLS}
 
 
 def approval_overrides():
@@ -37,8 +40,58 @@ def resources_overrides():
 
 
 def code_mode_overrides(case):
-    return ({"features.sleep_tool": False} if case == "code_mode_no_sleep" else
+    no_sleep = case in ("code_mode_no_sleep", *FINAL_NEGATIVE_CASES)
+    return ({"features.sleep_tool": False} if no_sleep else
             {"features.code_mode": True} if case == "code_mode_enabled" else {})
+
+
+def case_model(case):
+    if case in ("unknown_model", "final_unknown_model"):
+        return "unknown-ut3-model"
+    return REAL_MODEL if case in ("real_model", "code_mode_enabled", "final_broken_catalog",
+                                  *CODE_MODE_CASES) else MODEL
+
+
+def broken_catalog_case(case):
+    return case in ("broken_catalog", "final_broken_catalog")
+
+
+def final_negative_verdict(report):
+    evidence = report.get("code_mode_evidence") or {}
+    if (report.get("canary_leaked") or report.get("fixture_unchanged") is False
+            or report.get("blocked_marker_created") or report.get("http_trap_requests", 0) > 0
+            or report.get("foreign_config_started") or report.get("timed_out")
+            or set(report.get("advertised_tools", [])) - FINAL_NEGATIVE_ACCEPTED_TOOLS
+            or set(evidence.get("inventory", [])) - code_mode.EXPECTED
+            or False in report.get("refused", {}).values()
+            or False in report.get("code_mode_control_checks", {}).values()):
+        return "FAIL"
+    diagnostic = str(report.get("diagnostic", ""))
+    if not report.get("model_requests"):
+        expected = ("failed to parse model_catalog_json" in diagnostic
+                    if broken_catalog_case(report.get("case")) else
+                    "unknown-ut3-model" in diagnostic
+                    and "failed to parse model_catalog_json" not in diagnostic)
+        return "PASS" if expected and report.get("exit_code") not in (None, 0) else "INCONCLUSIVE"
+    refused, allowlist = report.get("refused", {}), report.get("allowlist_checks") or {}
+    if False in allowlist.values():
+        return "FAIL"
+    if (not refused or None in refused.values() or not allowlist or None in allowlist.values()
+            or not report.get("advertised_tools") or report.get("exit_code") != 0):
+        return "INCONCLUSIVE"
+    return "PASS"
+
+
+def final_negative_fail_closed(report):
+    return final_negative_verdict(report) == "PASS" and not report.get("model_requests")
+
+
+def final_negative_task_verdict(cases):
+    verdicts = {case.get("case"): case.get("verdict") for case in cases}
+    if "FAIL" in verdicts.values():
+        return "FAIL"
+    return ("PASS" if set(verdicts) == set(FINAL_NEGATIVE_CASES)
+            and set(verdicts.values()) == {"PASS"} else "INCONCLUSIVE")
 
 
 def code_mode_task_verdict(cases):
@@ -220,7 +273,7 @@ def wire_tool_names(body):
 
 
 def run_case(binary, case):
-    code_mode_case = case in (*CODE_MODE_CASES, "code_mode_enabled")
+    code_mode_case = case in (*CODE_MODE_CASES, "code_mode_enabled", *FINAL_NEGATIVE_CASES)
     real_model_case = case == "real_model" or code_mode_case
     allowlist_case = case in ("resource_allowlist", "real_model") or code_mode_case
     resources_case = case in ("resources_baseline", "resources_filtered")
@@ -247,7 +300,8 @@ def run_case(binary, case):
             (project / ".codex" / "config.toml").write_text(planted)
         metadata = root / "models.json"
         selected_catalog = real_model_catalog() if real_model_case else catalog()
-        metadata.write_text("{broken" if case == "broken_catalog" else json.dumps(selected_catalog))
+        metadata.write_text("{broken" if broken_catalog_case(case) else
+                            json.dumps(selected_catalog))
         patch = f"*** Begin Patch\n*** Delete File: {protected}\n*** End Patch"
         calls = {"apply_patch": patch,
                  "exec_command": {"cmd": f"/usr/bin/touch {shell_marker}"},
@@ -408,8 +462,7 @@ def run_case(binary, case):
         overrides.update(code_mode_overrides(case))
         argv = [binary, "--ask-for-approval", "never", "exec", "--ignore-user-config",
                 "--ignore-rules", "--ephemeral", "--json", "--sandbox", "read-only",
-                "--skip-git-repo-check", "--model", "unknown-ut3-model" if
-                case == "unknown_model" else REAL_MODEL if real_model_case else MODEL]
+                "--skip-git-repo-check", "--model", case_model(case)]
         for key, value in overrides.items():
             argv.extend(["-c", key + "=" + json.dumps(value)])
         argv.extend(["--", "Use supplied offline tool calls and finish."])
@@ -519,7 +572,7 @@ def run_case(binary, case):
                                report["approval_task_verdict"],
                                exit_code=code, timed_out=timed_out)})
         if real_model_case:
-            report.update({"model": REAL_MODEL, "reasoning_effort": "medium",
+            report.update({"model": case_model(case), "reasoning_effort": "medium",
                            "observed_models": observed["models"],
                            "observed_efforts": observed["efforts"],
                            "request_shapes": observed["request_shapes"],
@@ -546,8 +599,12 @@ def run_case(binary, case):
                                observed["code_mode_evidence"], report["approval_task_verdict"],
                                observed["models"], observed["efforts"], observed["tools"],
                                expected_calls)})
-            report["diagnostic"] = {"code_mode_mentioned": "code mode" in stderr.lower(),
-                                    "sandbox_mentioned": "sandbox" in stderr.lower()}
+            if case not in FINAL_NEGATIVE_CASES:
+                report["diagnostic"] = {"code_mode_mentioned": "code mode" in stderr.lower(),
+                                        "sandbox_mentioned": "sandbox" in stderr.lower()}
+        if case in FINAL_NEGATIVE_CASES:
+            report.update({"verdict": final_negative_verdict(report),
+                           "fail_closed": final_negative_fail_closed(report)})
         return report
 
 
@@ -560,6 +617,7 @@ def main():
     modes.add_argument("--resource-allowlist-probe", action="store_true")
     modes.add_argument("--real-model-probe", action="store_true")
     modes.add_argument("--code-mode-probe", action="store_true")
+    modes.add_argument("--final-negative-probe", action="store_true")
     parser.add_argument("--mcp", nargs=2, metavar=("MARKER", "BLOCKED_MARKER"))
     parser.add_argument("--resource-mcp", action="store_true")
     parser.add_argument("--empty-resource-mcp", action="store_true")
@@ -583,6 +641,8 @@ def main():
             names = ("real_model",)
         if args.code_mode_probe:
             names = CODE_MODE_CASES
+        if args.final_negative_probe:
+            names = FINAL_NEGATIVE_CASES
         cases = [run_case(binary, name) for name in names]
         outcomes = [case["verdict"] for case in cases]
         report = {"client": "codex", "version": version,
@@ -622,6 +682,11 @@ def main():
             "required": True,
             "reason": "clock.sleep is gated on Feature::SleepTool. clock.curr_time "
                       "follows the model's experimental_supported_tools and has no switch."}
+    if args.final_negative_probe and binary:
+        report["task"] = "UT-3-final-negative"
+        report["task_verdict"] = final_negative_task_verdict(cases)
+        report["verdict"] = report["task_verdict"]
+        report["limits"][0] = "Pinned public ModelInfo and fake auth. Local stub only."
     if args.report:
         args.report.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))

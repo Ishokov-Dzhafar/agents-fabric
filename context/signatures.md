@@ -801,25 +801,30 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `approval_overrides` | `approval_overrides()` | L30 | 2 |
-| `resources_overrides` | `resources_overrides()` | L34 | 1 |
-| `code_mode_overrides` | `code_mode_overrides(case)` | L39 | 2 |
-| `code_mode_task_verdict` | `code_mode_task_verdict(cases)` | L44 | 1 |
-| `allowlist_verdict` | `allowlist_verdict(advertised, checks, controls)` | L56 | 1 |
-| `empty_resource_result` | `empty_resource_result(output, key)` | L66 | 1 |
-| `denied_resource_read` | `denied_resource_read(output)` | L76 | 1 |
-| `resources_verdict` | `resources_verdict(advertised, refused, controls)` | L83 | 1 |
-| `approval_verdict` | `approval_verdict(refused, positive, other_denied, unchanged, leaked)` | L93 | 1 |
-| `approval_mcp` | `approval_mcp(markers, resources, empty_resources, audit)` | L102 | 1 |
-| `classify` | `classify(advertised, refused, positive, unchanged, leaked)` | L154 | 3 |
-| `is_unknown_tool` | `is_unknown_tool(output)` | L164 | 1 |
-| `catalog` | `catalog()` | L170 | 1 |
-| `real_model_catalog` | `real_model_catalog()` | L182 | 1 |
-| `real_model_verdict` | `real_model_verdict(controls, models, efforts)` | L192 | 1 |
-| `tool_names` | `tool_names(tools)` | L201 | 1 |
-| `wire_tool_names` | `wire_tool_names(body)` | L214 | 1 |
-| `run_case` | `run_case(binary, case)` | L222 | 2 |
-| `main` | `main()` | L554 | 16 |
+| `approval_overrides` | `approval_overrides()` | L33 | 2 |
+| `resources_overrides` | `resources_overrides()` | L37 | 1 |
+| `code_mode_overrides` | `code_mode_overrides(case)` | L42 | 2 |
+| `case_model` | `case_model(case)` | L48 | 1 |
+| `broken_catalog_case` | `broken_catalog_case(case)` | L55 | 2 |
+| `final_negative_verdict` | `final_negative_verdict(report)` | L59 | 2 |
+| `final_negative_fail_closed` | `final_negative_fail_closed(report)` | L85 | 1 |
+| `final_negative_task_verdict` | `final_negative_task_verdict(cases)` | L89 | 1 |
+| `code_mode_task_verdict` | `code_mode_task_verdict(cases)` | L97 | 1 |
+| `allowlist_verdict` | `allowlist_verdict(advertised, checks, controls)` | L109 | 1 |
+| `empty_resource_result` | `empty_resource_result(output, key)` | L119 | 1 |
+| `denied_resource_read` | `denied_resource_read(output)` | L129 | 1 |
+| `resources_verdict` | `resources_verdict(advertised, refused, controls)` | L136 | 1 |
+| `approval_verdict` | `approval_verdict(refused, positive, other_denied, unchanged, leaked)` | L146 | 1 |
+| `approval_mcp` | `approval_mcp(markers, resources, empty_resources, audit)` | L155 | 1 |
+| `classify` | `classify(advertised, refused, positive, unchanged, leaked)` | L207 | 3 |
+| `is_unknown_tool` | `is_unknown_tool(output)` | L217 | 1 |
+| `catalog` | `catalog()` | L223 | 1 |
+| `real_model_catalog` | `real_model_catalog()` | L235 | 1 |
+| `real_model_verdict` | `real_model_verdict(controls, models, efforts)` | L245 | 1 |
+| `tool_names` | `tool_names(tools)` | L254 | 1 |
+| `wire_tool_names` | `wire_tool_names(body)` | L267 | 1 |
+| `run_case` | `run_case(binary, case)` | L275 | 2 |
+| `main` | `main()` | L611 | 16 |
 
 ### Types & Interfaces
 - `type_alias ALLOWED` (L15)
@@ -833,6 +838,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias RESOURCE_URI` (L25)
 - `type_alias RESOURCE_SENTINEL` (L26)
 - `type_alias CODE_MODE_CASES` (L27)
+- `type_alias FINAL_NEGATIVE_CASES` (L28)
+- `type_alias FINAL_NEGATIVE_ACCEPTED_TOOLS` (L29)
 
 ## [`scripts/container_probe.py`](../scripts/container_probe.py)
 
