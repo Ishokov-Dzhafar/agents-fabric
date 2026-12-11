@@ -356,17 +356,19 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `denied` | `denied(message)` | L34 | 13 |
-| `names` | `names(section, key, required)` | L48 | 1 |
-| `declared_models` | `declared_models(section)` | L55 | 1 |
-| `load_policy` | `load_policy(project)` | L77 | 8 |
-| `parse_endpoint` | `parse_endpoint(url)` | L93 | 3 |
-| `check_endpoint` | `check_endpoint(policy, url)` | L111 | 1 |
-| `is_local` | `is_local(url)` | L123 | 1 |
-| `check_ollama` | `check_ollama(profile)` | L133 | 1 |
-| `check_run` | `check_run(policy, profile, env)` | L142 | 7 |
-| `check_capability` | `check_capability(profile, role, supported)` | L169 | 1 |
-| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L177 | 6 |
+| `denied` | `denied(message)` | L34 | 15 |
+| `names` | `names(section, key, required)` | L49 | 2 |
+| `declared_models` | `declared_models(section)` | L56 | 1 |
+| `declared_cli_models` | `declared_cli_models(section)` | L80 | 1 |
+| `load_policy` | `load_policy(project)` | L90 | 8 |
+| `parse_endpoint` | `parse_endpoint(url)` | L106 | 3 |
+| `check_endpoint` | `check_endpoint(policy, url)` | L124 | 1 |
+| `is_local` | `is_local(url)` | L136 | 1 |
+| `check_ollama` | `check_ollama(profile)` | L146 | 1 |
+| `check_run` | `check_run(policy, profile, env)` | L155 | 7 |
+| `check_cli_model` | `check_cli_model(policy, profile, env)` | L183 | 1 |
+| `check_capability` | `check_capability(profile, role, supported)` | L193 | 1 |
+| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L201 | 6 |
 
 ### Types & Interfaces
 - `type_alias OVERRIDES` (L13)
