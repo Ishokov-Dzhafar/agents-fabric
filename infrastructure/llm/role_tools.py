@@ -1,4 +1,4 @@
-"""The read tools every role shares, checked by role and stage before any file is touched.
+"""The read and write tools every role shares, checked by role and stage before any file is touched.
 
 `toolset` and `dispatch` take the role and stage and a `ToolContext` from the trusted factory and
 only the tool name and arguments from the model. The API Reviewer (a context with an allowlist)
@@ -6,18 +6,23 @@ keeps exactly the tools of `api_roles`. Contract: docs/plans/e5-tools-contract.m
 """
 import codecs
 import os
+import secrets
+import stat
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 
-from domain.path_rules import is_test_path
+from domain.path_rules import is_protected, is_test_path, stage_allows
 from infrastructure.llm import api_roles, review_tools
 from infrastructure.llm.config import denied
 from infrastructure.llm.review_tools import (
     _check,
     _envelope,
+    _failure,
     _fit,
     _is_int,
     _open_dirs,
+    _open_error,
     _open_regular,
     _read_project_file,
     _relative_parts,
@@ -25,6 +30,7 @@ from infrastructure.llm.review_tools import (
     guarded,
     is_secret,
 )
+from infrastructure.workspace import ENV_DIRS
 
 MAX_PATH_BYTES = 1024
 MAX_SEARCH_LIMIT = 50
@@ -39,6 +45,13 @@ REVIEW = ("reviewer", "review")
 SKIPPED_DIRS = frozenset({"venv", ".venv", "node_modules", "__pycache__", ".pytest_cache",
                           ".mypy_cache", ".tox", ".git"})
 QA_HIDDEN_DIRS = frozenset({"__pycache__", ".pytest_cache"})
+KIB = 1024
+MAX_WRITE_INPUT_BYTES = 320 * KIB
+MAX_CONTENT_BYTES = 256 * KIB
+MAX_EDIT_TEXT_BYTES = 64 * KIB
+MAX_EDIT_FILE_BYTES = 1024 * KIB
+MAX_REASON_CHARS = 500
+WRITE, EDIT, DEPRECATE = "write_project_file", "edit_project_file", "deprecate_project_file"
 
 
 @dataclass(frozen=True)
@@ -46,16 +59,22 @@ class ToolContext:
     root: Path
     allowlist: frozenset | None = None
     api: bool = False
+    deprecations: list | None = None
 
 
 def _everything(path):
     return True
 
 
+def _qa_hidden(path):
+    folded = path.casefold()
+    return bool(QA_HIDDEN_DIRS & set(folded.split("/"))) or folded.endswith((".pyc", ".pyo"))
+
+
 def _qa(stage):
     def reads(path):
         folded = path.casefold()
-        if QA_HIDDEN_DIRS & set(folded.split("/")) or folded.endswith((".pyc", ".pyo")):
+        if _qa_hidden(path):
             return False
         return (is_test_path(path) or folded.startswith(("tasks/", "docs/factory/"))
                 or (stage == "tests" and folded in QA_TEST_CONFIG))
@@ -67,6 +86,36 @@ READS = {("po", "spec"): _everything, ("po", "tasks"): _everything,
          ("qa", "tests"): _qa("tests"), ("qa", "mutation"): _qa("mutation"),
          ("qa", "acceptance"): _qa("acceptance"),
          ("developer", "code"): lambda path: not is_test_path(path), REVIEW: _everything}
+
+
+# Allow rules compare exactly; deny rules (tests, protected, secrets) ignore case.
+def _task(path):
+    parts = path.split("/")
+    return len(parts) == 2 and parts[0] == "tasks" and parts[1].endswith(".md")
+
+
+def _po_writes(path):
+    parts = path.split("/")
+    return _task(path) or (len(parts) == 4 and parts[:2] == ["docs", "factory"]
+                           and parts[3] == "spec.md")
+
+
+def _qa_writes(path):
+    return (path.split("/")[0] in ("tests", "test") and is_test_path(path)
+            and not _qa_hidden(path))
+
+
+def _developer_writes(path):
+    folded = path.casefold()
+    return (stage_allows("developer", path) and not folded.startswith(("tasks/", "docs/factory/"))
+            and not ENV_DIRS & set(folded.split("/")[:-1]))
+
+
+# What each role and stage may change (write, edit, deprecate); never a protected path.
+WRITES = {("po", "spec"): _po_writes, ("po", "tasks"): _po_writes,
+          ("qa", "tests"): _qa_writes, ("qa", "mutation"): _qa_writes,
+          ("qa", "acceptance"): lambda path: _qa_writes(path) or _task(path),
+          ("developer", "code"): _developer_writes}
 
 
 class _Rule:
@@ -181,6 +230,178 @@ def _search(arguments, root, rule):
     return _page(matches, "matches", arguments["offset"], arguments["limit"])
 
 
+def _text_argument(maximum, minimum=0):
+    def check(value):
+        if not isinstance(value, str) or "\x00" in value:
+            return False
+        try:
+            size = len(value.encode("utf-8"))
+        except UnicodeEncodeError:
+            return False
+        return minimum <= size <= maximum
+    return check
+
+
+def _target(path, rule):
+    """The parts of a path the rule lets the role change, checked before any file is touched."""
+    parts = _relative_parts(path)
+    if path not in rule or is_protected(path):
+        raise _ToolError("forbidden_path")
+    return parts
+
+
+def _open_parent(root, parts):
+    """Open the target's folder without following a link, creating the missing folders."""
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    try:
+        for part in parts[:-1]:
+            try:
+                nxt = os.open(part, flags, dir_fd=fd)
+            except FileNotFoundError:
+                try:
+                    os.mkdir(part, dir_fd=fd)
+                    nxt = os.open(part, flags, dir_fd=fd)
+                except OSError:  # Someone else created or replaced it meanwhile.
+                    raise _ToolError("conflict") from None
+            except OSError:
+                raise _ToolError("forbidden_path") from None
+            os.close(fd)
+            fd = nxt
+    except BaseException:
+        os.close(fd)
+        raise
+    return fd
+
+
+def _open_file(dir_fd, name):
+    """A single-link regular file in the folder, opened without following a link."""
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+    except OSError as error:
+        raise _open_error(error) from None
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+        os.close(fd)
+        raise _ToolError("forbidden_path")
+    return fd, info
+
+
+def _replace(dir_fd, name, data, mode, expected=None):
+    """Write a temporary file beside the target, then rename it over the target; on any error the
+    target stays as it was and the temporary file is removed. With `expected`, a target changed
+    since it was read is a conflict."""
+    temporary = f".tmp-{secrets.token_hex(8)}"
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                 0o666 if mode is None else 0o600, dir_fd=dir_fd)
+    try:
+        try:
+            if mode is not None:
+                os.fchmod(fd, mode)
+            view = memoryview(data)
+            while view:
+                view = view[os.write(fd, view):]
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+        if expected is not None:
+            try:
+                now = os.stat(name, dir_fd=dir_fd, follow_symlinks=False)
+            except OSError:
+                raise _ToolError("conflict") from None
+            if (now.st_ino, now.st_size, now.st_mtime_ns, now.st_ctime_ns) != (
+                    expected.st_ino, expected.st_size, expected.st_mtime_ns,
+                    expected.st_ctime_ns):
+                raise _ToolError("conflict")
+        os.replace(temporary, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(temporary, dir_fd=dir_fd)
+        raise
+
+
+def _write(arguments, context, role, stage, rule):
+    _check(arguments, {"path": lambda v: isinstance(v, str),
+                       "content": _text_argument(MAX_CONTENT_BYTES)})
+    parts = _target(arguments["path"], rule)
+    dir_fd = _open_parent(context.root, parts)
+    try:
+        mode = None
+        try:
+            fd, info = _open_file(dir_fd, parts[-1])
+            os.close(fd)
+            mode = info.st_mode & 0o7777
+        except _ToolError as error:
+            if error.code != "not_found":
+                raise
+        _replace(dir_fd, parts[-1], arguments["content"].encode("utf-8"), mode)
+    finally:
+        os.close(dir_fd)
+    return _envelope({"path": arguments["path"]}, False)
+
+
+def _edit(arguments, context, role, stage, rule):
+    _check(arguments, {"path": lambda v: isinstance(v, str),
+                       "old_text": _text_argument(MAX_EDIT_TEXT_BYTES, 1),
+                       "new_text": _text_argument(MAX_EDIT_TEXT_BYTES)})
+    parts = _target(arguments["path"], rule)
+    dir_fd = _open_dirs(context.root, parts[:-1])
+    try:
+        fd, info = _open_file(dir_fd, parts[-1])
+        try:
+            if info.st_size > MAX_EDIT_FILE_BYTES:
+                raise _ToolError("tool_limit")
+            data = os.pread(fd, MAX_EDIT_FILE_BYTES + 1, 0)
+        finally:
+            os.close(fd)
+        try:
+            text = codecs.decode(data, "utf-8")
+        except UnicodeDecodeError:
+            raise _ToolError("unsupported_file") from None
+        if "\x00" in text:
+            raise _ToolError("unsupported_file")
+        if len(data) > MAX_EDIT_FILE_BYTES or text.count(arguments["old_text"]) != 1:
+            raise _ToolError("conflict")
+        result = text.replace(arguments["old_text"], arguments["new_text"]).encode("utf-8")
+        if len(result) > MAX_EDIT_FILE_BYTES:
+            raise _ToolError("tool_limit")
+        _replace(dir_fd, parts[-1], result, info.st_mode & 0o7777, info)
+    finally:
+        os.close(dir_fd)
+    return _envelope({"path": arguments["path"]}, False)
+
+
+def _deprecate(arguments, context, role, stage, rule):
+    _check(arguments, {"path": lambda v: isinstance(v, str),
+                       "reason": lambda v: isinstance(v, str) and v.isprintable()
+                       and 1 <= len(v) <= MAX_REASON_CHARS})
+    path = arguments["path"]
+    parts = _target(path, rule)
+    dir_fd = _open_dirs(context.root, parts[:-1])
+    try:
+        fd, _ = _open_file(dir_fd, parts[-1])
+        os.close(fd)
+    finally:
+        os.close(dir_fd)
+    context.deprecations.append({"path": path, "role": role, "stage": stage,
+                                 "reason": arguments["reason"]})
+    return _envelope({"path": path}, False)
+
+
+def _decoded_limit(handler):
+    """Cap the UTF-8 size of the argument values, not their JSON-escaped size."""
+    def run(arguments, *context):
+        if sum(len(value.encode("utf-8")) for value in arguments.values()
+               if isinstance(value, str)) > MAX_WRITE_INPUT_BYTES:
+            raise _ToolError("tool_limit")
+        return handler(arguments, *context)
+    return run
+
+
+WRITE_OPERATIONS = {WRITE: (_decoded_limit(_write), None), EDIT: (_decoded_limit(_edit), None),
+                    DEPRECATE: (_deprecate, review_tools.MAX_TOOL_INPUT_BYTES)}
+
+
 OPERATIONS = {"list_project_files": _list, "read_project_file": _read_project_file,
               "search_project_files": _search}
 
@@ -197,6 +418,26 @@ def _schemas():
     return [*api_roles._schemas(), search]
 
 
+def _write_schemas(deprecating):
+    def declare(name, description, properties):
+        return {"name": name, "description": description,
+                "parameters": {"type": "object", "properties": properties,
+                               "required": list(properties), "additionalProperties": False}}
+
+    text = {"type": "string"}
+    schemas = [
+        declare(WRITE, "Create or fully overwrite a project file you may change.",
+                {"path": text, "content": text}),
+        declare(EDIT, "Replace the single exact occurrence of old_text in a file you may change.",
+                {"path": text, "old_text": {"type": "string", "minLength": 1},
+                 "new_text": text})]
+    if deprecating:
+        schemas.append(declare(DEPRECATE, "Mark a file you may change for manual deletion.",
+                               {"path": text, "reason": {"type": "string", "minLength": 1,
+                                                         "maxLength": MAX_REASON_CHARS}}))
+    return schemas
+
+
 def toolset(role, stage, context):
     if context.api:
         if context.allowlist is None:
@@ -206,6 +447,8 @@ def toolset(role, stage, context):
         raise denied("an allowlist is only for the API Reviewer")
     if (role, stage) not in READS:
         raise denied("this role and stage have no tools")
+    if (role, stage) in WRITES:
+        return [*_schemas(), *_write_schemas(context.deprecations is not None)]
     return _schemas()
 
 
@@ -216,10 +459,16 @@ def dispatch(role, stage, context, name, arguments):
                 return review_tools._failure("unknown_tool")
             return review_tools.dispatch(name, arguments, root=context.root,
                                          allowlist=context.allowlist)
-        reads = READS.get((role, stage))
-        handler = OPERATIONS.get(name) if isinstance(name, str) else None
-        if context.allowlist is not None or reads is None or handler is None:
-            return review_tools._failure("unknown_tool")
-        return guarded(handler, arguments, context.root, _Rule(reads))
+        reads, writes = READS.get((role, stage)), WRITES.get((role, stage))
+        name = name if isinstance(name, str) else None
+        if context.allowlist is not None or reads is None:
+            return _failure("unknown_tool")
+        if name in OPERATIONS:
+            return guarded(OPERATIONS[name], arguments, context.root, _Rule(reads))
+        if (name not in WRITE_OPERATIONS or writes is None
+                or name == DEPRECATE and context.deprecations is None):
+            return _failure("unknown_tool")
+        handler, limit = WRITE_OPERATIONS[name]
+        return guarded(handler, arguments, context, role, stage, _Rule(writes), limit=limit)
     except Exception:  # The contract's closed code for anything unexpected, never its text.
         return review_tools._failure("internal_error")

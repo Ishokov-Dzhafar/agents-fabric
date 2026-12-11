@@ -211,7 +211,7 @@ def dispatch(name, arguments, *, root, allowlist):
     return guarded(handler, arguments, root, frozenset(allowlist))
 
 
-def guarded(handler, arguments, *context):
+def guarded(handler, arguments, *context, limit=MAX_TOOL_INPUT_BYTES):
     """Run a tool handler after the argument type and size checks; a tool error becomes its code."""
     if not isinstance(arguments, dict):
         return _failure("invalid_arguments")
@@ -219,7 +219,7 @@ def guarded(handler, arguments, *context):
         encoded = json.dumps(arguments, ensure_ascii=False).encode("utf-8")
     except (TypeError, ValueError):
         return _failure("invalid_arguments")
-    if len(encoded) > MAX_TOOL_INPUT_BYTES:
+    if limit is not None and len(encoded) > limit:
         return _failure("tool_limit")
     try:
         return handler(arguments, *context)

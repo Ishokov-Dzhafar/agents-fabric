@@ -56,7 +56,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `blank` | `blank(value)` | L31 | 1 |
-| `declare` | `declare()` | L35 | 2 |
+| `declare` | `declare()` | L35 | 3 |
 | `word` | `word(reply)` | L51 | 1 |
 | `note` | `note(event)` | L88 | 2 |
 | `escalate` | `escalate(state, stage, code, reason, report)` | L93 | 2 |
@@ -134,9 +134,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `is_test_path` | `is_test_path(path)` | L21 | 14 |
-| `is_protected` | `is_protected(path)` | L29 | 4 |
-| `stage_allows` | `stage_allows(stage, path)` | L35 | 1 |
+| `is_test_path` | `is_test_path(path)` | L21 | 15 |
+| `is_protected` | `is_protected(path)` | L29 | 5 |
+| `stage_allows` | `stage_allows(stage, path)` | L35 | 2 |
 
 ### Types & Interfaces
 - `type_alias TEST_DIRS` (L9)
@@ -323,7 +323,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `mcp_config` | `mcp_config(role, workspace_dir, project, runs_file)` | L30 | 1 |
-| `count` | `count(value)` | L42 | 3 |
+| `count` | `count(value)` | L42 | 4 |
 | `parse_reply` | `parse_reply(stdout)` | L47 | 1 |
 | `parse_usage` | `parse_usage(stdout)` | L77 | 4 |
 | `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, tools)` | L91 | 1 |
@@ -458,7 +458,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_envelope` | `_envelope(code)` | L27 | 4 |
+| `_envelope` | `_envelope(code)` | L27 | 7 |
 | `_budget` | `_budget(subtype)` | L42 | 4 |
 | `_transient` | `_transient(error)` | L46 | 1 |
 | `_sum` | `_sum(counts)` | L51 | 1 |
@@ -548,14 +548,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `_is_int` | `_is_int(value)` | L30 | 4 |
-| `_check` | `_check(arguments, spec)` | L34 | 4 |
-| `_relative_parts` | `_relative_parts(path)` | L42 | 4 |
+| `_check` | `_check(arguments, spec)` | L34 | 7 |
+| `_relative_parts` | `_relative_parts(path)` | L42 | 5 |
 | `is_safe_path` | `is_safe_path(path)` | L54 | 1 |
 | `is_secret` | `is_secret(name)` | L63 | 2 |
-| `_open_error` | `_open_error(error)` | L71 | 2 |
-| `_open_dirs` | `_open_dirs(root, parts)` | L75 | 3 |
+| `_open_error` | `_open_error(error)` | L71 | 3 |
+| `_open_dirs` | `_open_dirs(root, parts)` | L75 | 5 |
 | `_open_regular` | `_open_regular(root, parts)` | L92 | 2 |
-| `_envelope` | `_envelope(data, truncated)` | L109 | 4 |
+| `_envelope` | `_envelope(data, truncated)` | L109 | 7 |
 | `_failure` | `_failure(code)` | L113 | 3 |
 | `_size` | `_size(result)` | L117 | 1 |
 | `_fit` | `_fit(count, build)` | L121 | 3 |
@@ -579,42 +579,65 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/role_tools.py`](../infrastructure/llm/role_tools.py)
 
 ### Classes
-- **`class ToolContext`** (L45)
-- **`class _Rule`** (L72)
+- **`class ToolContext`** (L58)
+- **`class _Rule`** (L121)
   *A role's read rule in the shape of review_tools' allowlist (`path in rule`).*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_everything` | `_everything(path)` | L51 | 0 |
-| `_qa` | `_qa(stage)` | L55 | 1 |
-| `_prefix_parts` | `_prefix_parts(prefix, rule)` | L83 | 2 |
-| `_files` | `_files(root, parts, rule)` | L94 | 2 |
-| `_page` | `_page(items, key, start, limit)` | L121 | 2 |
-| `_list` | `_list(arguments, root, rule)` | L136 | 0 |
-| `_text` | `_text(root, path)` | L144 | 1 |
-| `_search` | `_search(arguments, root, rule)` | L163 | 0 |
-| `_schemas` | `_schemas()` | L188 | 2 |
-| `toolset` | `toolset(role, stage, context)` | L200 | 2 |
-| `dispatch` | `dispatch(role, stage, context, name, arguments)` | L212 | 3 |
-| `_Rule.__init__` | `__init__(self, reads)` | L75 | 5 |
-| `_Rule.__contains__` | `__contains__(self, path)` | L78 | 0 |
+| `_everything` | `_everything(path)` | L65 | 0 |
+| `_qa_hidden` | `_qa_hidden(path)` | L69 | 2 |
+| `_qa` | `_qa(stage)` | L74 | 1 |
+| `_task` | `_task(path)` | L92 | 2 |
+| `_po_writes` | `_po_writes(path)` | L97 | 0 |
+| `_qa_writes` | `_qa_writes(path)` | L103 | 1 |
+| `_developer_writes` | `_developer_writes(path)` | L108 | 0 |
+| `_prefix_parts` | `_prefix_parts(prefix, rule)` | L132 | 2 |
+| `_files` | `_files(root, parts, rule)` | L143 | 2 |
+| `_page` | `_page(items, key, start, limit)` | L170 | 2 |
+| `_list` | `_list(arguments, root, rule)` | L185 | 0 |
+| `_text` | `_text(root, path)` | L193 | 1 |
+| `_search` | `_search(arguments, root, rule)` | L212 | 0 |
+| `_text_argument` | `_text_argument(maximum, minimum)` | L233 | 2 |
+| `_target` | `_target(path, rule)` | L245 | 3 |
+| `_open_parent` | `_open_parent(root, parts)` | L253 | 1 |
+| `_open_file` | `_open_file(dir_fd, name)` | L277 | 3 |
+| `_replace` | `_replace(dir_fd, name, data, mode, expected)` | L290 | 2 |
+| `_write` | `_write(arguments, context, role, stage, rule)` | L323 | 0 |
+| `_edit` | `_edit(arguments, context, role, stage, rule)` | L343 | 0 |
+| `_deprecate` | `_deprecate(arguments, context, role, stage, rule)` | L374 | 0 |
+| `_decoded_limit` | `_decoded_limit(handler)` | L391 | 1 |
+| `_schemas` | `_schemas()` | L409 | 2 |
+| `_write_schemas` | `_write_schemas(deprecating)` | L421 | 1 |
+| `toolset` | `toolset(role, stage, context)` | L441 | 2 |
+| `dispatch` | `dispatch(role, stage, context, name, arguments)` | L455 | 3 |
+| `_Rule.__init__` | `__init__(self, reads)` | L124 | 5 |
+| `_Rule.__contains__` | `__contains__(self, path)` | L127 | 0 |
 
 ### Types & Interfaces
-- `type_alias MAX_PATH_BYTES` (L29)
-- `type_alias MAX_SEARCH_LIMIT` (L30)
-- `type_alias MAX_QUERY_CHARS` (L31)
-- `type_alias MAX_LINE_CHARS` (L32)
-- `type_alias MAX_LIST_ENTRIES` (L33)
-- `type_alias MAX_SEARCH_FILES` (L34)
-- `type_alias MAX_SEARCH_BYTES` (L35)
-- `type_alias MAX_SEARCH_FILE_BYTES` (L36)
-- `type_alias QA_TEST_CONFIG` (L37)
-- `type_alias REVIEW` (L38)
-- `type_alias SKIPPED_DIRS` (L39)
-- `type_alias QA_HIDDEN_DIRS` (L41)
-- `type_alias READS` (L66)
-- `type_alias OPERATIONS` (L184)
+- `type_alias MAX_PATH_BYTES` (L35)
+- `type_alias MAX_SEARCH_LIMIT` (L36)
+- `type_alias MAX_QUERY_CHARS` (L37)
+- `type_alias MAX_LINE_CHARS` (L38)
+- `type_alias MAX_LIST_ENTRIES` (L39)
+- `type_alias MAX_SEARCH_FILES` (L40)
+- `type_alias MAX_SEARCH_BYTES` (L41)
+- `type_alias MAX_SEARCH_FILE_BYTES` (L42)
+- `type_alias QA_TEST_CONFIG` (L43)
+- `type_alias REVIEW` (L44)
+- `type_alias SKIPPED_DIRS` (L45)
+- `type_alias QA_HIDDEN_DIRS` (L47)
+- `type_alias KIB` (L48)
+- `type_alias MAX_WRITE_INPUT_BYTES` (L49)
+- `type_alias MAX_CONTENT_BYTES` (L50)
+- `type_alias MAX_EDIT_TEXT_BYTES` (L51)
+- `type_alias MAX_EDIT_FILE_BYTES` (L52)
+- `type_alias MAX_REASON_CHARS` (L53)
+- `type_alias READS` (L85)
+- `type_alias WRITES` (L115)
+- `type_alias WRITE_OPERATIONS` (L401)
+- `type_alias OPERATIONS` (L405)
 
 ## [`infrastructure/llm/session.py`](../infrastructure/llm/session.py)
 

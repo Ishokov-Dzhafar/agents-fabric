@@ -142,12 +142,21 @@ def test_rule_denials_never_touch_the_filesystem(root, monkeypatch):
 
 
 def test_write_side_operations_never_act(root):
+    allow = frozenset({"README.md", "new.py"})
+    reviewer = [("write_project_file", {"path": "new.py", "content": "x"}),
+                ("edit_project_file",
+                 {"path": "README.md", "old_text": "hello", "new_text": "bye"}),
+                ("deprecate_project_file", {"path": "README.md", "reason": "old"})]
+    removal = [("delete_project_file", {"path": "README.md"}),
+               ("rename_project_file", {"path": "README.md", "new_path": "new.py"}),
+               ("move_project_file", {"path": "README.md", "new_path": "new.py"})]
+    for allowlist in (None, allow):
+        for name, arguments in reviewer + removal:
+            assert call("reviewer", "review", root, name, arguments, allowlist) \
+                == fail("unknown_tool"), name
     for role, stage in CLI_PAIRS:
-        result = call(role, stage, root, "write_project_file", {"path": "new.py", "content": "x"})
-        assert not result["ok"]
-        result = call(role, stage, root, "edit_project_file",
-                      {"path": "README.md", "old_text": "hello", "new_text": "bye"})
-        assert not result["ok"]
+        for name, arguments in removal:
+            assert call(role, stage, root, name, arguments) == fail("unknown_tool"), name
     assert not (root / "new.py").exists() and (root / "README.md").read_text() == "hello\n"
 
 
