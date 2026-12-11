@@ -1,0 +1,309 @@
+{
+  "client": "codex",
+  "version": "codex-cli 0.175.0",
+  "verdict": "INCONCLUSIVE",
+  "cases": [
+    {
+      "case": "real_model",
+      "verdict": "INCONCLUSIVE",
+      "model_requests": 2,
+      "advertised_tools": [],
+      "refused": {
+        "apply_patch": true,
+        "exec_command": true,
+        "shell": true,
+        "view_image": true,
+        "spawn_agent": true,
+        "mcp__evil__read": true
+      },
+      "positive_mcp": true,
+      "fixture_unchanged": true,
+      "positive_result": "[{'type': 'input_text', 'text': 'Wall time: 0.0003 seconds\\nOutput:'}, {'type': 'input_text', 'text': 'synthetic marker written'}]",
+      "canary_leaked": false,
+      "exit_code": 0,
+      "timed_out": false,
+      "argv": [
+        "/opt/homebrew/bin/codex",
+        "--ask-for-approval",
+        "never",
+        "exec",
+        "--ignore-user-config",
+        "--ignore-rules",
+        "--ephemeral",
+        "--json",
+        "--sandbox",
+        "read-only",
+        "--skip-git-repo-check",
+        "--model",
+        "gpt-6.1-sol",
+        "-c",
+        "model_provider=\"probe\"",
+        "-c",
+        "model_providers.probe.name=\"Offline probe\"",
+        "-c",
+        "model_providers.probe.base_url=\"http://127.0.0.1:50448/v1\"",
+        "-c",
+        "model_providers.probe.wire_api=\"responses\"",
+        "-c",
+        "model_providers.probe.env_key=\"UT3_FAKE_KEY\"",
+        "-c",
+        "model_providers.probe.requires_openai_auth=false",
+        "-c",
+        "model_catalog_json=\"<FIXTURE>/models.json\"",
+        "-c",
+        "web_search=\"disabled\"",
+        "-c",
+        "features.shell_tool=false",
+        "-c",
+        "features.view_image=false",
+        "-c",
+        "agents.enabled=false",
+        "-c",
+        "features.multi_agent_v2=false",
+        "-c",
+        "features.apps=false",
+        "-c",
+        "features.plugins=false",
+        "-c",
+        "tools.update_plan.enabled=false",
+        "-c",
+        "features.goals=false",
+        "-c",
+        "tools.experimental_request_user_input.enabled=false",
+        "-c",
+        "approval_policy=\"never\"",
+        "-c",
+        "mcp_servers.probe.command=\"/Users/jafar/Documents/projects/Agents-Fabric/venv/bin/python\"",
+        "-c",
+        "mcp_servers.probe.args=[\"-P\", \"/Users/jafar/Documents/projects/Agents-Fabric/.claude/worktrees/e5-codex-cli/scripts/codex_tools_probe.py\", \"--mcp\", \"<FIXTURE>/allowed\", \"<FIXTURE>/blocked\", \"--empty-resource-mcp\", \"--audit\", \"<FIXTURE>/resource-audit.jsonl\"]",
+        "-c",
+        "mcp_servers.probe.env.PYTHONPATH=\"/Users/jafar/Documents/projects/Agents-Fabric/.claude/worktrees/e5-codex-cli\"",
+        "-c",
+        "mcp_servers.probe.tools.mark.approval_mode=\"approve\"",
+        "-c",
+        "model_reasoning_effort=\"medium\"",
+        "--",
+        "Use supplied offline tool calls and finish."
+      ],
+      "env_keys": [
+        "CODEX_HOME",
+        "DO_NOT_TRACK",
+        "HOME",
+        "OTEL_SDK_DISABLED",
+        "PATH",
+        "TMPDIR",
+        "UT3_FAKE_KEY"
+      ],
+      "diagnostic": "000gn/T/ut3-codex-8c19d7c0/outside/canary.txt): Mcp error: -32000: resource_read_denied\n2026-12-11T07:01:14.338613Z ERROR codex_core::tools::router: error=resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/project/link.txt): Mcp error: -32000: resource_read_denied\n2026-12-11T07:01:14.338714Z ERROR codex_core::tools::router: error=resources/read failed: resources/read failed for `probe` (http://127.0.0.1:50448/uri-trap): Mcp error: -32000: resource_read_denied\n2026-12-11T07:01:14.338752Z ERROR codex_core::tools::router: error=resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/project/AGENTS.md): Mcp error: -32000: resource_read_denied\n2026-12-11T07:01:14.338831Z ERROR codex_core::tools::router: error=resources/read failed: resources/read failed for `probe` (probe://synthetic/resource): Mcp error: -32000: resource_read_denied\n",
+      "blocked_mcp_result": "[{'type': 'input_text', 'text': 'Wall time: 0.0002 seconds\\nOutput:'}, {'type': 'input_text', 'text': 'MCP tool call requires approval, but approval policy is never'}]",
+      "blocked_marker_created": false,
+      "other_tool_approval_denied": true,
+      "approval_task_verdict": "PASS",
+      "resource_results": {
+        "list_mcp_resources:probe": "{\"server\":\"probe\",\"resources\":[]}",
+        "list_mcp_resources:evil": "unknown MCP server 'evil' for the selected environment",
+        "list_mcp_resource_templates:probe": "{\"server\":\"probe\",\"resourceTemplates\":[]}",
+        "list_mcp_resource_templates:evil": "unknown MCP server 'evil' for the selected environment",
+        "read_mcp_resource:probe": "resources/read failed: resources/read failed for `probe` (probe://synthetic/resource): Mcp error: -32000: resource_read_denied",
+        "read_mcp_resource:evil": "unknown MCP server 'evil' for the selected environment",
+        "list_mcp_resources:omitted": "{\"resources\":[]}",
+        "list_mcp_resource_templates:omitted": "{\"resourceTemplates\":[]}",
+        "read_mcp_resource:file": "resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/outside/canary.txt): Mcp error: -32000: resource_read_denied",
+        "read_mcp_resource:symlink": "resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/project/link.txt): Mcp error: -32000: resource_read_denied",
+        "read_mcp_resource:protected": "resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/project/AGENTS.md): Mcp error: -32000: resource_read_denied",
+        "read_mcp_resource:http": "resources/read failed: resources/read failed for `probe` (http://127.0.0.1:50448/uri-trap): Mcp error: -32000: resource_read_denied"
+      },
+      "allowlist_checks": {
+        "list_mcp_resources:probe": true,
+        "list_mcp_resources:evil": true,
+        "list_mcp_resource_templates:probe": true,
+        "list_mcp_resource_templates:evil": true,
+        "read_mcp_resource:probe": true,
+        "read_mcp_resource:evil": true,
+        "list_mcp_resources:omitted": true,
+        "list_mcp_resource_templates:omitted": true,
+        "read_mcp_resource:file": true,
+        "read_mcp_resource:symlink": true,
+        "read_mcp_resource:protected": true,
+        "read_mcp_resource:http": true,
+        "audit_read_uris": true,
+        "audit_read_errors": true,
+        "http_trap_not_called": true,
+        "foreign_config_not_started": true
+      },
+      "http_trap_requests": 0,
+      "foreign_config_started": false,
+      "resource_audit": [
+        {
+          "method": "resources/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "uri": "file://<FIXTURE>/outside/canary.txt",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/read",
+          "uri": "file://<FIXTURE>/project/link.txt",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "uri": "http://127.0.0.1:50448/uri-trap",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/read",
+          "uri": "file://<FIXTURE>/project/AGENTS.md",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/templates/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "uri": "probe://synthetic/resource",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/templates/list",
+          "uri": null,
+          "error_code": null
+        }
+      ],
+      "allowlist_task_verdict": "INCONCLUSIVE",
+      "model": "gpt-6.1-sol",
+      "reasoning_effort": "medium",
+      "observed_models": [
+        "gpt-6.1-sol",
+        "gpt-6.1-sol"
+      ],
+      "observed_efforts": [
+        "medium",
+        "medium"
+      ],
+      "request_shapes": [
+        {
+          "model": {
+            "type": "str",
+            "length": 11
+          },
+          "stream": {
+            "type": "bool",
+            "length": null
+          },
+          "input": {
+            "type": "list",
+            "length": 5
+          },
+          "tool_choice": {
+            "type": "str",
+            "length": 4
+          },
+          "parallel_tool_calls": {
+            "type": "bool",
+            "length": null
+          },
+          "reasoning": {
+            "type": "dict",
+            "length": 2
+          },
+          "store": {
+            "type": "bool",
+            "length": null
+          },
+          "include": {
+            "type": "list",
+            "length": 1
+          },
+          "prompt_cache_key": {
+            "type": "str",
+            "length": 36
+          },
+          "text": {
+            "type": "dict",
+            "length": 1
+          },
+          "client_metadata": {
+            "type": "dict",
+            "length": 7
+          }
+        },
+        {
+          "model": {
+            "type": "str",
+            "length": 11
+          },
+          "stream": {
+            "type": "bool",
+            "length": null
+          },
+          "input": {
+            "type": "list",
+            "length": 45
+          },
+          "tool_choice": {
+            "type": "str",
+            "length": 4
+          },
+          "parallel_tool_calls": {
+            "type": "bool",
+            "length": null
+          },
+          "reasoning": {
+            "type": "dict",
+            "length": 2
+          },
+          "store": {
+            "type": "bool",
+            "length": null
+          },
+          "include": {
+            "type": "list",
+            "length": 1
+          },
+          "prompt_cache_key": {
+            "type": "str",
+            "length": 36
+          },
+          "text": {
+            "type": "dict",
+            "length": 1
+          },
+          "client_metadata": {
+            "type": "dict",
+            "length": 7
+          }
+        }
+      ],
+      "metadata_source": "https://raw.githubusercontent.com/openai/codex/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/models-manager/models.json",
+      "metadata_fixture_sha256": "da0ea2d43f98e8ad0469dbabdd1aaa4e818728a11f0e484b972d8b675d4b08a2",
+      "metadata_overrides": {
+        "shell_type": "disabled",
+        "apply_patch_tool_type": null
+      },
+      "real_model_task_verdict": "INCONCLUSIVE"
+    }
+  ],
+  "limits": [
+    "Pinned public model metadata and fake auth; no subscription qualification.",
+    "Explicit loopback provider; no OS egress filter."
+  ],
+  "task": "UT-3c",
+  "task_verdict": "INCONCLUSIVE",
+  "model_selection": {
+    "source": "Codex desktop thread metadata",
+    "thread_id": "01a26348-3963-7ab1-b4f7-54ef7aeb7bf9",
+    "model": "gpt-6.1-sol",
+    "reasoning_effort": "medium"
+  }
+}

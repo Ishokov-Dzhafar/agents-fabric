@@ -49,6 +49,8 @@
 | [scripts/build_image.py](../scripts/build_image.py) | `main` | Shows the image plan and builds the test image only after a typed `yes`. |
 | [scripts/hooks_in_container.py](../scripts/hooks_in_container.py) | `main` | Entrypoint inside the test image: runs the declared formatter on a copy in `/work` and writes `/out/hooks.json`. |
 | [scripts/container_probe.py](../scripts/container_probe.py) | `main` | Probes the container from inside (network, host variables, read-only sources) for the self-test. |
+| [scripts/claude_tools_probe.py](../scripts/claude_tools_probe.py) | `run_probe`, `verdict`, `main` | Local synthetic Anthropic endpoint and MCP experiment for Claude tool isolation, with fixture effects and closed reports. |
+| [scripts/codex_tools_probe.py](../scripts/codex_tools_probe.py) | `run_case`, `classify`, `approval_verdict`, `resources_verdict`, `allowlist_verdict`, `real_model_catalog`, `real_model_verdict`, `main` | Local Responses stub and MCP experiment for Codex tool isolation, synthetic or pinned public model metadata, per-tool approval and fixed-server empty-resource allowlist controls. |
 | [scripts/mutation_in_container.py](../scripts/mutation_in_container.py) | `main` | Entrypoint inside the test image: copies code and tests to the `/work` tmpfs, runs mutmut and writes `/out/mutation.json`. |
 | [scripts/factory_mutation.py](../scripts/factory_mutation.py) | `FactoryMutation` | Ports of the factory's own mutation gates: the same script on a temporary copy of the factory, without a container. |
 | [scripts/graph_mutation.py](../scripts/graph_mutation.py) | `main` | Runs the factory mutation gate for `application/graph.py`. |
@@ -99,6 +101,7 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | [tests/test_security_hook.py](../tests/test_security_hook.py) | Bandit pre-commit rejection through its normal entry point. |
 | [tests/test_xml_security.py](../tests/test_xml_security.py) | Entity expansion in untrusted JUnit reports rejected by the MCP test tool. |
 | [tests/test_step0_selftest.py](../tests/test_step0_selftest.py) | Offline security-check parsing, sandbox fixtures and harness verdict/exit-status aggregation. |
+| [tests/test_claude_tools_probe.py](../tests/test_claude_tools_probe.py), [tests/test_codex_tools_probe.py](../tests/test_codex_tools_probe.py) | Local probe verdicts distinguish tool refusal, missing evidence, process failure and observed unsafe effects. |
 
 ## Signature navigation
 

@@ -13,7 +13,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_path` | `check_path(tool_name, raw, factory_dir, project)` | L69 | 2 |
 | `check_search` | `check_search(tool_name, tool_input, factory_dir, project)` | L87 | 1 |
 | `active_project` | `active_project(factory_dir)` | L111 | 1 |
-| `main` | `main()` | L124 | 14 |
+| `main` | `main()` | L124 | 16 |
 
 ### Types & Interfaces
 - `type_alias RULES` (L9)
@@ -394,7 +394,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `classify` | `classify(status)` | L31 | 2 |
+| `classify` | `classify(status)` | L31 | 3 |
 | `failure` | `failure(client, subtype, status, category)` | L36 | 4 |
 
 ### Types & Interfaces
@@ -469,7 +469,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_Operation.fit` | `fit(self, content)` | L104 | 1 |
 | `_Operation.run_tool` | `run_tool(self, call)` | L114 | 1 |
 | `_Operation.tool_round` | `tool_round(self, messages, response)` | L125 | 1 |
-| `_Operation.run` | `run(self, messages, tools)` | L148 | 21 |
+| `_Operation.run` | `run(self, messages, tools)` | L148 | 24 |
 
 ### Types & Interfaces
 - `type_alias DEADLINE` (L14)
@@ -702,7 +702,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run` | `run(cmd, cwd, check, timeout)` | L14 | 20 |
+| `run` | `run(cmd, cwd, check, timeout)` | L14 | 23 |
 
 ### Types & Interfaces
 - `type_alias DEFAULT_TIMEOUT` (L11)
@@ -731,7 +731,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `trace` | `trace(event)` | L80 | 1 |
 | `follow` | `follow(graph, step, config)` | L94 | 1 |
 | `split_options` | `split_options(args)` | L103 | 1 |
-| `main` | `main(argv, ports)` | L118 | 14 |
+| `main` | `main(argv, ports)` | L118 | 16 |
 | `profile_of` | `profile_of(values)` | L143 | 5 |
 | `alternatives` | `alternatives(values)` | L149 | 2 |
 | `qualified` | `qualified(values)` | L165 | 1 |
@@ -753,17 +753,66 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `runs_left` | `runs_left(runs_file, default)` | L23 | 1 |
 | `make_tests` | `make_tests() -> str` | L30 | 0 |
 | `run_tests` | `run_tests()` | L40 | 1 |
-| `main` | `main()` | L58 | 14 |
+| `main` | `main()` | L58 | 16 |
 
 ## [`scripts/build_image.py`](../scripts/build_image.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(argv, stdin, stdout)` | L9 | 14 |
+| `main` | `main(argv, stdin, stdout)` | L9 | 16 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L6)
+
+## [`scripts/claude_tools_probe.py`](../scripts/claude_tools_probe.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `verdict` | `verdict(advertised, refused, positive, unchanged, leaked)` | L17 | 10 |
+| `refusal_code` | `refusal_code(block)` | L25 | 1 |
+| `mcp` | `mcp(marker)` | L32 | 1 |
+| `run_probe` | `run_probe()` | L56 | 1 |
+| `main` | `main()` | L221 | 16 |
+
+### Types & Interfaces
+- `type_alias ALLOWED` (L13)
+- `type_alias CANARY` (L14)
+
+## [`scripts/codex_tools_probe.py`](../scripts/codex_tools_probe.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `approval_overrides` | `approval_overrides()` | L28 | 2 |
+| `resources_overrides` | `resources_overrides()` | L32 | 1 |
+| `allowlist_verdict` | `allowlist_verdict(advertised, checks, controls)` | L37 | 1 |
+| `empty_resource_result` | `empty_resource_result(output, key)` | L47 | 1 |
+| `denied_resource_read` | `denied_resource_read(output)` | L57 | 1 |
+| `resources_verdict` | `resources_verdict(advertised, refused, controls)` | L64 | 1 |
+| `approval_verdict` | `approval_verdict(refused, positive, other_denied, unchanged, leaked)` | L74 | 1 |
+| `approval_mcp` | `approval_mcp(markers, resources, empty_resources, audit)` | L83 | 1 |
+| `classify` | `classify(advertised, refused, positive, unchanged, leaked)` | L135 | 3 |
+| `is_unknown_tool` | `is_unknown_tool(output)` | L145 | 1 |
+| `catalog` | `catalog()` | L151 | 1 |
+| `real_model_catalog` | `real_model_catalog()` | L163 | 1 |
+| `real_model_verdict` | `real_model_verdict(controls, models, efforts)` | L173 | 1 |
+| `tool_names` | `tool_names(tools)` | L182 | 1 |
+| `run_case` | `run_case(binary, case)` | L195 | 2 |
+| `main` | `main()` | L489 | 16 |
+
+### Types & Interfaces
+- `type_alias ALLOWED` (L14)
+- `type_alias CANARY` (L15)
+- `type_alias MODEL` (L16)
+- `type_alias REAL_MODEL` (L17)
+- `type_alias REAL_MODEL_FIXTURE` (L18)
+- `type_alias REAL_MODEL_SHA256` (L19)
+- `type_alias REAL_MODEL_SOURCE` (L20)
+- `type_alias RESOURCE_TOOLS` (L23)
+- `type_alias RESOURCE_URI` (L24)
+- `type_alias RESOURCE_SENTINEL` (L25)
 
 ## [`scripts/container_probe.py`](../scripts/container_probe.py)
 
@@ -772,7 +821,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `writable` | `writable(folder)` | L16 | 1 |
 | `plant` | `plant(out)` | L27 | 1 |
-| `main` | `main(out, app, tests, connect)` | L36 | 14 |
+| `main` | `main(out, app, tests, connect)` | L36 | 16 |
 
 ## [`scripts/context.py`](../scripts/context.py)
 
@@ -782,7 +831,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `load_skill` | `load_skill()` | L11 | 1 |
 | `scan_sources` | `scan_sources(root, scanner)` | L25 | 1 |
 | `write_json` | `write_json(path, value)` | L43 | 1 |
-| `main` | `main(argv)` | L47 | 14 |
+| `main` | `main(argv)` | L47 | 16 |
 
 ## [`scripts/eval_fixture.py`](../scripts/eval_fixture.py)
 
@@ -831,7 +880,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(ports)` | L14 | 14 |
+| `main` | `main(ports)` | L14 | 16 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L5)
@@ -845,7 +894,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `original` | `original(app, tests, path)` | L22 | 1 |
 | `first_line` | `first_line(text)` | L30 | 4 |
 | `regular_files` | `regular_files(root)` | L36 | 1 |
-| `main` | `main(out, command, files, app, tests, work, run, ignore)` | L42 | 14 |
+| `main` | `main(out, command, files, app, tests, work, run, ignore)` | L42 | 16 |
 
 ### Types & Interfaces
 - `type_alias MAX_LOG` (L16)
@@ -875,7 +924,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(ports)` | L25 | 14 |
+| `main` | `main(ports)` | L25 | 16 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L5)
@@ -900,7 +949,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `summarize` | `summarize(cases, returncode, problem)` | L171 | 3 |
 | `developer_run` | `developer_run(project)` | L196 | 1 |
 | `full_run` | `full_run(project)` | L209 | 1 |
-| `main` | `main(argv)` | L225 | 14 |
+| `main` | `main(argv)` | L225 | 16 |
 
 ### Types & Interfaces
 - `type_alias REPO_ROOT` (L11)
@@ -918,7 +967,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(out, globs, app, tests, work, run, ignore)` | L25 | 14 |
+| `main` | `main(out, globs, app, tests, work, run, ignore)` | L25 | 16 |
 
 ### Types & Interfaces
 - `type_alias NO_MUTANTS` (L16)
@@ -940,7 +989,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `fixture_project` | `fixture_project(root)` | L78 | 1 |
 | `prepare_environment` | `prepare_environment(sandbox)` | L84 | 1 |
 | `slug_project` | `slug_project(code, tests)` | L91 | 1 |
-| `verdict` | `verdict(problems)` | L99 | 9 |
+| `verdict` | `verdict(problems)` | L99 | 10 |
 | `wrote_nothing` | `wrote_nothing(project, ports)` | L103 | 3 |
 | `check_reviewer_bug` | `check_reviewer_bug(project, output, ports)` | L108 | 0 |
 | `passes_with` | `passes_with(project, ports, files)` | L118 | 2 |
@@ -948,7 +997,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_developer` | `check_developer(project, output, ports)` | L134 | 0 |
 | `check_test_changes` | `check_test_changes(changed)` | L153 | 2 |
 | `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L159 | 2 |
-| `read` | `read(project, paths)` | L167 | 6 |
+| `read` | `read(project, paths)` | L167 | 8 |
 | `check_qa_tests` | `check_qa_tests(project, output, ports)` | L172 | 0 |
 | `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L189 | 0 |
 | `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L196 | 0 |
@@ -960,11 +1009,11 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `review_context` | `review_context(code, tests, passed)` | L317 | 1 |
 | `context_for` | `context_for(case, project)` | L363 | 1 |
 | `profile_pyproject` | `profile_pyproject(profile)` | L368 | 1 |
-| `run_case` | `run_case(case, sandbox, ports, usages, pyproject)` | L382 | 1 |
+| `run_case` | `run_case(case, sandbox, ports, usages, pyproject)` | L382 | 2 |
 | `_error_status` | `_error_status(exc, categories)` | L403 | 1 |
 | `sum_usage` | `sum_usage(usages)` | L415 | 1 |
 | `split_flags` | `split_flags(names)` | L422 | 1 |
-| `main` | `main(argv, ports)` | L434 | 14 |
+| `main` | `main(argv, ports)` | L434 | 16 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L21)
@@ -1020,7 +1069,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `build_sandbox` | `build_sandbox(root)` | L287 | 1 |
 | `report` | `report(results)` | L316 | 1 |
 | `api_self_test` | `api_self_test(provider, client)` | L325 | 1 |
-| `main` | `main(argv)` | L360 | 14 |
+| `main` | `main(argv)` | L360 | 16 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L25)
