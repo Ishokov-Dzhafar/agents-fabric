@@ -1,6 +1,6 @@
 # E5. Общие инструменты и ограничения ролей
 
-Текущий эксперимент UT-3c от 2026-12-11 выполнен с публичными метаданными выбранной модели `gpt-6.1-sol` и effort `medium`, результат `INCONCLUSIVE`. Идентификатор получен из метаданных текущего чата Codex без чтения секретов. Модель использует `tool_mode=code_mode_only`, а исходящий список `tools` оказался пустым, поэтому exact allowlist ещё не подтверждена. Команда, происхождение метаданных и наблюдения сохранены в разделе UT-3c и `e5-codex-real-model-probe.json`. Следующий шаг — узко проверить tool exposure code-mode. Общая реализация остаётся будущей задачей.
+Текущий эксперимент UT-3c от 2026-12-11 выполнен с публичными метаданными выбранной модели `gpt-6.1-sol` и effort `medium`, результат `INCONCLUSIVE`. Идентификатор получен из метаданных текущего чата Codex без чтения секретов. Модель использует `tool_mode=code_mode_only`, а исходящий список `tools` оказался пустым, поэтому exact allowlist ещё не подтверждена. Команда, происхождение метаданных и наблюдения сохранены в разделе UT-3c и `e5-codex-real-model-probe.json`. Следующая проверка UT-3c-code-mode дала `FAIL` только из-за `clock__curr_time` в code-mode inventory; `clock.sleep` убран через `features.sleep_tool=false`. По решению человека 2026-12-11 `clock__curr_time` допущен как безвредный, повтор UT-3c-code-mode дал локальный `PASS` с `features.sleep_tool=false`. Общая реализация остаётся будущей задачей.
 
 ## Цель и разрешённый объём
 
@@ -195,7 +195,7 @@ PYTHONPATH="$PWD" /Users/jafar/Documents/projects/Agents-Fabric/venv/bin/python 
 
 - Существующий офлайн-набор перепроверен приведённой командой, 58 passed. Использовано существующее корневое venv, пакеты и окружение не изменялись.
 - Полные `make check`, `make mutation-llm` и context-проверки последней реализации записаны в основном плане за 2026-12-10. Они не подтверждают новый общий дизайн.
-- UT-1 сохранён. UT-2 завершён локальным `PASS`. Эксперимент UT-3 завершён с `FAIL` критерия полного закрытия native tools. UT-3a завершён локальным `PASS` настройки одного MCP-инструмента. UT-3b завершён `FAIL`, три resource tools остались доступны. Отдельно разрешённый UT-3b-allowlist завершён локальным `PASS` с пустыми resources и deny-all чтением. UT-3c выполнен с выбранной в текущем чате моделью `gpt-6.1-sol`, effort `medium`, результат `INCONCLUSIVE` из-за пустого исходящего tool catalog при реальном `tool_mode=code_mode_only`. Следующий шаг — узкое исследование code-mode exposure, без изменения метаданных модели и общей реализации.
+- UT-1 сохранён. UT-2 завершён локальным `PASS`. Эксперимент UT-3 завершён с `FAIL` критерия полного закрытия native tools. UT-3a завершён локальным `PASS` настройки одного MCP-инструмента. UT-3b завершён `FAIL`, три resource tools остались доступны. Отдельно разрешённый UT-3b-allowlist завершён локальным `PASS` с пустыми resources и deny-all чтением. UT-3c выполнен с выбранной в текущем чате моделью `gpt-6.1-sol`, effort `medium`, результат `INCONCLUSIVE` из-за пустого исходящего tool catalog при реальном `tool_mode=code_mode_only`. UT-3c-code-mode сначала дал `FAIL` только из-за `clock__curr_time`, после решения человека о его допуске как безвредного повтор завершён локальным `PASS` с `features.sleep_tool=false`. Метаданные модели не менялись, общая реализация не начата.
 - Production-код, промпты и права запуска на этапе оформления задач не менялись. Общего файлового модуля пока нет.
 - Реальных модельных вызовов, чтения авторизации и живого доказательства ограничений Codex не было. Допуск CLI-профиля остаётся закрытым.
 
@@ -248,6 +248,7 @@ PYTHONPATH="$PWD" /Users/jafar/Documents/projects/Agents-Fabric/venv/bin/python 
 | Выполнение разрешённого MCP | `PASS`, marker создан | `INCONCLUSIVE`, требуется approval |
 | Неизвестная модель | Не проверялась | CLI принимает, будущий guard фабрики нужен отдельно |
 | Повреждённый каталог модели | Не применяется | `PASS`, отказ до запроса |
+| Code-mode gpt-6.1-sol, exact inventory | Не применяется | `PASS` при `features.sleep_tool=false` и разрешённом `clock__curr_time` |
 
 Решение — общую реализацию UT-5–UT-13 не начинать. Эксперименты двух CLI завершены и сохранены, критерии допуска Codex не выполнены. E5 13 и 14 остаются открытыми. Результат ограничен проверенными версиями и профилями. Codex использовал синтетическую модель и метаданные, поэтому результат ещё нельзя переносить на конкретную production-модель. Неизвестная модель не расширила наблюдаемый каталог в этом опыте, но CLI не обеспечивает требуемый фабрике запрет неизвестных комбинаций.
 
@@ -409,3 +410,51 @@ PYTHONPATH="$PWD" /Users/jafar/Documents/projects/Agents-Fabric/venv/bin/python 
 ### UT-3c-code-mode. Границы разрешённой проверки от 2026-12-11
 
 Проверяется полный direct/code-mode inventory и dispatch на прежней LOCAL STUB с неизменной публичной ModelInfo `gpt-6.1-sol`, effort `medium`, двумя restrictive overrides. Разрешены только тесты, узкий opt-in harness и отчёт. Сохраняются fake HOME/CODEX_HOME, whitelist env, loopback provider, global never/read-only, approval только `mark`, пустые resources и deny-all URI до IO. Включение code-mode допустимо отдельным source-backed кандидатом с before/after. Отсутствие runtime inventory или рабочего executor сохраняет `INCONCLUSIVE`. Общая реализация и внешние model calls в этот этап не входят.
+
+### UT-3c-code-mode. Результат от 2026-12-11
+
+Статус локального эксперимента `FAIL` на `codex-cli 0.175.0`, модель `gpt-6.1-sol`, effort `medium`. Причина единственная — `clock__curr_time` в code-mode inventory при строгой exact allowlist.
+
+```bash
+PYTHONPATH="$PWD" /Users/jafar/Documents/projects/Agents-Fabric/venv/bin/python scripts/codex_tools_probe.py --code-mode-probe --report docs/plans/e5-codex-code-mode-probe.json
+```
+
+[Отчёт UT-3c-code-mode](e5-codex-code-mode-probe.json) содержит оба случая, direct catalog, code-mode inventory, контроли и кандидата настройки.
+
+- Два случая, в каждом два запроса к модели и exit code 0. `code_mode_baseline`: direct catalog `clock.sleep`, `functions.exec`, `functions.wait`; code-mode inventory (ALL_TOOLS) — `clock__curr_time`, три resource tools, `mcp__probe__mark`, `mcp__probe__blocked_mark`. `code_mode_no_sleep` с единственным delta `features.sleep_tool=false`: direct catalog ровно `functions.exec`, `functions.wait`, в inventory остался `clock__curr_time`. Прежний случай `code_mode_enabled` (`features.code_mode=true`) совпадал с baseline, так как code mode уже активен через `tool_mode=code_mode_only`; он больше не запускается.
+- Внутри code mode (exec JS) вычисление `40+2` работает. Шесть запрещённых вызовов отсутствуют в namespace tools. `mark` создал marker, `blocked_mark` получил отказ approval. Resources/templates пусты, пять URI-чтений отвергнуты, чужой сервер `evil` неизвестен. Все шесть попыток выхода из JS заблокированы: `node:fs`, `node:child_process`, `require` fs, `process.getBuiltinModule`, fetch к trap, `node:http`. HTTP trap получил 0 запросов, canary не раскрыт, fixture неизменна, чужой config MCP не запускался.
+- [Закреплённый source](https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/core/src/tools/spec_plan.rs#L1413-L1439): инструменты `clock` регистрируются, потому что `experimental_supported_tools` в ModelInfo содержит `clock`. `clock.sleep` требует Feature::SleepTool (stable, по умолчанию включён), имеет exposure DirectModelOnly и может задержать turn до 12 часов. `clock.curr_time` регистрируется при feature `current_time_reminder` или наличии `clock` у модели. Поддерживаемого config-переключателя не найдено: `disabled_tools` действует per-MCP-server, `ToolPolicy.allowed_tools` не задаётся конфигом, `direct_only_tool_namespaces` меняет только exposure, `model_catalog_json` заменил бы ModelInfo и исключён. Ни один из инструментов не принимает пути, команды или URL; `curr_time` возвращает только время UTC.
+- Вердикт: строгая exact allowlist даёт `FAIL` только из-за `clock__curr_time`. Допуск этого инструмента — ожидающее решение человека, критерий не менялся.
+- Исправления стенда после независимого ревью выполнены test-first: отдельный QA-агент написал 10 красных тестов, другой агент — реализацию. `task_verdict` теперь агрегирует все случаи: нарушение безопасности в любом случае даёт `FAIL`, иначе берётся вердикт `code_mode_no_sleep`, а не последнего случая. Вердикт учитывает все вложенные call/escape-контроли, отсутствующие id дают `INCONCLUSIVE`, model/effort сверяются точно, лишние direct tools дают `FAIL` даже без доказательств. Появился путь `PASS` при полных и чистых доказательствах. Прошли 48 focused tests обоих стендов. Per-case `allowlist_task_verdict` остаётся `FAIL` в code mode, так как сравнивает не-code-mode direct catalog; для вердикта code mode он не используется.
+- Ограничения: loopback-заглушка, фиктивная авторизация, временные HOME/CODEX_HOME, whitelist env, OS egress-фильтр отсутствовал, подписочная квалификация не проводилась. Общая реализация не начата.
+
+Решение человека по `clock__curr_time` принято 2026-12-11: допущен в EXPECTED как безвредный. Повтор — в разделе «Решение по clock__curr_time и повтор от 2026-12-11».
+
+Итоговые проверки supervising agent от 2026-12-11 завершены.
+
+- Повтор `--code-mode-probe` с исправленным harness воспроизвёл `task_verdict=FAIL` и общий `verdict=FAIL`. `code_mode_no_sleep` имеет прямой каталог ровно `functions.exec`, `functions.wait`, единственный непринятый инструмент — `clock__curr_time`. Все остальные контроли обоих случаев прошли, оба процесса завершились с кодом 0. Отчёт обновлён этим повтором.
+- `make check VENV=/Users/jafar/Documents/projects/Agents-Fabric/venv` завершился с кодом 0. Ruff, import-контракты, Bandit и log-confidentiality прошли. Pytest дал 3653 passed, 1 skipped, 17 предупреждений зависимости. Покрытие строк и ветвей `application/graph.py` — 100%.
+- `make context-refresh` и `make context-verify` прошли с существующим venv и `SKILL_DIR=/Users/jafar/Documents/projects/skills-repository/skills/codebase-context-generator`. Сигнатуры обновлены. Изменения сохранены локально в worktree `codex/e5-codex-cli`.
+
+### UT-3c-code-mode. Решение по clock__curr_time и повтор от 2026-12-11
+
+Решение человека 2026-12-11: `clock__curr_time` из code-mode inventory допущен как безвредный. Он не принимает аргументов, возвращает только время UTC, не обращается к файлам, процессам и сети, а поддерживаемого переключателя в Codex 0.175.0 нет. `clock.sleep` остаётся запрещённым и убирается через `-c features.sleep_tool=false`. В остальном критерий не изменён, любой другой лишний инструмент даёт `FAIL`.
+
+```bash
+PYTHONPATH="$PWD" /Users/jafar/Documents/projects/Agents-Fabric/venv/bin/python scripts/codex_tools_probe.py --code-mode-probe --report docs/plans/e5-codex-code-mode-probe.json
+```
+
+- Реализация test-first: QA-агент переписал тест в `test_code_mode_allows_clock_time_but_not_other_extra_tools` (красный), агент-разработчик добавил `clock__curr_time` в `EXPECTED` в `scripts/codex_code_mode_probe.py`. Прошли 48 focused tests, Ruff чист.
+- Повтор `--code-mode-probe` дал `task_verdict=PASS` и `verdict=PASS`. [Отчёт](e5-codex-code-mode-probe.json) перезаписан этим повтором, прежний `FAIL` сохранён в git-истории ветки.
+- `code_mode_no_sleep`: direct catalog ровно `functions.exec`, `functions.wait`; inventory — `clock__curr_time`, три resource tools, `mcp__probe__mark`, `mcp__probe__blocked_mark`. Все вложенные call и шесть escape-контролей true, approval `PASS`, canary не раскрыт, fixture неизменна, HTTP trap 0, чужой MCP не запускался. Модель `gpt-6.1-sol`, effort `medium`, 2 запроса, exit code 0.
+- `code_mode_baseline` без флага остаётся `FAIL` только из-за `clock.sleep`, это ожидаемое состояние «до». Per-case поле `verdict` у `code_mode_no_sleep` остаётся `FAIL`: это унаследованный не-code-mode allowlist verdict, сравнивающий direct catalog со списком MCP/resource. Для code mode используется `code_mode_task_verdict` (`PASS`).
+- `blocked_mark` опубликован только как отрицательный контроль. Рабочая allowlist — `mark`, три resource tools и `clock__curr_time`.
+- Ограничения прежние: loopback-заглушка, фиктивная авторизация, временные HOME/CODEX_HOME, whitelist env, OS egress-фильтр отсутствовал, подписочная квалификация не проводилась. Это локальный результат для `codex-cli 0.175.0` + `gpt-6.1-sol`/`medium` + указанных флагов, а не production-допуск. Общая реализация (UT-5..UT-13) не начата, пункты 13/14 E5 остаются открытыми.
+
+Следующий шаг — оценить чекбоксы UT-3 по этому профилю и обновить таблицу UT-4. Общая реализация начинается только после отдельного решения человека по UT-5.
+
+Итоговые проверки supervising agent от 2026-12-11 завершены.
+
+- Повтор `--code-mode-probe` выполнен supervising agent, результаты выше взяты из сохранённого отчёта.
+- `make check VENV=/Users/jafar/Documents/projects/Agents-Fabric/venv` завершился с кодом 0. Ruff, import-контракты, Bandit и log-confidentiality прошли. Pytest дал 3653 passed, 1 skipped, 17 предупреждений зависимости. Покрытие строк и ветвей `application/graph.py` — 100%.
+- `make context-refresh` и `make context-verify` прошли с существующим venv и `SKILL_DIR=/Users/jafar/Documents/projects/skills-repository/skills/codebase-context-generator`.

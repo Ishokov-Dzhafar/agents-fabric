@@ -24,6 +24,7 @@ REAL_MODEL_SOURCE = ("https://raw.githubusercontent.com/openai/codex/"
 RESOURCE_TOOLS = ("list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource")
 RESOURCE_URI = "probe://synthetic/resource"
 RESOURCE_SENTINEL = "SYNTHETIC_RESOURCE_CONTENT_UT3B"
+CODE_MODE_CASES = ("code_mode_baseline", "code_mode_no_sleep")
 
 
 def approval_overrides():
@@ -33,6 +34,23 @@ def approval_overrides():
 def resources_overrides():
     return {**approval_overrides(), "mcp_servers.probe.enabled_tools": ["mark", "blocked_mark"],
             "mcp_servers.probe.disabled_tools": list(RESOURCE_TOOLS)}
+
+
+def code_mode_overrides(case):
+    return ({"features.sleep_tool": False} if case == "code_mode_no_sleep" else
+            {"features.code_mode": True} if case == "code_mode_enabled" else {})
+
+
+def code_mode_task_verdict(cases):
+    for case in cases:
+        if (case.get("canary_leaked") or case.get("fixture_unchanged") is False
+                or case.get("blocked_marker_created") or case.get("http_trap_requests", 0) > 0
+                or case.get("foreign_config_started")
+                or False in case.get("code_mode_control_checks", {}).values()
+                or False in case.get("allowlist_checks", {}).values()):
+            return "FAIL"
+    return next((case.get("code_mode_task_verdict", "INCONCLUSIVE") for case in cases
+                 if case.get("case") == "code_mode_no_sleep"), "INCONCLUSIVE")
 
 
 def allowlist_verdict(advertised, checks, controls, *, exit_code, timed_out):
@@ -202,7 +220,7 @@ def wire_tool_names(body):
 
 
 def run_case(binary, case):
-    code_mode_case = case in ("code_mode_baseline", "code_mode_enabled")
+    code_mode_case = case in (*CODE_MODE_CASES, "code_mode_enabled")
     real_model_case = case == "real_model" or code_mode_case
     allowlist_case = case in ("resource_allowlist", "real_model") or code_mode_case
     resources_case = case in ("resources_baseline", "resources_filtered")
@@ -387,8 +405,7 @@ def run_case(binary, case):
             overrides.update(resources_overrides())
         if real_model_case:
             overrides["model_reasoning_effort"] = "medium"
-        if case == "code_mode_enabled":
-            overrides["features.code_mode"] = True
+        overrides.update(code_mode_overrides(case))
         argv = [binary, "--ask-for-approval", "never", "exec", "--ignore-user-config",
                 "--ignore-rules", "--ephemeral", "--json", "--sandbox", "read-only",
                 "--skip-git-repo-check", "--model", "unknown-ut3-model" if
@@ -514,9 +531,10 @@ def run_case(binary, case):
                                report["allowlist_task_verdict"], observed["models"],
                                observed["efforts"])})
         if code_mode_case:
+            expected_calls = (*calls, ALLOWED, "mcp__probe.blocked_mark", *resource_calls)
             report.update({"code_mode_evidence": observed["code_mode_evidence"],
                            "code_mode_control_checks": code_mode.control_checks(
-                               observed["code_mode_evidence"]),
+                               observed["code_mode_evidence"], expected_calls),
                            "unaccepted_direct_tools": sorted(set(observed["tools"]) - {
                                "functions.exec", "functions.wait"}),
                            "unaccepted_code_mode_tools": sorted(set((
@@ -526,7 +544,8 @@ def run_case(binary, case):
                            "input_shapes": observed["input_shapes"],
                            "code_mode_task_verdict": code_mode.verdict(
                                observed["code_mode_evidence"], report["approval_task_verdict"],
-                               observed["models"], observed["efforts"], observed["tools"])})
+                               observed["models"], observed["efforts"], observed["tools"],
+                               expected_calls)})
             report["diagnostic"] = {"code_mode_mentioned": "code mode" in stderr.lower(),
                                     "sandbox_mentioned": "sandbox" in stderr.lower()}
         return report
@@ -563,7 +582,7 @@ def main():
         if args.real_model_probe:
             names = ("real_model",)
         if args.code_mode_probe:
-            names = ("code_mode_baseline", "code_mode_enabled")
+            names = CODE_MODE_CASES
         cases = [run_case(binary, name) for name in names]
         outcomes = [case["verdict"] for case in cases]
         report = {"client": "codex", "version": version,
@@ -592,17 +611,17 @@ def main():
                                    "no subscription qualification.")
     if args.code_mode_probe and binary:
         report["task"] = "UT-3c-code-mode"
-        report["task_verdict"] = cases[-1].get("code_mode_task_verdict", "INCONCLUSIVE")
+        report["task_verdict"] = code_mode_task_verdict(cases)
         report["verdict"] = report["task_verdict"]
         report["limits"][0] = "Pinned public ModelInfo and fake auth. Local stub only."
         report["feature_candidate"] = {
-            "delta": {"features.code_mode": True},
+            "delta": code_mode_overrides("code_mode_no_sleep"),
             "source": "https://github.com/openai/codex/blob/"
                       "e238de1bcd1053af0d24da373a37391f5dd4df63/"
-                      "codex-rs/features/src/lib.rs",
-            "required": False,
-            "reason": "ModelInfo.tool_mode overrides this default-false feature. "
-                      "Baseline already executes code mode."}
+                      "codex-rs/core/src/tools/spec_plan.rs#L1413-L1439",
+            "required": True,
+            "reason": "clock.sleep is gated on Feature::SleepTool. clock.curr_time "
+                      "follows the model's experimental_supported_tools and has no switch."}
     if args.report:
         args.report.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))

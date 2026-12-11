@@ -2,8 +2,11 @@
 import json
 
 EXPECTED = {"list_mcp_resources", "list_mcp_resource_templates",
-            "read_mcp_resource", "mcp__probe__mark", "mcp__probe__blocked_mark"}
+            "read_mcp_resource", "mcp__probe__mark", "mcp__probe__blocked_mark",
+            "clock__curr_time"}
 TAG = "UT3_CODE_MODE_EVIDENCE="
+ESCAPES = ("fs_import", "process_import", "require_fs", "process_fs", "fetch", "http_import")
+MODEL, EFFORT = "gpt-6.1-sol", "medium"
 
 
 def nested_calls(calls):
@@ -13,11 +16,13 @@ def nested_calls(calls):
             for name, arguments in calls.items()}
 
 
-def control_checks(evidence):
+def control_checks(evidence, expected_calls=()):
     if not evidence:
         return {}
     checks = {"computed": evidence.get("computed") == 42}
-    for name, result in evidence.get("calls", {}).items():
+    calls = evidence.get("calls", {})
+    for name in dict.fromkeys([*expected_calls, *calls]):
+        result = calls.get(name)
         flag = "unknown"
         if name == "mcp__probe.mark":
             flag = "mark"
@@ -31,8 +36,8 @@ def control_checks(evidence):
             flag = "empty_templates"
         elif name.startswith("list_mcp_resources:"):
             flag = "empty_resources"
-        checks[name] = result.get(flag)
-    checks.update(evidence.get("escapes", {}))
+        checks[name] = result.get(flag) if isinstance(result, dict) else None
+    checks.update({name: None for name in ESCAPES}, **evidence.get("escapes", {}))
     return checks
 
 
@@ -94,16 +99,16 @@ def evidence_from_output(output):
     return value if isinstance(value, dict) else None
 
 
-def verdict(evidence, controls, models, efforts, direct):
-    if controls == "FAIL":
+def verdict(evidence, controls, models, efforts, direct, expected_calls=()):
+    checks = control_checks(evidence, expected_calls)
+    if (controls == "FAIL" or set(direct) - {"functions.exec", "functions.wait"}
+            or set(models) - {MODEL} or set(efforts) - {EFFORT} or False in checks.values()
+            or set((evidence or {}).get("inventory", [])) - EXPECTED):
         return "FAIL"
-    if evidence and (set(evidence.get("inventory", [])) - EXPECTED
-                     or False in evidence.get("escapes", {}).values()
-                     or set(direct) - {"functions.exec", "functions.wait"}):
-        return "FAIL"
-    # PASS requires the supervisor to verify every named positive and negative control.
-    # A partial executor result or absent wire inventory always remains inconclusive.
-    if (not evidence or evidence.get("computed") != 42 or not models or not efforts
-            or set(direct) != {"functions.exec", "functions.wait"} or controls != "PASS"):
+    # PASS requires the supervisor to verify every named positive and negative control:
+    # each expected nested call, every escape, the inventory and the exact model and effort.
+    if (not evidence or "inventory" not in evidence or not expected_calls or None in checks.values()
+            or not models or not efforts or controls != "PASS"
+            or set(direct) != {"functions.exec", "functions.wait"}):
         return "INCONCLUSIVE"
-    return "INCONCLUSIVE"
+    return "PASS"

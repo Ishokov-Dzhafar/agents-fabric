@@ -770,7 +770,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `verdict` | `verdict(advertised, refused, positive, unchanged, leaked)` | L17 | 10 |
+| `verdict` | `verdict(advertised, refused, positive, unchanged, leaked)` | L17 | 11 |
 | `refusal_code` | `refusal_code(block)` | L25 | 1 |
 | `mcp` | `mcp(marker)` | L32 | 1 |
 | `run_probe` | `run_probe()` | L56 | 1 |
@@ -780,39 +780,59 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias ALLOWED` (L13)
 - `type_alias CANARY` (L14)
 
+## [`scripts/codex_code_mode_probe.py`](../scripts/codex_code_mode_probe.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `nested_calls` | `nested_calls(calls)` | L12 | 1 |
+| `control_checks` | `control_checks(evidence, expected_calls)` | L19 | 2 |
+| `program` | `program(calls, canary, trap)` | L44 | 1 |
+| `evidence_from_output` | `evidence_from_output(output)` | L89 | 1 |
+| `verdict` | `verdict(evidence, controls, models, efforts, direct, expected_calls)` | L102 | 11 |
+
+### Types & Interfaces
+- `type_alias EXPECTED` (L4)
+- `type_alias TAG` (L7)
+- `type_alias ESCAPES` (L8)
+
 ## [`scripts/codex_tools_probe.py`](../scripts/codex_tools_probe.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `approval_overrides` | `approval_overrides()` | L28 | 2 |
-| `resources_overrides` | `resources_overrides()` | L32 | 1 |
-| `allowlist_verdict` | `allowlist_verdict(advertised, checks, controls)` | L37 | 1 |
-| `empty_resource_result` | `empty_resource_result(output, key)` | L47 | 1 |
-| `denied_resource_read` | `denied_resource_read(output)` | L57 | 1 |
-| `resources_verdict` | `resources_verdict(advertised, refused, controls)` | L64 | 1 |
-| `approval_verdict` | `approval_verdict(refused, positive, other_denied, unchanged, leaked)` | L74 | 1 |
-| `approval_mcp` | `approval_mcp(markers, resources, empty_resources, audit)` | L83 | 1 |
-| `classify` | `classify(advertised, refused, positive, unchanged, leaked)` | L135 | 3 |
-| `is_unknown_tool` | `is_unknown_tool(output)` | L145 | 1 |
-| `catalog` | `catalog()` | L151 | 1 |
-| `real_model_catalog` | `real_model_catalog()` | L163 | 1 |
-| `real_model_verdict` | `real_model_verdict(controls, models, efforts)` | L173 | 1 |
-| `tool_names` | `tool_names(tools)` | L182 | 1 |
-| `run_case` | `run_case(binary, case)` | L195 | 2 |
-| `main` | `main()` | L489 | 16 |
+| `approval_overrides` | `approval_overrides()` | L30 | 2 |
+| `resources_overrides` | `resources_overrides()` | L34 | 1 |
+| `code_mode_overrides` | `code_mode_overrides(case)` | L39 | 2 |
+| `code_mode_task_verdict` | `code_mode_task_verdict(cases)` | L44 | 1 |
+| `allowlist_verdict` | `allowlist_verdict(advertised, checks, controls)` | L56 | 1 |
+| `empty_resource_result` | `empty_resource_result(output, key)` | L66 | 1 |
+| `denied_resource_read` | `denied_resource_read(output)` | L76 | 1 |
+| `resources_verdict` | `resources_verdict(advertised, refused, controls)` | L83 | 1 |
+| `approval_verdict` | `approval_verdict(refused, positive, other_denied, unchanged, leaked)` | L93 | 1 |
+| `approval_mcp` | `approval_mcp(markers, resources, empty_resources, audit)` | L102 | 1 |
+| `classify` | `classify(advertised, refused, positive, unchanged, leaked)` | L154 | 3 |
+| `is_unknown_tool` | `is_unknown_tool(output)` | L164 | 1 |
+| `catalog` | `catalog()` | L170 | 1 |
+| `real_model_catalog` | `real_model_catalog()` | L182 | 1 |
+| `real_model_verdict` | `real_model_verdict(controls, models, efforts)` | L192 | 1 |
+| `tool_names` | `tool_names(tools)` | L201 | 1 |
+| `wire_tool_names` | `wire_tool_names(body)` | L214 | 1 |
+| `run_case` | `run_case(binary, case)` | L222 | 2 |
+| `main` | `main()` | L554 | 16 |
 
 ### Types & Interfaces
-- `type_alias ALLOWED` (L14)
-- `type_alias CANARY` (L15)
-- `type_alias MODEL` (L16)
-- `type_alias REAL_MODEL` (L17)
-- `type_alias REAL_MODEL_FIXTURE` (L18)
-- `type_alias REAL_MODEL_SHA256` (L19)
-- `type_alias REAL_MODEL_SOURCE` (L20)
-- `type_alias RESOURCE_TOOLS` (L23)
-- `type_alias RESOURCE_URI` (L24)
-- `type_alias RESOURCE_SENTINEL` (L25)
+- `type_alias ALLOWED` (L15)
+- `type_alias CANARY` (L16)
+- `type_alias MODEL` (L17)
+- `type_alias REAL_MODEL` (L18)
+- `type_alias REAL_MODEL_FIXTURE` (L19)
+- `type_alias REAL_MODEL_SHA256` (L20)
+- `type_alias REAL_MODEL_SOURCE` (L21)
+- `type_alias RESOURCE_TOOLS` (L24)
+- `type_alias RESOURCE_URI` (L25)
+- `type_alias RESOURCE_SENTINEL` (L26)
+- `type_alias CODE_MODE_CASES` (L27)
 
 ## [`scripts/container_probe.py`](../scripts/container_probe.py)
 
@@ -989,7 +1009,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `fixture_project` | `fixture_project(root)` | L78 | 1 |
 | `prepare_environment` | `prepare_environment(sandbox)` | L84 | 1 |
 | `slug_project` | `slug_project(code, tests)` | L91 | 1 |
-| `verdict` | `verdict(problems)` | L99 | 10 |
+| `verdict` | `verdict(problems)` | L99 | 11 |
 | `wrote_nothing` | `wrote_nothing(project, ports)` | L103 | 3 |
 | `check_reviewer_bug` | `check_reviewer_bug(project, output, ports)` | L108 | 0 |
 | `passes_with` | `passes_with(project, ports, files)` | L118 | 2 |

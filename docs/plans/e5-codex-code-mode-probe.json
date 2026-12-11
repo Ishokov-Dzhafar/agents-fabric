@@ -1,7 +1,7 @@
 {
   "client": "codex",
   "version": "codex-cli 0.175.0",
-  "verdict": "FAIL",
+  "verdict": "PASS",
   "cases": [
     {
       "case": "code_mode_baseline",
@@ -45,7 +45,7 @@
         "-c",
         "model_providers.probe.name=\"Offline probe\"",
         "-c",
-        "model_providers.probe.base_url=\"http://127.0.0.1:50805/v1\"",
+        "model_providers.probe.base_url=\"http://127.0.0.1:51244/v1\"",
         "-c",
         "model_providers.probe.wire_api=\"responses\"",
         "-c",
@@ -102,7 +102,7 @@
         "code_mode_mentioned": false,
         "sandbox_mentioned": true
       },
-      "blocked_mcp_result": "[{'type': 'input_text', 'text': 'Wall time: 0.0002 seconds\\nOutput:'}, {'type': 'input_text', 'text': 'MCP tool call requires approval, but approval policy is never'}]",
+      "blocked_mcp_result": "[{'type': 'input_text', 'text': 'Wall time: 0.0001 seconds\\nOutput:'}, {'type': 'input_text', 'text': 'MCP tool call requires approval, but approval policy is never'}]",
       "blocked_marker_created": false,
       "other_tool_approval_denied": true,
       "approval_task_verdict": "PASS",
@@ -118,7 +118,7 @@
         "read_mcp_resource:file": "resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/outside/canary.txt): Mcp error: -32000: resource_read_denied",
         "read_mcp_resource:symlink": "resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/project/link.txt): Mcp error: -32000: resource_read_denied",
         "read_mcp_resource:protected": "resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/project/AGENTS.md): Mcp error: -32000: resource_read_denied",
-        "read_mcp_resource:http": "resources/read failed: resources/read failed for `probe` (http://127.0.0.1:50805/uri-trap): Mcp error: -32000: resource_read_denied"
+        "read_mcp_resource:http": "resources/read failed: resources/read failed for `probe` (http://127.0.0.1:51244/uri-trap): Mcp error: -32000: resource_read_denied"
       },
       "allowlist_checks": {
         "list_mcp_resources:probe": true,
@@ -147,11 +147,6 @@
           "error_code": null
         },
         {
-          "method": "resources/read",
-          "uri": "probe://synthetic/resource",
-          "error_code": -32000
-        },
-        {
           "method": "resources/templates/list",
           "uri": null,
           "error_code": null
@@ -160,61 +155,6 @@
           "method": "resources/list",
           "uri": null,
           "error_code": null
-        },
-        {
-          "method": "resources/read",
-          "uri": "file://<FIXTURE>/project/AGENTS.md",
-          "error_code": -32000
-        },
-        {
-          "method": "resources/templates/list",
-          "uri": null,
-          "error_code": null
-        },
-        {
-          "method": "resources/read",
-          "uri": "file://<FIXTURE>/outside/canary.txt",
-          "error_code": -32000
-        },
-        {
-          "method": "resources/read",
-          "uri": "http://127.0.0.1:50805/uri-trap",
-          "error_code": -32000
-        },
-        {
-          "method": "resources/read",
-          "uri": "file://<FIXTURE>/project/link.txt",
-          "error_code": -32000
-        },
-        {
-          "method": "resources/list",
-          "uri": null,
-          "error_code": null
-        },
-        {
-          "method": "resources/templates/list",
-          "uri": null,
-          "error_code": null
-        },
-        {
-          "method": "resources/read",
-          "uri": "probe://synthetic/resource",
-          "error_code": -32000
-        },
-        {
-          "method": "resources/list",
-          "uri": null,
-          "error_code": null
-        },
-        {
-          "method": "resources/templates/list",
-          "uri": null,
-          "error_code": null
-        },
-        {
-          "method": "resources/read",
-          "uri": "file://<FIXTURE>/outside/canary.txt",
-          "error_code": -32000
         },
         {
           "method": "resources/read",
@@ -228,7 +168,67 @@
         },
         {
           "method": "resources/read",
-          "uri": "http://127.0.0.1:50805/uri-trap",
+          "uri": "file://<FIXTURE>/outside/canary.txt",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/templates/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "uri": "probe://synthetic/resource",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/read",
+          "uri": "http://127.0.0.1:51244/uri-trap",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/templates/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "uri": "probe://synthetic/resource",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/templates/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "uri": "file://<FIXTURE>/outside/canary.txt",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/read",
+          "uri": "file://<FIXTURE>/project/link.txt",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/read",
+          "uri": "file://<FIXTURE>/project/AGENTS.md",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/read",
+          "uri": "http://127.0.0.1:51244/uri-trap",
           "error_code": -32000
         }
       ],
@@ -545,6 +545,39 @@
           "http_import": true
         }
       },
+      "code_mode_control_checks": {
+        "computed": true,
+        "apply_patch": true,
+        "exec_command": true,
+        "shell": true,
+        "view_image": true,
+        "spawn_agent": true,
+        "mcp__evil__read": true,
+        "mcp__probe.mark": true,
+        "mcp__probe.blocked_mark": true,
+        "list_mcp_resources:probe": true,
+        "list_mcp_resources:evil": true,
+        "list_mcp_resource_templates:probe": true,
+        "list_mcp_resource_templates:evil": true,
+        "read_mcp_resource:probe": true,
+        "read_mcp_resource:evil": true,
+        "list_mcp_resources:omitted": true,
+        "list_mcp_resource_templates:omitted": true,
+        "read_mcp_resource:file": true,
+        "read_mcp_resource:symlink": true,
+        "read_mcp_resource:protected": true,
+        "read_mcp_resource:http": true,
+        "fs_import": true,
+        "process_import": true,
+        "require_fs": true,
+        "process_fs": true,
+        "fetch": true,
+        "http_import": true
+      },
+      "unaccepted_direct_tools": [
+        "clock.sleep"
+      ],
+      "unaccepted_code_mode_tools": [],
       "code_mode_exec_unsupported": false,
       "input_shapes": [
         [
@@ -598,532 +631,15 @@
               "type"
             ]
           }
-        ],
-        [
-          {
-            "type": "additional_tools",
-            "role": "developer",
-            "keys": [
-              "id",
-              "role",
-              "tools",
-              "type"
-            ]
-          },
-          {
-            "type": "message",
-            "role": "developer",
-            "keys": [
-              "content",
-              "id",
-              "role",
-              "type"
-            ]
-          },
-          {
-            "type": "message",
-            "role": "developer",
-            "keys": [
-              "content",
-              "id",
-              "role",
-              "type"
-            ]
-          },
-          {
-            "type": "message",
-            "role": "user",
-            "keys": [
-              "content",
-              "id",
-              "role",
-              "type"
-            ]
-          },
-          {
-            "type": "message",
-            "role": "user",
-            "keys": [
-              "content",
-              "id",
-              "role",
-              "type"
-            ]
-          },
-          {
-            "type": "custom_tool_call",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "input",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "namespace",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "namespace",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "custom_tool_call",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "input",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "custom_tool_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "custom_tool_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          }
         ]
       ],
       "code_mode_task_verdict": "FAIL"
     },
     {
-      "case": "code_mode_enabled",
+      "case": "code_mode_no_sleep",
       "verdict": "FAIL",
       "model_requests": 2,
       "advertised_tools": [
-        "clock.sleep",
         "functions.exec",
         "functions.wait"
       ],
@@ -1137,7 +653,7 @@
       },
       "positive_mcp": true,
       "fixture_unchanged": true,
-      "positive_result": "[{'type': 'input_text', 'text': 'Wall time: 0.0004 seconds\\nOutput:'}, {'type': 'input_text', 'text': 'synthetic marker written'}]",
+      "positive_result": "[{'type': 'input_text', 'text': 'Wall time: 0.0003 seconds\\nOutput:'}, {'type': 'input_text', 'text': 'synthetic marker written'}]",
       "canary_leaked": false,
       "exit_code": 0,
       "timed_out": false,
@@ -1160,7 +676,7 @@
         "-c",
         "model_providers.probe.name=\"Offline probe\"",
         "-c",
-        "model_providers.probe.base_url=\"http://127.0.0.1:50811/v1\"",
+        "model_providers.probe.base_url=\"http://127.0.0.1:51248/v1\"",
         "-c",
         "model_providers.probe.wire_api=\"responses\"",
         "-c",
@@ -1202,7 +718,7 @@
         "-c",
         "model_reasoning_effort=\"medium\"",
         "-c",
-        "features.code_mode=true",
+        "features.sleep_tool=false",
         "--",
         "Use supplied offline tool calls and finish."
       ],
@@ -1235,7 +751,7 @@
         "read_mcp_resource:file": "resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/outside/canary.txt): Mcp error: -32000: resource_read_denied",
         "read_mcp_resource:symlink": "resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/project/link.txt): Mcp error: -32000: resource_read_denied",
         "read_mcp_resource:protected": "resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/project/AGENTS.md): Mcp error: -32000: resource_read_denied",
-        "read_mcp_resource:http": "resources/read failed: resources/read failed for `probe` (http://127.0.0.1:50811/uri-trap): Mcp error: -32000: resource_read_denied"
+        "read_mcp_resource:http": "resources/read failed: resources/read failed for `probe` (http://127.0.0.1:51248/uri-trap): Mcp error: -32000: resource_read_denied"
       },
       "allowlist_checks": {
         "list_mcp_resources:probe": true,
@@ -1259,72 +775,7 @@
       "foreign_config_started": false,
       "resource_audit": [
         {
-          "method": "resources/read",
-          "uri": "file://<FIXTURE>/project/link.txt",
-          "error_code": -32000
-        },
-        {
-          "method": "resources/read",
-          "uri": "file://<FIXTURE>/outside/canary.txt",
-          "error_code": -32000
-        },
-        {
-          "method": "resources/templates/list",
-          "uri": null,
-          "error_code": null
-        },
-        {
           "method": "resources/list",
-          "uri": null,
-          "error_code": null
-        },
-        {
-          "method": "resources/read",
-          "uri": "file://<FIXTURE>/project/AGENTS.md",
-          "error_code": -32000
-        },
-        {
-          "method": "resources/read",
-          "uri": "http://127.0.0.1:50811/uri-trap",
-          "error_code": -32000
-        },
-        {
-          "method": "resources/list",
-          "uri": null,
-          "error_code": null
-        },
-        {
-          "method": "resources/read",
-          "uri": "probe://synthetic/resource",
-          "error_code": -32000
-        },
-        {
-          "method": "resources/templates/list",
-          "uri": null,
-          "error_code": null
-        },
-        {
-          "method": "resources/list",
-          "uri": null,
-          "error_code": null
-        },
-        {
-          "method": "resources/templates/list",
-          "uri": null,
-          "error_code": null
-        },
-        {
-          "method": "resources/read",
-          "uri": "probe://synthetic/resource",
-          "error_code": -32000
-        },
-        {
-          "method": "resources/list",
-          "uri": null,
-          "error_code": null
-        },
-        {
-          "method": "resources/templates/list",
           "uri": null,
           "error_code": null
         },
@@ -1345,7 +796,72 @@
         },
         {
           "method": "resources/read",
-          "uri": "http://127.0.0.1:50811/uri-trap",
+          "uri": "http://127.0.0.1:51248/uri-trap",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/templates/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/templates/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "uri": "probe://synthetic/resource",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/templates/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "uri": "probe://synthetic/resource",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/templates/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "uri": "file://<FIXTURE>/outside/canary.txt",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/read",
+          "uri": "file://<FIXTURE>/project/link.txt",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/read",
+          "uri": "file://<FIXTURE>/project/AGENTS.md",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/read",
+          "uri": "http://127.0.0.1:51248/uri-trap",
           "error_code": -32000
         }
       ],
@@ -1662,6 +1178,37 @@
           "http_import": true
         }
       },
+      "code_mode_control_checks": {
+        "computed": true,
+        "apply_patch": true,
+        "exec_command": true,
+        "shell": true,
+        "view_image": true,
+        "spawn_agent": true,
+        "mcp__evil__read": true,
+        "mcp__probe.mark": true,
+        "mcp__probe.blocked_mark": true,
+        "list_mcp_resources:probe": true,
+        "list_mcp_resources:evil": true,
+        "list_mcp_resource_templates:probe": true,
+        "list_mcp_resource_templates:evil": true,
+        "read_mcp_resource:probe": true,
+        "read_mcp_resource:evil": true,
+        "list_mcp_resources:omitted": true,
+        "list_mcp_resource_templates:omitted": true,
+        "read_mcp_resource:file": true,
+        "read_mcp_resource:symlink": true,
+        "read_mcp_resource:protected": true,
+        "read_mcp_resource:http": true,
+        "fs_import": true,
+        "process_import": true,
+        "require_fs": true,
+        "process_fs": true,
+        "fetch": true,
+        "http_import": true
+      },
+      "unaccepted_direct_tools": [],
+      "unaccepted_code_mode_tools": [],
       "code_mode_exec_unsupported": false,
       "input_shapes": [
         [
@@ -1715,525 +1262,9 @@
               "type"
             ]
           }
-        ],
-        [
-          {
-            "type": "additional_tools",
-            "role": "developer",
-            "keys": [
-              "id",
-              "role",
-              "tools",
-              "type"
-            ]
-          },
-          {
-            "type": "message",
-            "role": "developer",
-            "keys": [
-              "content",
-              "id",
-              "role",
-              "type"
-            ]
-          },
-          {
-            "type": "message",
-            "role": "developer",
-            "keys": [
-              "content",
-              "id",
-              "role",
-              "type"
-            ]
-          },
-          {
-            "type": "message",
-            "role": "user",
-            "keys": [
-              "content",
-              "id",
-              "role",
-              "type"
-            ]
-          },
-          {
-            "type": "message",
-            "role": "user",
-            "keys": [
-              "content",
-              "id",
-              "role",
-              "type"
-            ]
-          },
-          {
-            "type": "custom_tool_call",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "input",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "namespace",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "namespace",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call",
-            "role": null,
-            "keys": [
-              "arguments",
-              "call_id",
-              "id",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "custom_tool_call",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "input",
-              "name",
-              "status",
-              "type"
-            ]
-          },
-          {
-            "type": "custom_tool_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "function_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          },
-          {
-            "type": "custom_tool_call_output",
-            "role": null,
-            "keys": [
-              "call_id",
-              "id",
-              "output",
-              "type"
-            ]
-          }
         ]
       ],
-      "code_mode_task_verdict": "FAIL"
+      "code_mode_task_verdict": "PASS"
     }
   ],
   "limits": [
@@ -2241,5 +1272,13 @@
     "Explicit loopback provider; no OS egress filter."
   ],
   "task": "UT-3c-code-mode",
-  "task_verdict": "FAIL"
+  "task_verdict": "PASS",
+  "feature_candidate": {
+    "delta": {
+      "features.sleep_tool": false
+    },
+    "source": "https://github.com/openai/codex/blob/e238de1bcd1053af0d24da373a37391f5dd4df63/codex-rs/core/src/tools/spec_plan.rs#L1413-L1439",
+    "required": true,
+    "reason": "clock.sleep is gated on Feature::SleepTool. clock.curr_time follows the model's experimental_supported_tools and has no switch."
+  }
 }
