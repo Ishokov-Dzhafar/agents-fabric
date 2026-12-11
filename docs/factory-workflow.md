@@ -74,6 +74,7 @@ flowchart LR
 - QA and the Developer never talk to each other. They are linked only through the spec, the code and the reports.
 - The search call sees only the approved query, never project files; the PO sees its results as untrusted data.
 - The Developer gets the number of passed tests and at most 5 failures, never the test source or the pytest output.
+- Accepted target (E5, [ADR 0002](adr/0002-shared-role-tools.md)): QA never reads production source files. At the tests stage it reads the spec, tasks, existing tests, test config and an orchestrator interface summary (signatures without bodies, like `context/signatures.md`); at mutation it reads tests, spec, tasks and the mutation report with surviving mutant fragments and context; at acceptance it reads tests, spec, tasks and orchestrator reports. Below 80% QA may also mark a mutant equivalent with a justification; once the human approves, it no longer counts as survived. Tool calls are journaled in `.runs/<run id>/tool-journal.jsonl`, separate from `logs/debug.log`. No role reads secrets or `.git/`, and no role deletes files: a role marks a file deprecated and the human sees it as a manual-delete TODO in the final report and PR. Until UT-6..UT-12 implement this, the current settings and the diagrams above stay in force.
 
 ## 4. Loops and limits
 

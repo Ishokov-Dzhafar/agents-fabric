@@ -48,7 +48,7 @@ The Developer's MCP server runs as `python -P -m orchestrator.make_tests_server`
 
 - `agents/global.md` is the factory's global `AGENTS.md`, given to every role first.
 - `agents/*.md` contains role prompts.
-- `config/*settings.json` contains per-run permission settings. Each role gets its own file; QA's depends on the stage (`qa-acceptance-settings.json` also lets it write bug tasks).
+- `config/*settings.json` contains per-run permission settings. Each role gets its own file; QA's depends on the stage (`qa-acceptance-settings.json` also lets it write bug tasks). They stay in force until UT-6..UT-12 replace them with the shared role tools of [ADR 0002](adr/0002-shared-role-tools.md), under which QA never reads production source files and gets an interface summary and surviving mutant fragments from the factory instead.
 
 ## Prototype implementation
 
