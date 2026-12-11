@@ -118,7 +118,7 @@ class FakePorts:
 
     def surviving_mutants(self, project, task):
         self.calls.append("survivors")
-        return [{"name": "m_1", "diff": "- a\n+ b"}]
+        return [{"name": "m_1", "path": "app/m.py", "line": 3, "fragment": "-a\n+b"}]
 
     def off_default_branch(self, project):
         return self.branch
@@ -624,7 +624,8 @@ def test_survivors_go_to_qa_only_never_to_developer():
                       verify=[(True, {}), (False, {"failed": 1}), (True, {})])
     run(ports)
     qa_report = ports.contexts["qa/mutation"][0]["report"]
-    assert qa_report == {"mutation_score": 0.5, "survivors": [{"name": "m_1", "diff": "- a\n+ b"}]}
+    assert qa_report == {"mutation_score": 0.5, "survivors": [
+        {"name": "m_1", "path": "app/m.py", "line": 3, "fragment": "-a\n+b"}]}
     for context in ports.contexts["developer/code"]:
         assert "survivors" not in json.dumps(context)
         assert "mutation_score" not in json.dumps(context)

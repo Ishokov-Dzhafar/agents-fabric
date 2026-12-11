@@ -223,10 +223,12 @@ def test_survivors_from_the_report_and_the_container_runs_once(tmp_path, fake):
     run = fake(stats(killed=1, survived=1, no_tests=1), results=RESULTS, diffs=DIFFS)
     project = str(make_project(tmp_path))
     survivors = LocalPorts().surviving_mutants(project, TASK)
-    assert survivors == [
-        {"name": "app.api.routes.tasks.x_get__mutmut_1", "diff": "- x = 1\n+ x = 2\n"},
-        {"name": "app.api.routes.tasks.x_add__mutmut_1", "diff": "- y = 1\n+ y = 2\n"},
+    # UT-6b: QA gets fragments only; these diffs name no file, so no line is found.
+    assert [(s["name"], s["line"], s["fragment"].splitlines()) for s in survivors] == [
+        ("app.api.routes.tasks.x_get__mutmut_1", None, ["- x = 1", "+ x = 2"]),
+        ("app.api.routes.tasks.x_add__mutmut_1", None, ["- y = 1", "+ y = 2"]),
     ]
+    assert all("diff" not in s for s in survivors)
     assert len(run.calls) == 1
 
 
@@ -256,15 +258,17 @@ def test_a_survivor_without_a_diff_has_an_empty_one_and_lines_that_are_not_survi
     fake(stats(killed=1, survived=1),
          results="a.b: killed\nnot a result line\na.c: survived\n", diffs={})
     survivors = LocalPorts().surviving_mutants(str(make_project(tmp_path)), TASK)
-    assert survivors == [{"name": "a.c", "diff": ""}]
+    assert [(s["name"], s["line"], s["fragment"]) for s in survivors] == [("a.c", None, "")]
+    assert all("diff" not in s for s in survivors)
 
 
 def test_what_the_container_reports_is_cut_before_it_reaches_qa(tmp_path, fake):
     long_name = "n" * 1000
     fake(stats(killed=1, survived=1), results=f"{long_name}: survived\n",
-         diffs={long_name: "d" * 100000})
+         diffs={long_name: "+" + "d" * 100000})
     (survivor,) = LocalPorts().surviving_mutants(str(make_project(tmp_path)), TASK)
-    assert len(survivor["name"]) == container.MAX_TEXT and len(survivor["diff"]) == 4000
+    assert len(survivor["name"]) == container.MAX_TEXT
+    assert 0 < len(survivor["fragment"]) <= ports.MAX_DIFF
 
 
 def test_only_the_first_survivors_of_the_report_reach_qa(tmp_path, fake, monkeypatch):

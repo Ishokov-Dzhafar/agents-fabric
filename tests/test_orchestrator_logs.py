@@ -256,7 +256,7 @@ def test_test_mutation_and_path_results_are_logged(tmp_path, monkeypatch, logs_d
         assert local.verify_code(project, TASK) == (False, report)
         assert local.mutation_score(project, TASK) == 0.5
         assert local.surviving_mutants(project, TASK) == [
-            {"name": "SECRET-MUTANT", "diff": "- x = 1\n+ x = 2\n"}]
+            {"name": "SECRET-MUTANT", "path": None, "line": None, "fragment": "- x = 1\n+ x = 2"}]
         assert local.changed_paths(project) == ["a.py"]
     text = read(logs_dir)
     assert "make_tests_done passed=1 failed=1 error=False" in text

@@ -16,12 +16,14 @@ from application.ports import Ports as Ports
 from application.ports import SandboxError
 from domain.guards import check_ref, git_argv
 from domain.path_rules import is_test_path
+from domain.qa_inputs import interface_summary, mutant_fragments
 from infrastructure import container, hooks, logs, workspace
 from infrastructure.llm import config
 from infrastructure.llm.claude import ClaudeAgent
 from infrastructure.llm.claude import parse_reply as parse_reply
 from infrastructure.paths import REPO_ROOT
 from infrastructure.process import run
+from infrastructure.qa_sources import production_sources
 
 MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
 # Reuse make_tests' copy ignores, venv lookup and timeout instead of duplicating them.
@@ -99,6 +101,9 @@ SURVIVOR_KINDS = mutation_in_container.SURVIVOR_KINDS
 MAX_SURVIVORS = mutation_in_container.MAX_SURVIVORS  # what the host takes from the report
 MAX_DIFF = mutation_in_container.MAX_DIFF
 LISTED_IN_LOG = 20  # mutants named in one `mutants` event
+INTERFACES = "interfaces.md"  # QA's interface summary, next to the spec
+# The factory's summary file: no stage's change, never committed, also after a resume.
+FACTORY_SUMMARY = re.compile(r"docs/factory/.+/" + re.escape(INTERFACES), re.DOTALL)
 
 
 NOTHING_RAN = dict.fromkeys(("ran", "killed", "survived", "no_tests", "crashed"), 0)
@@ -138,7 +143,25 @@ class LocalPorts:
 
     def run_agent(self, role, stage, context):
         config.check_run(config.load_policy(context["project"]), self.profile)
+        if (role, stage) == ("qa", "tests") and "spec_path" in context:
+            context = {**context, "interfaces_path": self._write_interfaces(context)}
         return self.agent.run_agent(role, stage, context)
+
+    def _write_interfaces(self, context):
+        """The interface summary of the production code, written next to the spec for QA, who
+        reads no production file (decision Q1)."""
+        project = context["project"]
+        path = (Path(context["spec_path"]).parent / INTERFACES).as_posix()
+        root = Path(project).resolve()
+        folder = root / Path(path).parent
+        if folder.resolve() != folder or not folder.is_relative_to(root):  # a link, `..`, `/`
+            raise RuntimeError(f"{path}: its folder is a link or outside the project")
+        target = folder / INTERFACES
+        target.unlink(missing_ok=True)
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        with os.fdopen(fd, "w") as out:
+            out.write(interface_summary(production_sources(project)))
+        return path
 
     def check_sandbox(self, project):
         """Docker answers and the project's test image is current; otherwise a SandboxError that
@@ -213,8 +236,10 @@ class LocalPorts:
         return self._mutation(project, task)[0]
 
     def surviving_mutants(self, project, task):
-        """Survivors of the last mutation_score run of this project (mutmut ran once)."""
-        return self._mutation(project, task, cached=True)[1]
+        """Survivors of the last mutation_score run of this project (mutmut ran once), as
+        fragments of the changed lines: QA reads no production file (decision Q1)."""
+        survivors = self._mutation(project, task, cached=True)[1]
+        return mutant_fragments(survivors, production_sources(project))
 
     def _mutation(self, project, task, cached=False):
         """(score, survivors) from mutmut, run in a throwaway copy scoped to changed sources."""
@@ -294,7 +319,8 @@ class LocalPorts:
 
     def changed_paths(self, project):
         proc = run(git_argv(project, "status", "--porcelain", "-z", "--untracked-files=all"))
-        paths = parse_porcelain(proc.stdout)
+        paths = [path for path in parse_porcelain(proc.stdout)
+                 if not FACTORY_SUMMARY.fullmatch(path)]
         logs.event(log, "changed_paths", level=logging.DEBUG, paths=len(paths))
         return paths
 
@@ -319,8 +345,12 @@ class LocalPorts:
                 "diff": omit_binary(run(diff).stdout)}
 
     def commit(self, project, message, paths):
+        """Commit exactly `paths`; what the human staged besides stays staged."""
+        paths = [path for path in paths if not FACTORY_SUMMARY.fullmatch(path)]
+        if not paths:  # `git add -A --` without paths would add the whole tree
+            return
         run(git_argv(project, "add", "-A", "--", *paths))
-        run(git_argv(project, "commit", "-m", message))
+        run(git_argv(project, "commit", "-m", message, "--", *paths))
 
     def open_pr(self, project, branch, task, base=None):
         check_ref(branch)

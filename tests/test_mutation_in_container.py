@@ -92,7 +92,36 @@ def test_the_report_stays_small_however_many_survive(tmp_path, monkeypatch):
                 run=FakeMutmut(results=results))
     report = json.loads((out / "mutation.json").read_text())
     assert report["results"].count("\n") == 2
-    assert set(report["diffs"].values()) == {"- x ="}
+    assert all(len(diff) <= 5 for diff in report["diffs"].values())
+
+
+class LongShow(FakeMutmut):
+    """`mutmut show` of a long function whose change is far below the head."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.head = "".join(f"     line_{n} = {n}\n" for n in range(400))
+        self.tail = "".join(f"     after_{n} = {n}\n" for n in range(400))
+
+    def __call__(self, argv, cwd, **kwargs):
+        done = super().__call__(argv, cwd, **kwargs)
+        if argv[3] == "show":
+            done.stdout = ("# app.m.x_a__mutmut_1: survived\n--- app/m.py\n+++ app/m.py\n"
+                           "@@ -1,803 +1,803 @@\n def a():\n" + self.head
+                           + "-    changed = 1\n+    changed = 2\n" + self.tail)
+        return done
+
+
+def test_a_long_diff_is_cut_around_the_change_not_at_its_head(tmp_path):
+    """UT-6b: QA's fragment needs the changed lines and the file name of the header."""
+    app, tests, out, work = folders(tmp_path)
+    script.main(out, ["app.m.*"], app=app, tests=tests, work=work,
+                run=LongShow(results="    app.m.x_a__mutmut_1: survived\n"))
+    diff = json.loads((out / "mutation.json").read_text())["diffs"]["app.m.x_a__mutmut_1"]
+    assert len(diff) <= script.MAX_DIFF
+    assert "-    changed = 1\n+    changed = 2\n" in diff
+    assert "--- app/m.py\n" in diff and "+++ app/m.py\n" in diff
+    assert "     after_0 = 0\n" in diff and "     line_399 = 399\n" in diff
 
 
 def test_crashed_mutants_are_survivors_and_killed_ones_are_not(tmp_path):

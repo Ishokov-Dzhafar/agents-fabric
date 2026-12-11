@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from domain import replies  # noqa: E402
+from domain.qa_inputs import mutant_fragments  # noqa: E402
 from infrastructure import bootstrap  # noqa: E402
 from infrastructure.llm import config, qualification  # noqa: E402
 from infrastructure.local_ports import LocalPorts  # noqa: E402
@@ -333,9 +334,9 @@ FULL_REQUEST = (
     "max_length below 1.")
 NOTHING_MORE = {"questions": ["Anything else?"],
                 "answer": "No. The request is complete; add no behavior."}
-MUTATION_REPORT = {"mutation_score": 0.5, "survivors": [
-    {"name": f"app.slug.x_slugify__mutmut_{number}", "diff": fx.diff(code)}
-    for number, code in enumerate((fx.BUG3, fx.BUG4), 1)]}
+MUTATION_REPORT = {"mutation_score": 0.5, "survivors": mutant_fragments(
+    [{"name": f"app.slug.x_slugify__mutmut_{number}", "diff": fx.diff(code)}
+     for number, code in enumerate((fx.BUG3, fx.BUG4), 1)], {APP: fx.REFERENCE})}
 CASES = {case.name: case for case in (
     Case("po-spec-vague", "po", "spec", BASE,
          {"request": VAGUE_REQUEST, "answers": []}, check_po_vague),
