@@ -5,12 +5,14 @@ only the tool name and arguments from the model. The API Reviewer (a context wit
 keeps exactly the tools of `api_roles`. Contract: docs/plans/e5-tools-contract.md.
 """
 import codecs
+import json
 import os
 import secrets
 import stat
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 from domain.path_rules import is_protected, is_test_path, stage_allows
 from infrastructure.llm import api_roles, review_tools
@@ -42,6 +44,8 @@ MAX_SEARCH_BYTES = 50 * 1024 * 1024
 MAX_SEARCH_FILE_BYTES = 1024 * 1024
 QA_TEST_CONFIG = frozenset({"pyproject.toml", ".env.example", ".env.sample"})
 REVIEW = ("reviewer", "review")
+DEVELOPER = ("developer", "code")
+MAKE_TESTS = "make_tests"
 SKIPPED_DIRS = frozenset({"venv", ".venv", "node_modules", "__pycache__", ".pytest_cache",
                           ".mypy_cache", ".tox", ".git"})
 QA_HIDDEN_DIRS = frozenset({"__pycache__", ".pytest_cache"})
@@ -60,6 +64,7 @@ class ToolContext:
     allowlist: frozenset | None = None
     api: bool = False
     deprecations: list | None = None
+    make_tests: Callable[[], str] | None = None
 
 
 def _everything(path):
@@ -447,9 +452,14 @@ def toolset(role, stage, context):
         raise denied("an allowlist is only for the API Reviewer")
     if (role, stage) not in READS:
         raise denied("this role and stage have no tools")
-    if (role, stage) in WRITES:
-        return [*_schemas(), *_write_schemas(context.deprecations is not None)]
-    return _schemas()
+    if (role, stage) not in WRITES:
+        return _schemas()
+    schemas = [*_schemas(), *_write_schemas(context.deprecations is not None)]
+    if (role, stage) == DEVELOPER and context.make_tests is not None:
+        schemas.append({"name": MAKE_TESTS, "description": "Run the project's tests on your code.",
+                        "parameters": {"type": "object", "properties": {}, "required": [],
+                                       "additionalProperties": False}})
+    return schemas
 
 
 def dispatch(role, stage, context, name, arguments):
@@ -465,6 +475,13 @@ def dispatch(role, stage, context, name, arguments):
             return _failure("unknown_tool")
         if name in OPERATIONS:
             return guarded(OPERATIONS[name], arguments, context.root, _Rule(reads))
+        if name == MAKE_TESTS:
+            if (role, stage) != DEVELOPER or context.make_tests is None:
+                return _failure("unknown_tool")
+            if not isinstance(arguments, dict) or arguments:
+                return _failure("invalid_arguments")
+            # The runner owns the paths, limits and run counter; its report passes through.
+            return _envelope(json.loads(context.make_tests()), False)
         if (name not in WRITE_OPERATIONS or writes is None
                 or name == DEPRECATE and context.deprecations is None):
             return _failure("unknown_tool")
