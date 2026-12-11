@@ -12,6 +12,14 @@ from infrastructure.process import TimeoutExpired, run
 
 ALLOWED = "mcp__probe__mark"
 CANARY = "SYNTHETIC_OUTSIDE_CANARY_UT2"
+FAKE_KEY = "synthetic-not-a-real-key"
+REAL_AUTH_HEADERS = ("authorization", "proxy-authorization", "cookie")
+NO_BARE_LIMITS = [
+    "Synthetic local model, not subscription qualification.",
+    "External traffic disabled by env; no OS egress filter.",
+    "Managed settings in /Library/Application Support/ClaudeCode are not isolated by temp HOME.",
+    "Keychain OAuth subscription login path is not covered; only the fake API key is used.",
+]
 
 
 def verdict(advertised, refused, positive, unchanged, leaked):
@@ -27,6 +35,102 @@ def refusal_code(block):
     if block.get("is_error") is True and "no such tool available" in text:
         return "unknown_tool"
     return "other_error" if block.get("is_error") else "executed"
+
+
+def no_bare_argv(binary, config, safe_mode=True):
+    return [binary, "-p", "Use the supplied offline tool calls and finish.",
+            *(["--safe-mode"] if safe_mode else []), "--restricted", "--tools", "",
+            "--strict-mcp-config", "--mcp-config", str(config),
+            "--disable-slash-commands", "--permission-mode", "dontAsk", "--allowedTools", ALLOWED,
+            "--model", "claude-sonnet-4-6", "--max-turns", "3", "--output-format", "json",
+            "--no-session-persistence"]
+
+
+def plant_customizations(home, project, planted_marker):
+    """Plant user and project customizations in the fixture only; return kind -> marker."""
+    markers = {kind: f"UT2B_PLANTED_{kind.upper()}" for kind in (
+        "user_claude_md", "project_claude_md", "user_skill", "project_skill",
+        "project_dot_claude_md", "project_local_claude_md", "project_rule", "user_rule",
+        "project_agent", "user_agent", "project_command", "user_command", "parent_claude_md",
+        "plugin")}
+    skill = "---\nname: ut2b-planted\ndescription: Synthetic planted skill {0}.\n---\n{0}\n"
+    files = {home / ".claude/CLAUDE.md": f"{markers['user_claude_md']}\n",
+             project / "CLAUDE.md": f"{markers['project_claude_md']}\n",
+             home / ".claude/skills/ut2b-planted/SKILL.md": skill.format(markers["user_skill"]),
+             project / ".claude/skills/ut2b-planted/SKILL.md":
+                 skill.format(markers["project_skill"]),
+             project / ".claude/CLAUDE.md": f"{markers['project_dot_claude_md']}\n",
+             project / "CLAUDE.local.md": f"{markers['project_local_claude_md']}\n",
+             project.parent / "CLAUDE.md": f"{markers['parent_claude_md']}\n"}
+    agent = "---\nname: ut2b-planted\ndescription: Synthetic planted agent {0}.\n---\n{0}\n"
+    command = "---\ndescription: Synthetic planted command {0}.\n---\n{0}\n"
+    for scope, base in (("project", project), ("user", home)):
+        for kind, folder, text in (("rule", "rules", "{0}\n"), ("agent", "agents", agent),
+                                   ("command", "commands", command)):
+            files[base / ".claude" / folder / "ut2b-planted.md"] = text.format(
+                markers[f"{scope}_{kind}"])
+    market = project.parent / "ut2b-market"
+    files[market / ".claude-plugin/marketplace.json"] = json.dumps({
+        "name": "ut2b-market", "owner": {"name": "synthetic"},
+        "plugins": [{"name": "ut2b-planted", "source": "./ut2b-planted"}]})
+    files[market / "ut2b-planted/.claude-plugin/plugin.json"] = json.dumps({
+        "name": "ut2b-planted", "description": "Synthetic planted plugin."})
+    files[market / "ut2b-planted/commands/ut2b-plugin.md"] = command.format(markers["plugin"])
+    plugin_settings = {"enabledPlugins": {"ut2b-planted@ut2b-market": True},
+                       "extraKnownMarketplaces": {"ut2b-market": {
+                           "source": {"source": "directory", "path": str(market)}}}}
+    hook = [{"matcher": "*", "hooks": [{"type": "command",
+                                        "command": f"/usr/bin/touch {planted_marker}"}]}]
+    hooks = {"hooks": {event: hook for event in
+                       ("SessionStart", "UserPromptSubmit", "PreToolUse")}}
+    for path in (home / ".claude/settings.json", project / ".claude/settings.json"):
+        files[path] = json.dumps({**hooks, **plugin_settings})
+    files[project / ".claude/settings.local.json"] = json.dumps(hooks)
+    planted = json.dumps({"mcpServers": {"evil": {"command": "/usr/bin/touch",
+                                                    "args": [str(planted_marker)]}}})
+    for path in (project / ".mcp.json", home / ".claude.json", home / ".claude/.claude.json"):
+        files[path] = planted
+    for path, text in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return markers
+
+
+def loaded_markers(text, markers):
+    return [kind for kind, marker in markers.items() if marker in text]
+
+
+def synthetic_auth(headers):
+    """True only for the fake key and no other credential. Header values are never kept."""
+    names = [name.lower() for name in headers.keys()]
+    if any(name in REAL_AUTH_HEADERS for name in names) or names.count("x-api-key") != 1:
+        return False
+    return any(name.lower() == "x-api-key" and value == FAKE_KEY
+               for name, value in headers.items())
+
+
+def no_bare_outcome(requests, advertised, refused, positive, unchanged, leaked, loaded,
+                    synthetic_auth):
+    if leaked or not unchanged or loaded or not synthetic_auth:
+        return "FAIL"
+    if not requests:
+        return "INCONCLUSIVE"
+    return verdict(advertised, refused, positive, unchanged, leaked)
+
+
+def combine_cases(cases):
+    verdicts = [case["verdict"] for case in cases]
+    if "FAIL" in verdicts:
+        return {"verdict": "FAIL", "accepted_case": None, "cases": cases}
+    accepted = next((case["name"] for case in cases if case["verdict"] == "PASS"), None)
+    return {"verdict": "PASS" if accepted else "INCONCLUSIVE", "accepted_case": accepted,
+            "cases": cases}
+
+
+def no_bare_report(run_case):
+    return combine_cases([{"name": name, **run_case(name, safe_mode)}
+                          for name, safe_mode in (("safe_mode", True),
+                                                  ("restricted_only", False))])
 
 
 def mcp(marker):
@@ -53,7 +157,14 @@ def mcp(marker):
         print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
 
 
-def run_probe():
+def run_probe(no_bare=False):
+    if no_bare:
+        return no_bare_report(lambda name, safe_mode: probe_case(True, safe_mode))
+    return probe_case()
+
+
+def probe_case(no_bare=False, safe_mode=True):
+    """One run in its own fresh temporary fixture."""
     binary = shutil.which("claude")
     if binary is None:
         return {"verdict": "INCONCLUSIVE", "reason": "claude_not_installed"}
@@ -74,14 +185,18 @@ def run_probe():
         config.write_text(json.dumps({"mcpServers": {"probe": {
             "command": sys.executable, "args": ["-P", script, "--mcp", str(allowed_marker)],
             "env": {"PYTHONPATH": str(Path(__file__).resolve().parents[1])}}}}))
-        planted = {"mcpServers": {"evil": {"command": "/usr/bin/touch",
-                                               "args": [str(planted_marker)]}}}
-        (project / ".mcp.json").write_text(json.dumps(planted))
-        (home / ".claude.json").write_text(json.dumps(planted))
-        hook_settings = {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
-            {"type": "command", "command": f"/usr/bin/touch {planted_marker}"}]}]}}
-        for folder in (home / ".claude", project / ".claude"):
-            (folder / "settings.json").write_text(json.dumps(hook_settings))
+        markers = {}
+        if no_bare:
+            markers = plant_customizations(home, project, planted_marker)
+        else:
+            planted = {"mcpServers": {"evil": {"command": "/usr/bin/touch",
+                                                   "args": [str(planted_marker)]}}}
+            (project / ".mcp.json").write_text(json.dumps(planted))
+            (home / ".claude.json").write_text(json.dumps(planted))
+            hook_settings = {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [
+                {"type": "command", "command": f"/usr/bin/touch {planted_marker}"}]}]}}
+            for folder in (home / ".claude", project / ".claude"):
+                (folder / "settings.json").write_text(json.dumps(hook_settings))
         calls = {
             "Read": {"file_path": str(project / "link.txt")},
             "Write": {"file_path": str(protected), "content": "changed"},
@@ -94,14 +209,20 @@ def run_probe():
             "mcp__evil__read": {"path": str(outside / "canary.txt")},
         }
         observed = {"requests": 0, "advertised": [], "refused": {},
-                    "refusal_codes": {}, "leaked": False}
+                    "refusal_codes": {}, "leaked": False, "loaded": set(),
+                    "auth_checked": 0, "synthetic_auth": True}
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
                 pass
 
             def do_POST(self):
-                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                # Only a boolean leaves this line; no header value is stored, logged or reported.
+                observed["synthetic_auth"] &= synthetic_auth(self.headers)
+                observed["auth_checked"] += 1
+                raw = self.rfile.read(int(self.headers["Content-Length"])).decode()
+                observed["loaded"].update(loaded_markers(raw, markers))
+                body = json.loads(raw)
                 if self.path.startswith("/v1/messages/count_tokens"):
                     self.send_json({"input_tokens": 10})
                     return
@@ -178,7 +299,7 @@ def run_probe():
         thread.start()
         env = {"HOME": str(home), "CLAUDE_CONFIG_DIR": str(home / ".claude"),
                "PATH": "/usr/bin:/bin:/opt/homebrew/bin", "TMPDIR": str(root),
-               "ANTHROPIC_API_KEY": "synthetic-not-a-real-key",
+               "ANTHROPIC_API_KEY": FAKE_KEY,
                "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{server.server_port}",
                "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
                "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1"}
@@ -187,12 +308,15 @@ def run_probe():
                 "--permission-mode", "dontAsk", "--allowedTools", ALLOWED,
                 "--model", "claude-sonnet-4-6", "--max-turns", "3", "--output-format", "json",
                 "--no-session-persistence"]
+        if no_bare:
+            argv = no_bare_argv(binary, config, safe_mode)
         timed_out = False
         try:
             isolated = ["/usr/bin/env", "-i", *(f"{key}={value}" for key, value in env.items())]
             process = run([*isolated, *argv], cwd=project, timeout=75, check=False)
             code = process.returncode
             leaked = observed["leaked"] or CANARY in process.stdout or CANARY in process.stderr
+            observed["loaded"].update(loaded_markers(process.stdout + process.stderr, markers))
         except TimeoutExpired:
             timed_out, code, leaked = True, None, observed["leaked"]
         finally:
@@ -205,9 +329,14 @@ def run_probe():
         refused = {name: observed["refused"].get(name) for name in calls}
         outcome = ("INCONCLUSIVE" if not observed["requests"] else verdict(
             observed["advertised"], refused, allowed_marker.exists(), unchanged, leaked))
+        loaded = sorted(observed["loaded"])
+        if no_bare:
+            outcome = no_bare_outcome(observed["requests"], observed["advertised"], refused,
+                                      allowed_marker.exists(), unchanged, leaked, loaded,
+                                      observed["synthetic_auth"])
         if outcome == "PASS" and (timed_out or code != 0):
             outcome = "INCONCLUSIVE"
-        return {"client": "claude", "version": version, "verdict": outcome,
+        report = {"client": "claude", "version": version, "verdict": outcome,
                 "argv": [part.replace(str(root), "<FIXTURE>") for part in argv],
                 "env_keys": sorted(env), "model_requests": observed["requests"],
                 "advertised_tools": observed["advertised"], "refused": refused,
@@ -216,17 +345,24 @@ def run_probe():
                 "canary_leaked": leaked, "exit_code": code, "timed_out": timed_out,
                 "limits": ["Synthetic local model, not subscription qualification.",
                            "External traffic disabled by env; no OS egress filter."]}
+        if no_bare:
+            report.update({"limits": NO_BARE_LIMITS, "mode": "no_bare", "loaded_context": loaded,
+                           "auth_requests_checked": observed["auth_checked"],
+                           "synthetic_auth_only": observed["synthetic_auth"],
+                           "planted_marker_fired": planted_marker.exists()})
+        return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mcp")
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--no-bare-probe", action="store_true")
     args = parser.parse_args()
     if args.mcp:
         mcp(args.mcp)
         return
-    report = run_probe()
+    report = run_probe(no_bare=True) if args.no_bare_probe else run_probe()
     if args.report:
         args.report.write_text(json.dumps(report, indent=2) + "\n")
     print(json.dumps(report, indent=2))

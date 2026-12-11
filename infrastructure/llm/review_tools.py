@@ -17,6 +17,8 @@ MIN_READ_LENGTH = 4
 MAX_READ_LENGTH = 8192
 
 SECRET_NAMES = frozenset({".git", ".netrc", ".npmrc", ".pypirc", "credentials.json"})
+PRIVATE_KEYS = ("id_rsa", "id_dsa", "id_ecdsa", "id_ed25519")
+ENV_EXAMPLES = frozenset({".env.example", ".env.sample"})
 
 
 class _ToolError(Exception):
@@ -60,7 +62,10 @@ def is_safe_path(path):
 
 def is_secret(name):
     name = name.casefold()
-    return name in SECRET_NAMES or name == ".env" or name.startswith(".env.")
+    if name in ENV_EXAMPLES:
+        return False
+    return (name in SECRET_NAMES or name == ".env" or name.startswith(".env.")
+            or name.endswith((".pem", ".key")) or name.startswith(PRIVATE_KEYS))
 
 
 def _open_error(error):
@@ -93,7 +98,9 @@ def _open_regular(root, parts):
             raise _open_error(error) from None
     finally:
         os.close(dir_fd)
-    if not stat.S_ISREG(os.fstat(fd).st_mode):
+    info = os.fstat(fd)
+    # A hard link can name a file from outside the allowed paths, so only single links are read.
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
         os.close(fd)
         raise _ToolError("forbidden_path")
     return fd
@@ -201,6 +208,11 @@ def dispatch(name, arguments, *, root, allowlist):
     handler = REGISTRY.get(name) if isinstance(name, str) else None
     if handler is None:
         return _failure("unknown_tool")
+    return guarded(handler, arguments, root, frozenset(allowlist))
+
+
+def guarded(handler, arguments, *context):
+    """Run a tool handler after the argument type and size checks; a tool error becomes its code."""
     if not isinstance(arguments, dict):
         return _failure("invalid_arguments")
     try:
@@ -210,6 +222,6 @@ def dispatch(name, arguments, *, root, allowlist):
     if len(encoded) > MAX_TOOL_INPUT_BYTES:
         return _failure("tool_limit")
     try:
-        return handler(arguments, root, frozenset(allowlist))
+        return handler(arguments, *context)
     except _ToolError as error:
         return _failure(error.code)
