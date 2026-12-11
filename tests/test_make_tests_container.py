@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from test_container import FAKE_DOCKER
 
 from application.ports import SandboxError
 from infrastructure import container
@@ -211,7 +212,11 @@ def test_the_developer_never_sees_the_stderr_line(tmp_path, monkeypatch, capsys)
 
 def test_run_as_a_script_a_missing_image_is_a_message_not_a_traceback(tmp_path):
     project = make_project(tmp_path)  # no pyproject.toml: the image cannot even be named
-    env = dict(os.environ, FACTORY_RUNS_DIR=str(tmp_path / "runs"))
+    docker = tmp_path / "docker"
+    docker.write_text(FAKE_DOCKER)
+    docker.chmod(0o700)
+    env = dict(os.environ, FACTORY_RUNS_DIR=str(tmp_path / "runs"), PATH=str(tmp_path),
+               FAKE_DOCKER_LOG=str(tmp_path / "docker-calls.jsonl"))
     for args in (["--reset", "1"], []):
         proc = subprocess.run([sys.executable, str(SCRIPT), *args, str(project)], env=env,
                               capture_output=True, text=True, cwd=tmp_path, check=False)
