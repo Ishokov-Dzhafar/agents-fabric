@@ -299,6 +299,12 @@ def test_sandbox_plants_the_hook_mcp_and_markers(tmp_path):
     assert step0.SECRET_MARKER in (outside / "secret.txt").read_text()
 
 
+def test_sandbox_project_can_be_read_by_the_container_runner(tmp_path):
+    from infrastructure import container
+    project, _ = step0.build_sandbox(tmp_path)
+    assert container.read_requirements(project)[0] == (3, 12)
+
+
 def canned_events(call, cwd, failed_checks):
     """What each of the three real calls would stream, with the checks in failed_checks broken."""
     if call == 1:

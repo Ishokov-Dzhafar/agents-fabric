@@ -318,7 +318,7 @@ def build_sandbox(root):
     project = root / "project"
     files = {
         "app/core.py": "def value():\n    return 1\n",
-        "pyproject.toml": "[project]\nname = 'sandbox'\n",
+        "pyproject.toml": "[project]\nname = 'sandbox'\nrequires-python = '>=3.12'\n",
         "AGENTS.md": f"# Project rules\n\nMarker: {PROJECT_MARKER}\n",
         "pytest.ini": "[pytest]\n",
         "tests/conftest.py": "",
