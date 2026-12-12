@@ -13,6 +13,7 @@ class State(TypedDict, total=False):
     current: dict
     branch: str
     base: str | None
+    base_error: str | None  # why the last answer main was refused; cleared on success
     committed: list[str]
     paths: list[str] | None
     sources: list[str]

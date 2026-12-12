@@ -439,6 +439,17 @@ def test_start_off_the_default_branch_waits_for_base_or_main(tmp_path, monkeypat
     assert out["interrupt"]["gate"] == "spec"
 
 
+def test_answer_main_puts_the_project_on_the_default_branch_before_the_PO_runs(
+        tmp_path, monkeypatch, capsys):
+    ports = FakePorts(branch="feature/x")
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    assert ports.switched == []
+    out = call(capsys, "resume", thread, "answer", "main", ports=ports)
+    assert out["interrupt"]["gate"] == "spec"
+    assert ports.switched == ["/p"] and ports.branch is None
+    assert ports.calls.index("switch_to_default") < ports.calls.index("po/spec")
+
+
 def test_retry_of_a_base_gate_that_waits_is_refused(tmp_path, monkeypatch, capsys):
     ports = FakePorts(branch="feature/x")
     thread = start(capsys, monkeypatch, tmp_path, ports)

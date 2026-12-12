@@ -7,6 +7,7 @@ from domain.guards import check_command
 from infrastructure import logs
 
 log = logging.getLogger("orchestrator.ports")
+CalledProcessError = subprocess.CalledProcessError  # likewise
 TimeoutExpired = subprocess.TimeoutExpired  # raised by `run`; callers need not import subprocess
 DEFAULT_TIMEOUT = 600  # seconds; a caller that needs longer says so
 

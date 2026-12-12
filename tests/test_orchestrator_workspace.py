@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from application.ports import BranchSwitchError
 from infrastructure import local_ports as ports
 from infrastructure import workspace
 from infrastructure.llm.claude import ClaudeAgent
@@ -456,6 +457,60 @@ def pr_repo(tmp_path):
 def tip(repo, ref="factory/x-001"):
     return subprocess.run(["git", "-C", str(repo), "log", "-1", "--format=%s", ref],
                           check=True, capture_output=True, text=True).stdout.strip()
+
+
+def default_branch_repo(tmp_path):
+    """A clone on main with origin/HEAD set, an `other` clone to add commits on main, and a
+    pushed feature branch that changes the tracked file a.txt."""
+    git(tmp_path, "init", "--bare", "-b", "main", "origin.git")
+    for name in ("work", "other"):
+        git(tmp_path, "clone", "origin.git", name)
+    work, other = tmp_path / "work", tmp_path / "other"
+    (work / "a.txt").write_text("one\n")
+    git(work, "add", "a.txt")
+    git(work, "commit", "-m", "one")
+    git(work, "push", "-u", "origin", "main")
+    git(work, "remote", "set-head", "origin", "main")
+    git(work, "switch", "-c", "feature/x")
+    (work / "a.txt").write_text("feature\n")
+    git(work, "commit", "-am", "feature")
+    git(other, "pull")
+    return work, other
+
+
+def current_branch(repo):
+    return subprocess.run(["git", "-C", str(repo), "symbolic-ref", "--short", "HEAD"], check=True,
+                          capture_output=True, text=True).stdout.strip()
+
+
+def test_switch_to_default_leaves_the_default_branch_and_pulls_it(tmp_path):
+    work, other = default_branch_repo(tmp_path)
+    (other / "b.txt").write_text("b\n")
+    git(other, "add", "b.txt")
+    git(other, "commit", "-m", "from github")
+    git(other, "push")
+    LocalPorts().switch_to_default(str(work))
+    assert current_branch(work) == "main"
+    assert tip(work, "HEAD") == "from github"
+
+
+def test_switch_to_default_refused_keeps_the_branch_and_the_edited_file(tmp_path):
+    work, _ = default_branch_repo(tmp_path)
+    (work / "a.txt").write_text("my unsaved edit\n")
+    with pytest.raises(BranchSwitchError):
+        LocalPorts().switch_to_default(str(work))
+    assert current_branch(work) == "feature/x"
+    assert (work / "a.txt").read_text() == "my unsaved edit\n"
+
+
+def test_switch_to_default_runs_switch_then_pull_without_force(monkeypatch):
+    calls = fake_git(monkeypatch, "origin/develop\n")
+    LocalPorts().switch_to_default("/p")
+    assert calls == [
+        [*GIT, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
+        [*GIT, "switch", "develop"],
+        [*GIT, "pull", "--ff-only"],
+    ]
 
 
 def test_switch_branch_takes_the_commits_added_on_the_remote(tmp_path):

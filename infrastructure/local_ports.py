@@ -14,8 +14,8 @@ from application.agent import AgentError as AgentError
 from application.agent import AgentPort, RunProfile
 from application.agent import AgentResult as AgentResult
 from application.graph import MUTATION_MIN
+from application.ports import BranchSwitchError, SandboxError
 from application.ports import Ports as Ports
-from application.ports import SandboxError
 from domain.guards import check_ref, git_argv
 from domain.path_rules import is_test_path
 from domain.qa_inputs import interface_summary, mutant_fragments
@@ -24,7 +24,7 @@ from infrastructure.llm import config
 from infrastructure.llm.claude import ClaudeAgent
 from infrastructure.llm.claude import parse_reply as parse_reply
 from infrastructure.paths import REPO_ROOT
-from infrastructure.process import run
+from infrastructure.process import CalledProcessError, run
 from infrastructure.qa_sources import production_sources
 
 MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
@@ -370,6 +370,15 @@ class LocalPorts:
         if current == default_branch(project).removeprefix("origin/"):
             return None
         return check_ref(current)
+
+    def switch_to_default(self, project):
+        """Check out the default branch and fast-forward it; git refusing is a BranchSwitchError."""
+        target = default_branch(project).removeprefix("origin/")
+        try:
+            run(git_argv(project, "switch", target))
+            run(git_argv(project, "pull", "--ff-only"))
+        except CalledProcessError as error:
+            raise BranchSwitchError(f"cannot switch to {target} and pull it") from error
 
     def start_branch(self, project, name, base=None):
         """New branch from the up-to-date default branch, or from `base`: the current branch

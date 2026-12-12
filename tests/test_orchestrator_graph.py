@@ -8,7 +8,7 @@ from langgraph.types import Command
 
 from application.agent import AgentError, ErrorCategory
 from application.graph import SANDBOX_STAGES, build_graph, replay_command
-from application.ports import SandboxError
+from application.ports import BranchSwitchError, SandboxError
 from domain.replies import ReplyError
 from infrastructure.local_ports import AgentResult
 
@@ -44,11 +44,11 @@ class FakePorts:
     """Scripted ports: each queue is consumed in order, then the happy default is used."""
 
     def __init__(self, agents=None, check=(), verify=(), mutation=(), pr=(), changed=(),
-                 invalid=(), po_changed=(), reviewer_changed=(), tree=None, branch=None):
+                 invalid=(), po_changed=(), reviewer_changed=(), tree=None, branch=None, switch=()):
         self.agents = {key: list(value) for key, value in (agents or {}).items()}
         self.queues = {"check": list(check), "verify": list(verify),
                        "mutation": list(mutation), "pr": list(pr), "changed": list(changed),
-                       "honoured": [],
+                       "honoured": [], "switch": list(switch),
                        "po": list(po_changed), "reviewer": list(reviewer_changed)}
         self.snapshotted = set()
         self.tree = dict(tree or {})  # what snapshot() sees: {path: content hash}
@@ -61,6 +61,7 @@ class FakePorts:
         self.invalid = set(invalid)
         self.branch = branch  # the project's checked-out branch if it is not the default one
         self.bases, self.diff_bases, self.pr_bases = [], [], []
+        self.switched = []
         self.verify_stages = []
 
     def check_sandbox(self, project):
@@ -128,6 +129,12 @@ class FakePorts:
 
     def off_default_branch(self, project):
         return self.branch
+
+    def switch_to_default(self, project):
+        self.calls.append("switch_to_default")
+        self.switched.append(project)
+        self._next("switch", None)  # a scripted failure raises
+        self.branch = None
 
     def start_branch(self, project, name, base=None):
         self.calls.append(f"branch {name}")
@@ -951,7 +958,7 @@ def recording(name):
 
 PROJECT_PORTS = ("invalid_files", "check_new_tests_fail", "verify_code", "mutation_score",
                  "surviving_mutants", "start_branch", "changed_paths", "commit", "open_pr",
-                 "pr_status")
+                 "pr_status")  # switch_to_default is called only after the answer main
 for _name in PROJECT_PORTS:
     setattr(RecordingPorts, _name, recording(_name))
 
@@ -1164,6 +1171,35 @@ def test_answer_main_keeps_the_default_branch_flow():
     state, _ = run(ports, {"base": [MAIN]})
     assert state["status"] == "done"
     assert ports.bases == [None] and ports.diff_bases == [None] and ports.pr_bases == [None]
+
+
+def test_answer_main_switches_to_the_default_branch_once_before_the_PO_runs():
+    ports = FakePorts(branch="feature/x")
+    state, gates = run(ports, {"base": [MAIN]})
+    assert state["status"] == "done" and gates[:2] == ["base", "spec"]
+    assert ports.switched == ["/p"] and count(ports, "switch_to_default") == 1
+    assert ports.calls.index("switch_to_default") < ports.calls.index("po/spec")
+
+
+def test_answer_base_does_not_switch_branches():
+    ports = FakePorts(branch="feature/x")
+    run(ports, {"base": [BASE]})
+    assert ports.switched == [] and "switch_to_default" not in ports.calls
+
+
+def test_a_refused_switch_keeps_waiting_with_the_error_and_the_next_main_continues():
+    refused = BranchSwitchError("cannot switch to main and pull it")
+    ports = FakePorts(branch="feature/x", switch=[refused])
+    state, gates = run(ports, {"base": [MAIN, MAIN]})
+    assert gates[:3] == ["base", "base", "spec"]
+    first, second = ports.payloads[:2]
+    assert first.get("error") is None
+    assert isinstance(second["error"], str) and second["error"].strip()
+    assert {k: v for k, v in second.items() if k != "error"} == {
+        k: v for k, v in first.items() if k != "error"}
+    assert "po/spec" not in ports.calls[:ports.calls.index("switch_to_default") + 1]
+    assert count(ports, "switch_to_default") == 2
+    assert state["status"] == "done" and ports.bases == [None]  # not escalated, base None
 
 
 def test_a_project_on_its_default_branch_is_not_asked():

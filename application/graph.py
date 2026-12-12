@@ -10,6 +10,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
 from application.agent import AgentError, ErrorCategory
+from application.ports import BranchSwitchError
 from application.state import State
 from domain import replies
 from domain.path_rules import stage_allows
@@ -22,6 +23,9 @@ PAUSING = (ErrorCategory.LIMIT, ErrorCategory.UNAVAILABLE)  # the only failures 
 BASE_CHOICES = ("base", "main")  # the answers to the question of a project off its default branch
 BASE_QUESTION = ("The project is not on its default branch. Answer base to branch from the "
                  "current branch, or main to branch from the default branch.")
+
+SWITCH_REFUSED = ("Could not switch to the default branch and pull it (local changes or a diverged "
+                  "history). Fix this in the project, then answer main again, or answer base.")
 
 
 class StateError(Exception):
@@ -209,12 +213,20 @@ def build_graph(ports, checkpointer):
 
     @declare("base", takes=("answer",))
     def gate_base(state):
-        reply = interrupt({"gate": "base", "task": None, "takes": list(gate_base.takes),
-                           "choices": list(BASE_CHOICES), "question": BASE_QUESTION})
+        payload = {"gate": "base", "task": None, "takes": list(gate_base.takes),
+                   "choices": list(BASE_CHOICES), "question": BASE_QUESTION}
+        if state.get("base_error"):  # kept in state: the node replays from the top on resume
+            payload["error"] = state["base_error"]
+        reply = interrupt(payload)
         if word(reply) not in gate_base.takes or reply["answer"] not in BASE_CHOICES:
             return Command(goto="gate_base")  # ask again; raising here would wedge the thread
-        return Command(goto="snapshot_po_spec",
-                       update={"base": state["base"] if reply["answer"] == "base" else None})
+        if reply["answer"] == "base":
+            return Command(goto="snapshot_po_spec", update={"base_error": None})
+        try:
+            ports.switch_to_default(state["project"])
+        except BranchSwitchError:  # git's own text stays out of the payload
+            return Command(goto="gate_base", update={"base_error": SWITCH_REFUSED})
+        return Command(goto="snapshot_po_spec", update={"base": None, "base_error": None})
 
     @declare("project", "feature", "request")
     def po_spec(state):
