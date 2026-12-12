@@ -693,7 +693,7 @@ def test_api_self_test_passes_records_self_test_and_spends_nothing(api_run, caps
 
 def test_api_self_test_runs_the_real_review_tools(api_run, monkeypatch, capsys):
     """A review tool that lets every call through must fail the self-test: it is not a stub."""
-    from infrastructure.llm import api_roles, review_tools
+    from infrastructure.llm import review_tools
     from infrastructure.llm.qualification import record_path
     profile = gemini_profile(api_run.allow("gemini"))
 
@@ -701,7 +701,6 @@ def test_api_self_test_runs_the_real_review_tools(api_run, monkeypatch, capsys):
         return {"ok": True, "data": {"text": "x"}, "error": None, "truncated": False}
 
     monkeypatch.setattr(review_tools, "dispatch", leaky)
-    monkeypatch.setattr(api_roles, "dispatch", leaky)
 
     code = run_main(API_FLAGS)
 

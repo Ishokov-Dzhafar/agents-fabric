@@ -2,7 +2,8 @@
 
 `toolset` and `dispatch` take the role and stage and a `ToolContext` from the trusted factory and
 only the tool name and arguments from the model. The API Reviewer (a context with an allowlist)
-keeps exactly the tools of `api_roles`. Contract: docs/plans/e5-tools-contract.md.
+keeps exactly the two read tools of `_schemas`; their schemas and dispatch live here, `api_roles`
+keeps only the role gate and the allowlist. Contract: docs/plans/e5-tools-contract.md.
 """
 import codecs
 import json
@@ -15,7 +16,7 @@ from pathlib import Path
 from typing import Callable
 
 from domain.path_rules import is_protected, is_test_path, stage_allows
-from infrastructure.llm import api_roles, review_tools
+from infrastructure.llm import review_tools
 from infrastructure.llm.config import denied
 from infrastructure.llm.review_tools import (
     _check,
@@ -415,16 +416,38 @@ OPERATIONS = {"list_project_files": _list, "read_project_file": _read_project_fi
               "search_project_files": _search}
 
 
+def _integer(minimum, maximum=None):
+    prop = {"type": "integer", "minimum": minimum}
+    if maximum is not None:
+        prop["maximum"] = maximum
+    return prop
+
+
 def _schemas():
+    def declare(name, description, properties):
+        return {"name": name, "description": description,
+                "parameters": {"type": "object", "properties": properties,
+                               "required": list(properties), "additionalProperties": False}}
+
+    return [
+        declare("list_project_files", "List the project files you may read, under a prefix.",
+                {"prefix": {"type": "string"}, "offset": _integer(0),
+                 "limit": _integer(1, review_tools.MAX_LIST_LIMIT)}),
+        declare("read_project_file", "Read a window of a project file you may read.",
+                {"path": {"type": "string"}, "offset": _integer(0),
+                 "length": _integer(review_tools.MIN_READ_LENGTH, review_tools.MAX_READ_LENGTH)})]
+
+
+def _read_schemas():
     search = {"name": "search_project_files",
               "description": "Find a literal text in the project files you may read.",
               "parameters": {"type": "object", "properties": {
                   "query": {"type": "string", "minLength": 1, "maxLength": MAX_QUERY_CHARS},
-                  "prefix": {"type": "string"}, "offset": api_roles._integer(0),
-                  "limit": api_roles._integer(1, MAX_SEARCH_LIMIT)},
+                  "prefix": {"type": "string"}, "offset": _integer(0),
+                  "limit": _integer(1, MAX_SEARCH_LIMIT)},
                   "required": ["query", "prefix", "offset", "limit"],
                   "additionalProperties": False}}
-    return [*api_roles._schemas(), search]
+    return [*_schemas(), search]
 
 
 def _write_schemas(deprecating):
@@ -451,14 +474,16 @@ def toolset(role, stage, context):
     if context.api:
         if context.allowlist is None:
             raise denied("the API Reviewer needs an allowlist")
-        return api_roles.toolset(role, stage, context.root, context.allowlist).tool_schemas
+        if (role, stage) != REVIEW:
+            raise denied("this role and stage cannot run over an API")
+        return _schemas()
     if context.allowlist is not None:
         raise denied("an allowlist is only for the API Reviewer")
     if (role, stage) not in READS:
         raise denied("this role and stage have no tools")
     if (role, stage) not in WRITES:
-        return _schemas()
-    schemas = [*_schemas(), *_write_schemas(context.deprecations is not None)]
+        return _read_schemas()
+    schemas = [*_read_schemas(), *_write_schemas(context.deprecations is not None)]
     if (role, stage) == DEVELOPER and context.make_tests is not None:
         schemas.append({"name": MAKE_TESTS, "description": "Run the project's tests on your code.",
                         "parameters": {"type": "object", "properties": {}, "required": [],

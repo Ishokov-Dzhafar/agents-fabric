@@ -214,9 +214,11 @@ UT-5–UT-13 описывают дальнейшую работу после р�
 
 Описание — перевести API Reviewer на общий прямой dispatch с сохранением его ограниченного контракта.
 
-- [ ] API Reviewer получает только прежние два read-инструмента и прежнюю allowlist.
-- [ ] Запись и выполнение тестов отвергаются до доступа к файловой системе.
-- [ ] Протокол ответа, лимиты tool loop и usage сохраняются.
+- [x] API Reviewer получает только прежние два read-инструмента и прежнюю allowlist.
+- [x] Запись и выполнение тестов отвергаются до доступа к файловой системе.
+- [x] Протокол ответа, лимиты tool loop и usage сохраняются.
+
+Статус — выполнено 2026-12-12. Схемы и `dispatch` API Reviewer перенесены в `role_tools.py` (`_integer`, `_schemas`; прежние схемы с поиском стали `_read_schemas`), `role_tools` больше не импортирует `api_roles`, `api_roles.toolset` сохраняет сигнатуру и проверку роли и этапа до обращения к root и allowlist, затем вызывает `role_tools.toolset` и `role_tools.dispatch` с `ToolContext(api=True)`; цепочка импорта `api_roles -> role_tools -> review_tools`. Test-first (отдельный QA-агент, `tests/test_ut12_api_reviewer_shared_dispatch.py`), независимое ревью без блокеров и major. Правка теста QA после реализации: пустой allowlist давал `forbidden_path`, тест читает файл из allowlist. `tests/test_step0_selftest.py`: убран патч уже не существующего `api_roles.dispatch`, патч `review_tools.dispatch` ловит утечку по реальному пути. Решение: `role_tools.py` не добавлен в выборку mutation `scripts/llm_mutation.py` (объёмный модуль, оценка может упасть); вопрос к человеку. Реальные вызовы не нужны.
 
 Проверка — существующие тесты API Reviewer и паритет read-операций через MCP/API. Зависимости — UT-6. Размер M. Файлы — API Reviewer, `api_roles.py` и их тесты.
 
@@ -603,4 +605,4 @@ PYTHONPATH="$PWD" /Users/jafar/Documents/projects/Agents-Fabric/venv/bin/python 
 Следующий шаг — UT-10.
 - Повторное ревью 2026-12-11: блокеров нет, все исправления подтверждены. Известный старый дефект (был и до изменения): после переименования через `git mv` коммит падает с кодом 128, потому что `git add -A -- <старый путь>` отвергает путь, которого нет ни в индексе, ни на диске; роли без Bash сейчас переименования не делают, исправить при подключении UT-10.
 
-Следующий шаг — UT-11 (Codex) или UT-12 (API Reviewer); перед ними нужен одобренный человеком реальный `make selftest` для Claude после UT-10.
+Следующий шаг — UT-11 (Codex) и UT-13 (квалификация). Реальный `make selftest` для Claude после UT-10 выполнен 2026-12-12: 9 из 9 (haiku); `make evals` не выполнялся.
