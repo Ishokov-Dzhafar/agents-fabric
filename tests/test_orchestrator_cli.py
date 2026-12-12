@@ -241,7 +241,8 @@ def test_claude_command_is_restricted(tmp_path):
     assert cmd[:3] == ["claude", "-p", "do it"]
     assert "--strict-mcp-config" in cmd
     assert cmd[cmd.index("--permission-mode") + 1] == "dontAsk"
-    assert "Bash" not in cmd[cmd.index("--tools") + 1]
+    assert cmd[cmd.index("--tools") + 1] == ""
+    assert "--disable-slash-commands" in cmd
 
 
 @pytest.mark.parametrize("argv", [

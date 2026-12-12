@@ -70,7 +70,7 @@ Self-tests and role evaluations make real `claude -p` calls. Their offline test 
 
 The [Developer guard](../.claude/hooks/developer_guard.py), included in the production signature index, supplies `check_path` and `check_search`. It handles protected paths, case folding, symlinks and bounded search scopes. It loads [path_rules.py](../domain/path_rules.py) by file path and refuses every call (exit 2) if that fails, as it does when checking a call raises; the rules file and what would shadow it on import are protected; `infrastructure/workspace.py` imports the same module, so there is one definition of the rules.
 
-[Global rules](../agents/global.md), [PO](../agents/po.md), [QA](../agents/qa.md), [Developer](../agents/developer.md) and [Reviewer](../agents/reviewer.md) prompts define role behavior. [PO](../config/po-settings.json), [QA](../config/qa-settings.json) ([acceptance](../config/qa-acceptance-settings.json)), [Developer](../config/developer-settings.json) and [Reviewer](../config/reviewer-settings.json) settings restrict tools. The [prototype factory skill](../.claude/skills/factory/SKILL.md) coordinates Claude Code subagents. [Task template](../tasks/template.md) is supplied to task-writing stages.
+[Global rules](../agents/global.md), [PO](../agents/po.md), [QA](../agents/qa.md), [Developer](../agents/developer.md) and [Reviewer](../agents/reviewer.md) prompts define role behavior. The shared [role tools](../infrastructure/llm/role_tools.py) restrict each role and stage; [role settings](../config/role-settings.json) deny the native tools. The [prototype factory skill](../.claude/skills/factory/SKILL.md) coordinates Claude Code subagents. [Task template](../tasks/template.md) is supplied to task-writing stages.
 
 ## Test modules
 

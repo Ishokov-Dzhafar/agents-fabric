@@ -147,8 +147,16 @@ def main(argv=None, ports=None):
         return 2
     if args[0] == "resume" and len(args) == 2:  # a paused run: the same as `retry`
         args = ["retry", thread]
-    with logs.to_files(thread), open_graph(ports) as graph:
-        return execute(args, thread, graph, ports, profile)
+    outer = os.environ.get("FACTORY_RUN_ID")
+    os.environ["FACTORY_RUN_ID"] = thread  # the role tools server names its run files by it
+    try:
+        with logs.to_files(thread), open_graph(ports) as graph:
+            return execute(args, thread, graph, ports, profile)
+    finally:
+        if outer is None:
+            os.environ.pop("FACTORY_RUN_ID", None)
+        else:
+            os.environ["FACTORY_RUN_ID"] = outer
 
 
 def profile_of(values):

@@ -5,7 +5,9 @@ import json
 import logging
 import os
 import re
+import stat
 import tomllib
+import unicodedata
 from pathlib import Path
 
 from application.agent import AgentError as AgentError
@@ -41,6 +43,61 @@ hooks_in_container = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hooks_in_container)
 
 log = logging.getLogger("orchestrator.ports")
+
+
+MAX_PATH_SHOWN, MAX_REASON_SHOWN, MAX_DEPRECATED = 300, 500, 50
+MAX_DEPRECATIONS_BYTES = 1 << 20
+RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+
+
+def _span(text, limit=None):
+    """Text safe inside a Markdown code span: no backticks, no control or line-break characters."""
+    text = "".join(c for c in text.replace("`", "'")
+                   if unicodedata.category(c) not in ("Cc", "Zl", "Zp"))
+    return text if limit is None or len(text) <= limit else text[:limit - 3] + "..."
+
+
+def _escapes(path):
+    return os.path.isabs(path) or ".." in Path(path).parts
+
+
+def _differs(project, path, *base):
+    """Whether git sees `path` changed against the index, or against `base` (HEAD)."""
+    proc = run(git_argv(project, "diff", "--name-only", *base, "--", path), check=False)
+    return proc.returncode == 0 and bool(proc.stdout.strip())
+
+
+def _deprecated_files():
+    """(path, reason) pairs of this run's deprecations.jsonl, deduplicated; [] on any problem."""
+    try:
+        run_id = os.environ.get("FACTORY_RUN_ID", "")
+        if not RUN_ID.fullmatch(run_id):
+            return []
+        runs = os.path.abspath(os.environ.get("FACTORY_RUNS_DIR") or REPO_ROOT / ".runs")
+        dir_fd = os.open(f"{runs}/{run_id}", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fd = os.open("deprecations.jsonl", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                         dir_fd=dir_fd)
+        finally:
+            os.close(dir_fd)
+        with os.fdopen(fd, "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                return []
+            data = handle.read(MAX_DEPRECATIONS_BYTES)
+        found = {}
+        for line in data.decode("utf-8", "replace").splitlines():
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(record, dict):
+                continue
+            path, reason = record.get("path"), record.get("reason")
+            if isinstance(path, str) and isinstance(reason, str) and path:
+                found[path] = reason
+        return list(found.items())
+    except Exception:  # the PR text is never worth a failed run
+        return []
 
 
 def default_branch(project):
@@ -367,7 +424,17 @@ class LocalPorts:
         paths = [path for path in paths if not FACTORY_SUMMARY.fullmatch(path)]
         if not paths:  # `git add -A --` without paths would add the whole tree
             return
-        run(git_argv(project, "add", "-A", "--", *paths))
+        gone = [path for path in paths if not _escapes(path)
+                and not os.path.lexists(os.path.join(project, path))]
+        addable = [path for path in paths if path not in gone or _differs(project, path)]
+        kept = [path for path in paths if path not in gone or _differs(project, path, "HEAD")]
+        if len(kept) < len(paths):
+            logs.event(log, "commit_paths_dropped", count=len(paths) - len(kept))
+        if not kept:
+            raise RuntimeError("nothing to commit: none of the paths exists")
+        paths = kept
+        if addable:  # `git add -A -- <gone>` exits 128 for a path in neither index nor disk
+            run(git_argv(project, "add", "-A", "--", *addable))
         run(git_argv(project, "commit", "-m", message, "--", *paths))
 
     def open_pr(self, project, branch, task, base=None):
@@ -386,8 +453,15 @@ class LocalPorts:
         body = f"Task: {task['path']}"
         if task.get("equivalent_mutants"):
             body += "\n\nMutants approved as equivalent by the human:\n" + "\n".join(
-                f"- {item['id']}: `{item['reason'].replace('`', chr(39))}`"
+                f"- {item['id']}: `{_span(item['reason'])}`"
                 for item in task["equivalent_mutants"])
+        deprecated = _deprecated_files()
+        if deprecated:
+            body += "\n\nDeprecated files:\n" + "\n".join(
+                f"- `{_span(path, MAX_PATH_SHOWN)}`: `{_span(reason, MAX_REASON_SHOWN)}`"
+                for path, reason in deprecated[:MAX_DEPRECATED])
+            if len(deprecated) > MAX_DEPRECATED:
+                body += f"\n- {len(deprecated) - MAX_DEPRECATED} more not shown"
         proc = run(["gh", "pr", "create", "--head", branch, "--title", title,
                     "--body", body, *(["--base", base] if base else [])],
                    cwd=project)

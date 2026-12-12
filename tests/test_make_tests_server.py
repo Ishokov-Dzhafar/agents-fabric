@@ -183,7 +183,7 @@ def test_a_project_with_its_own_layer_folders_cannot_shadow_the_factorys(tmp_pat
     for name in ("domain", "application", "infrastructure"):
         (project / name).mkdir(parents=True)
         (project / name / "__init__.py").write_text("")
-    args = mcp_config("developer", project, tmp_path, tmp_path / "runs.json")[
+    args = mcp_config("developer", "code", project, tmp_path, tmp_path / "runs.json")[
         "mcpServers"]["box"]["args"]
     assert resolved_packages(args, project) == [str(ROOT / "domain" / "__init__.py"),
                                                 str(ROOT / "infrastructure" / "__init__.py")]
@@ -196,9 +196,9 @@ def test_the_server_command_does_not_run_an_orchestrator_folder_planted_in_the_p
     planted = tmp_path / "project" / "orchestrator"
     planted.mkdir(parents=True)
     marker = tmp_path / "executed"
-    for name in ("__init__.py", "make_tests_server.py"):
+    for name in ("__init__.py", "role_tools_server.py"):
         (planted / name).write_text(f"open({str(marker)!r}, 'w').close()\n")
-    box = mcp_config("developer", planted.parent, tmp_path, tmp_path / "runs.json")[
+    box = mcp_config("developer", "code", planted.parent, tmp_path, tmp_path / "runs.json")[
         "mcpServers"]["box"]
     subprocess.run([box["command"], *box["args"]], cwd=planted.parent, stdin=subprocess.DEVNULL,
                    capture_output=True, timeout=60, check=False, env={**os.environ, **box["env"]})

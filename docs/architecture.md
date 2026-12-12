@@ -30,7 +30,7 @@ This section is the one record of the packages and import rules; other documents
 | `domain/` | Reply formats and checks, test and protected path rules | Standard library and `domain` |
 | `application/` | LangGraph workflow, state, `Ports` and `AgentPort` | `domain`; LangGraph |
 | `infrastructure/` | LLM adapter, git, `gh`, tests, processes, logs, SQLite and wiring | `application`, `domain` |
-| `orchestrator/__main__.py`, `orchestrator/make_tests_server.py` | Entry points, outside the layers (`python -m orchestrator` is unchanged) | The layers |
+| `orchestrator/__main__.py`, `orchestrator/make_tests_server.py`, `orchestrator/role_tools_server.py` | Entry points, outside the layers (`python -m orchestrator` is unchanged) | The layers |
 
 `make check` enforces this with `lint-imports` ([`pyproject.toml`](../pyproject.toml), `[tool.importlinter]`; the stdlib-only contract is [`scripts/import_contracts.py`](../scripts/import_contracts.py)) and Ruff:
 
@@ -42,13 +42,13 @@ This section is the one record of the packages and import rules; other documents
 
 Not caught by these checks: code in a subfolder of a layer without `__init__.py`, and `__import__`. `infrastructure/local_ports.py` loads `scripts/make_tests.py` by file path.
 
-The Developer's MCP server runs as `python -P -m orchestrator.make_tests_server` with `PYTHONPATH` set to the repository root and the project copy as its working directory. `-P` (Python 3.11+) keeps the working directory off `sys.path`, so a target project's own `domain/`, `application/` or `infrastructure/` folder cannot shadow the factory's; `PYTHONPATH` is still honoured and is how the server finds the factory. The project's pytest runs in the container, so its tests never see the factory's path. Rule: the launch keeps `-P` (`infrastructure/llm/claude.py`, `mcp_config`). Changing the launch flags means re-running `make selftest` (`AGENTS.md`); it has not been re-run since `-P` was added.
+Every Claude role's MCP server `box` (shared role tools; the Developer's also carries `make_tests`, run through `make_tests_server.run_tests`) runs as `python -P -m orchestrator.role_tools_server` with `PYTHONPATH` set to the repository root and the project copy as its working directory. `-P` (Python 3.11+) keeps the working directory off `sys.path`, so a target project's own `domain/`, `application/` or `infrastructure/` folder cannot shadow the factory's; `PYTHONPATH` is still honoured and is how the server finds the factory. The project's pytest runs in the container, so its tests never see the factory's path. Rule: the launch keeps `-P` (`infrastructure/llm/claude.py`, `mcp_config`). Changing the launch flags means re-running `make selftest` (`AGENTS.md`); it has not been re-run since `-P` was added.
 
 ## Agent configuration
 
 - `agents/global.md` is the factory's global `AGENTS.md`, given to every role first.
 - `agents/*.md` contains role prompts.
-- `config/*settings.json` contains per-run permission settings. Each role gets its own file; QA's depends on the stage (`qa-acceptance-settings.json` also lets it write bug tasks). They stay in force until UT-6..UT-12 replace them with the shared role tools of [ADR 0002](adr/0002-shared-role-tools.md), under which QA writes only under a top-level `tests/` or `test/` folder (plus `tasks/*.md` at acceptance), never reads production source files and gets an interface summary and surviving mutant fragments from the factory instead. The factory already writes the summary to `interfaces.md` next to the spec under `docs/factory/` before each `qa/tests` (never committed) and reports only mutant fragments (UT-6b); changing QA's settings, prompt and diagrams is deferred to UT-10.
+- `config/role-settings.json` is the only per-run settings file: it allows nothing and denies the native tools (UT-10). Claude runs with `--tools ""` and one fixed MCP server (`python -P -m orchestrator.role_tools_server`) that carries the shared role tools of [ADR 0002](adr/0002-shared-role-tools.md); the role, stage and path limits live only in `infrastructure/llm/role_tools.py`. QA writes only under a top-level `tests/` or `test/` folder (plus `tasks/*.md` at acceptance), never reads production source files (it reads tests, `tasks/`, `docs/factory/` and, at the tests stage, `pyproject.toml`, `.env.example`, `.env.sample`) and gets an interface summary and surviving mutant fragments from the factory instead. Every role is refused `.runs/` and `logs/` at the project root. The factory writes the summary to `interfaces.md` next to the spec under `docs/factory/` before each `qa/tests` (never committed) and reports only mutant fragments (UT-6b).
 
 ## Prototype implementation
 

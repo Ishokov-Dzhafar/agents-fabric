@@ -49,6 +49,7 @@ MAKE_TESTS = "make_tests"
 SKIPPED_DIRS = frozenset({"venv", ".venv", "node_modules", "__pycache__", ".pytest_cache",
                           ".mypy_cache", ".tox", ".git"})
 QA_HIDDEN_DIRS = frozenset({"__pycache__", ".pytest_cache"})
+FACTORY_DIRS = frozenset({".runs", "logs"})  # top-level folders no role may see
 KIB = 1024
 MAX_WRITE_INPUT_BYTES = 320 * KIB
 MAX_CONTENT_BYTES = 256 * KIB
@@ -131,7 +132,7 @@ class _Rule:
 
     def __contains__(self, path):
         return ("﻿" not in path and len(path.encode("utf-8")) <= MAX_PATH_BYTES
-                and self.reads(path))
+                and path.split("/")[0].casefold() not in FACTORY_DIRS and self.reads(path))
 
 
 def _prefix_parts(prefix, rule):
@@ -139,6 +140,8 @@ def _prefix_parts(prefix, rule):
     if not prefix:
         return []
     parts = _relative_parts(prefix)
+    if parts[0].casefold() in FACTORY_DIRS:
+        raise _ToolError("forbidden_path")
     # Everything below a test folder is a test, so a role that reads no tests is refused here.
     if is_test_path(prefix) and f"{prefix}/x" not in rule:
         raise _ToolError("forbidden_path")
@@ -158,7 +161,8 @@ def _files(root, parts, rule):
         finally:
             os.close(fd)
         listed = [entry for entry in listed
-                  if not (is_secret(entry[0]) or entry[1] and entry[0].casefold() in SKIPPED_DIRS)]
+                  if not (is_secret(entry[0]) or entry[1] and entry[0].casefold() in SKIPPED_DIRS
+                          or not current and entry[0].casefold() in FACTORY_DIRS)]
         seen += len(listed)
         if seen > MAX_LIST_ENTRIES:
             raise _ToolError("tool_limit")

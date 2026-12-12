@@ -7,7 +7,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from domain import path_rules
 from infrastructure import local_ports as ports
 from infrastructure import workspace
 from infrastructure.llm.claude import ClaudeAgent
@@ -108,32 +107,6 @@ def test_copy_back_reports_test_and_protected_changes(tmp_path):
     assert (project / "AGENTS.md").exists()
     assert not (project / "conftest.py").exists()
     assert not (project / "link.py").exists()
-
-
-def deny(name):
-    return json.loads((ROOT / "config" / name).read_text())["permissions"]["deny"]
-
-
-def test_settings_deny_edits_of_protected_paths():
-    for name in ("po-settings.json", "qa-settings.json", "qa-acceptance-settings.json",
-                 "developer-settings.json", "reviewer-settings.json"):
-        rules = deny(name)
-        for path in (".claude/**", ".git/**", ".mcp.json", "AGENTS.md", "pyproject.toml"):
-            assert f"Edit(./{path})" in rules
-            assert f"Write(./{path})" in rules
-        for path in ("./.gitattributes", "./**/.gitattributes"):
-            assert f"Edit({path})" in rules
-            assert f"Write({path})" in rules
-
-
-def test_developer_settings_deny_test_paths_for_every_guard_test_file():
-    rules = " ".join(deny("developer-settings.json"))
-    for name in path_rules.TEST_FILES | {"test_*.py", "*_test.py"}:
-        assert f"Read(**/{name})" in rules
-    for directory in path_rules.TEST_DIRS - {"__pycache__", ".pytest_cache"}:
-        assert f"Read(./{directory}/**)" in rules
-    for name in ("po-settings.json", "qa-settings.json", "qa-acceptance-settings.json"):
-        assert "Read(" not in " ".join(deny(name))
 
 
 def test_claude_command_uses_given_settings(tmp_path):
@@ -237,23 +210,11 @@ def test_start_branch_on_real_repo_with_local_origin(tmp_path):
     assert "HEAD -> factory/x-002" in head and "main" in head
 
 
-def allow(name):
-    return json.loads((ROOT / "config" / name).read_text())["permissions"]["allow"]
-
-
-def test_settings_allow_exactly_the_bare_file_tools():
-    # dontAsk refuses everything not allowed; deny rules still win (checked manually, step 0).
-    assert allow("developer-settings.json") == ["Read", "Edit", "Write", "Glob", "Grep"]
-    assert all("(" not in rule for rule in allow("developer-settings.json"))
-
-
 def test_make_tests_tool_is_allowed_by_the_launch_command_not_settings():
     cmd = ClaudeAgent().claude_command("go", Path("c.md"), Path("s.json"), Path("m.json"),
                                        "mcp__box__make_tests")
     assert cmd[cmd.index("--allowedTools") + 1] == "mcp__box__make_tests"
-    for name in ("po-settings.json", "qa-settings.json", "qa-acceptance-settings.json",
-                 "developer-settings.json"):
-        assert "make_tests" not in (ROOT / "config" / name).read_text()
+    assert "make_tests" not in (ROOT / "config" / "role-settings.json").read_text()
 
 
 TEMPLATE = (workspace.REPO_ROOT / "tasks" / "template.md").read_text()

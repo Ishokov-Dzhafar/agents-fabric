@@ -11,7 +11,7 @@ TimeoutExpired = subprocess.TimeoutExpired  # raised by `run`; callers need not 
 DEFAULT_TIMEOUT = 600  # seconds; a caller that needs longer says so
 
 
-def run(cmd, cwd=None, check=True, timeout=None):
+def run(cmd, cwd=None, check=True, timeout=None, env=None):
     """Run a command while logging only lifecycle and numeric diagnostics."""
     check_command(cmd)
     logs.event(log, "process_start", level=logging.DEBUG)
@@ -19,7 +19,8 @@ def run(cmd, cwd=None, check=True, timeout=None):
     proc = subprocess.run(  # nosec B603 # Arguments are passed directly, without a shell.
                           cmd, cwd=cwd, check=False, capture_output=True, text=True,
                           errors="replace",  # a diff may hold bytes that aren't UTF-8
-                          stdin=subprocess.DEVNULL, timeout=timeout or DEFAULT_TIMEOUT)
+                          stdin=subprocess.DEVNULL, timeout=timeout or DEFAULT_TIMEOUT,
+                          **({} if env is None else {"env": env}))
     logs.event(log, "process_done", level=logging.DEBUG, exit_code=proc.returncode,
                duration=round(time.monotonic() - started, 1))
     if proc.returncode:
