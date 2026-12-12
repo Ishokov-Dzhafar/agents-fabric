@@ -144,6 +144,9 @@ class MutmutPorts(FakePorts):
     def surviving_mutants(self, project, task):
         return self.real.surviving_mutants(self.project, task)
 
+    def honoured_equivalents(self, project, task):
+        return self.real.honoured_equivalents(self.project, task)
+
 
 def test_the_last_lines_after_an_escalation_name_the_stage_the_cause_and_the_numbers(
         capsys, logs_dir, tmp_path, monkeypatch):
@@ -154,7 +157,7 @@ def test_the_last_lines_after_an_escalation_name_the_stage_the_cause_and_the_num
     assert drive(capsys, ports)["status"] == "escalated"
     last = lines(logs_dir)[-30:]
     wanted = ["mutation ran=13 killed=9 survived=3 no_tests=1 crashed=0 score=0.69 threshold=0.8 "
-              "attempt=3 survivors=4",
+              "attempt=3 survivors=4 approved=0",
               "mutants survived_ids=app.m_0__mutmut_1,app.m_1__mutmut_1,app.m_2__mutmut_1 "
               "no_tests_ids=app.m_3__mutmut_1",
               "escalated node=qa_mutation reason=attempts_exhausted attempts=3 score=0.69 "

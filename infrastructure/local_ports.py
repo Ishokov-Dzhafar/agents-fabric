@@ -119,19 +119,28 @@ def mutmut_stats(found):
                            f"({type(exc).__name__}). Did `mutmut run` fail?") from exc
 
 
-def mutmut_found(report):
-    """(stats, survivors, kinds) of the report of mutation_in_container."""
+def mutmut_found(report, equivalent=()):
+    """(stats, survivors, kinds, approved) of the report of mutation_in_container. The mutants
+    named in `equivalent` (approved by the human) are no survivors; `approved` lists them as
+    (kind, name). An approval counts only if something was killed and at most 30% of all mutants
+    that ran are approved; otherwise none is honoured."""
     stats = mutmut_stats(report["stats"])
     lost = sum(stats[key] for key in ("survived", "no_tests", *CRASHED))
     if not lost:
-        return stats, [], []
+        return stats, [], [], []
     found = [line.strip().rsplit(": ", 1) for line in report["results"].splitlines()
              if line.strip().endswith(tuple(f": {status}" for status in SURVIVOR_KINDS))]
+    approved = [(SURVIVOR_KINDS[status], container.first_line(name)) for name, status in found
+                if container.first_line(name) in equivalent]
+    if not stats["killed"] or len(approved) * 10 > sum(stats.values()) * 3:
+        approved = []
+    found = [(name, status) for name, status in found
+             if container.first_line(name) not in {name for _, name in approved}]
     kinds = [(SURVIVOR_KINDS[status], container.first_line(name)) for name, status in found]
     survivors = [{"name": container.first_line(name),
                   "diff": report["diffs"].get(name, "")[:MAX_DIFF]}
                  for name, _ in found[:MAX_SURVIVORS]]
-    return stats, survivors, kinds
+    return stats, survivors, kinds, approved
 
 
 class LocalPorts:
@@ -241,19 +250,24 @@ class LocalPorts:
         survivors = self._mutation(project, task, cached=True)[1]
         return mutant_fragments(survivors, production_sources(project))
 
+    def honoured_equivalents(self, project, task):
+        """The approved mutants the last mutation_score run left out of its score."""
+        return self._mutation(project, task, cached=True)[4]
+
     def _mutation(self, project, task, cached=False):
         """(score, survivors) from mutmut, run in a throwaway copy scoped to changed sources."""
-        key = (project, task["id"], tuple(task["sources"]))
+        key = (project, task["id"], tuple(task["sources"]), tuple(task.get("equivalent", ())))
         if cached and getattr(self, "_last", (None,))[0] == key:
             return self._last[1]
         result = self._run_mutmut(project, task)
-        score, survivors, counts, kinds = result
+        score, survivors, counts, kinds, approved = result
         logs.event(log, "mutation", **counts, score=round(score, 2), threshold=MUTATION_MIN,
-                   attempt=task.get("attempt"), survivors=len(survivors))
-        if kinds:
+                   attempt=task.get("attempt"), survivors=len(survivors), approved=len(approved))
+        if kinds or approved:
             listed = {kind: [name for k, name in kinds[:LISTED_IN_LOG] if k == kind]
                       for kind in ("survived", "no_tests", "crashed")}
             logs.event(log, "mutants", **{f"{kind}_ids": names for kind, names in listed.items()},
+                       approved_ids=approved[:LISTED_IN_LOG],
                        more=len(kinds) - LISTED_IN_LOG if len(kinds) > LISTED_IN_LOG else None)
         self._last = (key, result)
         return result
@@ -267,12 +281,12 @@ class LocalPorts:
     def _run_mutmut(self, project, task):
         sources = [p for p in task["sources"] if p.endswith(".py") and not is_test_path(p)]
         if not sources:
-            return 1.0, [], NOTHING_RAN, []  # nothing to mutate
+            return 1.0, [], NOTHING_RAN, [], []  # nothing to mutate
         configured = mutmut_source_paths(project)
         globs = [mutmut_glob(p) for p in sources
                  if any(Path(p).is_relative_to(root) for root in configured)]
         if not globs:
-            return 1.0, [], NOTHING_RAN, []  # changed code is outside mutmut's source_paths
+            return 1.0, [], NOTHING_RAN, [], []  # changed code is outside mutmut's source_paths
         found, problem = self._mutation_report(project, globs)
         if problem:
             raise RuntimeError(f"mutmut: {problem}")
@@ -280,14 +294,18 @@ class LocalPorts:
         if found["run_code"] != 0 and not found["no_mutants"]:
             raise RuntimeError("mutmut run failed in the container "
                                f"(exit code {found['run_code']})")
-        found, survivors, kinds = mutmut_found(found)
+        found, survivors, kinds, approved = mutmut_found(found, task.get("equivalent", ()))
         # no_tests = no test reaches the mutant: untested code, counted as survived.
         # `total` is ignored: in a scoped run it counts mutants that were not run.
-        ran = sum(found.values())  # a crashed mutant isn't killed either
+        ran = sum(found.values()) - len(approved)  # a crashed mutant isn't killed either
+        dropped = [kind for kind, _ in approved]
         counts = {"ran": ran, "killed": found["killed"],
-                  "survived": found["survived"] + found["timeout"] + found["suspicious"],
-                  "no_tests": found["no_tests"], "crashed": sum(found[k] for k in CRASHED)}
-        return (found["killed"] / ran if ran else 1.0), survivors, counts, kinds
+                  "survived": (found["survived"] + found["timeout"] + found["suspicious"]
+                               - dropped.count("survived")),
+                  "no_tests": found["no_tests"] - dropped.count("no_tests"),
+                  "crashed": sum(found[k] for k in CRASHED) - dropped.count("crashed")}
+        return ((found["killed"] / ran if ran else 1.0), survivors, counts, kinds,
+                [name for _, name in approved])
 
     def off_default_branch(self, project):
         """The checked-out branch if it is not the default branch, else None."""
@@ -365,8 +383,13 @@ class LocalPorts:
         if pr:
             return pr["url"]
         title = f"{task['id']}: {Path(task['path']).stem}"
+        body = f"Task: {task['path']}"
+        if task.get("equivalent_mutants"):
+            body += "\n\nMutants approved as equivalent by the human:\n" + "\n".join(
+                f"- {item['id']}: `{item['reason'].replace('`', chr(39))}`"
+                for item in task["equivalent_mutants"])
         proc = run(["gh", "pr", "create", "--head", branch, "--title", title,
-                    "--body", f"Task: {task['path']}", *(["--base", base] if base else [])],
+                    "--body", body, *(["--base", base] if base else [])],
                    cwd=project)
         return proc.stdout.strip().splitlines()[-1]
 

@@ -88,7 +88,7 @@ def start(capsys, monkeypatch, tmp_path, ports):
 
 @pytest.mark.parametrize("words, message", [
     (["rewrok"], USAGE),
-    (["reject"], USAGE),
+    (["reject"], "takes only accept | rework [comment]"),
     (["Accept"], USAGE),
     (["answer", "x"], "takes only accept | rework [comment]"),
 ])
@@ -264,7 +264,7 @@ def test_claude_command_is_restricted(tmp_path):
     ["resume", "t1", "Rework", "fix"], ["resume", "t1", "ANSWER", "SQLite"],
     ["resume", "t1", " accept"],
     # resume: extra words after accept, an answer that is missing, unquoted or blank
-    ["resume", "t1", "accept", "it"], ["resume", "t1", "accept", ""],
+    ["resume", "t1", "accept", ""], ["resume", "t1", "accept", "m_1", ""],
     ["resume", "t1", "answer"], ["resume", "t1", "answer", "use", "SQLite"],
     ["resume", "t1", "answer", "SQLite", ""], ["resume", "t1", "answer", ""],
     ["resume", "t1", "answer", "   "], ["resume", "t1", "answer", "\n\t"],
@@ -710,7 +710,6 @@ def test_start_options_that_are_not_documented_print_the_usage(chosen, tmp_path,
 
 
 @pytest.mark.parametrize("argv", [
-    ["resume", "t", "accept", "--provider", "claude"],
     ["resume", "--provider", "claude", "t", "accept"],
     ["status", "--client", "claude", "t"],
 ])
@@ -718,6 +717,22 @@ def test_only_start_takes_provider_options(chosen, capsys, argv):
     assert main(argv, ports=FakePorts()) == 2
 
     assert capsys.readouterr() == ("", USAGE + "\n")
+
+
+def test_an_option_after_the_reply_word_is_no_option(chosen, capsys):
+    # `accept <ids>` is a form now, so this is not a usage error but an id nobody has
+    assert main(["resume", "t", "accept", "--provider", "claude"], ports=FakePorts()) == 2
+    assert chosen == []
+
+
+def test_resume_refuses_ids_at_a_gate_that_takes_no_ids_and_changes_nothing(
+        tmp_path, monkeypatch, capsys):
+    ports = FakePorts()
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    refused(capsys, ports, thread, ["accept", "foo"], USAGE)
+    refused(capsys, ports, thread, ["accept", "m_1", "m_3"], USAGE)
+    out = call(capsys, "resume", thread, "accept", ports=ports)
+    assert out["interrupt"]["gate"] == "tasks"
 
 
 def test_the_options_come_in_any_order_before_the_project(chosen, capsys):

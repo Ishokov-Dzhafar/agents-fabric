@@ -23,13 +23,15 @@ USAGE = """usage:
   python -m orchestrator start [--provider <name>] [--client <name>]
       <project> <feature-slug> "<request>"
   python -m orchestrator resume <thread> accept|rework [comment]
+  python -m orchestrator resume <thread> accept [<mutant-id> ...]|reject [comment]
   python -m orchestrator resume <thread> answer "<text>"
   python -m orchestrator resume|retry [--provider <name> [--client <name>]] <thread>
   python -m orchestrator status <thread>"""
 
 
 # How each reply word is typed.
-FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<text>"'}
+FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<text>"',
+         "reject": "reject [comment]"}
 
 log = logging.getLogger("orchestrator.cli")  # not __name__: it is "__main__" under -m
 
@@ -39,7 +41,9 @@ def matches_usage(args):
     match args:
         case ["start", _, _, _]:
             required = args[1:]
-        case ["resume", thread, "accept"] | ["resume", thread, "rework", *_]:
+        case ["resume", thread, "accept", *ids]:
+            required = [thread, *ids]
+        case ["resume", thread, "rework" | "reject", *_]:
             required = [thread]
         case ["resume", thread, "answer", text]:
             required = [thread, text]
@@ -68,6 +72,13 @@ def refusal(command, thread, snapshot, reply):
         if reply[0] not in allowed:
             forms = " | ".join(FORMS[name] for name in allowed)
             return f"thread {thread}: gate {gate} takes only {forms}. Nothing changed."
+        if reply[0] == "accept" and reply[1:] and gate != "equivalent":
+            return USAGE  # only the equivalent gate takes mutant ids
+        if reply[0] == "accept" and reply[1:]:
+            claimed = [claim["id"] for claim in snapshot.interrupts[0].value["claims"]]
+            if len(set(reply[1:])) != len(reply[1:]) or not set(reply[1:]) <= set(claimed):
+                return (f"thread {thread}: gate {gate} takes accept with claimed ids only, each "
+                        f"once ({', '.join(claimed)}). Nothing changed.")
         choices = snapshot.interrupts[0].value.get("choices")
         if choices and reply[1] not in choices:
             forms = " | ".join(f"answer {choice}" for choice in choices)
@@ -276,6 +287,8 @@ def execute(args, thread, graph, ports, profile):
                     step = None  # LangGraph: run the pending node again from the saved state
             elif args[2] == "answer":
                 step = Command(resume={"answer": args[3]})
+            elif args[2] == "accept" and args[3:]:  # the equivalent gate: only these mutants
+                step = Command(resume={"decision": "accept", "ids": args[3:]})
             else:
                 step = Command(resume={"decision": args[2], "comment": " ".join(args[3:])})
         try:

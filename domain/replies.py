@@ -9,6 +9,8 @@ import re
 SPEC_PATH = "docs/factory/{feature}/spec.md"
 TASK_PATH = re.compile(r"tasks/(\d{3})-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 VERDICTS = ("approve", "changes_requested")
+MAX_REASON = 500
+MAX_CLAIMS = 20
 # Added to the reply by the orchestrator itself (the Developer's rejected paths).
 ADDED = {("developer", "code"): {"violations"}}
 
@@ -53,6 +55,16 @@ def is_defects(value):
     return is_items(value, {"path", "blocked_by"})
 
 
+def is_claims(value):
+    """A list of {"id", "reason"}: an id once each, a reason of printable text of limited length."""
+    return (isinstance(value, list) and len(value) <= MAX_CLAIMS
+            and all(isinstance(item, dict) and set(item) == {"id", "reason"}
+                    and is_text(item["id"]) and is_text(item["reason"])
+                    and len(item["reason"]) <= MAX_REASON and item["reason"].isprintable()
+                    for item in value)
+            and len({item["id"] for item in value}) == len(value))
+
+
 def formats(feature):
     """{(role, stage): {key: (description for the agent, check)}}"""
     spec = SPEC_PATH.format(feature=feature)
@@ -76,7 +88,13 @@ def formats(feature):
                       'if none', is_tasks),
         },
         ("qa", "tests"): {"summary": summary},
-        ("qa", "mutation"): {"summary": summary},
+        ("qa", "mutation"): {
+            "summary": summary,
+            "equivalent": ('list, [] if none: one {"id": "<name of a surviving mutant>", '
+                           '"reason": "why it cannot change behavior"} per survivor you claim '
+                           f'to be equivalent, once each; reason: one line, at most {MAX_REASON} '
+                           'characters. The human approves it', is_claims),
+        },
         ("qa", "acceptance"): {
             "summary": summary,
             "defects": ('list with one object per Bug task file you wrote, [] if no defects: '
@@ -111,7 +129,7 @@ def instructions(role, stage, feature):
             "keys": {key: description for key, (description, _) in keys.items()}}
 
 
-def check(role, stage, reply, feature):
+def check(role, stage, reply, feature, survivors=(), rejected=()):
     """Return the project paths the reply refers to; ReplyError if it doesn't match."""
     def fail(problem):
         raise ReplyError(role, stage, problem, reply)
@@ -124,6 +142,11 @@ def check(role, stage, reply, feature):
     for key, (description, valid) in keys.items():
         if not valid(reply[key]):
             fail(f'wrong value of "{key}", expected {description}')
+    if (role, stage) == ("qa", "mutation"):
+        unknown = [item["id"] for item in reply["equivalent"]
+                   if item["id"] not in survivors or item["id"] in rejected]
+        if unknown:
+            fail(f'"equivalent" names no current survivor: {unknown}')
     if (role, stage) == ("po", "spec"):
         if bool(reply["questions"]) == (reply["spec_path"] is not None):
             fail('give either "questions" or "spec_path"')

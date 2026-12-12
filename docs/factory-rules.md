@@ -26,7 +26,7 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 
 11. **Tests come first.** QA writes them from the contract, before the code exists. New tests must fail on behavior.
 12. **No stage starts without its DoR.** If the DoR isn't met, the task goes back with a list of the missing items. The DoD of one stage covers the DoR of the next.
-13. **Gate order:** tests green → linter, types, build → mutation testing ≥ 80% on the changed code → review → PR.
+13. **Gate order:** tests green → linter, types, build → mutation testing ≥ 80% on the changed code → review → PR. QA may mark surviving mutants as equivalent; the human approves them at the `equivalent` gate. An approval counts only when at least one mutant was killed and approved mutants are at most 30% of all mutants; approvals are dropped when the task returns to the Developer.
 
 ## Limits
 

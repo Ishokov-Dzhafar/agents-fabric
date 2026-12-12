@@ -14,7 +14,7 @@ from orchestrator import __main__ as cli
 
 # The grammar, restated from USAGE and design §12 on purpose: not read from the code under test.
 COMMANDS = ["start", "resume", "retry", "status"]
-REPLIES = ["accept", "rework", "answer"]
+REPLIES = ["accept", "reject", "rework", "answer"]
 # Every character str.isspace() takes: Unicode White_Space and the separators U+001C..U+001F.
 SPACES = ("\t\n\v\f\r\x1c\x1d\x1e\x1f \x85\xa0       "
           "         　")
@@ -53,7 +53,11 @@ fixed_length = st.one_of(  # forms that take no further words
 )
 rework = st.builds(lambda thread, comment: ["resume", thread, "rework", *comment],
                    word, st.lists(anything, max_size=4))
-well_formed = st.one_of(fixed_length, rework)
+reject = st.builds(lambda thread, comment: ["resume", thread, "reject", *comment],
+                   word, st.lists(anything, max_size=4))
+accept_ids = st.builds(lambda thread, ids: ["resume", thread, "accept", *ids],
+                       word, st.lists(word, min_size=1, max_size=3))
+well_formed = st.one_of(fixed_length, rework, reject, accept_ids)
 
 
 @st.composite
@@ -88,7 +92,8 @@ malformed = st.one_of(
     st.builds(lambda thread, reply, rest: ["resume", thread, reply, *rest],
               word, not_one_of(REPLIES), st.lists(anything, max_size=3)),
     st.builds(lambda argv, extra: argv + extra,
-              fixed_length, st.lists(anything, min_size=1, max_size=3)),
+              fixed_length.filter(lambda argv: argv[2:3] != ["accept"]),
+              st.lists(anything, min_size=1, max_size=3)),
     truncated(),
     blanked(),
 )

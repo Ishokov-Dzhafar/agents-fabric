@@ -26,7 +26,7 @@ def main(ports=None):
     ports = ports or FactoryMutation()
     score = ports.mutation_score(str(ROOT), TASK)
     for mutant in ports.surviving_mutants(str(ROOT), TASK):
-        print(f"--- {mutant['name']}\n{mutant['diff']}")
+        print(f"--- {mutant['name']}\n{mutant['fragment']}")
     print(f"mutation score of LLM modules: {score:.1%} (minimum {MUTATION_MIN:.0%})")
     return 0 if score >= MUTATION_MIN else 1
 

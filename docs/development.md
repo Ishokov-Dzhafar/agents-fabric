@@ -84,6 +84,7 @@ Known projects are listed in [projects-path.md](../.claude/skills/factory/projec
 ```text
 python -m orchestrator start [--provider <name>] [--client <name>] <project> <feature-slug> "<request>"
 python -m orchestrator resume <thread> accept|rework [comment]
+python -m orchestrator resume <thread> accept <mutant id>...|reject   # only at the equivalent-mutants gate
 python -m orchestrator resume <thread> answer "<text>"
 python -m orchestrator resume|retry [--provider <name> [--client <name>]] <thread>
 python -m orchestrator status <thread>
@@ -107,6 +108,7 @@ Each wait takes only its own words, spelled exactly (the waiting gate lists them
 | A stage gate, including push | `accept`, or `rework [comment]` |
 | PO questions | `answer "<text>"` |
 | Base branch (the project is not on its default branch at `start`) | `answer base` (task branches start from the current branch, uncommitted changes stay, the PR targets that branch) or `answer main` (switch to the default branch, pull, branch from it, as before) |
+| Equivalent mutants (QA marked surviving mutants as equivalent) | `accept` (all claims), `accept <id>...` (only those), or `reject` (none; rejected ids cannot be claimed again, `reject` takes no comment) |
 | Merge | `accept` (check the PR again), or `rework [comment]` (back to the Developer on the task branch; the same PR is updated) |
 
 With `answer base`, the first task branch is made with `git switch -c`; later task branches return to the base branch and pull it (`git pull --ff-only`, so the base must exist on the remote) before branching, and `gh pr create` gets `--base <that branch>`. The Reviewer's diff is taken against the same branch. A thread saved before this gate has no base and keeps the default-branch behavior. `answer main` on a tree with uncommitted changes fails as before, because `git switch` refuses; clean the tree and `retry`. The log shows the gate as `gate=base`.
@@ -119,7 +121,7 @@ Recovering a stopped push or branch update (the factory never rebases, merges or
 - **`... is closed: nothing pushed`**: reopen the PR (`gh pr reopen <url>`), then `retry <thread>`.
 - **`... is merged: nothing pushed`** (merged while the Developer was reworking): `retry` alone fails the same way every time. The rework commits exist only in the local task branch. Either push it and open a new PR by hand (`git push origin <branch>`, `gh pr create --head <branch>`), then `retry <thread>` so the thread waits for that PR; or abandon the thread and carry the commits over yourself. After a squash merge the new PR may conflict. An abandoned thread does not run the remaining tasks.
 
-`accept` takes no further words, and `answer` takes exactly one non-blank quoted text. Anything else is refused and nothing changes. A thread saved by an older version that stopped with `KeyError: 'answer'` asks its questions again after `retry`; `resume <thread> answer "<text>"` does the same and drops that text, so answer once more.
+`accept` takes no further words (except the ids at the equivalent-mutants gate), and `answer` takes exactly one non-blank quoted text. Anything else is refused and nothing changes. A thread saved by an older version that stopped with `KeyError: 'answer'` asks its questions again after `retry`; `resume <thread> answer "<text>"` does the same and drops that text, so answer once more.
 
 After the PO and the Reviewer, the run stops if they changed a file they may not. The orchestrator compares the changed, untracked and git-ignored files with a snapshot taken before the role ran, so files that were already there don't count. It doesn't look into `venv`, `.venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.ruff_cache`, `.mypy_cache` or `.git`.
 

@@ -318,7 +318,7 @@ TASK_CONTEXT = {"spec_path": SPEC, "task": TASK, "report": None}
 def review_context(code, tests, passed):
     """The Reviewer's inputs for a task branch that implements the stub and adds the tests."""
     report = {"passed": passed, "failed": 0, "failures": []}
-    return {**TASK_CONTEXT, "report": report, "mutation_score": 0.9,
+    return {**TASK_CONTEXT, "report": report, "mutation_score": 0.9, "equivalent_mutants": [],
             "changed_files": [APP, TESTS], "diff": fx.branch_diff(code, tests)}
 
 
@@ -391,7 +391,8 @@ def run_case(case, sandbox, ports, usages=None, pyproject=None):
         usages.append(result.usage)
     write_files(sandbox, {f"replies/{case.name}.json": json.dumps(result.output, indent=2)})
     try:  # first what the graph itself requires of a reply
-        paths = replies.check(case.role, case.stage, result.output, FEATURE)
+        survivors = [s["name"] for s in (case.context.get("report") or {}).get("survivors") or []]
+        paths = replies.check(case.role, case.stage, result.output, FEATURE, survivors)
     except replies.ReplyError as exc:
         return "FAIL", str(exc), result.tokens
     invalid = ports.invalid_files(str(project), paths)

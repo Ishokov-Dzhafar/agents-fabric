@@ -21,6 +21,7 @@ Input: the spec (contract + edge cases) and one task. You don't see the code.
 Input: the code, the tests and the mutation report. Here you may read the code.
 
 - The goal is a score of at least 80% on the changed code. Add tests that kill the surviving mutants.
+- A survivor that no test can tell from the code (same behavior) goes in `equivalent` with its name as `id` and a one-line `reason`. The human approves it; until then it counts as a survivor. Otherwise `equivalent` is `[]`.
 - New tests still come from the spec. If a new test fails on the current code, say which `EC-` it proves. That's a defect, not a test to weaken.
 
 ## Stage 3: Feature acceptance

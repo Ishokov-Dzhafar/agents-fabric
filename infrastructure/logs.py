@@ -31,24 +31,26 @@ EVENTS = {"command", "reply", "refused", "node_start", "node_wait", "node_failed
           "node_done", "result", "agent_start", "agent_done", "agent_reply_invalid",
           "process_start", "process_done", "process_failed", "make_tests_start",
           "make_tests_done", "make_tests_refused", "make_tests_failed", "mutation",
-          "mutants", "escalated", "agent_attempt", "mutation_check",
+          "mutants", "equivalent_approved", "equivalent_dishonoured",
+          "escalated", "agent_attempt", "mutation_check",
           "changed_paths", "hooks_done", "replay", "unhandled_error", "api_done",
           "api_failed"}
 ENUMS = {
     "command": {"start", "resume", "retry", "status"},
-    "reply": {"accept", "rework", "answer"},
+    "reply": {"accept", "rework", "answer", "reject"},
     "role": {"po", "qa", "developer", "reviewer"},
     "stage": {"spec", "tasks", "tests", "code", "mutation", "review", "acceptance"},
     "status": {"running", "escalated", "done", "subscription_limit"},
     "gate": {"spec", "tasks", "tests", "code", "mutation_tests", "review", "push",
-             "acceptance", "questions", "merge", "base"},
+             "acceptance", "questions", "merge", "base", "equivalent"},
     "node": {"po_spec", "questions", "po_tasks", "next_task", "qa_tests", "developer",
              "mutation", "qa_mutation", "reviewer", "open_pr", "wait_merge", "acceptance",
              "check_branch", "gate_base", "snapshot_po_spec", "snapshot_po_tasks",
              "snapshot_reviewer", "check_tests",
              "check_code", "check_mutation_tests", "commit_tests", "commit_code",
              "commit_mutation_tests", "gate_spec", "gate_tasks", "gate_tests", "gate_code",
-             "gate_mutation_tests", "gate_review", "gate_push", "gate_acceptance"},
+             "gate_mutation_tests", "gate_review", "gate_push", "gate_acceptance",
+             "gate_equivalent"},
     "outcome": {"ok", "nothing_written", "forbidden_paths"},
     "reason": {"attempts_exhausted", "questions_limit", "forbidden_files", "no_task_ready",
                "developer_dispute", "developer_dependency", "pr_closed"},
@@ -58,13 +60,14 @@ ENUMS = {
 }
 COUNTERS = {"tokens", "violations", "passed", "failed", "runs_left", "paths", "survivors",
             "exit_code", "duration", "score", "error", "ran", "killed", "survived", "no_tests",
-            "crashed", "threshold", "attempt", "attempts", "more", "wrote", "survivors_seen",
+            "crashed", "approved", "count", "threshold", "attempt", "attempts", "more", "wrote",
+            "survivors_seen",
             "taken", "rejected", "input_tokens", "output_tokens", "http_attempts", "retries",
             "repairs", "rounds", "tool_calls", "operation_latency", "request_latency_total",
             "request_latency_max", "backoff_total", "tool_total"}
 # Lists of mutant names (mutmut: `module.function__mutmut_3`), by kind. The one value that is
 # not a number or a word of the vocabulary; an element that doesn't match is left out.
-IDENTIFIERS = {"survived_ids", "no_tests_ids", "crashed_ids"}
+IDENTIFIERS = {"survived_ids", "no_tests_ids", "crashed_ids", "approved_ids"}
 IDENTIFIER = re.compile(r"[A-Za-z0-9_.]{1,120}")
 ERROR_TYPES = {"Exception", "RuntimeError", "ValueError", "TypeError", "AttributeError",
                "KeyError", "FileExistsError", "FileNotFoundError", "PermissionError",

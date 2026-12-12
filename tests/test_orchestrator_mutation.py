@@ -3,6 +3,7 @@
 writes the report the in-container script would write: nothing here starts mutmut or Docker.
 """
 import json
+import logging
 import os
 import subprocess
 
@@ -10,7 +11,7 @@ import container_fake
 import pytest
 
 from application.ports import SandboxError
-from infrastructure import container
+from infrastructure import container, logs
 from infrastructure import local_ports as ports
 from infrastructure.local_ports import LocalPorts, make_tests
 
@@ -292,3 +293,214 @@ def test_real_mutmut_in_the_container_on_a_project(monkeypatch):
     print(f"mutation score: {score}")
     assert 0.0 <= score <= 1.0
     assert isinstance(LocalPorts().surviving_mutants(project, task), list)
+
+
+# UT-6c: mutants the human approved as equivalent (task["equivalent"]: mutant names) do not count.
+TWO_SURVIVORS = "app.a.f__mutmut_1: survived\napp.a.f__mutmut_2: survived\n"
+THREE_LOST = TWO_SURVIVORS + "app.a.g__mutmut_1: no tests\n"
+
+
+def equivalent_task(*names):
+    return {**TASK, "equivalent": list(names)}
+
+
+def test_an_approved_equivalent_survivor_is_not_counted(tmp_path, fake):
+    fake(stats(killed=6, survived=2), results=TWO_SURVIVORS)
+    score = LocalPorts().mutation_score(str(make_project(tmp_path)),
+                                        equivalent_task("app.a.f__mutmut_1"))
+    assert score == pytest.approx(6 / 7)
+
+
+def test_an_approved_no_tests_mutant_is_not_counted(tmp_path, fake):
+    fake(stats(killed=3, survived=1, no_tests=1), results=THREE_LOST)
+    score = LocalPorts().mutation_score(str(make_project(tmp_path)),
+                                        equivalent_task("app.a.g__mutmut_1"))
+    assert score == pytest.approx(3 / 4)
+
+
+def test_without_approved_mutants_the_score_is_unchanged(tmp_path, fake):
+    fake(stats(killed=6, survived=2), results=TWO_SURVIVORS)
+    project = str(make_project(tmp_path))
+    assert LocalPorts().mutation_score(project, TASK) == pytest.approx(6 / 8)
+    assert LocalPorts().mutation_score(project, equivalent_task()) == pytest.approx(6 / 8)
+
+
+def test_an_approved_name_that_is_no_survivor_changes_nothing(tmp_path, fake):
+    fake(stats(killed=6, survived=2), results=TWO_SURVIVORS)
+    score = LocalPorts().mutation_score(str(make_project(tmp_path)),
+                                        equivalent_task("app.a.nothing__mutmut_9"))
+    assert score == pytest.approx(6 / 8)
+
+
+def test_all_survivors_equivalent_scores_one(tmp_path, fake):
+    fake(stats(killed=9, survived=1), results="app.a.f__mutmut_1: survived\n")
+    score = LocalPorts().mutation_score(str(make_project(tmp_path)),
+                                        equivalent_task("app.a.f__mutmut_1"))
+    assert score == 1.0
+
+
+def test_approved_mutants_are_not_shown_to_qa_again(tmp_path, fake):
+    fake(stats(killed=1, survived=2, no_tests=1), results=THREE_LOST)
+    survivors = LocalPorts().surviving_mutants(
+        str(make_project(tmp_path)), equivalent_task("app.a.f__mutmut_2"))
+    assert [s["name"] for s in survivors] == ["app.a.f__mutmut_1", "app.a.g__mutmut_1"]
+
+
+@pytest.fixture(autouse=True)
+def info_level(caplog):
+    caplog.set_level(logging.INFO)
+
+
+def mutation_lines(caplog):
+    """The sink's view of each event the ports logged: name and the fields it keeps."""
+    return [logs.metadata(r) for r in caplog.records if hasattr(r, "factory_event")]
+
+
+def test_the_measurement_log_counts_exclude_the_approved_and_name_how_many_there_are(
+        tmp_path, fake, caplog):
+    fake(stats(killed=6, survived=2, no_tests=1), results=THREE_LOST)
+    LocalPorts().mutation_score(str(make_project(tmp_path)),
+                                equivalent_task("app.a.f__mutmut_1", "app.a.g__mutmut_1"))
+    (line,) = [m for m in mutation_lines(caplog) if m.startswith("mutation ")]
+    for token in ("ran=7", "killed=6", "survived=1", "no_tests=0", "approved=2", "survivors=1"):
+        assert token in line.split()
+    (mutants,) = [m for m in mutation_lines(caplog) if m.startswith("mutants ")]
+    assert "survived_ids=app.a.f__mutmut_2" in mutants
+    assert "survived_ids=app.a.f__mutmut_1" not in mutants
+    assert "approved_ids=app.a.f__mutmut_1,app.a.g__mutmut_1" in mutants
+
+
+def test_a_run_without_approvals_logs_approved_zero_and_no_ids(tmp_path, fake, caplog):
+    fake(stats(killed=6, survived=2), results=TWO_SURVIVORS)
+    LocalPorts().mutation_score(str(make_project(tmp_path)), TASK)
+    (line,) = [m for m in mutation_lines(caplog) if m.startswith("mutation ")]
+    assert "approved=0" in line.split()
+
+
+def test_the_approved_ids_in_the_log_are_capped(tmp_path, fake, monkeypatch, caplog):
+    monkeypatch.setattr(ports, "LISTED_IN_LOG", 1)
+    fake(stats(killed=6, survived=2, no_tests=1), results=THREE_LOST)
+    LocalPorts().mutation_score(str(make_project(tmp_path)),
+                                equivalent_task("app.a.f__mutmut_1", "app.a.f__mutmut_2"))
+    (mutants,) = [m for m in mutation_lines(caplog) if m.startswith("mutants ")]
+    listed = mutants.split("approved_ids=")[1].split()[0]
+    assert listed == "app.a.f__mutmut_1"
+
+
+# UT-6c M3: an approval counts only if something was killed and at most 30% of all mutants
+# (approved ones included) are approved. Otherwise the approvals are ignored, so the threshold
+# cannot be bypassed by claims.
+def survivor_lines(count, status="survived"):
+    return "".join(f"app.a.f__mutmut_{n}: {status}\n" for n in range(1, count + 1))
+
+
+def names(count):
+    return [f"app.a.f__mutmut_{n}" for n in range(1, count + 1)]
+
+
+def test_nothing_killed_and_everything_approved_scores_zero_not_one(tmp_path, fake):
+    fake(stats(survived=2), results=survivor_lines(2))
+    score = LocalPorts().mutation_score(str(make_project(tmp_path)),
+                                        equivalent_task(*names(2)))
+    assert score == 0.0
+
+
+def test_nothing_killed_keeps_the_approved_mutants_as_survivors(tmp_path, fake):
+    fake(stats(survived=2), results=survivor_lines(2))
+    survivors = LocalPorts().surviving_mutants(str(make_project(tmp_path)),
+                                               equivalent_task(*names(2)))
+    assert [s["name"] for s in survivors] == names(2)
+
+
+def test_exactly_thirty_percent_approved_is_honoured(tmp_path, fake):
+    fake(stats(killed=7, survived=3), results=survivor_lines(3))
+    project = str(make_project(tmp_path))
+    assert LocalPorts().mutation_score(project, equivalent_task(*names(3))) == 1.0
+    assert LocalPorts().surviving_mutants(project, equivalent_task(*names(3))) == []
+
+
+def test_thirty_one_percent_approved_is_not_honoured(tmp_path, fake):
+    fake(stats(killed=69, survived=31), results=survivor_lines(31))
+    score = LocalPorts().mutation_score(str(make_project(tmp_path)),
+                                        equivalent_task(*names(31)))
+    assert score == pytest.approx(0.69)
+
+
+def test_thirty_percent_of_a_hundred_is_honoured(tmp_path, fake):
+    fake(stats(killed=70, survived=30), results=survivor_lines(30))
+    score = LocalPorts().mutation_score(str(make_project(tmp_path)),
+                                        equivalent_task(*names(30)))
+    assert score == 1.0
+
+
+def test_over_the_limit_the_approved_mutants_stay_survivors(tmp_path, fake):
+    fake(stats(killed=6, survived=4), results=survivor_lines(4))
+    survivors = LocalPorts().surviving_mutants(str(make_project(tmp_path)),
+                                               equivalent_task(*names(4)))
+    assert [s["name"] for s in survivors] == names(4)
+    assert LocalPorts().mutation_score(str(make_project(tmp_path / "n")),
+                                       equivalent_task(*names(4))) == pytest.approx(0.6)
+
+
+def test_the_limit_counts_all_mutants_that_ran_including_no_tests_and_the_approved(
+        tmp_path, fake):
+    fake(stats(killed=5, survived=2, no_tests=1), results=survivor_lines(2) + (
+        "app.a.g__mutmut_1: no tests\n"))
+    project = str(make_project(tmp_path))
+    # 3 of 8 is 37.5%: not honoured
+    assert LocalPorts().mutation_score(
+        project, equivalent_task(*names(2), "app.a.g__mutmut_1")) == pytest.approx(5 / 8)
+    # 2 of 8 is 25%: honoured
+    assert LocalPorts().mutation_score(
+        project, equivalent_task(*names(2))) == pytest.approx(5 / 6)
+
+
+def test_names_that_are_no_survivor_do_not_count_toward_the_limit(tmp_path, fake):
+    fake(stats(killed=7, survived=3), results=survivor_lines(3))
+    task = equivalent_task("app.a.f__mutmut_1", *[f"x.y_{n}" for n in range(10)])
+    assert LocalPorts().mutation_score(str(make_project(tmp_path)), task) == pytest.approx(7 / 9)
+
+
+def test_no_mutant_ran_with_approvals_scores_one_without_dividing_by_zero(tmp_path, fake):
+    fake(stats())
+    assert LocalPorts().mutation_score(str(make_project(tmp_path)),
+                                       equivalent_task("app.a.f__mutmut_1")) == 1.0
+    assert LocalPorts().surviving_mutants(str(make_project(tmp_path / "n")),
+                                          equivalent_task("app.a.f__mutmut_1")) == []
+
+
+# UT-6c M-B: the port says which approvals the last run honoured (the 30% rule).
+def test_the_honoured_ids_are_those_the_score_excluded(tmp_path, fake):
+    run = fake(stats(killed=7, survived=3), results=survivor_lines(3))
+    project = str(make_project(tmp_path))
+    task = equivalent_task(*names(2), "x.unknown_1")
+    ports_ = LocalPorts()
+    ports_.mutation_score(project, task)
+    assert sorted(ports_.honoured_equivalents(project, task)) == names(2)
+    assert len(run.calls) == 1  # asking does not start another container
+
+
+def test_nothing_is_honoured_when_the_limit_is_exceeded(tmp_path, fake):
+    fake(stats(killed=6, survived=4), results=survivor_lines(4))
+    project = str(make_project(tmp_path))
+    task = equivalent_task(*names(4))
+    ports_ = LocalPorts()
+    ports_.mutation_score(project, task)
+    assert ports_.honoured_equivalents(project, task) == []
+
+
+def test_nothing_is_honoured_when_nothing_was_killed(tmp_path, fake):
+    fake(stats(survived=2), results=survivor_lines(2))
+    project = str(make_project(tmp_path))
+    task = equivalent_task(*names(2))
+    ports_ = LocalPorts()
+    ports_.mutation_score(project, task)
+    assert ports_.honoured_equivalents(project, task) == []
+
+
+def test_without_approvals_nothing_is_honoured(tmp_path, fake):
+    fake(stats(killed=7, survived=3), results=survivor_lines(3))
+    project = str(make_project(tmp_path))
+    ports_ = LocalPorts()
+    ports_.mutation_score(project, TASK)
+    assert ports_.honoured_equivalents(project, TASK) == []

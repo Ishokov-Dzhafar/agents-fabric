@@ -96,6 +96,7 @@ flowchart LR
 | PO asks for a third search round | Human (escalation) | — |
 | The search call fails | Run stops like any failed step; `retry` repeats only the search with the same approved queries | nothing |
 | "Rework" on a stage gate | Same stage, with the comment | nothing |
+| QA marks surviving mutants as equivalent (mutation stage) | The `equivalent` gate (✋, never auto-approved) asks the human: `accept`, `accept <id>...` or `reject`; approved mutants leave the mutation count (rules apply, see rules 13), rejected ids cannot be claimed again | nothing |
 | A reply the gate doesn't take (a typo, a wrong word) | Nothing changes; the gate keeps waiting | nothing |
 | "Rework" on the push gate | Developer, with the comment | nothing |
 | A stage changed paths it may not touch, or nothing | Same role | 1 of 3 attempts |

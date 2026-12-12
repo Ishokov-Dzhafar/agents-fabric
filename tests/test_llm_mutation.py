@@ -51,10 +51,10 @@ def test_mutmut_selects_the_codex_protocol_tests():
 
 def test_gate_fails_below_threshold_and_reports_survivors(capsys):
     survivor = {"name": "infrastructure.llm.claude.x_parse_reply__mutmut_1",
-                "diff": "- a\n+ b"}
+                "fragment": "- a\n+ b"}
     assert llm_mutation.main(FakePorts(0.799, [survivor])) == 1
     output = capsys.readouterr().out
-    assert survivor["name"] in output and survivor["diff"] in output
+    assert survivor["name"] in output and survivor["fragment"] in output
     assert "79.9%" in output and "minimum 80%" in output
 
 

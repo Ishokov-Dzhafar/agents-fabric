@@ -1324,3 +1324,16 @@ def test_the_report_of_an_api_run_lists_the_reviewer_cases_and_is_complete(
     assert [(r["name"], r["status"]) for r in report["results"]] == [
         (name, "PASS") for name in REVIEWER_CASES]
     assert report["complete"] is True
+
+
+def test_qa_mutation_case_accepts_a_claim_of_one_of_its_survivors(tmp_path):
+    survivor = evals.MUTATION_REPORT["survivors"][0]["name"]
+    output = reply("qa", "mutation", equivalent=[{"id": survivor, "reason": "same result"}])
+    assert judge(tmp_path, "qa-mutation", output, {TESTS: fx.FULL_TESTS}) == ("PASS", "ok")
+
+
+def test_qa_mutation_case_rejects_a_claim_of_a_mutant_it_was_not_given(tmp_path):
+    output = reply("qa", "mutation", equivalent=[{"id": "app.slug.nothing__mutmut_9",
+                                                  "reason": "same result"}])
+    status, detail = judge(tmp_path, "qa-mutation", output, {TESTS: fx.FULL_TESTS})
+    assert status == "FAIL" and "nothing__mutmut_9" in detail
