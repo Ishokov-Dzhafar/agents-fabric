@@ -14,7 +14,7 @@ Input: the spec (contract + edge cases) and one task. You don't see the code.
    - Tests live only under `tests/` or `test/`.
 3. New tests must fail **on behavior**:
    - A collection, import or syntax error is not "red". It comes back to you.
-   - A test that passes before the code exists comes back to you, unless it checks behavior that is already implemented. Then mark it `already_implemented` with a reason; the human approves it.
+   - A test that passes before the code exists is not hidden: the human sees it as already green. If nothing in your tests fails, do not weaken them.
 
 ## Stage 2: Mutation testing
 

@@ -772,6 +772,10 @@ def test_the_rework_of_the_mutation_gap_gate_runs_tests_in_the_container():
     assert ("gate_mutation_gap", "rework") in SANDBOX_STAGES
 
 
+def test_the_accept_of_the_mutation_gap_gate_needs_no_sandbox():
+    assert ("gate_mutation_gap", "accept") not in SANDBOX_STAGES
+
+
 def test_tasks_run_in_id_order_whatever_the_reply_order():
     tasks = two_tasks()["tasks"][::-1]
     ports = FakePorts(agents={("po", "tasks"): [reply("po", "tasks", tasks=tasks)]})
@@ -1452,3 +1456,196 @@ def test_continuing_a_pause_without_a_profile_keeps_the_saved_one():
     paused = drive(graph, CONFIG, {**START, "profile": CLAUDE})
 
     assert drive(graph, CONFIG, replay_command(paused))["profile"] == CLAUDE
+
+
+# A task whose behavior earlier tasks already built: QA's new tests are green before any code.
+GREEN = (False, {"passed": 7, "failed": 0})
+TWO = {("po", "tasks"): [two_tasks()]}
+RED = (True, {"failed": 1})
+THREE = {("po", "tasks"): [reply("po", "tasks", tasks=[
+    {"id": f"00{n}", "path": f"tasks/00{n}-t.md", "blocked_by": []} for n in (1, 2, 3)])]}
+
+
+class QaChanges(FakePorts):
+    """changed_paths by the number of QA runs so far: {n: paths}; else the FakePorts default."""
+
+    def __init__(self, by_qa_run, **kwargs):
+        super().__init__(**kwargs)
+        self.by_qa_run = by_qa_run
+
+    def changed_paths(self, project):
+        runs = self.calls.count("qa/tests")
+        if runs in self.by_qa_run and self.last_role == "qa":
+            self.calls.append("changed_paths")
+            return list(self.by_qa_run[runs])
+        return super().changed_paths(project)
+
+
+def test_green_tests_and_no_changed_path_skip_the_task_without_attempt_or_gate():
+    ports = QaChanges({2: []}, check=[RED, GREEN], agents=TWO)
+    state, gates = run(ports)
+    assert state["status"] == "done"
+    assert state["skipped"] == ["002"]
+    assert state["merged"] == ["001", "002"]
+    assert count(ports, "qa/tests") == 2  # one run for task 001, one for task 002
+    assert count(ports, "developer/code") == 1  # only task 001
+    assert gates.count("tests") == 1 and gates.count("merge") == 1
+    assert "branch factory/short-002" in ports.calls
+    assert not any(c == "commit 002: tests" for c in ports.calls)
+    assert state["attempts"].get("qa_tests") == 1  # task 002's first attempt: none was spent
+    assert state["docs_on_branch"] is False
+
+
+def test_a_first_task_whose_branch_carries_the_docs_is_never_skipped_and_spends_an_attempt():
+    ports = QaChanges({1: []}, check=[GREEN])
+    state = drive(build_graph(ports, InMemorySaver()), CONFIG, START)
+    assert not state.get("skipped")
+    assert count(ports, "qa/tests") == 2
+    assert state["attempts"]["qa_tests"] == 2
+    assert ports.contexts["qa/tests"][1]["report"] == GREEN[1]
+    assert state["docs_on_branch"] is True
+    assert state["merged"] == ["001"]
+
+
+def test_three_green_runs_without_paths_on_the_docs_branch_escalate():
+    ports = QaChanges({1: [], 2: [], 3: []}, check=[GREEN] * 3)
+    state, gates = run(ports)
+    assert state["status"] == "escalated"
+    assert count(ports, "qa/tests") == 3 and not state.get("skipped")
+    assert "qa_tests" in state["reason"] and state["merged"] == []
+
+
+def test_the_docs_are_committed_with_the_first_task_only_so_a_later_task_is_skippable():
+    ports = QaChanges({2: []}, check=[RED, GREEN], agents=TWO)
+    state, _ = run(ports)
+    assert [m for m, _ in ports.commits].count("short: spec and tasks") == 1
+    assert state["skipped"] == ["002"]
+
+
+def test_skipped_ids_accumulate_across_tasks():
+    ports = QaChanges({2: [], 3: []}, check=[RED, GREEN, GREEN], agents=THREE)
+    state, gates = run(ports)
+    assert state["status"] == "done"
+    assert state["skipped"] == ["002", "003"]
+    assert state["merged"] == ["001", "002", "003"]
+    assert gates.count("tests") == 1 and count(ports, "developer/code") == 1
+
+
+def test_a_task_that_is_not_skipped_leaves_skipped_empty_or_absent():
+    state, _ = run(FakePorts())
+    assert not state.get("skipped")
+
+
+def test_a_green_run_with_a_closed_hooks_report_is_green_too():
+    ports = QaChanges({2: []}, check=[RED, (False, {"passed": 3, "failed": 0,
+                                                    "hooks": {"failed": 0}})], agents=TWO)
+    state, _ = run(ports)
+    assert state["skipped"] == ["002"] and count(ports, "qa/tests") == 2
+
+
+def test_green_tests_with_changed_paths_go_to_the_tests_gate_flagged_already_green():
+    ports = FakePorts(check=[GREEN])
+    state, gates = run(ports)
+    assert state["status"] == "done"
+    assert gates[:3] == ["spec", "tasks", "tests"]
+    summary = ports.payloads[2]["summary"]
+    assert summary["passed"] == 7 and summary["failed"] == 0
+    text = summary["already_green"]
+    assert "green" in text and "before" in text and "7" in text
+    assert count(ports, "qa/tests") == 1 and state["attempts"]["qa_tests"] == 1
+    assert not state.get("skipped")
+
+
+def test_accepting_already_green_tests_commits_them_and_skips_the_developer():
+    ports = FakePorts(check=[GREEN])
+    state, gates = run(ports)
+    assert state["status"] == "done"
+    assert "code" not in gates
+    assert gates == ["spec", "tasks", "tests", "review", "push", "merge", "acceptance"]
+    assert count(ports, "developer/code") == 0 and count(ports, "verify") == 0
+    assert ("001: tests", ["tests/test_app.py"]) in ports.commits
+    assert ports.mutation_tasks[0]["sources"] == []  # nothing changed: no mutation gap
+    assert count(ports, "reviewer/review") == 1 and "pr factory/short-001" in ports.calls
+    assert state["merged"] == ["001"]
+
+
+def test_the_red_path_sets_already_green_false_and_still_goes_to_the_developer():
+    ports = FakePorts()
+    state, gates = run(ports)
+    assert state["already_green"] is False
+    assert "code" in gates and count(ports, "developer/code") == 1
+    assert not ports.payloads[2]["summary"].get("already_green")
+
+
+def test_rework_of_already_green_tests_asks_qa_again_and_recomputes_the_check():
+    ports = FakePorts(check=[GREEN])
+    state, gates = run(ports, {"tests": [{"decision": "rework", "comment": "test more"}]})
+    assert state["status"] == "done"
+    assert count(ports, "qa/tests") == 2
+    assert ports.contexts["qa/tests"][1]["comment"] == "test more"
+    assert state["already_green"] is False  # the second check was red
+    assert not ports.payloads[3]["summary"].get("already_green")
+    assert gates.count("tests") == 2 and "code" in gates
+    assert count(ports, "developer/code") == 1
+
+
+def test_a_second_green_run_after_rework_is_flagged_again():
+    ports = FakePorts(check=[GREEN, GREEN])
+    state, gates = run(ports, {"tests": [{"decision": "rework", "comment": "again"}]})
+    assert ports.payloads[2]["summary"]["already_green"]
+    assert ports.payloads[3]["summary"]["already_green"]
+    assert "code" not in gates and count(ports, "developer/code") == 0
+
+
+def test_a_green_run_with_forbidden_paths_still_fails_the_path_check():
+    ports = QaChanges({1: ["tests/test_app.py", "app.py"]}, check=[GREEN])
+    state, gates = run(ports)
+    assert count(ports, "qa/tests") == 2  # check_tests spent an attempt
+    assert state["attempts"]["qa_tests"] == 2
+    assert state["already_green"] is False  # the second run is red
+    assert gates[2] == "tests"
+
+
+@pytest.mark.parametrize("report", [
+    {"passed": 3, "failed": 0, "hooks": {"failed": 1}},
+    {"passed": 0, "failed": 0, "error": "collection failed"},
+    {"passed": 3, "failed": 0, "error": "x", "hooks": {"failed": 2}},
+], ids=["hook-failed", "error", "error-and-hooks"])
+@pytest.mark.parametrize("changed", [[], ["tests/test_app.py"]], ids=["no-paths", "paths"])
+def test_a_green_run_with_an_error_or_a_failed_hook_still_spends_an_attempt(report, changed):
+    ports = QaChanges({1: changed}, check=[(False, report)])
+    state, gates = run(ports)
+    assert count(ports, "qa/tests") == 2
+    assert ports.contexts["qa/tests"][1]["report"] == report
+    assert state["attempts"]["qa_tests"] == 2
+    assert not state.get("skipped") and state["merged"] == ["001"]
+
+
+@pytest.mark.parametrize("report", [
+    {"passed": 3, "failed": 0, "hooks": {"failed": 1}},
+    {"passed": 0, "failed": 0, "error": "collection failed"},
+], ids=["hook-failed", "error"])
+@pytest.mark.parametrize("changed", [[], ["tests/test_app.py"]], ids=["no-paths", "paths"])
+def test_three_not_ok_runs_that_are_no_clean_green_still_escalate(report, changed):
+    ports = QaChanges({1: changed, 2: changed, 3: changed}, check=[(False, report)] * 3)
+    state, gates = run(ports)
+    assert state["status"] == "escalated"
+    assert count(ports, "qa/tests") == 3
+    assert "qa_tests" in state["reason"] and "tests" not in gates
+    assert not state.get("skipped") and state["merged"] == []
+
+
+def test_a_red_run_that_is_not_ok_for_a_hook_spends_an_attempt_even_with_no_paths():
+    ports = QaChanges({1: []}, check=[(False, {"passed": 0, "failed": 2, "hooks": {"failed": 1}})])
+    state, _ = run(ports)
+    assert count(ports, "qa/tests") == 2 and not state.get("skipped")
+
+
+def test_already_green_never_leaks_from_the_previous_task():
+    # task 001: green tests with paths, accepted; task 002: green and no paths: skipped at once.
+    ports = QaChanges({2: []}, check=[GREEN, GREEN], agents=TWO)
+    state, gates = run(ports)
+    assert state["status"] == "done"
+    assert state["skipped"] == ["002"] and state["merged"] == ["001", "002"]
+    assert state["already_green"] is False
+    assert state["docs_on_branch"] is False

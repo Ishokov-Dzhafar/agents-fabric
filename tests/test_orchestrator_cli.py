@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import closing
 
 import pytest
-from test_orchestrator_graph import FakePorts, asks
+from test_orchestrator_graph import GREEN, RED, FakePorts, QaChanges, asks, two_tasks
 
 from application.agent import AgentError, ErrorCategory, RunProfile
 from application.ports import SandboxError
@@ -1258,3 +1258,40 @@ def test_cli_accepts_the_mutation_gap_gate_and_refuses_claim_ids(tmp_path, monke
     out = call(capsys, "resume", thread, "accept", ports=ports)
     assert out["interrupt"]["gate"] == "review"
     assert ports.contexts["reviewer/review"][0]["mutation_score"] is None
+
+
+def test_status_lists_the_tasks_skipped_because_earlier_tasks_built_them(tmp_path, monkeypatch,
+                                                                         capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = QaChanges({2: []}, check=[RED, GREEN], agents={("po", "tasks"): [two_tasks()]})
+    out = call(capsys, "start", "/p", "short", "make it", ports=ports)
+    thread = out["thread"]
+    while out["interrupt"]["gate"] != "acceptance":
+        out = call(capsys, "resume", thread, "accept", ports=ports)
+    assert out["skipped"] == ["002"]
+    assert call(capsys, "status", thread, ports=ports)["skipped"] == ["002"]
+
+
+def test_status_has_no_skipped_key_when_no_task_was_skipped(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts()
+    thread = call(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
+    assert "skipped" not in call(capsys, "status", thread, ports=ports)
+    out = call(capsys, "resume", thread, "accept", ports=ports)
+    assert "skipped" not in out
+
+
+def test_the_tests_gate_shows_why_green_tests_are_flagged(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts(check=[(False, {"passed": 5, "failed": 0})])
+    thread = call(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
+    call(capsys, "resume", thread, "accept", ports=ports)
+    out = call(capsys, "resume", thread, "accept", ports=ports)
+    gate = out["interrupt"]
+    assert gate["gate"] == "tests" and gate["takes"] == ["accept", "rework"]
+    text = gate["summary"]["already_green"]
+    assert "green" in text and "before" in text and "5" in text
+    assert gate["summary"]["passed"] == 5
+    out = call(capsys, "resume", thread, "accept", ports=ports)
+    assert out["interrupt"]["gate"] == "review"  # no developer gate in between
+    assert "skipped" not in out

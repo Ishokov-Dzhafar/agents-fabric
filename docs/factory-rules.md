@@ -36,7 +36,7 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 
 ## Escalation to the human
 
-17. Escalate on: exhausted attempts, a disputed test, an `already_implemented` mark, a new dependency, a PR closed without merge, or any switch to the paid API (with E5, a paid DeepSeek call needs its own explicit approval for that one call).
+17. Escalate on: exhausted attempts, a disputed test, green new tests that QA added (the tests gate shows `already_green`), a new dependency, a PR closed without merge, or any switch to the paid API (with E5, a paid DeepSeek call needs its own explicit approval for that one call).
 18. **Every escalation and every bug after merge gets a root cause and one factory change** (prompt, test, check or environment). The human accepts it, and past tasks are re-run.
 
 ## Agent context

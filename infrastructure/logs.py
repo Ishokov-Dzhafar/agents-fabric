@@ -34,7 +34,7 @@ EVENTS = {"command", "reply", "refused", "node_start", "node_wait", "node_failed
           "mutants", "equivalent_approved", "equivalent_dishonoured",
           "escalated", "agent_attempt", "mutation_check",
           "changed_paths", "hooks_done", "replay", "unhandled_error", "api_done",
-          "api_failed", "commit_paths_dropped"}
+          "api_failed", "commit_paths_dropped", "task_skipped"}
 ENUMS = {
     "command": {"start", "resume", "retry", "status"},
     "reply": {"accept", "rework", "answer", "reject"},
@@ -53,7 +53,7 @@ ENUMS = {
              "gate_equivalent"},
     "outcome": {"ok", "nothing_written", "forbidden_paths"},
     "reason": {"attempts_exhausted", "questions_limit", "forbidden_files", "no_task_ready",
-               "developer_dispute", "developer_dependency", "pr_closed"},
+               "developer_dispute", "developer_dependency", "pr_closed", "no_new_tests"},
     "category": {c.value for c in ErrorCategory},
     "budget": {"deadline", "tool_rounds", "tool_calls", "tool_results"},
     "ttft_reason": {"non_streaming"},

@@ -80,9 +80,9 @@ SANDBOX_STAGES = frozenset({
     *((node, None) for node in ("next_task", "qa_tests", "developer", "mutation", "qa_mutation",
                                 "commit_tests", "commit_code", "commit_mutation_tests")),
     *((gate, reply) for gate in ("gate_tests", "gate_code", "gate_mutation_tests",
-                       "gate_mutation_gap", "wait_merge")
+                       "wait_merge")
       for reply in ("accept", "rework")),
-    ("gate_equivalent", "accept"), ("gate_equivalent", "reject"),
+    ("gate_mutation_gap", "rework"), ("gate_equivalent", "accept"), ("gate_equivalent", "reject"),
     ("gate_tasks", "accept"), ("gate_push", "rework")})
 
 
@@ -282,6 +282,7 @@ def build_graph(ports, checkpointer):
         if docs:
             ports.commit(state["project"], f"{state['feature']}: spec and tasks", docs)
         return attempt({"attempts": {}}, "qa_tests", current=task, branch=branch,
+                       already_green=False, docs_on_branch=bool(docs),
                        committed=[*committed, *docs], sources=[], claims=None,
                        equivalent=[], equivalent_mutants=[], rejected=[], reject_comment=None)
 
@@ -289,9 +290,26 @@ def build_graph(ports, checkpointer):
     def qa_tests(state):
         _, update = agent(state, "qa", "tests", task_context(state))
         ok, report = ports.check_new_tests_fail(state["project"], state["current"])
-        if not ok:
+        if ok:
+            return Command(goto="check_tests",
+                           update={**update, "summary": report, "already_green": False})
+        green = (report.get("failed") == 0 and "error" not in report
+                 and not report.get("hooks", {}).get("failed"))
+        if not green:
             return attempt(state, "qa_tests", report, **update)
-        return Command(goto="check_tests", update={**update, "summary": report})
+        if not ports.changed_paths(state["project"]):  # QA wrote nothing: an earlier task built it
+            if state.get("docs_on_branch"):  # the docs commit makes the branch no skip
+                return attempt(state, "qa_tests", report, **update)
+            note("task_skipped", reason="no_new_tests")
+            task = state["current"]["id"]
+            return Command(goto="next_task", update={
+                **update, "merged": [*state.get("merged", []), task],
+                "skipped": [*state.get("skipped", []), task]})
+        text = ("The new tests were already green before any code: all "
+                f"{report.get('passed', 0)} passed. "
+                "accept commits them and skips the Developer; rework asks QA for tests that fail.")
+        return Command(goto="check_tests", update={
+            **update, "summary": {**report, "already_green": text}, "already_green": True})
 
     @declare("project", "feature", "spec_path", "current", "attempts")
     def developer(state):
@@ -537,7 +555,9 @@ def build_graph(ports, checkpointer):
     add("check_code", checker("code", functools.partial(stage_allows, "developer"), "developer"))
     add("check_mutation_tests",
         checker("mutation_tests", functools.partial(stage_allows, "qa_mutation"), "qa_mutation"))
-    add("commit_tests", committer("tests", lambda s: attempt(s, "developer"), "attempts"))
+    add("commit_tests", committer(
+        "tests", lambda s: Command(goto="mutation") if s.get("already_green")
+        else attempt(s, "developer"), "attempts"))
     add("commit_code", committer("code", lambda s: Command(
         goto="mutation", update={"sources": sorted({*s.get("sources", []), *s["paths"]})})))
     add("commit_mutation_tests", committer("mutation tests", after_mutation_tests,

@@ -29,7 +29,8 @@ flowchart TD
 ```mermaid
 flowchart TD
     Q["QA: test cases + tests from contract<br/>(doesn't see code)"] --> R{"Orchestrator runs tests:<br/>new tests fail on behavior?"}
-    R -- "no: error or already green" --> Q
+    R -- "no: error" --> Q
+    R -- "already green ✋ (accept: tests only, no Developer)" --> M
     R -- "yes ✋" --> D["Developer: code ⇄ make_tests<br/>(doesn't see tests)"]
     D --> G{"Green + linter,<br/>types, build OK?"}
     G -- "no: next attempt" --> D
@@ -80,7 +81,9 @@ flowchart LR
 
 | Event | Goes to | Costs |
 |---|---|---|
-| New tests don't fail on behavior | QA | 1 of 3 QA attempts |
+| New tests give an error (collection, import, formatter) instead of failing on behavior | QA | 1 of 3 QA attempts |
+| New tests are already green (QA added test files) | The tests gate (✋) shows an `already_green` text: the behavior seems implemented by earlier tasks. `accept` commits the tests, skips the Developer and goes to mutation, review and a tests-only PR; `rework` asks QA again | nothing |
+| New tests are green and QA changed no file at all | Only if the task's branch did not carry the spec/tasks docs commit (the first task of a feature and defect tasks that add docs are never skipped: they spend attempts as before). The task counts as done earlier: no PR, it is marked merged, logged as `task_skipped` (`no_new_tests`) and listed in `status` as `skipped`; the next task starts. No gate | nothing |
 | Not green after 5 runs, or linter/types/build fails | Developer | 1 of 3 attempts |
 | Mutation testing < 80% | QA adds tests | 1 of 3 QA attempts |
 | Blocking review remark or red CI | Developer | 1 of 3 attempts |
