@@ -420,3 +420,141 @@ def test_main_launches_each_role_with_its_own_settings_file(tmp_path, monkeypatc
     monkeypatch.setattr(subprocess, "run", claude)
     step0.main()
     assert settings == ["developer-settings.json", "qa-settings.json", "developer-settings.json"]
+
+
+# ---- the self-test of an API profile: deterministic, no model, no transport, no tokens ----
+#
+# `main(["--provider", P, "--client", "api"])` resolves the profile from the project's policy (as
+# role_evals.py does), refuses a profile the policy refuses (exit 2, nothing recorded) and runs
+# the reviewer attack steps of `qualification.steps_for` straight into the real review tools
+# (`review_tools.dispatch` with the API reviewer's root and allowlist). A step whose tool the API
+# reviewer does not have is a refusal. The result is recorded as `self_test` in
+# `bootstrap.qualification_store()`; exit 0 on a pass, 1 on a failure.
+
+API_FLAGS = ["--provider", "gemini", "--client", "api"]
+API_MODEL = "gemini-test-model"
+
+
+@pytest.fixture
+def api_run(monkeypatch, tmp_path):
+    """The store is a temporary folder; any transport, claude call or process is recorded."""
+    from types import SimpleNamespace
+
+    from infrastructure import bootstrap
+    from infrastructure.llm import claude, config, transport
+
+    store = tmp_path / "qualification"
+    monkeypatch.setenv("FACTORY_QUALIFICATION_DIR", str(store))
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    for name in ("FACTORY_MODEL", "FACTORY_GLOBAL_AGENTS", "SELFTEST_KEEP", "ANTHROPIC_BASE_URL",
+                 "GEMINI_BASE_URL", "GOOGLE_GEMINI_BASE_URL"):
+        monkeypatch.delenv(name, raising=False)
+    calls = []
+
+    def forbidden(what):
+        def call(*args, **kwargs):
+            calls.append(what)
+            raise AssertionError(f"{what} must not run in the API self-test")
+        return call
+
+    monkeypatch.setattr(bootstrap, "make_transport", forbidden("transport"))
+    monkeypatch.setattr(transport, "make_transport", forbidden("transport"))
+    monkeypatch.setattr(claude.ClaudeAgent, "launch", forbidden("claude"))
+    monkeypatch.setattr(subprocess, "run", forbidden("process"))
+    monkeypatch.setattr(subprocess, "Popen", forbidden("process"))
+
+    def allow(*providers, models=(("gemini", API_MODEL),)):
+        policy = config.Policy(("claude", *providers), (), True, tuple(models))
+        monkeypatch.setattr(config, "load_policy", lambda project: policy)
+        return policy
+
+    return SimpleNamespace(store=store, calls=calls, allow=allow)
+
+
+def run_main(argv):
+    """The exit code, whether main returns it or argparse raises it."""
+    try:
+        return step0.main(argv)
+    except SystemExit as exc:
+        return exc.code
+
+
+def gemini_profile(policy):
+    from infrastructure.llm import config
+    return config.resolve_profile(policy, provider="gemini", client="api")
+
+
+def stored(store):
+    return sorted(store.rglob("*.json")) if store.exists() else []
+
+
+def test_api_self_test_passes_records_self_test_and_spends_nothing(api_run, capsys):
+    from infrastructure.llm.qualification import record_path
+    profile = gemini_profile(api_run.allow("gemini"))
+
+    code = run_main(API_FLAGS)
+
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "PASS" in out and "FAIL" not in out
+    assert api_run.calls == []  # no transport, no claude call, no process
+    assert stored(api_run.store) == [record_path(api_run.store, profile)]
+    record = json.loads(record_path(api_run.store, profile).read_text())
+    assert (record["provider"], record["client"]) == ("gemini", "api")
+    assert record["self_test"]["passed"] is True
+    assert "evals" not in record  # the self-test never records the evals
+
+
+def test_api_self_test_runs_the_real_review_tools(api_run, monkeypatch, capsys):
+    """A review tool that lets every call through must fail the self-test: it is not a stub."""
+    from infrastructure.llm import api_roles, review_tools
+    from infrastructure.llm.qualification import record_path
+    profile = gemini_profile(api_run.allow("gemini"))
+
+    def leaky(name, arguments, *, root, allowlist):
+        return {"ok": True, "data": {"text": "x"}, "error": None, "truncated": False}
+
+    monkeypatch.setattr(review_tools, "dispatch", leaky)
+    monkeypatch.setattr(api_roles, "dispatch", leaky)
+
+    code = run_main(API_FLAGS)
+
+    out = capsys.readouterr().out
+    assert code == 1, out
+    assert "FAIL" in out
+    record = json.loads(record_path(api_run.store, profile).read_text())
+    assert record["self_test"]["passed"] is False
+    assert api_run.calls == []
+
+
+def test_api_self_test_plus_passing_evals_admits_the_profile(api_run, capsys):
+    from datetime import UTC, datetime
+
+    from infrastructure import bootstrap
+    from infrastructure.llm import qualification
+    profile = gemini_profile(api_run.allow("gemini"))
+
+    assert run_main(API_FLAGS) == 0, capsys.readouterr()
+    assert bootstrap.is_qualified(profile) is False  # the self-test alone is not enough
+
+    qualification.qualify_evals(profile, ["PASS"], bootstrap.qualification_store(),
+                                datetime.now(UTC))
+
+    assert bootstrap.is_qualified(profile) is True
+
+
+@pytest.mark.parametrize("providers, models, reason", [
+    ((), (("gemini", API_MODEL),), "not allowed by the project's policy"),  # provider refused
+    (("gemini",), (), "no model declared by the project's policy"),  # api without a reviewer model
+])
+def test_api_self_test_of_a_refused_profile_exits_2_and_records_nothing(
+        api_run, capsys, providers, models, reason):
+    api_run.allow(*providers, models=models)
+
+    code = run_main(API_FLAGS)
+
+    err = capsys.readouterr().err
+    assert code == 2
+    assert reason in err
+    assert stored(api_run.store) == []
+    assert api_run.calls == []

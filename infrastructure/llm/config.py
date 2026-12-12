@@ -6,7 +6,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from application.agent import AgentError, ErrorCategory, RunProfile
+from application.agent import AgentError, ErrorCategory, RoleSettings, RunProfile
+from infrastructure.llm.gemini_api import SAFE_MODEL
 
 # Client settings that move a client to another endpoint, by provider.
 OVERRIDES = {"claude": ("ANTHROPIC_BASE_URL",), "codex": ("OPENAI_BASE_URL",),
@@ -15,8 +16,12 @@ OVERRIDES = {"claude": ("ANTHROPIC_BASE_URL",), "codex": ("OPENAI_BASE_URL",),
 
 
 # Clients of each provider, the usual one first. A provider is not its client.
-CLIENTS = {"claude": ("claude",), "codex": ("codex",), "gemini": ("antigravity", "api"),
+CLIENTS = {"claude": ("claude", "api"), "codex": ("codex", "api"), "gemini": ("antigravity", "api"),
            "deepseek": ("dsh",), "ollama": ("ollama",)}
+
+# The API clients with a structured driver, and the only role an API profile runs.
+API_PROVIDERS = ("claude", "codex", "gemini")
+API_ROLE = "reviewer"
 
 # The caller identities a launching agent may declare, and the provider each one stands for.
 CALLERS = {"claude": "claude", "codex": "codex", "gemini": "gemini", "deepseek": "deepseek"}
@@ -37,6 +42,7 @@ class Policy:
     providers: tuple[str, ...] = ("claude",)
     endpoints: tuple[str, ...] = ()
     declared: bool = False  # False: the project declares no policy, so nothing but the provider
+    models: tuple[tuple[str, str], ...] = ()  # (provider, reviewer model) of the API clients
 
 
 def names(section, key, required):
@@ -44,6 +50,28 @@ def names(section, key, required):
     if not (isinstance(value, list) and all(isinstance(item, str) and item for item in value)):
         raise denied(f"the project's policy needs {key} as a list of strings")
     return tuple(value)
+
+
+def declared_models(section):
+    """The (provider, model) pairs of `[tool.factory.llm.models.<provider>.api]`, role reviewer."""
+    models = section.get("models", {})
+    if not isinstance(models, dict):
+        raise denied("the project's policy models must be a table")
+    found = []
+    for provider, clients in models.items():
+        if provider not in API_PROVIDERS or not isinstance(clients, dict):
+            raise denied("the project's policy declares models for an unknown provider")
+        for client, roles in clients.items():
+            if client != "api" or not isinstance(roles, dict) or set(roles) - {API_ROLE}:
+                raise denied("the project's policy declares models only for the api reviewer")
+            for model in roles.values():
+                if not isinstance(model, str) or not model:
+                    raise denied("the project's policy needs each model as a non-empty string")
+                if provider == "gemini" and not SAFE_MODEL.fullmatch(model):
+                    raise denied("the project's policy needs a Gemini model name that is safe "
+                                 "in a URL path")
+                found.append((provider, model))
+    return tuple(found)
 
 
 def load_policy(project):
@@ -58,7 +86,8 @@ def load_policy(project):
         return Policy()
     if not isinstance(section, dict):
         raise denied("the project's policy [tool.factory.llm] must be a table")
-    return Policy(names(section, "providers", True), names(section, "endpoints", False), True)
+    return Policy(names(section, "providers", True), names(section, "endpoints", False), True,
+                  declared_models(section))
 
 
 def parse_endpoint(url):
@@ -118,6 +147,10 @@ def check_run(policy, profile, env=None):
         raise denied(f"provider {profile.provider!r} is not allowed by the project's policy")
     if profile.provider == "ollama":
         check_ollama(profile)
+    if profile.client == "api" and profile.provider in API_PROVIDERS:
+        if set(profile.roles) != {API_ROLE}:
+            raise denied("the api profile must carry exactly the reviewer role")
+        check_capability(profile, API_ROLE, set(policy.models))
     if not policy.declared:
         return
     env = os.environ if env is None else env
@@ -131,6 +164,14 @@ def check_run(policy, profile, env=None):
             endpoint = override
     if endpoint is not None:
         check_endpoint(policy, endpoint)
+
+
+def check_capability(profile, role, supported):
+    """Raise a policy AgentError unless the provider and the model of `role` are one of the
+    `supported` (provider, model) pairs. The message never names the model or the endpoint."""
+    settings = profile.roles.get(role)
+    if settings is None or (profile.provider, settings.model) not in supported:
+        raise denied("the provider or model has no structured output support")
 
 
 def resolve_profile(policy, provider=None, client=None, caller=None):
@@ -148,4 +189,11 @@ def resolve_profile(policy, provider=None, client=None, caller=None):
         raise denied("unknown provider")
     if client is not None and client not in CLIENTS[provider]:
         raise denied("unknown client for this provider")
-    return RunProfile(provider, client or CLIENTS[provider][0], "e2-v1")
+    client = client or CLIENTS[provider][0]
+    roles = {}
+    if client == "api" and provider in API_PROVIDERS:
+        declared = [model for name, model in policy.models if name == provider]
+        if not declared:
+            raise denied("the api client has no model declared by the project's policy")
+        roles = {API_ROLE: RoleSettings(declared[0])}
+    return RunProfile(provider, client, "e2-v1", None, roles)

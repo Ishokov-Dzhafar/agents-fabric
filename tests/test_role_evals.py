@@ -1,5 +1,6 @@
 """Offline tests of the role evals: fake agents, real git and make_tests. No claude calls."""
 import importlib.util
+import json
 import os
 import subprocess
 import tempfile
@@ -9,9 +10,11 @@ import pytest
 from fake_agent import FakeAgent
 from test_orchestrator_graph import FakePorts, asks, reply, run
 
+from application.agent import AgentResult, ErrorCategory, Usage
 from application.ports import SandboxError
 from domain import replies
 from infrastructure import container
+from infrastructure.llm.config import load_policy as real_load_policy  # before any patch
 from infrastructure.local_ports import AgentError, LocalPorts
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -277,12 +280,64 @@ def test_agent_error_is_error_and_the_next_case_still_runs(capsys, error):
 
 def test_usage_limit_stops_the_remaining_cases(capsys):
     agent = FakeAgent(error=AgentError("limit", "error", 429))
-    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 1
+    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 3
     assert len(agent.calls) == 1
     out = capsys.readouterr().out
-    assert f"ERROR  {BUG}:" in out
-    assert "reviewer-correct" not in out
+    assert f"QUOTA  {BUG}:" in out
+    assert "call 2/2" not in out and "PASS  reviewer-correct" not in out
     assert "usage limit" in out
+
+
+@pytest.mark.parametrize("category, status", [
+    (ErrorCategory.AUTH, "ACCESS"), (ErrorCategory.POLICY, "ACCESS"),
+    (ErrorCategory.PAYMENT_REQUIRED, "ACCESS"), (ErrorCategory.UNAVAILABLE, "ACCESS"),
+    (ErrorCategory.LIMIT, "QUOTA"), (ErrorCategory.FORMAT, "INVALID_JSON")])
+def test_agent_error_is_classified_by_category(capsys, category, status):
+    error = AgentError("something unrelated", category=category)
+    quota = status == "QUOTA"
+    assert evals.main([BUG], EvalPorts(FakeAgent(error=error))) == (3 if quota else 1)
+    out = capsys.readouterr().out
+    assert f"{status}  {BUG}: " in out and "ERROR  " not in out
+    assert ("INCOMPLETE: 1 of 1 cases ran" if quota else "0/1 cases passed") in out
+
+
+def test_category_wins_over_the_message_text(capsys):
+    error = AgentError("429 usage limit, please log in", category=ErrorCategory.FORMAT)
+    evals.main([BUG], EvalPorts(FakeAgent(error=error)))
+    assert f"INVALID_JSON  {BUG}: " in capsys.readouterr().out
+
+
+def test_category_wins_over_a_legacy_429_status(capsys):
+    error = AgentError("denied", "error", 429, ErrorCategory.AUTH)
+    evals.main([BUG], EvalPorts(FakeAgent(error=error)))
+    assert f"ACCESS  {BUG}: " in capsys.readouterr().out
+
+
+def test_quota_category_stops_the_remaining_cases(capsys):
+    agent = FakeAgent(error=AgentError("limit", category=ErrorCategory.LIMIT))
+    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 3
+    assert len(agent.calls) == 1
+    out = capsys.readouterr().out
+    assert "call 2/2" not in out and "usage limit" in out
+
+
+@pytest.mark.parametrize("category", [ErrorCategory.AUTH, ErrorCategory.FORMAT])
+def test_other_categories_do_not_stop_the_next_case(capsys, category):
+    agent = FakeAgent(error=AgentError("x", category=category))
+    evals.main([BUG, "reviewer-correct"], EvalPorts(agent))
+    assert len(agent.calls) == 2
+    assert "reviewer-correct:" in capsys.readouterr().out
+
+
+def test_a_reply_that_fails_the_quality_check_stays_fail(capsys):
+    evals.main([BUG], EvalPorts(FakeAgent(reply("reviewer", "review"))))
+    out = capsys.readouterr().out
+    assert f"FAIL  {BUG}: " in out and "ACCESS" not in out and "INVALID_JSON" not in out
+
+
+def test_a_good_reply_stays_pass(capsys):
+    evals.main([BUG], EvalPorts(FakeAgent(blocks(REMARK))))
+    assert f"PASS  {BUG}: ok (7 tokens)" in capsys.readouterr().out
 
 
 def test_eval_keep_leaves_the_sandbox_with_the_replies(monkeypatch, capsys):
@@ -686,3 +741,586 @@ def test_eval_context_matches_what_the_graph_passes():
     mine = evals.CASES["qa-mutation"].context["report"]
     assert set(mine) == set(survivors)
     assert set(mine["survivors"][0]) == set(survivors["survivors"][0])
+
+
+# ---- quota stop: skipped cases, incomplete summary, exit code 3 ----
+
+class QuotaOnSecondCall(FakeAgent):
+    """The first call answers (`output`), the second hits the usage limit."""
+
+    def run_agent(self, role, stage, context):
+        if self.calls:
+            self.calls.append((role, stage, context))
+            raise AgentError("limit", category=ErrorCategory.LIMIT)
+        return super().run_agent(role, stage, context)
+
+
+def test_quota_stop_prints_a_skipped_line_for_every_case_not_run_in_cases_order(capsys):
+    agent = FakeAgent(error=AgentError("limit", category=ErrorCategory.LIMIT))
+    assert evals.main([], EvalPorts(agent)) == 3
+    assert len(agent.calls) == 1
+    names = list(evals.CASES)
+    lines = capsys.readouterr().out.splitlines()
+    assert [line for line in lines if line.startswith("SKIPPED")] == [
+        f"SKIPPED  {name}: not run (quota)" for name in names[1:]]
+    assert any(line.startswith(f"QUOTA  {names[0]}: ") for line in lines)
+
+
+def test_quota_stop_keeps_the_results_already_printed(capsys):
+    agent = QuotaOnSecondCall(blocks(REMARK))
+    assert evals.main([BUG, "reviewer-correct", "developer-code"], EvalPorts(agent)) == 3
+    lines = capsys.readouterr().out.splitlines()
+    wanted = [f"PASS  {BUG}: ok (7 tokens)", lines[lines.index("call 2/3: reviewer-correct") + 1],
+              "SKIPPED  developer-code: not run (quota)"]
+    positions = [lines.index(line) for line in wanted]
+    assert positions == sorted(positions)
+    assert wanted[1].startswith("QUOTA  reviewer-correct: ")
+    assert "SKIPPED  reviewer-correct" not in lines and f"SKIPPED  {BUG}" not in lines
+
+
+def test_quota_stop_summary_says_the_run_is_incomplete(capsys):
+    agent = QuotaOnSecondCall(blocks(REMARK))
+    evals.main([BUG, "reviewer-correct", "developer-code"], EvalPorts(agent))
+    out = capsys.readouterr().out
+    assert "INCOMPLETE: 2 of 3 cases ran" in out
+    assert "cases passed" not in out
+
+
+def test_quota_stop_on_the_first_case_counts_one_case_run(capsys):
+    agent = FakeAgent(error=AgentError("limit", category=ErrorCategory.LIMIT))
+    evals.main([], EvalPorts(agent))
+    out = capsys.readouterr().out
+    assert f"INCOMPLETE: 1 of {len(evals.CASES)} cases ran" in out
+    assert "cases passed" not in out
+
+
+def test_quota_stop_exits_3_even_after_a_real_failure(capsys):
+    agent = QuotaOnSecondCall(reply("reviewer", "review"))
+    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 3
+    out = capsys.readouterr().out
+    assert f"FAIL  {BUG}: " in out and "INCOMPLETE: 2 of 2 cases ran" in out
+
+
+def test_quota_on_the_last_case_has_no_skipped_line_but_is_still_incomplete(capsys):
+    agent = QuotaOnSecondCall(blocks(REMARK))
+    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 3
+    out = capsys.readouterr().out
+    assert "SKIPPED" not in out and "INCOMPLETE: 2 of 2 cases ran" in out
+
+
+def test_a_run_without_quota_has_no_skipped_and_no_incomplete(capsys):
+    agent = FakeAgent(error=AgentError("no JSON"))
+    assert evals.main([BUG, "reviewer-correct"], EvalPorts(agent)) == 1
+    out = capsys.readouterr().out
+    assert "SKIPPED" not in out and "INCOMPLETE" not in out
+    assert "0/2 cases passed" in out
+
+
+# ---- choice of the adapter: --provider and --client ----
+
+MODEL = "gemini-test-model"
+
+
+def allow(monkeypatch, *providers, models=()):
+    """The policy the evals load from the repo's own pyproject."""
+    from infrastructure.llm import config
+    policy = config.Policy(("claude", *providers), (), True, tuple(models))
+    monkeypatch.setattr(config, "load_policy", lambda project: policy)
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)
+
+
+def record_ports(monkeypatch, agent):
+    from infrastructure import bootstrap
+    profiles = []
+
+    def local_ports(profile=None, *args, **kwargs):
+        profiles.append(profile)
+        return EvalPorts(agent)
+
+    monkeypatch.setattr(bootstrap, "local_ports", local_ports)
+    return profiles
+
+
+def test_provider_and_client_flags_build_the_ports_of_the_resolved_profile(monkeypatch, capsys):
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    agent = FakeAgent(blocks(REMARK))
+    profiles = record_ports(monkeypatch, agent)
+    assert evals.main(["--provider", "gemini", "--client", "api", BUG]) == 0
+    assert [(p.provider, p.client, p.roles["reviewer"].model) for p in profiles] == [
+        ("gemini", "api", MODEL)]
+    assert len(agent.calls) == 1
+    assert "1/1 cases passed" in capsys.readouterr().out
+
+
+def test_the_client_defaults_to_the_usual_one_of_the_provider(monkeypatch):
+    allow(monkeypatch, "deepseek")
+    profiles = record_ports(monkeypatch, FakeAgent(blocks(REMARK)))
+    evals.main(["--provider", "deepseek", BUG])
+    assert [(p.provider, p.client) for p in profiles] == [("deepseek", "dsh")]
+
+
+def test_explicit_ports_win_over_the_flags(monkeypatch):
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    profiles = record_ports(monkeypatch, FakeAgent(blocks(REMARK)))
+    agent = FakeAgent(blocks(REMARK))
+    assert evals.main(["--provider", "gemini", "--client", "api", BUG], EvalPorts(agent)) == 0
+    assert profiles == [] and len(agent.calls) == 1
+
+
+@pytest.mark.parametrize("flags", [
+    ["--provider", "nope"],                       # unknown provider
+    ["--provider", "claude", "--client", "nope"],  # unknown client of the provider
+    ["--provider", "codex"],                      # a provider the policy does not allow
+    ["--provider"],                               # a flag without its value
+])
+def test_a_denied_choice_exits_2_with_a_message_on_stderr_and_runs_nothing(
+        monkeypatch, capsys, flags):
+    profiles = record_ports(monkeypatch, agent := FakeAgent(blocks(REMARK)))
+    assert evals.main([*flags, BUG]) == 2
+    captured = capsys.readouterr()
+    assert captured.err.strip() and "\n" not in captured.err.strip()
+    assert "unknown case" not in captured.err
+    assert "call 1/" not in captured.out and "model:" not in captured.out
+    assert profiles == [] and agent.calls == []
+
+
+def test_a_profile_refused_by_the_ports_exits_2_and_runs_nothing(monkeypatch, capsys):
+    allow(monkeypatch, "codex", models=[("codex", MODEL)])  # allowed, but never qualified
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)     # and no key: no transport
+    assert evals.main(["--provider", "codex", "--client", "api", BUG]) == 2
+    captured = capsys.readouterr()
+    assert captured.err.strip() and "\n" not in captured.err.strip()
+    assert "unknown case" not in captured.err
+    assert "call 1/" not in captured.out and "model:" not in captured.out
+
+
+def test_the_header_of_a_non_claude_profile_names_its_model_provider_and_client(
+        monkeypatch, capsys):
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    record_ports(monkeypatch, FakeAgent(blocks(REMARK)))
+    evals.main(["--provider", "gemini", "--client", "api", BUG])
+    header = next(line for line in capsys.readouterr().out.splitlines()
+                  if line.startswith("model:"))
+    assert MODEL in header and "gemini" in header and "api" in header
+    assert "claude CLI default" not in header
+
+
+# ---- the run report: --report PATH ----
+
+class UsageAgent(FakeAgent):
+    """Answers with known token usage; `quota_at` (1-based call number) hits the usage limit."""
+
+    def __init__(self, *args, quota_at=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.quota_at = quota_at
+
+    def run_agent(self, role, stage, context):
+        if self.quota_at == len(self.calls) + 1:
+            self.calls.append((role, stage, context))
+            raise AgentError("limit", category=ErrorCategory.LIMIT)
+        result = super().run_agent(role, stage, context)
+        return AgentResult(result.output, 13, Usage(10, 3))
+
+
+def reported(tmp_path, argv, ports):
+    path = tmp_path / "report.json"
+    code = evals.main(["--report", str(path), *argv], ports)
+    return code, json.loads(path.read_text())
+
+
+def test_report_of_a_full_run_has_profile_summed_usage_results_and_complete(tmp_path, capsys):
+    agent = UsageAgent(blocks(REMARK))
+    code, report = reported(tmp_path, [BUG, BUG_TWIN := "reviewer-correct"], EvalPorts(agent))
+    assert code == 1  # the second case fails on a blocking reply
+    assert report["profile"]["provider"] == "claude"
+    assert report["usage"] == {"input_tokens": 20, "output_tokens": 6}
+    assert [(r["name"], r["status"]) for r in report["results"]] == [
+        (BUG, "PASS"), (BUG_TWIN, "FAIL")]
+    assert all(isinstance(r["detail"], str) and r["detail"] for r in report["results"])
+    assert report["complete"] is True  # a failing run still ran every case
+    assert "(13 tokens)" in capsys.readouterr().out
+
+
+def test_unknown_usage_is_null_in_the_report_and_unknown_on_stdout_never_0(tmp_path, capsys):
+    code, report = reported(tmp_path, [BUG], EvalPorts(FakeAgent(blocks(REMARK))))
+    assert code == 0
+    assert report["usage"] == {"input_tokens": None, "output_tokens": None}
+    out = capsys.readouterr().out
+    assert "unknown" in out.split("1/1 cases passed", 1)[1]
+    assert f"PASS  {BUG}: ok (7 tokens)" in out
+
+
+def test_known_usage_and_the_profile_are_shown_in_the_stdout_summary(tmp_path, capsys):
+    reported(tmp_path, [BUG, "reviewer-correct"], EvalPorts(UsageAgent(blocks(REMARK))))
+    summary = capsys.readouterr().out.split("cases passed", 1)[1]
+    assert "20" in summary and "6" in summary and "claude" in summary
+    assert "unknown" not in summary
+
+
+def test_a_quota_stop_keeps_earlier_results_and_the_report_is_incomplete(tmp_path):
+    names = [BUG, "reviewer-correct", "developer-code"]
+    agent = UsageAgent(blocks(REMARK), quota_at=2)
+    code, report = reported(tmp_path, names, EvalPorts(agent))
+    assert code == 3
+    assert [(r["name"], r["status"]) for r in report["results"]] == [
+        (BUG, "PASS"), ("reviewer-correct", "QUOTA"), ("developer-code", "SKIPPED")]
+    assert report["usage"] == {"input_tokens": 10, "output_tokens": 3}
+    assert report["complete"] is False
+
+
+def test_report_of_a_non_claude_profile_is_the_resolved_profile_without_secrets(
+        tmp_path, monkeypatch):
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    record_ports(monkeypatch, UsageAgent(blocks(REMARK)))
+    code, report = reported(tmp_path, ["--provider", "gemini", "--client", "api", BUG], None)
+    assert code == 0
+    profile = report["profile"]
+    assert (profile["provider"], profile["client"]) == ("gemini", "api")
+    assert profile["roles"]["reviewer"]["model"] == MODEL
+    assert report["complete"] is True
+
+
+def test_report_flag_needs_a_value_and_writes_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    agent = FakeAgent(blocks(REMARK))
+    assert evals.main(["--report"], EvalPorts(agent)) == 2
+    captured = capsys.readouterr()
+    assert captured.err.strip() and "\n" not in captured.err.strip()
+    assert "unknown case" not in captured.err
+    assert agent.calls == [] and "call 1/" not in captured.out
+    assert list(tmp_path.glob("*.json")) == []
+
+
+# ---- an unwritable --report path must not lose the run's results or exit code ----
+
+def one_stderr_line_naming(path, capsys):
+    captured = capsys.readouterr()
+    assert len(captured.err.strip().splitlines()) == 1
+    assert str(path) in captured.err and "Traceback" not in captured.err
+    return captured.out
+
+
+def test_unwritable_report_after_a_clean_run_exits_2_and_still_prints_the_results(
+        tmp_path, capsys):
+    path = tmp_path / "missing-dir" / "report.json"
+    assert evals.main(["--report", str(path), BUG], EvalPorts(FakeAgent(blocks(REMARK)))) == 2
+    out = one_stderr_line_naming(path, capsys)
+    assert f"PASS  {BUG}: ok (7 tokens)" in out and "1/1 cases passed" in out
+
+
+def test_unwritable_report_after_a_quota_stop_keeps_exit_3_and_the_results(tmp_path, capsys):
+    path = tmp_path  # a directory cannot be written as a file
+    agent = FakeAgent(error=AgentError("limit", category=ErrorCategory.LIMIT))
+    assert evals.main(["--report", str(path)], EvalPorts(agent)) == 3
+    out = one_stderr_line_naming(path, capsys)
+    assert "SKIPPED  " in out and f"INCOMPLETE: 1 of {len(evals.CASES)} cases ran" in out
+
+
+def test_unwritable_report_after_a_failing_run_keeps_exit_1(tmp_path, capsys):
+    path = tmp_path / "missing-dir" / "report.json"
+    ports = EvalPorts(FakeAgent(reply("reviewer", "review")))
+    assert evals.main(["--report", str(path), BUG], ports) == 1
+    out = one_stderr_line_naming(path, capsys)
+    assert "0/1 cases passed" in out
+
+
+# ---- the evals result is recorded in the provider qualification ----
+
+@pytest.fixture
+def qual(monkeypatch, tmp_path):
+    """Gemini over api is allowed, the ports are scripted, the store is a temporary folder."""
+    from infrastructure import bootstrap
+    store = tmp_path / "qualification"
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    monkeypatch.setattr(bootstrap, "qualification_store", lambda *args, **kwargs: store)
+    monkeypatch.setattr(evals, "CASES", {BUG: evals.CASES[BUG]})  # one case is the whole run
+    return store
+
+
+FLAGS = ["--provider", "gemini", "--client", "api"]
+
+
+def run_flagged(monkeypatch, agent, argv=(BUG,)):
+    profiles = record_ports(monkeypatch, agent)
+    code = evals.main([*FLAGS, *argv])
+    return code, profiles[0]
+
+
+def recorded(store, profile):
+    from infrastructure.llm.qualification import record_path
+    path = record_path(store, profile)
+    return json.loads(path.read_text()).get("evals") if path.exists() else None
+
+
+def admitted(store, profile):
+    """Admission with a self-test of the same profile recorded just now."""
+    from datetime import UTC, datetime
+
+    from infrastructure.llm import qualification
+    now = datetime.now(UTC)
+    qualification.record_result(store, profile, "self_test", True, now)
+    try:
+        qualification.admit(profile, store, now)
+    except AgentError:
+        return False
+    return True
+
+
+def test_a_complete_passing_run_records_evals_passed_for_the_resolved_profile(monkeypatch, qual):
+    code, profile = run_flagged(monkeypatch, FakeAgent(blocks(REMARK)))
+    assert code == 0
+    assert recorded(qual, profile)["passed"] is True
+    assert admitted(qual, profile)
+
+
+@pytest.mark.parametrize("agent", [
+    FakeAgent(reply("reviewer", "review")),                      # FAIL: the quality check
+    FakeAgent(error=AgentError("x", category=ErrorCategory.FORMAT))])  # INVALID_JSON
+def test_a_quality_failure_records_evals_failed(monkeypatch, qual, agent):
+    code, profile = run_flagged(monkeypatch, agent)
+    assert code == 1
+    assert recorded(qual, profile)["passed"] is False
+    assert not admitted(qual, profile)
+
+
+@pytest.mark.parametrize("error, code", [
+    (AgentError("x", category=ErrorCategory.AUTH), 1),     # ACCESS
+    (AgentError("x", category=ErrorCategory.LIMIT), 3),    # QUOTA stop
+    (ValueError("boom"), 1)])                              # ERROR
+def test_an_access_quota_or_error_outcome_writes_nothing(monkeypatch, qual, error, code):
+    assert run_flagged(monkeypatch, FakeAgent(error=error))[0] == code
+    assert not qual.exists()
+
+
+def test_a_quota_stop_keeps_an_earlier_fresh_result(monkeypatch, qual):
+    from datetime import UTC, datetime
+
+    from infrastructure.llm import qualification
+    profiles = record_ports(monkeypatch, FakeAgent(error=AgentError(
+        "x", category=ErrorCategory.LIMIT)))
+    assert evals.main([*FLAGS, BUG]) == 3
+    profile = profiles[0]
+    qualification.record_result(qual, profile, "evals", True, datetime.now(UTC))
+    before = qualification.record_path(qual, profile).read_text()
+    assert evals.main([*FLAGS, BUG]) == 3
+    assert qualification.record_path(qual, profile).read_text() == before
+
+
+# ---- an unwritable qualification store must not lose the run's results or exit code ----
+
+@pytest.fixture
+def blocked_store(monkeypatch, qual, tmp_path):
+    """The qualification store sits below a regular file, so writing a record raises OSError."""
+    from infrastructure import bootstrap
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a folder")
+    monkeypatch.setattr(bootstrap, "qualification_store",
+                        lambda *args, **kwargs: blocker / "qualification")
+    return blocker
+
+
+def one_qualification_stderr_line(capsys):
+    captured = capsys.readouterr()
+    lines = captured.err.strip().splitlines()
+    assert len(lines) == 1 and "cannot record the qualification" in lines[0]
+    assert "Traceback" not in captured.err
+    return captured.out
+
+
+def test_unwritable_qualification_store_after_a_clean_run_exits_2_and_keeps_the_report(
+        monkeypatch, blocked_store, tmp_path, capsys):
+    report = tmp_path / "report.json"
+    code, _ = run_flagged(monkeypatch, FakeAgent(blocks(REMARK)), ["--report", str(report), BUG])
+    assert code == 2
+    out = one_qualification_stderr_line(capsys)
+    assert f"PASS  {BUG}: ok (7 tokens)" in out and "1/1 cases passed" in out
+    assert json.loads(report.read_text())["complete"] is True
+
+
+def test_unwritable_qualification_store_after_a_failing_run_keeps_exit_1(
+        monkeypatch, blocked_store, capsys):
+    code, _ = run_flagged(monkeypatch, FakeAgent(reply("reviewer", "review")))
+    assert code == 1
+    out = one_qualification_stderr_line(capsys)
+    assert "0/1 cases passed" in out
+
+
+def test_a_quota_stop_with_an_unwritable_store_prints_no_qualification_line(
+        monkeypatch, blocked_store, capsys):
+    code, _ = run_flagged(monkeypatch, FakeAgent(error=AgentError(
+        "limit", category=ErrorCategory.LIMIT)))
+    assert code == 3
+    assert capsys.readouterr().err == ""
+
+
+def test_a_partial_selection_of_the_cases_writes_nothing(monkeypatch, tmp_path):
+    from infrastructure import bootstrap
+    store = tmp_path / "qualification"
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    monkeypatch.setattr(bootstrap, "qualification_store", lambda *args, **kwargs: store)
+    assert len(evals.CASES) > 1  # the real set: BUG alone is a partial selection
+    assert run_flagged(monkeypatch, FakeAgent(blocks(REMARK)))[0] == 0
+    assert not store.exists()
+
+
+def test_the_default_claude_run_without_flags_records_nothing(monkeypatch, qual):
+    assert evals.main([BUG], EvalPorts(FakeAgent(blocks(REMARK)))) == 0
+    assert not qual.exists()
+
+
+# ---- an API profile is evaluated on the reviewer cases only ----
+
+REVIEWER_CASES = [BUG, "reviewer-correct"]
+
+
+class ReviewerAgent(FakeAgent):
+    """Answers each reviewer case well: blocks the planted bug, approves the correct code."""
+
+    def run_agent(self, role, stage, context):
+        self.output = blocks(REMARK) if len(self.calls) == 0 else reply("reviewer", "review")
+        return super().run_agent(role, stage, context)
+
+
+@pytest.fixture
+def api_store(monkeypatch, tmp_path):
+    """Gemini over api with the real CASES; the qualification store is a temporary folder."""
+    from infrastructure import bootstrap
+    store = tmp_path / "qualification"
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    monkeypatch.setattr(bootstrap, "qualification_store", lambda *args, **kwargs: store)
+    return store
+
+
+def test_an_api_profile_without_case_names_runs_exactly_the_reviewer_cases(
+        monkeypatch, api_store, capsys):
+    agent = ReviewerAgent()
+    record_ports(monkeypatch, agent)
+    assert evals.main(FLAGS) == 0
+    out = capsys.readouterr().out
+    assert [(r, s) for r, s, _ in agent.calls] == [("reviewer", "review")] * 2
+    assert "call 1/2" in out and "call 2/2" in out and "/9" not in out
+    assert all(f"PASS  {name}" in out for name in REVIEWER_CASES)
+
+
+def test_an_api_profile_with_a_non_reviewer_case_name_exits_2_before_any_call(
+        monkeypatch, api_store, capsys):
+    agent = ReviewerAgent()
+    record_ports(monkeypatch, agent)
+    assert evals.main([*FLAGS, BUG, "po-spec-vague"]) == 2
+    captured = capsys.readouterr()
+    assert agent.calls == []
+    assert len(captured.err.strip().splitlines()) == 1 and "po-spec-vague" in captured.err
+
+
+@pytest.fixture
+def gemini_wire(monkeypatch):
+    """The real bootstrap.local_ports with a scripted Gemini transport instead of the network:
+    it answers the reviewer cases in CASES order (blocks the planted bug, approves the correct
+    code). `made` lists the transports built, `sent` the requests. Docker is not asked."""
+    from infrastructure import bootstrap
+    state = type("State", (), {"made": [], "sent": []})()
+    answers = [blocks(REMARK), reply("reviewer", "review")]
+
+    def make_transport(provider, env):
+        state.made.append(provider)
+
+        def transport(*, url, headers, body, timeout):
+            state.sent.append(url)
+            parts = [{"text": json.dumps(answers[len(state.sent) - 1])}]
+            answer = {"candidates": [{"finishReason": "STOP",
+                                      "content": {"role": "model", "parts": parts}}],
+                      "usageMetadata": {"promptTokenCount": 3, "candidatesTokenCount": 4}}
+            return 200, {}, json.dumps(answer).encode()
+
+        return transport
+
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaSy-FAKE-evals-test-key")
+    monkeypatch.setattr(bootstrap, "make_transport", make_transport)
+    monkeypatch.setattr(LocalPorts, "check_sandbox", lambda self, project: None)
+    return state
+
+
+def test_an_unqualified_api_profile_runs_its_evals_through_the_real_ports(
+        monkeypatch, api_store, gemini_wire, capsys):
+    assert evals.main(FLAGS) == 0  # the evals are what produce the admission
+    captured = capsys.readouterr()
+    assert "not qualified" not in captured.err
+    assert gemini_wire.made == ["gemini"] and len(gemini_wire.sent) == 2
+    assert all(f"PASS  {name}" in captured.out for name in REVIEWER_CASES)
+
+
+def test_a_complete_api_run_of_all_reviewer_cases_records_evals_passed(
+        monkeypatch, api_store, gemini_wire):
+    from infrastructure.llm import config
+    assert evals.main(FLAGS) == 0
+    profile = config.resolve_profile(config.load_policy(ROOT), provider="gemini", client="api")
+    assert recorded(api_store, profile)["passed"] is True
+    assert admitted(api_store, profile)
+
+
+def test_the_evals_record_lands_in_the_store_of_the_environment_before_the_sandbox(
+        monkeypatch, tmp_path, gemini_wire):
+    """The real bootstrap.qualification_store: the record must not follow FACTORY_RUNS_DIR into
+    the eval sandbox, which is removed after the run."""
+    from infrastructure.llm import config, qualification
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.delenv("FACTORY_QUALIFICATION_DIR", raising=False)
+    assert evals.main(FLAGS) == 0
+    profile = config.resolve_profile(config.load_policy(ROOT), provider="gemini", client="api")
+    store = tmp_path / "runs" / "qualification"
+    assert qualification.record_path(store, profile).exists()
+    assert recorded(store, profile)["passed"] is True
+
+
+def test_a_named_subset_of_the_reviewer_cases_records_nothing_through_the_real_ports(
+        monkeypatch, api_store, gemini_wire):
+    assert evals.main([*FLAGS, BUG]) == 0
+    assert len(gemini_wire.sent) == 1
+    assert not api_store.exists()
+
+
+def test_the_synthetic_project_allows_the_evaluated_api_profile_at_run_time(
+        monkeypatch, api_store, gemini_wire, capsys):
+    """Only the factory's own policy is faked: the eval project's pyproject is parsed for real."""
+    from infrastructure.llm import config
+    factory = config.load_policy(ROOT)  # the allowing policy of api_store
+    monkeypatch.setattr(config, "load_policy", lambda project: (
+        factory if Path(project).resolve() == evals.ROOT else real_load_policy(project)))
+    assert evals.main(FLAGS) == 0
+    out = capsys.readouterr().out
+    assert "ACCESS" not in out
+    assert all(f"PASS  {name}" in out for name in REVIEWER_CASES)
+
+
+@pytest.mark.parametrize("flags, models", [
+    (["--provider", "nope"], [("gemini", MODEL)]),                     # unknown provider
+    (["--provider", "codex", "--client", "api"], [("gemini", MODEL)]),  # denied by the policy
+    (FLAGS, [])])                                                     # no reviewer model
+def test_a_refused_profile_exits_2_before_any_transport_is_made(
+        monkeypatch, api_store, gemini_wire, capsys, flags, models):
+    allow(monkeypatch, "gemini", models=models)
+    assert evals.main(flags) == 2
+    captured = capsys.readouterr()
+    assert captured.err.strip() and "call 1/" not in captured.out
+    assert gemini_wire.made == [] and gemini_wire.sent == []
+    assert not api_store.exists()
+
+
+def test_a_cli_profile_still_defaults_to_all_the_cases(monkeypatch, api_store):
+    allow(monkeypatch, "deepseek")
+    agent = FakeAgent(blocks(REMARK))
+    record_ports(monkeypatch, agent)
+    evals.main(["--provider", "deepseek"])
+    assert len(agent.calls) == len(evals.CASES) > 2
+
+
+def test_the_report_of_an_api_run_lists_the_reviewer_cases_and_is_complete(
+        monkeypatch, api_store, tmp_path):
+    record_ports(monkeypatch, ReviewerAgent())
+    path = tmp_path / "report.json"
+    assert evals.main(["--report", str(path), *FLAGS]) == 0
+    report = json.loads(path.read_text())
+    assert [(r["name"], r["status"]) for r in report["results"]] == [
+        (name, "PASS") for name in REVIEWER_CASES]
+    assert report["complete"] is True

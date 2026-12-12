@@ -1,6 +1,6 @@
 # Structured Outputs и безопасные инструменты
 
-Статус — черновик для согласования. Дата — 2026-12-09. Ветка — `feature/structured-outputs`, основа — локальная `main`.
+Статус — черновик для согласования: offline-реализация задач 003–010 готова на ветке `feature/structured-outputs-impl` (ветка спецификации — `feature/structured-outputs`), к человеку остаются endpoints, scope, бюджеты, Pydantic/SDK, live API и push. Дата — 2026-12-09.
 
 ## Цель и область реализации
 
@@ -8,7 +8,7 @@
 
 Предлагаемая минимальная интеграция — изолированный квалификационный сценарий `reviewer/review` через `AgentPort` и выбранный профиль E5. Это read-only сценарий с файлами проекта и вердиктом по спецификации. Все роли одного запуска используют единый профиль. Неподдержанная роль отклоняется до transport call, допуск к полному обычному запуску требует поддержки нужных ролей и квалификации E5. Существующие ограничения ролей, человеческие gates и скрытие тестов от Developer сохраняются.
 
-Человек выбрал два API-провайдера — OpenAI и Claude. Предлагаемые протоколы первой реализации — OpenAI Chat Completions и Anthropic Messages. Модель задаётся явно конфигурацией каждого provider. Расширение API backend на пишущие роли требует отдельного полного filesystem-agent контракта.
+Человек выбрал два API-провайдера — OpenAI и Claude. Предлагаемые протоколы первой реализации — OpenAI Chat Completions и Anthropic Messages. Модель задаётся явно в `[tool.factory.llm.models.<provider>.api]` проекта (`reviewer = "<model>"`), клиенты профиля называются `claude/api` и `codex/api`. Расширение API backend на пишущие роли требует отдельного полного filesystem-agent контракта.
 
 Нормативная база находится в [основной спецификации](dark-factory-design.md), [ADR 0001](adr/0001-architecture-and-ai-boundary.md), [архитектуре](architecture.md), [правилах](factory-rules.md) и [workflow](factory-workflow.md). Этот документ описывает предлагаемую фичу. Каждый runtime ticket обновляет затронутые основную спецификацию, правила, workflow, prompts и settings в том же изменении. Задача 010 выполняет итоговую сверку и проверку generated context.
 
@@ -20,16 +20,16 @@ Domain использует только stdlib, application зависит от
 
 ## Зависимость от E5
 
-E5 реализует другой агент. Production-реализация этого инкремента опирается на принятые общие контракты, выбор и сохранение профиля, ошибки, контекст, usage и механизм допуска из [задач E5 4–12](plans/e5-plan.md#этап-1-выбор-и-сохранение-провайдера), а также общий API tool loop из [задачи 29](plans/e5-plan.md#отдельная-приоритетная-группа-gemini-api-free-tier). Интеграция 008 требует применимых ограничений API-ролей из задачи E5 30. Собственные prerequisites этих задач, включая E2, сохраняются. Квалификация всех CLI-провайдеров и итоговое закрытие E5 выполняются отдельно. До готовности основы допустимы дизайн, синтетические wire fixtures и изолированные проверки. Обязательная offline-интеграция использует self-test interface E5 12. Role-eval путь становится доступен после отдельной готовности общего runner из E5 22.
+E5 реализует другой агент. Production-реализация этого инкремента опирается на принятые общие контракты, выбор и сохранение профиля, ошибки, контекст, usage и механизм допуска из [задач E5 4–12](plans/e5-plan.md#этап-1-выбор-и-сохранение-провайдера), а также общий API tool loop из [задачи 29](plans/e5-plan.md#отдельная-приоритетная-группа-gemini-api-free-tier). Интеграция 008 требует применимых ограничений API-ролей из задачи E5 30 (в реализации сужены до `reviewer/review`, `api_roles.py`). Собственные prerequisites этих задач, включая E2, сохраняются. Квалификация всех CLI-провайдеров и итоговое закрытие E5 выполняются отдельно. До готовности основы допустимы дизайн, синтетические wire fixtures и изолированные проверки. Обязательная offline-интеграция использует self-test interface E5 12. Role-eval путь становится доступен после отдельной готовности общего runner из E5 22.
 
 ## Архитектурный контракт
 
 - `ApiReviewerAgent` реализует существующий `AgentPort` для пары `reviewer/review`. Другую пару он отвергает до transport call.
 - Точка интеграции — выбранный профиль E5 и его режим квалификации через существующий запуск фабрики. Provider/client/model и разрешённый endpoint задаются интерфейсом E5, проходят общую policy/capability validation и регистрацию драйвера до передачи контекста.
-- Выбор провайдера, сохранённый профиль, resume/retry и явное переключение переиспользуют E5. Контекст, usage и допуск также используют его общие механизмы. Драйверы расширяют общий API loop E5 проверкой схем и бюджетов. Совместимость старых checkpoints и проверка текущей политики следуют E5, отдельного состояния или выбора провайдера Reviewer нет.
+- Выбор провайдера, сохранённый профиль, resume/retry и явное переключение переиспользуют E5. Контекст, usage и допуск также используют его общие механизмы. Общий API loop — `infrastructure/llm/operation.py` (`run_operation`), он же закрывает задачу E5 29; драйверы подключаются к нему через `LLMAdapter`. Совместимость старых checkpoints и проверка текущей политики следуют E5, отдельного состояния или выбора провайдера Reviewer нет.
 - ApiReviewerAgent переиспользует сборку `infrastructure.llm.context` в порядке global AGENTS → project AGENTS → reviewer prompt → stage context/diff. Spec, task, changed_files и bounded diff сохраняются при преобразовании в API messages. Интеграционный тест сравнивает порядок и данные с текущим Claude path.
 - Внутренний `LLMAdapter` принимает messages, final-response schema, список tool schemas, remaining timeout и возвращает нормализованный `LLMResponse`. Provider implementation преобразует wire protocol. Fake заменяет этот seam. SDK-типы не выходят через AgentPort.
-- Pydantic v2 описывает `ReviewReply` и аргументы двух tools внутри infrastructure. Доменные бизнес-инварианты переиспользуются из `domain.replies.check`. Прямую зависимость Pydantic и возможный SDK добавляют после provenance-проверки и отдельного approval человека.
+- `ReviewReply` и аргументы двух tools описаны в infrastructure без Pydantic: схема — словарь JSON Schema (`REVIEW_REPLY_SCHEMA`, `api_roles.py`), ответ проверяет `parse_review_reply` на stdlib, аргументы tools — `review_tools.py` вручную. Доменные бизнес-инварианты переиспользуются из `domain.replies.check`. Pydantic и SDK не добавлены: пакет добавляют только после provenance-проверки и отдельного approval человека, тогда замена локальна для этих двух модулей.
 - Native schema capability и tool calling подтверждаются конкретным provider/model configuration. Неподдерживаемая комбинация завершается безопасной configuration error. Schema в prompt служит пояснением, native structured mode и локальная валидация обязательны.
 
 Задача 003 расширяет принятый общий контракт E5 схемами и normalized outcomes, 004 и 005 реализуют отдельные provider drivers. Провайдер выбирается через общий профиль и статический реестр фабрик E5 с dependency injection в infrastructure. Новый driver добавляется реализацией LLMAdapter, регистрацией и прохождением общего conformance suite, без изменений domain и graph. Конфигурация не загружает произвольные модули. Автоматического переключения провайдера после ошибки нет. Секрет API берётся из окружения только transport adapter, не передаётся model messages, tool handlers, child processes, logs или checkpoint. Offline test mode использует FakeLLMAdapter и не читает secret stores.
@@ -49,7 +49,7 @@ E5 реализует другой агент. Production-реализация �
 
 Дополнительные поля запрещены. Coercion строк, чисел и bool запрещён. `verdict=changes_requested` эквивалентен непустому `blocking`. Проверка выполняется локально и повторно в существующем graph seam. Замечания Reviewer не цитируют скрытые тесты, поскольку результат позже получает Developer.
 
-JSON Schema строится из Pydantic-модели и передаётся native structured-output механизму выбранного provider. Соответствие schema, prompt instructions и domain validator закрепляется тестами. Потолок итогового payload — 65536 байт UTF-8. Fenced JSON и поясняющий текст вокруг объекта отклоняются на новом пути.
+JSON Schema объявлена в `review_reply.py` и передаётся native structured-output механизму выбранного provider. Соответствие schema, prompt instructions и domain validator закрепляется тестами. Потолок итогового payload — 65536 байт UTF-8. Fenced JSON и поясняющий текст вокруг объекта отклоняются на новом пути.
 
 ## Нормализация завершения и ошибок
 
@@ -64,7 +64,7 @@ JSON Schema строится из Pydantic-модели и передаётся 
 | Timeout, connection failure, HTTP 408/429/5xx | Ограниченный transient retry |
 | Authentication, permission, invalid request/configuration | Terminal error |
 | Tool argument/name/path error | Закрытая tool error модели внутри общего loop budget |
-| Исчерпанный deadline, round/call/output budget | Terminal budget error |
+| Исчерпанный deadline, round/call/output budget | Terminal budget error: `AgentError` без категории с подтипом `deadline`, `tool_rounds`, `tool_calls` или `tool_results` |
 
 Messages провайдера, Pydantic errors, paths и response body исключаются из технических logs и ошибок CLI. Человек получает безопасный код и обычный путь `retry`.
 
@@ -83,7 +83,7 @@ Messages провайдера, Pydantic errors, paths и response body искл�
 
 Один request требует один choice. Tool results возвращаются сообщениями роли `tool` по `tool_call_id` после соответствующего assistant message. [Chat Completions API](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 
-Предлагаемый Anthropic driver использует Messages API. JSON Schema передаётся через `output_config.format` с `type=json_schema`, tools используют `input_schema` и `strict=true`. Эти механизмы поддерживают совместное применение. Локальная строгая валидация сохраняет точные enum и бизнес-правила независимо от провайдерного schema subset. [Structured Outputs Claude](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
+Предлагаемый Anthropic driver использует Messages API с `max_tokens=4096`. JSON Schema передаётся через `output_config.format` с `type=json_schema`, tools используют `input_schema` и `strict=true`. Эти механизмы поддерживают совместное применение. Локальная строгая валидация сохраняет точные enum и бизнес-правила независимо от провайдерного schema subset. [Structured Outputs Claude](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
 
 | Anthropic wire | Нормализованный исход |
 |---|---|
@@ -95,7 +95,7 @@ Messages провайдера, Pydantic errors, paths и response body искл�
 
 Tool results возвращаются в user message блоками `tool_result` с `tool_use_id` после сохранённого assistant content. Серверные tools и extended thinking не включаются в первый сценарий. Обычный текст рядом с tool_use не считается итоговым ReviewReply. [Client tools Claude](https://platform.claude.com/docs/en/agents-and-tools/tool-use/overview) · [Stop reasons Claude](https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons)
 
-Оба driver используют одну локальную Pydantic-модель. Два явных provider-specific преобразования экспортируют поддерживаемый native JSON Schema subset и отвергают неподдерживаемые конструкции. Универсальный compiler или plugin framework не требуется. Ограничения длины, непробельные строки и бизнес-инварианты всегда проверяются локально, даже когда native schema их не выражает. Native strict не объявляется эквивалентом полной бизнес-валидации. Ошибка компиляции или неподдержанная model capability — configuration error. Synthetic wire fixtures отражают реальные протоколы, происхождение обозначено явно. Общий conformance suite запускает одинаковые final/tool/refusal/truncation/retry сценарии для обоих drivers через mock HTTP и для FakeLLMAdapter через общий port.
+Оба driver используют одну локальную схему. Два явных provider-specific преобразования экспортируют поддерживаемый native JSON Schema subset и отвергают неподдерживаемые конструкции. Универсальный compiler или plugin framework не требуется. Ограничения длины, непробельные строки и бизнес-инварианты всегда проверяются локально, даже когда native schema их не выражает. Native strict не объявляется эквивалентом полной бизнес-валидации. Ошибка компиляции или неподдержанная model capability — configuration error. Synthetic wire fixtures отражают реальные протоколы, происхождение обозначено явно. Общий conformance suite запускает одинаковые final/tool/refusal/truncation/retry сценарии для обоих drivers через mock HTTP и для FakeLLMAdapter через общий port.
 
 ## Общие бюджеты операции
 
@@ -131,7 +131,7 @@ Workflow attempts и локальные бюджеты независимы. П�
 
 ## Безопасный реестр инструментов
 
-Имена сопоставлены с двумя явно зарегистрированными handlers и Pydantic-схемами. Root и allowlist выдаёт оркестратор из спецификации, задачи, checked diff и допустимых файлов ревью. Model output не определяет root, endpoint или handler code.
+Имена сопоставлены с двумя явно зарегистрированными handlers и схемами аргументов. Root и allowlist выдаёт оркестратор: `review_allowlist` берёт `spec_path`, путь задачи и `changed_files`, отбрасывает небезопасные пути и секреты, тесты остаются читаемыми, пути, названные только в diff, отчёте или оценке, ничего не добавляют. Model output не определяет root, endpoint или handler code.
 
 | Инструмент | Обязательные аргументы | Результат |
 |---|---|---|
@@ -142,7 +142,7 @@ Extra fields и coercion запрещены. Listing offset — индекс в 
 
 Результат имеет `ok`, `data`, `error`, `truncated`. Коды ошибок ограничены `unknown_tool`, `invalid_arguments`, `forbidden_path`, `not_found`, `unsupported_file`, `tool_timeout`, `tool_limit`, `output_limit`. Размер проверяется после полной JSON serialization с UTF-8. Обрезание уменьшает data до границы символа или элемента, затем повторно сериализует envelope. `next_offset` отражает реально возвращённый фрагмент. JSON всегда валиден. Если даже минимальный envelope не помещается в оставшийся total budget, API request с результатами не отправляется и операция останавливается.
 
-Allowlist проверяется до чтения и listing. Absolute paths, `..`, NUL, symlinks на любом компоненте, special files и выход из root отклоняются. Открытие компонентов без symlink following закрывает race между проверкой и открытием. `.env`, `.env.*`, `.git`, credential stores и файлы учётных данных исключаются из allowlist и имён listing. Handler работает только с regular files. Динамические импорты handlers, shell и execution текста из модели запрещены. Прочитанный текст остаётся недоверенными данными и не меняет permissions.
+Allowlist проверяется до чтения и listing. Absolute paths, `..`, NUL, symlinks на любом компоненте, special files и выход из root отклоняются. Открытие компонентов без symlink following закрывает race между проверкой и открытием. `.env`, `.env.*`, `.git`, credential stores и файлы учётных данных (имена секретов сравниваются без учёта регистра) исключаются из allowlist и имён listing. Handler работает только с regular files. Динамические импорты handlers, shell и execution текста из модели запрещены. Прочитанный текст остаётся недоверенными данными и не меняет permissions.
 
 ## Non-streaming и метрики
 
@@ -156,7 +156,7 @@ Offline fake-clock тесты проверяют расчёт latency, а не �
 
 `FakeLLMAdapter` заменяет provider transport внутри настоящего `ApiReviewerAgent`. Он выдаёт последовательность final/tool/refusal/incomplete responses и transport errors, фиксирует запросы и использует fake clock/sleep/jitter. Schema validation, domain invariants, registry, budgets и выбор драйвера по профилю E5 выполняет production code. Фикстуры синтетические и не содержат приватных ответов аккаунта.
 
-Интеграционные тесты проходят через self-test entrypoint из E5 12 → выбранный профиль → LocalPorts/AgentPort → общий API loop → ApiReviewerAgent → fake transport. Отдельные provider contract tests проверяют wire normalization с mock HTTP. Existing FakeAgent сохраняется для тестов общего AgentPort.
+Интеграционные тесты проходят через self-test entrypoint из E5 12 (для API-профиля — только шаги Reviewer, допуск требует ещё и evals) → выбранный профиль → LocalPorts/AgentPort → общий API loop → ApiReviewerAgent → fake transport. Отдельные provider contract tests проверяют wire normalization с mock HTTP. Existing FakeAgent сохраняется для тестов общего AgentPort.
 
 Полный `make check` проходит без API credentials и Claude subscription login. После установки dependencies guards блокируют реальный `claude` process, чтение model credential stores и исходящий model/network transport. Непредусмотренный вызов проваливает тест. Guard имеет собственный тест. Контролируемые subprocess fixtures и Git во временных репозиториях остаются доступны. CI не запускает платные selftests или live API.
 
@@ -195,5 +195,7 @@ Offline fake-clock тесты проверяют расчёт latency, а не �
 1. Подтвердить предложенные OpenAI Chat Completions и Anthropic Messages endpoints. Поддержка обоих providers и отдельные adapters уже выбраны. Модели задаются конфигурацией реализации.
 2. Подтвердить предложенный scope квалификационного Reviewer и численные бюджеты после готовности общей основы E5.
 3. При реализации отдельно одобрить provenance-checked Pydantic/SDK и платную live проверку.
+
+Трассировка EC к тестам находится в [плане](plans/structured-outputs-plan.md#traceability-ec). Все EC покрыты offline-тестами. Ограничения указаны там: EC-15 проверен на loopback, в том числе через TLS, но без прерывания DNS, EC-14 заканчивается на `LocalPorts.run_agent` без `start --client api`.
 
 [План](plans/structured-outputs-plan.md) · [Чек-лист](plans/structured-outputs-todo.md)

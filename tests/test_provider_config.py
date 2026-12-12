@@ -128,11 +128,11 @@ def test_unreadable_policy_denies_the_run(tmp_path, text):
 
 
 def test_denied_provider_starts_no_process_and_reads_no_context(tmp_path, monkeypatch):
-    from infrastructure.llm import claude
+    from infrastructure.llm import claude, session
 
     started = []
     monkeypatch.setattr(claude, "run", lambda *args, **kwargs: started.append(args))
-    monkeypatch.setattr(claude, "load_context", lambda *args: started.append(args))
+    monkeypatch.setattr(session, "load_context", lambda *args: started.append(args))
     declare(tmp_path, '[tool.factory.llm]\nproviders = ["codex"]\n')
 
     with pytest.raises(AgentError):
@@ -146,7 +146,7 @@ GEMINI_POLICY = f'[tool.factory.llm]\nproviders = ["gemini"]\nendpoints = ["{GEM
 
 
 def gemini(endpoint):
-    return RunProfile("gemini", "api", "e2-v1", endpoint)
+    return RunProfile("gemini", "antigravity", "e2-v1", endpoint)
 
 
 @pytest.mark.parametrize("endpoint", [
@@ -406,13 +406,16 @@ def test_gemini_is_one_provider_with_two_clients():
 
     assert config.resolve_profile(policy, provider="gemini") == RunProfile(
         "gemini", "antigravity", "e2-v1")
-    assert config.resolve_profile(policy, provider="gemini", client="api") == RunProfile(
-        "gemini", "api", "e2-v1")
+    assert config.resolve_profile(policy, provider="gemini",
+                                  client="antigravity") == RunProfile(
+        "gemini", "antigravity", "e2-v1")
+    with pytest.raises(AgentError, match="no model declared"):  # the api client needs a model
+        config.resolve_profile(policy, provider="gemini", client="api")
 
 
 def test_a_client_of_another_provider_is_refused():
     with pytest.raises(AgentError, match="unknown client for this provider") as denied:
-        config.resolve_profile(config.Policy(("codex",)), provider="codex", client="api")
+        config.resolve_profile(config.Policy(("codex",)), provider="codex", client="claude")
 
     assert denied.value.category is ErrorCategory.POLICY
 
@@ -435,9 +438,10 @@ def test_an_explicit_provider_beats_the_caller_and_keeps_its_own_client():
 
 
 def test_an_explicit_client_applies_to_the_provider_of_the_caller():
-    profile = config.resolve_profile(config.Policy(("claude",)), client="api", caller="gemini")
+    profile = config.resolve_profile(config.Policy(("claude",)), client="antigravity",
+                                     caller="gemini")
 
-    assert profile == RunProfile("gemini", "api", "e2-v1")
+    assert profile == RunProfile("gemini", "antigravity", "e2-v1")
 
 
 @pytest.mark.parametrize("caller", ["", "Claude", " claude", "claude\n", "chatgpt", "ollama"])

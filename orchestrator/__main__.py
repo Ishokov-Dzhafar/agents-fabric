@@ -162,6 +162,19 @@ def alternatives(values):
     return found
 
 
+def qualified(values):
+    """Whether the run may continue on a qualified profile: the selected API profile if the run
+    has one, else every offered alternative (and there is at least one)."""
+    selected = profile_of(values)
+    if selected.client == "api":
+        return bootstrap.is_qualified(selected)
+    policy = llm_config.load_policy(values["project"])
+    names = alternatives(values)
+    return bool(names) and all(
+        bootstrap.is_qualified(llm_config.resolve_profile(policy, provider=name))
+        for name in names)
+
+
 def saved_profile(thread):
     """The run profile a thread was started with (a thread saved before E5: the Claude one),
     checked against the project's current policy; None for an unknown thread. Neither the caller
@@ -281,7 +294,8 @@ def execute(args, thread, graph, ports, profile):
     out = {"thread": thread, "status": status, "reason": snapshot.values.get("reason"),
            "interrupt": pending[0] if pending else None}
     if status == WAITING_PROVIDER:
-        out |= {"alternatives": alternatives(snapshot.values), "qualified": False,
+        out |= {"alternatives": alternatives(snapshot.values),
+                "qualified": qualified(snapshot.values),
                 "message": PHRASES[ErrorCategory(snapshot.values["pause_category"])]}
     print(json.dumps(out, indent=2))
     return 0

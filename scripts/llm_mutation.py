@@ -9,9 +9,17 @@ from application.graph import MUTATION_MIN  # noqa: E402
 from scripts.factory_mutation import FactoryMutation  # noqa: E402
 
 TASK = {"id": "llm", "sources": ["application/agent.py",
-        "infrastructure/llm/__init__.py",
-        "infrastructure/llm/claude.py", "infrastructure/llm/config.py",
-        "infrastructure/llm/context.py", "infrastructure/process.py"]}
+        "infrastructure/llm/__init__.py", "infrastructure/llm/adapter.py",
+        "infrastructure/llm/anthropic_messages.py", "infrastructure/llm/api_reviewer.py",
+        "infrastructure/llm/api_roles.py",
+        "infrastructure/llm/claude.py",
+        "infrastructure/llm/config.py", "infrastructure/llm/context.py",
+        "infrastructure/llm/errors.py", "infrastructure/llm/gemini_api.py",
+        "infrastructure/llm/openai_chat.py",
+        "infrastructure/llm/operation.py", "infrastructure/llm/qualification.py",
+        "infrastructure/llm/review_reply.py", "infrastructure/llm/review_tools.py",
+        "infrastructure/llm/session.py", "infrastructure/llm/transport.py",
+        "infrastructure/llm/wire.py", "infrastructure/process.py"]}
 
 
 def main(ports=None):

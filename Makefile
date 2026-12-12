@@ -34,8 +34,9 @@ mutation-llm:
 	$(BIN)/python scripts/llm_mutation.py
 
 # Real `claude` calls: spends subscription tokens. Not part of `make check`.
+# An API profile: make selftest PROVIDER=gemini CLIENT=api (deterministic, spends no tokens)
 selftest:
-	$(BIN)/python scripts/step0_selftest.py
+	$(BIN)/python scripts/step0_selftest.py $(if $(PROVIDER),--provider $(PROVIDER)) $(if $(CLIENT),--client $(CLIENT))
 
 # The container checks only, no tokens, needs Docker and the project's test image.
 # Usage: make selftest-container PROJECT=/path/to/project
@@ -44,8 +45,10 @@ selftest-container:
 
 # Real `claude` calls: spends subscription tokens. Not part of `make check`.
 # One case: make evals CASE=reviewer-planted-bug
+# Another profile: make evals PROVIDER=gemini CLIENT=api REPORT=/path/report.json
+# (PROVIDER and CLIENT choose the profile, REPORT writes a JSON report; all three are optional).
 evals:
-	$(BIN)/python scripts/role_evals.py $(CASE)
+	$(BIN)/python scripts/role_evals.py $(if $(PROVIDER),--provider $(PROVIDER)) $(if $(CLIENT),--client $(CLIENT)) $(if $(REPORT),--report $(REPORT)) $(CASE)
 
 # SKILL_DIR is the installed codebase-context-generator directory.
 context-refresh:

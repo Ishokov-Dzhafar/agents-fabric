@@ -9,6 +9,7 @@ import traceback
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
+from application.agent import ErrorCategory
 from infrastructure.paths import REPO_ROOT
 
 FORMAT = ("%(asctime)s %(levelname)s thread=%(factory_thread)s pid=%(process)d "
@@ -31,7 +32,8 @@ EVENTS = {"command", "reply", "refused", "node_start", "node_wait", "node_failed
           "process_start", "process_done", "process_failed", "make_tests_start",
           "make_tests_done", "make_tests_refused", "make_tests_failed", "mutation",
           "mutants", "escalated", "agent_attempt", "mutation_check",
-          "changed_paths", "hooks_done", "replay", "unhandled_error"}
+          "changed_paths", "hooks_done", "replay", "unhandled_error", "api_done",
+          "api_failed"}
 ENUMS = {
     "command": {"start", "resume", "retry", "status"},
     "reply": {"accept", "rework", "answer"},
@@ -50,11 +52,16 @@ ENUMS = {
     "outcome": {"ok", "nothing_written", "forbidden_paths"},
     "reason": {"attempts_exhausted", "questions_limit", "forbidden_files", "no_task_ready",
                "developer_dispute", "developer_dependency", "pr_closed"},
+    "category": {c.value for c in ErrorCategory},
+    "budget": {"deadline", "tool_rounds", "tool_calls", "tool_results"},
+    "ttft_reason": {"non_streaming"},
 }
 COUNTERS = {"tokens", "violations", "passed", "failed", "runs_left", "paths", "survivors",
             "exit_code", "duration", "score", "error", "ran", "killed", "survived", "no_tests",
             "crashed", "threshold", "attempt", "attempts", "more", "wrote", "survivors_seen",
-            "taken", "rejected", "input_tokens", "output_tokens"}
+            "taken", "rejected", "input_tokens", "output_tokens", "http_attempts", "retries",
+            "repairs", "rounds", "tool_calls", "operation_latency", "request_latency_total",
+            "request_latency_max", "backoff_total", "tool_total"}
 # Lists of mutant names (mutmut: `module.function__mutmut_3`), by kind. The one value that is
 # not a number or a word of the vocabulary; an element that doesn't match is left out.
 IDENTIFIERS = {"survived_ids", "no_tests_ids", "crashed_ids"}

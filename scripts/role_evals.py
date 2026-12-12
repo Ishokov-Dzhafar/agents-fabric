@@ -15,12 +15,15 @@ import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from domain import replies  # noqa: E402
+from infrastructure import bootstrap  # noqa: E402
+from infrastructure.llm import config, qualification  # noqa: E402
 from infrastructure.local_ports import LocalPorts  # noqa: E402
 from infrastructure.workspace import is_protected, is_test_path  # noqa: E402
 from scripts import eval_fixture as fx  # noqa: E402
@@ -362,10 +365,29 @@ def context_for(case, project):
             "reply_format": replies.instructions(case.role, case.stage, FEATURE)}
 
 
-def run_case(case, sandbox, ports):
-    """(status, detail, tokens) of one real role run: PASS or FAIL. No reply raises."""
-    project = make_project(sandbox / case.name / "project", case.files)
+def profile_pyproject(profile):
+    """The fixture's pyproject.toml with a policy that allows exactly `profile`: the run-time
+    check reads the policy of the case project. The values were validated by the factory's
+    policy, json.dumps quotes them as TOML strings."""
+    lines = [fx.PYPROJECT, "[tool.factory.llm]",
+             f"providers = [{json.dumps(profile.provider)}]"]
+    if profile.endpoint is not None:
+        lines.append(f"endpoints = [{json.dumps(profile.endpoint)}]")
+    if profile.client == "api" and "reviewer" in profile.roles:
+        lines += [f"[tool.factory.llm.models.{profile.provider}.api]",
+                  f"reviewer = {json.dumps(profile.roles['reviewer'].model)}"]
+    return "\n".join(lines) + "\n"
+
+
+def run_case(case, sandbox, ports, usages=None, pyproject=None):
+    """(status, detail, tokens) of one real role run: PASS or FAIL. No reply raises.
+    The usage of the answered call is appended to `usages`. `pyproject` replaces the
+    fixture's pyproject.toml."""
+    files = case.files if pyproject is None else {**case.files, "pyproject.toml": pyproject}
+    project = make_project(sandbox / case.name / "project", files)
     result = ports.run_agent(case.role, case.stage, context_for(case, project))
+    if usages is not None:
+        usages.append(result.usage)
     write_files(sandbox, {f"replies/{case.name}.json": json.dumps(result.output, indent=2)})
     try:  # first what the graph itself requires of a reply
         paths = replies.check(case.role, case.stage, result.output, FEATURE)
@@ -378,7 +400,39 @@ def run_case(case, sandbox, ports):
     return "PASS" if ok else "FAIL", detail, result.tokens
 
 
+def _error_status(exc, categories):
+    """Outcome of a failed call: by `category`, else the legacy 429 status, else ERROR."""
+    by_category = {
+        categories.AUTH: "ACCESS", categories.POLICY: "ACCESS",
+        categories.PAYMENT_REQUIRED: "ACCESS", categories.UNAVAILABLE: "ACCESS",
+        categories.LIMIT: "QUOTA", categories.FORMAT: "INVALID_JSON"}
+    category = getattr(exc, "category", None)
+    if category is not None:
+        return by_category.get(category, "ERROR")
+    return "QUOTA" if getattr(exc, "api_error_status", None) == 429 else "ERROR"
+
+
+def sum_usage(usages):
+    """Input and output tokens of the answered calls; None when any call didn't report them."""
+    return {key: None if any(getattr(usage, key) is None for usage in usages)
+            else sum(getattr(usage, key) for usage in usages)
+            for key in ("input_tokens", "output_tokens")}
+
+
+def split_flags(names):
+    """The --provider, --client and --report options, only at the start, and the case names
+    after them. None for the options when one lacks its value or repeats."""
+    options, i = {}, 0
+    while names[i:i + 1] in (["--provider"], ["--client"], ["--report"]):
+        if names[i][2:] in options or len(names) < i + 2:
+            return None, names
+        options[names[i][2:]] = names[i + 1]
+        i += 2
+    return options, names[i:]
+
+
 def main(argv=None, ports=None):
+    from application.agent import AgentError, ErrorCategory
     from application.ports import SandboxError  # after ROOT is on sys.path, as build_image.py does
 
     names = sys.argv[1:] if argv is None else argv
@@ -389,18 +443,53 @@ def main(argv=None, ports=None):
             return 2
         print(f"fixture written: {fixture_project(names[1])}")
         return 0
+    options, names = split_flags(names)
+    if options is None:
+        print("usage: role_evals.py [--provider <name> [--client <name>]] [--report <path>] "
+              "[case ...]",
+              file=sys.stderr)
+        return 2
     unknown = sorted(set(names) - set(CASES))
     if unknown:
         print(f"unknown case(s) {unknown}; cases: {', '.join(CASES)}", file=sys.stderr)
         return 2
-    cases = [CASES[name] for name in dict.fromkeys(names or CASES)]
-    ports = ports or LocalPorts()
+    report_path = options.pop("report", None)
+    profile = None
+    try:  # before the header is printed and before any case runs
+        if options:
+            policy = config.load_policy(ROOT)
+            profile = config.resolve_profile(policy, **options)
+            config.check_run(policy, profile)
+        # no admission check: the evals are what produce the admission
+        ports = ports or (bootstrap.local_ports(profile, admit=False) if options
+                          else LocalPorts())
+        allowed = set(profile.roles) if profile and profile.client == "api" else None
+        if allowed is not None and not names:
+            names = [name for name, case in CASES.items() if case.role in allowed]
+        for name in names:
+            if allowed is not None and CASES[name].role not in allowed:
+                raise AgentError(f"case {name} is not a {'/'.join(sorted(allowed))} case: "
+                                 "an api profile runs only those")
+        cases = [CASES[name] for name in dict.fromkeys(names or CASES)]
+        full_set = {name for name, case in CASES.items() if allowed is None or case.role in allowed}
+    except AgentError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    store = bootstrap.qualification_store()  # before the sandbox redirects FACTORY_RUNS_DIR
     sandbox = Path(tempfile.mkdtemp(prefix="evals-")).resolve()
     prepare_environment(sandbox)
     model = os.environ.get("FACTORY_MODEL") or "claude CLI default (FACTORY_MODEL is not set)"
+    if profile and profile.provider != "claude":
+        reviewer = profile.roles.get("reviewer")
+        model = (f"{reviewer.model if reviewer else 'the CLI default'} "
+                 f"(provider {profile.provider}, client {profile.client})")
     print(f"model: {model}\nKnown limits:")
     print("\n".join(f"- {limit}" for limit in KNOWN_LIMITS))
-    passed = total = 0
+    passed = total = ran = 0
+    quota_hit = False
+    results, usages = [], []
+    report_failed = False
+    pyproject = profile_pyproject(profile) if profile else None
     try:
         try:
             ports.check_sandbox(str(fixture_project(sandbox / "fixture")))
@@ -414,24 +503,59 @@ def main(argv=None, ports=None):
             print(f"call {number}/{len(cases)}: {case.name}", flush=True)
             out_of_quota = False
             try:
-                status, detail, tokens = run_case(case, sandbox, ports)
+                status, detail, tokens = run_case(case, sandbox, ports, usages, pyproject)
             except Exception as exc:  # one broken case must not lose the paid-for others
-                status, detail, tokens = "ERROR", f"{type(exc).__name__}: {exc}", 0
-                out_of_quota = getattr(exc, "api_error_status", None) == 429
+                status = _error_status(exc, ErrorCategory)
+                detail, tokens = f"{type(exc).__name__}: {exc}", 0
+                out_of_quota = status == "QUOTA"
+            ran = number
+            results.append({"name": case.name, "status": status, "detail": detail})
             passed += status == "PASS"
             total += tokens
             print(f"{status}  {case.name}: {detail} ({tokens} tokens)")
             if out_of_quota:
                 print("usage limit reached: the remaining cases are not run")
+                quota_hit = True
+                for skipped in cases[number:]:
+                    print(f"SKIPPED  {skipped.name}: not run (quota)")
+                    results.append({"name": skipped.name, "status": "SKIPPED",
+                                    "detail": "not run (quota)"})
                 break
     finally:
-        print(f"{passed}/{len(cases)} cases passed; {total} tokens (input and output of "
-              "answered calls, cache not counted)")
+        outcome = (f"INCOMPLETE: {ran} of {len(cases)} cases ran" if quota_hit
+                   else f"{passed}/{len(cases)} cases passed")
+        used = sum_usage(usages)
+        shown = {key: "unknown" if value is None else value for key, value in used.items()}
+        shown_profile = (profile or config.LEGACY_PROFILE).to_dict()
+        print(f"{outcome}; {total} tokens (input and output of "
+              "answered calls, cache not counted); "
+              f"profile {shown_profile['provider']}/{shown_profile['client']}; "
+              f"input {shown['input_tokens']}, output {shown['output_tokens']}")
+        if report_path:
+            try:
+                Path(report_path).write_text(json.dumps({
+                    "profile": shown_profile, "usage": used, "results": results,
+                    "complete": not quota_hit and len(results) == len(cases)}, indent=2),
+                    encoding="utf-8")
+            except OSError as exc:
+                print(f"cannot write the report {report_path}: {exc.strerror}", file=sys.stderr)
+                report_failed = True
         if os.environ.get("EVAL_KEEP"):
             print(f"sandbox kept: {sandbox}")
         else:
             shutil.rmtree(sandbox, ignore_errors=True)
-    return 0 if passed == len(cases) else 1
+    if options and {case.name for case in cases} == full_set:
+        try:
+            qualification.qualify_evals(profile, [result["status"] for result in results],
+                                        store, datetime.now(UTC))
+        except OSError as exc:
+            print(f"cannot record the qualification: {exc.strerror}", file=sys.stderr)
+            report_failed = True
+    if quota_hit:
+        return 3
+    if passed != len(cases):
+        return 1
+    return 2 if report_failed else 0
 
 
 if __name__ == "__main__":

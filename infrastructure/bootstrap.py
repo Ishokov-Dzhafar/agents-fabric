@@ -1,16 +1,28 @@
 """Wiring of the application: the real ports and the graph with its SQLite checkpoints."""
 import os
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 from application.agent import AgentError, ErrorCategory
 from application.graph import build_graph
+from infrastructure.llm import qualification
+from infrastructure.llm.anthropic_messages import AnthropicMessagesAdapter
+from infrastructure.llm.api_reviewer import ApiReviewerAgent
+from infrastructure.llm.config import API_ROLE, denied
+from infrastructure.llm.gemini_api import GeminiApiAdapter
+from infrastructure.llm.openai_chat import OpenAIChatAdapter
+from infrastructure.llm.transport import make_transport
 from infrastructure.local_ports import LocalPorts
 from infrastructure.paths import REPO_ROOT
 
 ADAPTERS = ("claude",)  # the providers that have an AgentPort implementation
+# The providers with an API client (client "api") and the transport of each.
+API_PROVIDERS = {"claude": "anthropic", "codex": "openai", "gemini": "gemini"}
+API_ADAPTERS = {"anthropic": AnthropicMessagesAdapter, "openai": OpenAIChatAdapter,
+                "gemini": GeminiApiAdapter}
 
 
 @contextmanager
@@ -43,10 +55,49 @@ def check_adapter(provider):
                          category=ErrorCategory.UNAVAILABLE)
 
 
-def local_ports(profile=None):
+def qualification_store(env=None):
+    """Where the qualification records live: never inside a role workspace."""
+    env = os.environ if env is None else env
+    if env.get("FACTORY_QUALIFICATION_DIR"):
+        return Path(env["FACTORY_QUALIFICATION_DIR"])
+    return Path(env.get("FACTORY_RUNS_DIR", REPO_ROOT / ".runs")) / "qualification"
+
+
+def is_qualified(profile, env=None, now=None):
+    """Whether the profile is admitted by its qualification record; never raises."""
+    try:
+        qualification.admit(profile, qualification_store(env), now or datetime.now(UTC))
+    except AgentError:
+        return False
+    return True
+
+
+def check_profile(profile, env=None, now=None, admit=True):
+    """Raise unless the profile can run: a CLI profile needs an adapter, an API profile a
+    provider with a driver, a reviewer model and, unless `admit` is false (the evals that
+    qualify it), a current qualification."""
+    if profile.client != "api":
+        return check_adapter(profile.provider)
+    if profile.provider not in API_PROVIDERS:
+        raise AgentError(f"no adapter for provider {profile.provider!r} yet",
+                         category=ErrorCategory.UNAVAILABLE)
+    if API_ROLE not in profile.roles:
+        raise denied("the api profile has no reviewer model")
+    if admit:
+        qualification.admit(profile, qualification_store(env), now or datetime.now(UTC))
+
+
+def local_ports(profile=None, env=None, now=None, admit=True):
     """The real ports for the run profile of a `start`, or the defaults without one. Only
-    providers with an adapter are served."""
+    providers with an adapter are served; an API profile must be qualified first, unless
+    `admit` is false (its evals)."""
     if profile is None:
         return LocalPorts()
-    check_adapter(profile.provider)
-    return LocalPorts(profile=profile)
+    check_profile(profile, env, now, admit)
+    if profile.client != "api":
+        return LocalPorts(profile=profile)
+    transport = make_transport(API_PROVIDERS[profile.provider],
+                               os.environ if env is None else env)
+    adapter = API_ADAPTERS[API_PROVIDERS[profile.provider]](profile.roles[API_ROLE].model,
+                                                           transport)
+    return LocalPorts(ApiReviewerAgent(adapter), profile)

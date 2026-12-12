@@ -9,8 +9,9 @@ import tempfile
 from pathlib import Path
 
 from application.agent import AgentError, AgentResult, ErrorCategory, Usage
-from infrastructure import logs, workspace
-from infrastructure.llm.context import REPO_ROOT, load_context
+from infrastructure import logs
+from infrastructure.llm import session
+from infrastructure.llm.context import REPO_ROOT
 from infrastructure.llm.errors import failure
 from infrastructure.process import run
 
@@ -139,23 +140,16 @@ class ClaudeAgent:
         logs.event(log, "agent_start", role=role, stage=stage)
         with tempfile.TemporaryDirectory() as run_dir:
             run_dir = Path(run_dir)
-            cwd, before = project, None
-            if role == "developer":
-                cwd = run_dir / "workspace"
-                before = workspace.copy_out(project, cwd)
-                context = {**context, "project": str(cwd)}
-            prompt = (f"Do the {stage} stage. Reply with one JSON object only, as "
-                      "reply_format in the stage context says.")
-            stdout = self.launch(role, prompt,
-                                 load_context(role, stage, context, project),
-                                 run_dir, cwd, project, stage=stage)
+            prepared = session.prepare(role, stage, context, project, run_dir)
+            stdout = self.launch(role, prepared.prompt, prepared.context_text, run_dir,
+                                 prepared.cwd, project, stage=stage)
             try:
                 output, tokens = parse_reply(stdout)
             except Exception:  # AgentError, or a TypeError or AttributeError on a null field
                 logs.event(log, "agent_reply_invalid", level=logging.DEBUG, role=role, stage=stage)
                 raise
-            if before is not None:
-                output["violations"] = workspace.copy_back(cwd, project, before)
+            if prepared.isolated:
+                output["violations"] = prepared.copy_back()
         usage = parse_usage(stdout)
         logs.event(log, "agent_done", role=role, stage=stage, tokens=tokens,
                    violations=len(output.get("violations", [])),

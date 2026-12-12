@@ -1,6 +1,6 @@
 # План Structured Outputs. Безопасные API-адаптеры
 
-Это план реализации [Structured Outputs](../structured-outputs-spec.md) на ветке `feature/structured-outputs` от локальной `main`. Чек-лист находится в [structured-outputs-todo.md](structured-outputs-todo.md). Формат и расположение повторяют [план E5](e5-plan.md). Каждая задача оформлена отдельным файлом по [tasks/template.md](../../tasks/template.md). Задачи ещё не выполнены.
+Это план реализации [Structured Outputs](../structured-outputs-spec.md) на ветке `feature/structured-outputs` от локальной `main`. Чек-лист находится в [structured-outputs-todo.md](structured-outputs-todo.md). Формат и расположение повторяют [план E5](e5-plan.md). Каждая задача оформлена отдельным файлом по [tasks/template.md](../../tasks/template.md). Задачи 003–010 выполнены на ветке `feature/structured-outputs-impl`, итоги — в разделе «Результаты выполнения».
 
 ## Результат
 
@@ -20,7 +20,7 @@
 
 - Первый сценарий — изолированная квалификационная проверка `reviewer/review` через выбранный профиль E5 и существующий `AgentPort`. Поддержка остальных ролей и допуск к полному обычному запуску проверяются по правилам E5.
 - Первые протоколы — OpenAI Chat Completions и Anthropic Messages. Модели задаются явно в trusted configuration и проверяются на поддержку native structured outputs и tools.
-- `ReviewReply` и аргументы инструментов описываются Pydantic v2 в infrastructure. Domain сохраняет stdlib-only границу и существующие бизнес-инварианты. Два явных преобразования адаптируют схему к subset каждого провайдера.
+- `ReviewReply` и аргументы инструментов описываются Pydantic v2 в infrastructure. Domain сохраняет stdlib-only границу и существующие бизнес-инварианты. Фактически (до approval на пакет) Pydantic не добавлен: схема — обычный JSON-словарь, проверка — вручную на stdlib (см. «Результаты выполнения»). Два явных преобразования адаптируют схему к subset каждого провайдера.
 - Безопасный реестр содержит `list_project_files` и `read_project_file`. Trusted root и allowlist выдаёт оркестратор. Модель не выбирает исполняемый код, корневой каталог или endpoint.
 - Выбор provider/client/model, checkpoint, resume/retry, контекст, usage и допуск переиспользуются из E5. Драйверы регистрируются в общем реестре E5. Профиль един для запуска, отдельного выбора провайдера Reviewer нет.
 - Один вызов ограничивается 120 секундами, запрос — 30 секундами, цикл — 6 tool batches и 12 calls. Общие лимиты составляют 10 HTTP attempts, 2 transient retries и 1 исправление итогового ответа без tools. Все численные ограничения и правила приоритетов находятся в спецификации.
@@ -115,4 +115,39 @@ Production-реализация 003 заблокирована внешней о
 
 ## Результаты выполнения
 
-Реализация задач пока отсутствует. При подготовке исходного черновика на этой ветке `make check` завершился с exit 0, 1451 passed и 1 skipped. Покрытие `application/graph.py` по строкам и ветвям составило 100%, Ruff, import contracts, Bandit и log-confidentiality прошли. Этот baseline относится к существующему коду, новые API-контракты будут проверены задачами реализации.
+Задачи 003–010 выполнены на ветке `feature/structured-outputs-impl` поверх `feature/e5-llm-providers`: 003 (контракт, `ReviewReply`, capability), 004 и 005 (драйверы OpenAI и Anthropic), 007 (инструменты чтения), 006 (`operation.py`), 008 (`ApiReviewerAgent` через профиль и допуск), 009 (offline guards, события `api_done`/`api_failed`, метрики), 010 (эта сверка). Вместе с ними на этой ветке сделаны E5 10, 12, 29 и 30 в объёме, нужном Reviewer; E5 4–9 и 11 пришли с `feature/e5-llm-providers`.
+
+Проверки на HEAD перед 010: `make check` — 3140 passed, 1 skipped, покрытие `application/graph.py` по строкам и ветвям 100%, Ruff, import contracts, Bandit и log-confidentiality прошли; `make mutation-llm` — 85,9% (порог 80%). `make mutation` не требовался: граф и его тесты на ветке не менялись (в `application/` изменена одна строка `agent.py`). Реальных вызовов API не было ни разу: ни ключа, ни сети, ни `claude`; offline guards в `tests/offline_guard.py` блокируют их в каждом тесте.
+
+Отличия от предложенного дизайна:
+
+- Pydantic и SDK провайдеров не добавлены. Новый пакет требует provenance-проверки и отдельного approval человека (правила AGENTS.md), поэтому схема `ReviewReply` и схемы инструментов — словари JSON Schema, проверка ответа — `parse_review_reply` на stdlib плюс `domain.replies.check`, проверка аргументов инструментов — вручную в `review_tools.py`. Тест `test_importing_the_contract_adds_no_pydantic_or_sdk` фиксирует это. Если человек одобрит Pydantic, замена локальна для `review_reply.py` и `review_tools.py`.
+- Реальный HTTP-транспорт есть (`infrastructure/llm/transport.py`, `http.client`, фиксированные хосты `api.openai.com` и `api.anthropic.com`), но ни разу не выполнялся вживую: проверен только против подмен и loopback. Совместимость strict-схем и доступность моделей в аккаунте не подтверждены.
+- Модель Reviewer объявляет проект в `[tool.factory.llm.models.<provider>.api]`, клиенты называются `claude/api` и `codex/api`.
+
+### Traceability EC
+
+Обозначения: тесты в `tests/`. «Частично» означает, что поведение проверено не во всём объёме формулировки EC.
+
+| EC | Тесты | Оценка |
+|---|---|---|
+| EC-01 | `test_structured_capability.py` (поддержка пары, безопасная ошибка без имени модели и endpoint, отказ профиля без запроса); `test_api_profile_config.py` (необъявленная модель, модель восстановленного профиля); `test_api_bootstrap.py` (политика, отсутствие допуска и чужой клиент блокируют до транспорта) | Покрыт |
+| EC-02 | `test_review_reply.py` (missing, extra, wrong type, verdict и blocking, лимит 65536 байт, fenced JSON) | Покрыт |
+| EC-03 | `test_review_reply.py` (parity схемы, валидатора, prompt и формата домена; форма `AgentResult`), `test_structured_acceptance.py` (`status`, `resume` и `rework` через CLI на настоящем SQLite-checkpoint `tests/fixtures/checkpoints/pre_structured_outputs.sqlite`, записанном кодом 87d90f2 до Structured Outputs и 865ac7d до E5; генератор `tests/fixtures/make_old_checkpoints.py`) | Покрыт |
+| EC-04 | `test_llm_openai.py`, `test_anthropic_messages.py` (отказ раньше candidate, отказ с валидным JSON, `content_filter`), общий `tests/llm_conformance.py` | Покрыт |
+| EC-05 | те же файлы (`length`, `max_tokens`, неизвестные reason, mixed output, битый envelope, нет payload), `test_llm_adapter.py` | Покрыт |
+| EC-06 | `test_llm_operation.py` (одно исправление без tools, второй сбой terminal, повторная domain-проверка) | Покрыт |
+| EC-07 | `test_llm_operation.py`, `test_llm_retry_after.py` (transient затем успех, исчерпание, terminal для остальных категорий, `Retry-After`) | Покрыт: 401/403/invalid request проверены обобщённым тестом «other provider errors are terminal» |
+| EC-08 | `test_llm_operation.py` (deadline 120 с, общие 2 retries, 10 HTTP attempts, round и call budgets) | Покрыт |
+| EC-09 | `test_review_tools.py`, `test_api_roles.py`, `test_llm_operation.py` (цикл продолжается после unknown tool) | Покрыт |
+| EC-10 | `test_review_tools.py`, `test_api_roles.py`, `test_api_reviewer.py` (traversal, секреты в любом регистре, symlink на файле, каталоге и префиксе, FIFO, вне allowlist), `test_review_tools_race.py` (подмена файла, каталога и префикса на symlink или FIFO после проверки allowlist непосредственно перед `os.open`, подмена каталога после открытия его fd) | Покрыт |
+| EC-11 | `test_review_tools.py` (границы UTF-8, 4-байтовый символ, EOF, валидный JSON при экранировании) | Покрыт |
+| EC-12 | `test_llm_operation.py`, `test_api_reviewer.py` (седьмой batch и batch сверх остатка отклоняются целиком, в том числе через настоящий драйвер) | Покрыт |
+| EC-13 | `test_llm_operation.py`, `test_api_reviewer.py` (дубликат ID, cached result, retry с теми же байтами без повторного dispatch) | Покрыт |
+| EC-14 | `test_api_reviewer.py` (оба tools, вердикт, оба драйвера), `test_api_bootstrap.py` (профиль, допуск, один профиль на запуск), `test_api_qualification_flow.py` (единый сценарий для `codex/api` и `claude/api`: `step0_selftest.main` → `role_evals.main` и допуск → `local_ports(...).run_agent("reviewer")` с обоими tools через настоящий `make_transport` → валидный вердикт) | Покрыт: оркестратор `start --client api` не входит, так как API-профиль допускает только Reviewer, а PO идёт первым |
+| EC-15 | `test_llm_operation.py` (запрос 30 с или остаток, tool 5 с), `test_llm_openai.py`, `test_anthropic_messages.py`, `test_llm_transport.py` (ответ больше 1 МиБ до разбора), `test_llm_transport_timeout.py` (настоящий таймаут сокета на loopback-сервере: молчание, deadline, 2 retries, медленные connect, отдача заголовков и тела ограничены временем всего запроса, без TLS и через настоящий TLS с самоподписанным сертификатом, созданным при запуске) | Покрыт на loopback; DNS таймер не прерывает, выбор `socket.socket.shutdown` вместо `SSLSocket.shutdown` тестом не закреплён (гонка недетерминирована). Тест выявил дефект: таймаут `http.client` ограничивал каждую операцию сокета, а не весь запрос; исправлено таймером в `transport.py` |
+| EC-16 | `test_api_logs_and_metrics.py` (sentinel в ветках ошибок настоящего pipeline, allowlist `logs.py`), `test_llm_openai.py`, `test_anthropic_messages.py`, `test_structured_acceptance.py` (успех, 401, исчерпание 503 и refusal через CLI и настоящий API Reviewer: ключ, тело ошибки, секрет, содержимое файлов, аргументы, пути, refusal и отклонённый candidate отсутствуют в байтах `orchestrator.sqlite*` и в декодированных записях; позитивный контроль: сохранённый итог успеха и запись `__error__` с закрытым текстом для 401 и refusal) | Покрыт: prompt проверен только в metadata checkpoint, как требует спецификация |
+| EC-17 | `test_offline_guards.py`, `tests/conftest.py` (autouse guard, самопроверка guard, fake проходит production seams) | Покрыт |
+| EC-18 | `test_api_logs_and_metrics.py` (латентность по fake clock, backoff и tool отдельно, `ttft_reason=non_streaming`, часы монотонны) | Покрыт |
+
+Не подтверждено и не заявляется: живые capabilities провайдеров, польза моделей, фактическая латентность и p50/p95, работа strict-схем у конкретных моделей, поведение транспорта против настоящих серверов.

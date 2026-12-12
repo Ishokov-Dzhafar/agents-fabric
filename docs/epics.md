@@ -12,7 +12,7 @@ Status: **Partial** = some of it exists in the repository; **Planned** = describ
 | E2 | Per-role restrictions | Partial (container done; per-role settings moved to E5) | E1 |
 | E3 | Telegram bot for commands and queries | Planned | none (E2 advised) |
 | E4 | More test types for factory projects | Partial | E2 advised |
-| E5 | Several AI providers | Not started | E2 |
+| E5 | Several AI providers | Partial (shared groundwork and reviewer-only API clients; no other provider) | E2 |
 | E6 | Factory memory and project memory | Not started | none |
 | E7 | Git hooks for developed projects | Not started | E1, E4 (for what they run) |
 | E8 | Self-hosted package proxy (Nexus) | Not started | E2 |
@@ -171,13 +171,13 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 **Acceptance criteria**
 - The factory can complete a task on an allowed alternative provider with no installed Claude client or Claude credentials.
 - Provider selection and explicit overrides work without code changes; resuming a run keeps its saved configuration until the human explicitly changes it.
-- Each provider passes the restriction self-test and the role evals before use.
-- A full real task cycle passes on Codex; the other added adapters pass their own restriction self-tests and role evals.
-- The Gemini API profile independently passes restriction self-tests and role evals on a synthetic project. It uses a verified Free Tier project without linked billing, pauses when its quota is exhausted or free access is uncertain, and never falls back to a paid model or project.
+- Each provider passes the restriction self-test and the role evals before use. *Status 2026-12-10: only the Gemini API reviewer profile is qualified; no other provider has passed.*
+- A full real task cycle passes on Codex; the other added adapters pass their own restriction self-tests and role evals. *Not done: there is no Codex adapter yet.*
+- The Gemini API profile independently passes restriction self-tests and role evals on a synthetic project. It uses a verified Free Tier project without linked billing, pauses when its quota is exhausted or free access is uncertain, and never falls back to a paid model or project. *Partly done 2026-12-10: on `gemini-3.5-flash-lite` and a synthetic project, `make selftest PROVIDER=gemini CLIENT=api` passed (deterministic, no model calls) and `make evals PROVIDER=gemini CLIENT=api` passed both Reviewer cases live, so the profile is admitted ([log](plans/e5-plan.md)). Not verified: the absence of billing (the human's word only) and the pause on an exhausted quota.*
 - Token use is logged per stage and provider.
 - DeepSeek uses confirmed free quota by default. If payment is required, the factory saves state and offers another provider or separately approved paid continuation; paid use never starts implicitly.
 
-**Depends on:** E2 (current restrictions are Claude CLI flags and would not carry over). **Status:** Not started. It also takes over from E2 the per-role settings, the step 0 probes and the role self-test, which need token-spending model calls (free providers). `infrastructure/llm/` holds only `ClaudeAgent`; only `FACTORY_MODEL` selects a Claude model.
+**Depends on:** E2 (current restrictions are Claude CLI flags and would not carry over). **Status:** Partial. Shared groundwork and reviewer-only API clients (Anthropic Messages, OpenAI Chat, Gemini API) exist; only the Gemini API reviewer profile is qualified, live on a synthetic project. The CLI adapters for Codex, Antigravity, DeepSeek and Ollama are not implemented. It also takes over from E2 the per-role settings, the step 0 probes and the role self-test, which need token-spending model calls (free providers).
 
 **Spec:** the human has approved bringing E5 into the current version. Before implementation, align §2 (currently v2), §8 (currently official `claude -p`), §7 (provider identity in approval counters), §9, §13 and ADR 0001 with the decisions below. The plan records these amendments; it does not mark the adapters or restrictions as implemented.
 
