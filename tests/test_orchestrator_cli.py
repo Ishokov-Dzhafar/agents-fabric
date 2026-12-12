@@ -1233,3 +1233,28 @@ def test_a_switch_without_the_sandbox_changes_nothing(chosen, tmp_path, monkeypa
 
     assert checkpoint_rows(tmp_path) == rows
     assert saved_values(thread)["profile"] == CLAUDE_SAVED
+
+
+GAP = {"reason": "outside source_paths of [tool.mutmut]: app.py", "files": ["app.py"]}
+
+
+def test_cli_shows_the_mutation_gap_gate_and_takes_accept_and_rework(tmp_path, monkeypatch, capsys):
+    ports = FakePorts(mutation=[0.0, 0.9], gap=[GAP])
+    thread = to_gate(capsys, monkeypatch, tmp_path, ports, "mutation_gap")
+    out = call(capsys, "status", thread, ports=ports)
+    assert out["interrupt"]["summary"] == GAP
+    assert out["interrupt"]["takes"] == ["accept", "rework"]
+
+    out = call(capsys, "resume", thread, "rework", "move it", ports=ports)
+    assert ports.contexts["developer/code"][-1]["comment"] == "move it"
+    assert out["interrupt"]["gate"] == "code"
+    assert to_end(capsys, ports, thread)["status"] == "done"
+
+
+def test_cli_accepts_the_mutation_gap_gate_and_refuses_claim_ids(tmp_path, monkeypatch, capsys):
+    ports = FakePorts(mutation=[0.0], gap=[GAP])
+    thread = to_gate(capsys, monkeypatch, tmp_path, ports, "mutation_gap")
+    refused(capsys, ports, thread, ["accept", "m_1"], USAGE)
+    out = call(capsys, "resume", thread, "accept", ports=ports)
+    assert out["interrupt"]["gate"] == "review"
+    assert ports.contexts["reviewer/review"][0]["mutation_score"] is None

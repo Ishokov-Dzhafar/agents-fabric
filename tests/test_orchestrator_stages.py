@@ -45,6 +45,7 @@ STAGES = {
     "gate_tests": ("", "commit_tests"),
     "gate_code": ("", "commit_code"),
     "gate_mutation_tests": ("", "commit_mutation_tests"),
+    "gate_mutation_gap": ("", "snapshot_reviewer"),
     "gate_review": ("", "gate_push"),
     "gate_push": ("", "open_pr"),
     "gate_acceptance": ("summary tasks", None),
@@ -76,6 +77,9 @@ RUNS = [pytest.param(name, {"changed": [["app.py"]]} if name == "check_code" els
                      {}, destination, id=name)
         for name, (_, destination) in STAGES.items()]
 RUNS += [pytest.param(name, *branch, id=f"{name}-branch") for name, branch in BRANCHES.items()]
+GAP = {"reason": "r", "files": ["app.py"]}
+RUNS += [pytest.param("mutation", {"mutation": [0.0], "gap": [GAP]}, {}, "gate_mutation_gap",
+                      id="mutation-gap-branch")]
 
 
 def minimal_state(name):

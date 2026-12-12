@@ -44,11 +44,12 @@ class FakePorts:
     """Scripted ports: each queue is consumed in order, then the happy default is used."""
 
     def __init__(self, agents=None, check=(), verify=(), mutation=(), pr=(), changed=(),
-                 invalid=(), po_changed=(), reviewer_changed=(), tree=None, branch=None, switch=()):
+                 invalid=(), po_changed=(), reviewer_changed=(), tree=None, branch=None, switch=(),
+                 gap=()):
         self.agents = {key: list(value) for key, value in (agents or {}).items()}
         self.queues = {"check": list(check), "verify": list(verify),
                        "mutation": list(mutation), "pr": list(pr), "changed": list(changed),
-                       "honoured": [], "switch": list(switch),
+                       "honoured": [], "switch": list(switch), "gap": list(gap),
                        "po": list(po_changed), "reviewer": list(reviewer_changed)}
         self.snapshotted = set()
         self.tree = dict(tree or {})  # what snapshot() sees: {path: content hash}
@@ -58,6 +59,7 @@ class FakePorts:
         self.contexts = defaultdict(list)
         self.last_role = None
         self.mutation_tasks = []
+        self.gap_asked = []
         self.invalid = set(invalid)
         self.branch = branch  # the project's checked-out branch if it is not the default one
         self.bases, self.diff_bases, self.pr_bases = [], [], []
@@ -121,6 +123,11 @@ class FakePorts:
     def surviving_mutants(self, project, task):
         self.calls.append("survivors")
         return [{"name": "m_1", "path": "app/m.py", "line": 3, "fragment": "-a\n+b"}]
+
+    def mutation_gap(self, project, task):
+        """The scripted gap of the last mutation run (None: mutmut mutated the changed code)."""
+        self.gap_asked.append(task)
+        return self._next("gap", None)
 
     def honoured_equivalents(self, project, task):
         """The approved names the last mutation run honoured: all of them unless scripted."""
@@ -710,6 +717,59 @@ def test_mutation_score_at_threshold_passes():
     state, _ = run(ports)
     assert state["status"] == "done"
     assert count(ports, "qa/mutation") == 0
+
+
+GAP = {"reason": "outside source_paths of [tool.mutmut]: app.py", "files": ["app.py"]}
+
+
+def test_a_mutation_gap_stops_the_run_at_its_gate_with_reason_and_files():
+    ports = FakePorts(mutation=[0.0], gap=[GAP])
+    state, gates = run(ports)
+    assert gates[gates.index("code") + 1] == "mutation_gap"
+    payload = ports.payloads[gates.index("mutation_gap")]
+    assert payload["summary"] == GAP
+    assert payload["takes"] == ["accept", "rework"]
+    assert ports.gap_asked and ports.gap_asked[0]["id"] == "001"
+    assert count(ports, "qa/mutation") == 0  # the score is ignored when there is a gap
+
+
+def test_accepting_a_mutation_gap_gives_the_reviewer_no_score_and_goes_on():
+    ports = FakePorts(mutation=[0.0], gap=[GAP])
+    state, gates = run(ports)
+    assert state["status"] == "done"
+    assert gates.count("mutation_gap") == 1
+    assert gates[gates.index("mutation_gap") + 1] == "review"
+    assert ports.contexts["reviewer/review"][0]["mutation_score"] is None
+
+
+def test_reworking_a_mutation_gap_calls_the_developer_with_the_comment_for_free():
+    ports = FakePorts(mutation=[0.0, 0.9], gap=[GAP])
+    state, gates = run(ports, {"mutation_gap": [{"decision": "rework", "comment": "move it"}]})
+    assert state["status"] == "done"
+    assert count(ports, "developer/code") == 2
+    assert ports.contexts["developer/code"][1]["comment"] == "move it"
+    assert state["attempts"]["developer"] == 1  # no attempt is spent
+    assert gates.count("mutation_gap") == 1  # the second run found no gap
+    assert ports.contexts["reviewer/review"][0]["mutation_score"] == 0.9
+
+
+def test_no_gap_and_a_good_score_never_opens_the_mutation_gap_gate():
+    ports = FakePorts(mutation=[0.9])
+    state, gates = run(ports)
+    assert "mutation_gap" not in gates
+    assert ports.gap_asked  # the graph asks after every mutation run
+    assert ports.contexts["reviewer/review"][0]["mutation_score"] == 0.9
+
+
+def test_a_low_score_without_a_gap_still_goes_to_qa():
+    ports = FakePorts(mutation=[0.5, 0.9])
+    state, gates = run(ports)
+    assert "mutation_gap" not in gates
+    assert count(ports, "qa/mutation") == 1
+
+
+def test_the_rework_of_the_mutation_gap_gate_runs_tests_in_the_container():
+    assert ("gate_mutation_gap", "rework") in SANDBOX_STAGES
 
 
 def test_tasks_run_in_id_order_whatever_the_reply_order():

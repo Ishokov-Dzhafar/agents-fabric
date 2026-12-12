@@ -79,7 +79,8 @@ CONTINUE = {
 SANDBOX_STAGES = frozenset({
     *((node, None) for node in ("next_task", "qa_tests", "developer", "mutation", "qa_mutation",
                                 "commit_tests", "commit_code", "commit_mutation_tests")),
-    *((gate, reply) for gate in ("gate_tests", "gate_code", "gate_mutation_tests", "wait_merge")
+    *((gate, reply) for gate in ("gate_tests", "gate_code", "gate_mutation_tests",
+                       "gate_mutation_gap", "wait_merge")
       for reply in ("accept", "rework")),
     ("gate_equivalent", "accept"), ("gate_equivalent", "reject"),
     ("gate_tasks", "accept"), ("gate_push", "rework")})
@@ -323,6 +324,9 @@ def build_graph(ports, checkpointer):
             note("equivalent_dishonoured", count=len(task["equivalent"]) - len(kept))
             update = {"equivalent": kept, "equivalent_mutants": [
                 item for item in state.get("equivalent_mutants", []) if item["id"] in kept]}
+        gap = ports.mutation_gap(state["project"], task)
+        if gap:  # changed code no mutant covered: the score says nothing, no attempt is spent
+            return Command(goto="gate_mutation_gap", update={**update, "summary": gap})
         if score >= MUTATION_MIN:
             return Command(goto="snapshot_reviewer", update={**update, "mutation_score": score})
         survivors = ports.surviving_mutants(state["project"], task)  # for QA only
@@ -544,6 +548,8 @@ def build_graph(ports, checkpointer):
         "tests": ("qa_tests", "commit_tests"),
         "code": ("developer", "commit_code"),
         "mutation_tests": ("qa_mutation", "commit_mutation_tests"),
+        "mutation_gap": ("developer", lambda s: Command(
+            goto="snapshot_reviewer", update={"mutation_score": None})),
         "review": ("snapshot_reviewer", "gate_push"),
         "push": ("developer", "open_pr"),
         "acceptance": ("acceptance", after_acceptance, "summary", "tasks"),
