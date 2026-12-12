@@ -74,6 +74,7 @@ flowchart LR
 - QA and the Developer never talk to each other. They are linked only through the spec, the code and the reports.
 - The search call sees only the approved query, never project files; the PO sees its results as untrusted data.
 - The Developer gets the number of passed tests and at most 5 failures, never the test source or the pytest output.
+- In force since UT-10 for Claude (E5, [ADR 0002](adr/0002-shared-role-tools.md)): QA never reads production source files. At the tests stage it reads the spec, tasks, existing tests, test config and an orchestrator interface summary (signatures without bodies, like `context/signatures.md`; written to `interfaces.md` next to the spec under `docs/factory/` before each tests stage and never committed); at mutation it reads tests, spec, tasks and the mutation report with surviving mutant fragments and context; at acceptance it reads tests, spec, tasks and orchestrator reports. On every stage QA writes only test files under a top-level `tests/` or `test/` folder, plus `tasks/*.md` at acceptance; pytest configuration and root `conftest.py` are left to the human. Below 80% QA may also mark a mutant equivalent with a justification; once the human approves, it no longer counts as survived. Tool calls are journaled in `.runs/<run id>/tool-journal.jsonl`, separate from `logs/debug.log`. No role reads secrets or `.git/`, and no role deletes files: a role marks a file deprecated and the human sees it as a manual-delete TODO in the final report and PR. At the tests stage QA also reads `pyproject.toml`, `.env.example` and `.env.sample`; every role is refused `.runs/` and `logs/` at the project root. Codex (UT-11) and the API Reviewer (UT-12) are not yet moved.
 
 ## 4. Loops and limits
 
@@ -95,6 +96,7 @@ flowchart LR
 | PO asks for a third search round | Human (escalation) | — |
 | The search call fails | Run stops like any failed step; `retry` repeats only the search with the same approved queries | nothing |
 | "Rework" on a stage gate | Same stage, with the comment | nothing |
+| QA marks surviving mutants as equivalent (mutation stage) | The `equivalent` gate (✋, never auto-approved) asks the human: `accept`, `accept <id>...` or `reject`; approved mutants leave the mutation count (rules apply, see rules 13), rejected ids cannot be claimed again | nothing |
 | A reply the gate doesn't take (a typo, a wrong word) | Nothing changes; the gate keeps waiting | nothing |
 | "Rework" on the push gate | Developer, with the comment | nothing |
 | A stage changed paths it may not touch, or nothing | Same role | 1 of 3 attempts |

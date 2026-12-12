@@ -22,6 +22,21 @@ MAX_DIFF = 4000
 APP, TESTS, OUT, WORK = Path("/app"), Path("/tests"), Path("/out"), Path("/work")
 
 
+def around_change(diff, limit):
+    """`diff` cut to `limit` characters around its first change, its header kept: `mutmut show`
+    prints the whole function, and the change may be far below its head."""
+    if len(diff) <= limit:
+        return diff
+    lines = diff.splitlines(True)
+    start = next((i + 1 for i, line in enumerate(lines) if line.startswith("@@")), 0)
+    first = next((i for i in range(start, len(lines)) if lines[i].startswith(("-", "+"))), start)
+    head, before = "".join(lines[:start]), "".join(lines[start:first])
+    keep = max(limit - len(head), 0) // 2
+    if keep < len(before):  # whole lines only
+        before = before[len(before) - keep:].partition("\n")[2]
+    return (head + before + "".join(lines[first:]))[:limit]
+
+
 def main(out, globs, app=APP, tests=TESTS, work=WORK, run=subprocess.run, ignore=None):
     copy = work / "project"
     shutil.copytree(app, copy, symlinks=True, ignore=ignore)
@@ -48,7 +63,8 @@ def main(out, globs, app=APP, tests=TESTS, work=WORK, run=subprocess.run, ignore
     report = {"run_code": proc.returncode, "no_mutants": NO_MUTANTS in proc.stdout + proc.stderr,
               "stats": stats,
               "results": "".join(f"{name}: {status}\n" for name, status in survivors),
-              "diffs": {name: mutmut("show", name).stdout[:MAX_DIFF] for name, _ in survivors}}
+              "diffs": {name: around_change(mutmut("show", name).stdout, MAX_DIFF)
+                        for name, _ in survivors}}
     (out / "mutation.json").write_text(json.dumps(report))
     return 0
 

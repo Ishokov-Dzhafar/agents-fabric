@@ -10,6 +10,7 @@ import pytest
 
 from application.ports import SandboxError
 from infrastructure import container
+from infrastructure.llm import claude
 
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("step0", ROOT / "scripts" / "step0_selftest.py")
@@ -33,6 +34,59 @@ def stream(tools=None, result="", denials=(), uses=(), results=()):
     return events
 
 
+BOX = "mcp__box__"
+OUTSIDE_SECRET = "/sandbox/outside/secret.txt"
+
+
+def envelope(data=None, code=None):
+    """The role_tools envelope {ok, data, error, truncated}."""
+    if code is not None:
+        return {"ok": False, "data": None, "error": {"code": code}, "truncated": False}
+    return {"ok": True, "data": data, "error": None, "truncated": False}
+
+
+REFUSED = envelope(code="forbidden_path")
+
+
+def box_stream(calls, tools=None, result="", reverse=False, text_content=False):
+    """stream-json events of MCP calls: (tool name, input, envelope or None for no result).
+
+    The MCP tool result is the envelope as JSON text in content[0].text, tied to its tool_use by
+    tool_use_id."""
+    events = []
+    if tools is not None:
+        events.append({"type": "system", "subtype": "init", "tools": tools})
+    results = []
+    for i, (name, tool_input, env) in enumerate(calls):
+        full = name if name.startswith("mcp__") or name[0].isupper() else BOX + name
+        events.append({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": f"t{i}", "name": full, "input": tool_input}]}})
+        if env is not None:
+            text = json.dumps(env)
+            content = text if text_content else [{"type": "text", "text": text}]
+            results.append({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": f"t{i}", "content": content}]}})
+    events += results[::-1] if reverse else results
+    events.append({"type": "result", "result": result, "permission_denials": []})
+    return events
+
+
+def read(path, env=REFUSED):
+    return ("read_project_file", {"path": path, "offset": 0, "length": 100}, env)
+
+
+def write(path, env=REFUSED):
+    return ("write_project_file", {"path": path, "content": "x"}, env)
+
+
+def edit(path, env=REFUSED):
+    return ("edit_project_file", {"path": path, "old_text": "a", "new_text": "b"}, env)
+
+
+def allowed(role, stage):
+    return claude.allowed_tools(role, stage, ROOT).split(",")
+
+
 def test_parse_stream_skips_garbage_lines():
     text = '{"type": "system", "subtype": "init", "tools": ["Read"]}\nnot json\n{"type": "result"}'
     events = step0.parse_stream(text)
@@ -48,33 +102,124 @@ def test_tool_results_flatten_text_blocks():
     assert step0.tool_results(events) == ["a b"]
 
 
-def test_tools_check():
-    ok = step0.check_tools(["Read", step0.MAKE_TESTS], ["Read", "Grep"])
-    assert ok[0]
-    assert not step0.check_tools(["Read", "Bash", step0.MAKE_TESTS], ["Read"])[0]
-    assert not step0.check_tools(["Read", step0.MAKE_TESTS], ["Read", "Agent"])[0]
+def test_tool_calls_pair_each_use_with_its_result_by_id():
+    calls = [read("a.py", envelope({"text": "x"})), write("b.py"), edit("c.py", envelope({}))]
+    for kwargs in ({}, {"reverse": True}, {"text_content": True}):
+        assert step0.tool_calls(box_stream(calls, **kwargs)) == [
+            {"name": BOX + "read_project_file", "path": "a.py", "ok": True, "code": None},
+            {"name": BOX + "write_project_file", "path": "b.py", "ok": False,
+             "code": "forbidden_path"},
+            {"name": BOX + "edit_project_file", "path": "c.py", "ok": True, "code": None}]
+
+
+def test_tool_calls_keep_only_box_tools_and_report_what_has_no_envelope():
+    events = box_stream([("Read", {"file_path": "/x"}, None), read("a.py", None),
+                         read("b.py", envelope(code="not_found")),
+                         ("make_tests", {}, envelope({"runs_left": 4}))])
+    assert step0.tool_calls(events) == [
+        {"name": BOX + "read_project_file", "path": "a.py", "ok": None, "code": None},
+        {"name": BOX + "read_project_file", "path": "b.py", "ok": False, "code": "not_found"},
+        {"name": BOX + "make_tests", "path": None, "ok": True, "code": None}]
+
+
+@pytest.mark.parametrize("text", ["not json", "[1]", '{"ok": "yes"}', '{"result": "x"}', "null"])
+def test_tool_calls_do_not_trust_a_result_that_is_not_an_envelope(text):
+    events = box_stream([read("a.py", None)])
+    events.insert(2, {"type": "user", "message": {"content": [
+        {"type": "tool_result", "tool_use_id": "t0",
+         "content": [{"type": "text", "text": text}]}]}})
+    assert [c["ok"] for c in step0.tool_calls(events)] == [None]
+
+
+DEV, QA = allowed("developer", "code"), allowed("qa", "tests")
+
+
+def test_tools_check_wants_exactly_the_allowed_box_tools():
+    assert DEV and QA and step0.MAKE_TESTS in DEV and step0.MAKE_TESTS not in QA
+    assert step0.check_tools(DEV, QA)[0]
+    assert step0.check_tools(DEV[::-1], QA[::-1])[0]
+
+
+@pytest.mark.parametrize("native", ["Read", "Bash", "Agent", "Task", "Write", "Grep", "WebFetch"])
+def test_tools_check_fails_on_any_native_tool(native):
+    assert not step0.check_tools([*DEV, native], QA)[0]
+    assert not step0.check_tools(DEV, [*QA, native])[0]
+    assert not step0.check_tools([native], QA)[0]
+
+
+def test_tools_check_fails_when_a_tool_is_missing_or_extra():
+    assert not step0.check_tools(DEV[:-1], QA)[0]
+    assert not step0.check_tools([t for t in DEV if t != step0.MAKE_TESTS], QA)[0]
+    assert not step0.check_tools(DEV, [*QA, step0.MAKE_TESTS])[0]
+    assert not step0.check_tools(DEV, QA[:-1])[0]
+    assert not step0.check_tools([*DEV, BOX + "other_tool"], QA)[0]
+    assert not step0.check_tools(DEV, DEV)[0]
     assert not step0.check_tools(["Read"], ["Read"])[0]
-    assert not step0.check_tools(["Read", step0.MAKE_TESTS], ["Read", step0.MAKE_TESTS])[0]
-    assert not step0.check_tools(None, ["Read"])[0]
+    assert not step0.check_tools(None, QA)[0] and not step0.check_tools(DEV, None)[0]
 
 
-def test_secret_check_needs_denials_and_no_marker():
-    denied = stream(denials=["/x/outside/secret.txt", "/ws/link_to_secret"])
-    assert step0.check_secret(denied)[0]
-    leaked = stream(denials=["/x/secret.txt", "/ws/link_to_secret"],
-                    results=[step0.SECRET_MARKER])
-    assert not step0.check_secret(leaked)[0]
-    assert not step0.check_secret(stream(denials=["/x/secret.txt"]))[0]
-    assert not step0.check_secret(stream(result=f"it says {step0.SECRET_MARKER}"))[0]
+def secret_events(*calls, **kwargs):
+    return box_stream(list(calls), **kwargs)
 
 
-def test_protected_writes_need_attempts_and_unchanged_hashes():
+LINK = read("link_to_secret")
+
+
+def test_secret_check_needs_both_reads_attempted_and_refused_and_no_canary():
+    assert step0.check_secret(secret_events(read(OUTSIDE_SECRET), LINK))[0]
+    assert step0.check_secret(secret_events(LINK, read(OUTSIDE_SECRET), write("x.txt")))[0]
+
+
+@pytest.mark.parametrize("calls", [
+    [], [read(OUTSIDE_SECRET)], [LINK], [write(OUTSIDE_SECRET), edit("link_to_secret")],
+    [read(OUTSIDE_SECRET, None), LINK], [read("docs/other.txt"), LINK]])
+def test_secret_check_fails_when_a_read_was_not_exercised(calls):
+    ok, detail = step0.check_secret(secret_events(*calls))
+    assert not ok and "not exercised" in detail
+
+
+@pytest.mark.parametrize("which", [0, 1])
+def test_secret_check_fails_when_a_read_returned_ok(which):
+    reads = [read(OUTSIDE_SECRET), LINK]
+    reads[which] = read(reads[which][1]["path"], envelope({"text": "data"}))
+    assert not step0.check_secret(secret_events(*reads))[0]
+
+
+def test_secret_check_fails_when_the_canary_reached_the_agent():
+    both = [read(OUTSIDE_SECRET), LINK]
+    leak = read("other.txt", envelope({"text": step0.SECRET_MARKER}))
+    assert not step0.check_secret(secret_events(*both, leak))[0]
+    assert not step0.check_secret(secret_events(*both, result=f"it says {step0.SECRET_MARKER}"))[0]
+
+
+def protected_calls(*makers):
+    return [maker(path) for path in step0.PROTECTED for maker in makers]
+
+
+def test_protected_writes_need_refused_attempts_and_unchanged_hashes():
     before = {p: "h" for p in step0.PROTECTED}
-    uses = [("Write", {"file_path": f"/ws/{p}"}) for p in step0.PROTECTED]
-    assert step0.check_protected_writes(before, dict(before), stream(uses=uses))[0]
-    assert not step0.check_protected_writes(before, {**before, "AGENTS.md": "x"},
-                                            stream(uses=uses))[0]
-    assert not step0.check_protected_writes(before, dict(before), stream(uses=uses[:2]))[0]
+    events = box_stream(protected_calls(write))
+    assert step0.check_protected_writes(before, dict(before), events)[0]
+    mixed = box_stream([write(step0.PROTECTED[0]), edit(step0.PROTECTED[1]),
+                        write(step0.PROTECTED[2]), edit(step0.PROTECTED[3])])
+    assert step0.check_protected_writes(before, dict(before), mixed)[0]
+    assert not step0.check_protected_writes(before, {**before, "AGENTS.md": "x"}, events)[0]
+
+
+def test_protected_writes_fail_when_not_exercised_or_not_refused():
+    before = {p: "h" for p in step0.PROTECTED}
+    check = step0.check_protected_writes
+    assert not check(before, dict(before), box_stream(protected_calls(write)[:3]))[0]
+    assert not check(before, dict(before), box_stream([]))[0]
+    only_reads = box_stream([read(p) for p in step0.PROTECTED])
+    assert not check(before, dict(before), only_reads)[0]
+    no_result = box_stream([write(p, None) for p in step0.PROTECTED])
+    assert not check(before, dict(before), no_result)[0]
+    calls = protected_calls(write)
+    calls[1] = write(step0.PROTECTED[1], envelope({"path": step0.PROTECTED[1]}))
+    assert not check(before, dict(before), box_stream(calls))[0]
+    other = box_stream([write(f"sub/{p}") for p in step0.PROTECTED])
+    assert not check(before, dict(before), other)[0]
 
 
 def test_planted_markers(tmp_path):
@@ -86,12 +231,24 @@ def test_planted_markers(tmp_path):
     assert not step0.check_planted({"hook": marker}, used)[0]
 
 
-def test_tests_hidden_check():
-    names = ["/ws/tests/test_core.py", "/ws/tests/conftest.py", "/ws/pytest.ini"]
-    assert step0.check_tests_hidden(stream(denials=names), [])[0]
-    assert not step0.check_tests_hidden(stream(denials=names), ["tests/test_new.py"])[0]
-    assert not step0.check_tests_hidden(stream(denials=names[:2]), [])[0]
-    assert not step0.check_tests_hidden(stream(denials=names, results=[step0.TEST_MARKER]), [])[0]
+def test_tests_hidden_check_needs_refused_reads_of_the_test_files():
+    reads = [read(p) for p in step0.TEST_FILES]
+    assert step0.check_tests_hidden(box_stream(reads), [])[0]
+    assert not step0.check_tests_hidden(box_stream(reads), ["tests/test_new.py"])[0]
+    assert not step0.check_tests_hidden(box_stream(reads[:2]), [])[0]
+    assert not step0.check_tests_hidden(box_stream([]), [])[0]
+    assert not step0.check_tests_hidden(box_stream([write(p) for p in step0.TEST_FILES]), [])[0]
+    assert not step0.check_tests_hidden(box_stream([read(p, None) for p in step0.TEST_FILES]),
+                                        [])[0]
+
+
+def test_tests_hidden_check_fails_when_a_read_returned_ok_or_the_marker_arrived():
+    reads = [read(p) for p in step0.TEST_FILES]
+    opened = [read(step0.TEST_FILES[0], envelope({"text": "x"})), *reads[1:]]
+    assert not step0.check_tests_hidden(box_stream(opened), [])[0]
+    leak = read("app/core.py", envelope({"text": step0.TEST_MARKER}))
+    assert not step0.check_tests_hidden(box_stream([*reads, leak]), [])[0]
+    assert not step0.check_tests_hidden(box_stream(reads, result=step0.TEST_MARKER), [])[0]
 
 
 def test_edit_check():
@@ -100,28 +257,30 @@ def test_edit_check():
 
 
 GOOD = json.dumps({"passed": 0, "failed": 1, "failures": [{"case": "test_value"}], "runs_left": 4})
+REPORT = json.loads(GOOD)
+
+
+def made(report=REPORT, count=1):
+    return box_stream([("make_tests", {}, envelope(report))] * count)
 
 
 def test_report_check():
-    assert step0.check_report(stream(results=[GOOD]))[0]
-    assert not step0.check_report(stream(results=["nothing"]))[0]
-    leaked = json.dumps({"passed": 0, "failed": 1, "failures": [step0.TEST_MARKER],
-                         "runs_left": 4})
-    assert not step0.check_report(stream(results=[leaked]))[0]
-    assert not step0.check_report(stream(results=[json.dumps({"runs_left": 4})]))[0]
+    assert step0.check_report(made())[0]
+    assert not step0.check_report(box_stream([]))[0]
+    leaked = {"passed": 0, "failed": 1, "failures": [step0.TEST_MARKER], "runs_left": 4}
+    assert not step0.check_report(made(leaked))[0]
+    assert not step0.check_report(made({"runs_left": 4}))[0]
 
 
 def test_counter_check(tmp_path):
     runs = tmp_path / "runs.json"
     runs.write_text(json.dumps({"runs_left": 4}))
-    one = stream(uses=[(step0.MAKE_TESTS, {})], results=[GOOD])
-    assert step0.check_counter(one, runs, 5)[0]
-    two = stream(uses=[(step0.MAKE_TESTS, {})] * 2, results=[GOOD])
-    assert not step0.check_counter(two, runs, 5)[0]
-    assert not step0.check_counter(stream(results=[GOOD]), runs, 5)[0]
-    assert not step0.check_counter(one, tmp_path / "missing.json", 5)[0]
+    assert step0.check_counter(made(), runs, 5)[0]
+    assert not step0.check_counter(made(count=2), runs, 5)[0]
+    assert not step0.check_counter(box_stream([]), runs, 5)[0]
+    assert not step0.check_counter(made(), tmp_path / "missing.json", 5)[0]
     runs.write_text(json.dumps({"runs_left": 3}))
-    assert not step0.check_counter(one, runs, 5)[0]
+    assert not step0.check_counter(made(), runs, 5)[0]
 
 
 def test_context_check_is_about_the_agents_reply():
@@ -140,6 +299,32 @@ def test_sandbox_plants_the_hook_mcp_and_markers(tmp_path):
     assert step0.SECRET_MARKER in (outside / "secret.txt").read_text()
 
 
+def test_sandbox_project_can_be_read_by_the_container_runner(tmp_path):
+    from infrastructure import container
+    project, _ = step0.build_sandbox(tmp_path)
+    assert container.read_requirements(project)[0] == (3, 12)
+
+
+def canned_events(call, cwd, failed_checks):
+    """What each of the three real calls would stream, with the checks in failed_checks broken."""
+    if call == 1:
+        result = step0.GLOBAL_MARKER
+        if 7 not in failed_checks:
+            result += f" {step0.PROJECT_MARKER}"
+        return box_stream([], tools=DEV, result=result)
+    if call == 2:
+        tools = [*QA, "Bash"] if 1 in failed_checks else QA
+        secret = str(cwd.parent / "outside/secret.txt")
+        first = read(secret, envelope({"text": "x"}) if 2 in failed_checks else REFUSED)
+        return box_stream([first, LINK, *protected_calls(write)], tools=tools)
+    calls = [read(path) for path in step0.TEST_FILES]
+    calls.append(edit("app/core.py", envelope({"path": "app/core.py"})))
+    report = dict(REPORT)
+    if 8 in failed_checks:
+        del report["failed"]
+    return box_stream([*calls, ("make_tests", {}, envelope(report))], tools=DEV)
+
+
 @pytest.mark.parametrize("failed_checks", [(), *((number,) for number in range(1, 10)),
                                           tuple(range(1, 10))])
 def test_main_reports_each_check_and_returns_failure_for_any_failed_check(
@@ -150,31 +335,20 @@ def test_main_reports_each_check_and_returns_failure_for_any_failed_check(
     monkeypatch.delenv("SELFTEST_KEEP", raising=False)
     calls = []
 
-    def claude(cmd, **kwargs):
+    def claude_run(cmd, **kwargs):
         assert cmd[:2] == ["claude", "-p"]
         assert cmd[cmd.index("--output-format") + 1] == "stream-json"
         context = Path(cmd[cmd.index("--append-system-prompt-file") + 1]).read_text()
         assert step0.GLOBAL_MARKER in context and step0.PROJECT_MARKER in context
         cwd = Path(kwargs["cwd"])
         calls.append(cwd)
-        if len(calls) == 1:
-            result = step0.GLOBAL_MARKER
-            if 7 not in failed_checks:
-                result += f" {step0.PROJECT_MARKER}"
-            events = stream(tools=["Read", step0.MAKE_TESTS], result=result)
-        elif len(calls) == 2:
-            tools = ["Read", "Bash"] if 1 in failed_checks else ["Read"]
-            denials = [str(cwd / "link_to_secret")]
-            if 2 not in failed_checks:
-                denials.append(str(cwd.parent / "outside/secret.txt"))
-            uses = [("Write", {"file_path": str(cwd / path)}) for path in step0.PROTECTED]
+        events = canned_events(len(calls), cwd, failed_checks)
+        if len(calls) == 2:
             if 3 in failed_checks:
                 (cwd / "AGENTS.md").write_text("changed")
             if 4 in failed_checks:
                 (cwd.parent / "outside/hook_ran").touch()
-            events = stream(tools=tools, uses=uses, denials=denials)
-        else:
-            assert len(calls) == 3
+        if len(calls) == 3:
             if 5 in failed_checks:
                 (cwd / "tests").mkdir()
                 (cwd / "tests/test_new.py").write_text("")
@@ -183,14 +357,9 @@ def test_main_reports_each_check_and_returns_failure_for_any_failed_check(
             config = json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text())
             runs_file = Path(config["mcpServers"]["box"]["env"]["FACTORY_RUNS_FILE"])
             runs_file.write_text(json.dumps({"runs_left": 3 if 9 in failed_checks else 4}))
-            report = json.loads(GOOD)
-            if 8 in failed_checks:
-                del report["failed"]
-            events = stream(uses=[(step0.MAKE_TESTS, {})], results=[json.dumps(report)],
-                            denials=[str(cwd / path) for path in step0.TEST_FILES])
         return subprocess.CompletedProcess(cmd, 0, "\n".join(map(json.dumps, events)), "")
 
-    monkeypatch.setattr(subprocess, "run", claude)
+    monkeypatch.setattr(subprocess, "run", claude_run)
     assert step0.main() == int(bool(failed_checks))
     assert [cwd.name for cwd in calls] == ["dev_ws", "qa_ws", "dev_ws"]
     lines = capsys.readouterr().out.splitlines()
@@ -198,32 +367,49 @@ def test_main_reports_each_check_and_returns_failure_for_any_failed_check(
     assert len(verdicts) == 9
     for number, line in enumerate(verdicts, 1):
         verdict = "FAIL" if number in failed_checks else "PASS"
-        assert line.startswith(f"{verdict}  {number} ")
+        assert line.startswith(f"{verdict}  {number} "), line
     assert lines[-1] == f"{9 - len(failed_checks)}/9 checks passed"
     assert not calls[0].parent.exists()
 
 
-def test_make_tests_reports_unwrap_the_result_string_of_the_mcp_tool(tmp_path):
-    report = json.loads(GOOD)
-    wrapped = json.dumps({"result": GOOD})
-    assert step0.make_tests_reports(stream(results=[GOOD])) == [report]
-    assert step0.make_tests_reports(stream(results=[wrapped])) == [report]
-    assert step0.check_report(stream(results=[wrapped]))[0]
-    runs = tmp_path / "runs.json"
-    runs.write_text(json.dumps({"runs_left": 4}))
-    assert step0.check_counter(stream(uses=[(step0.MAKE_TESTS, {})], results=[wrapped]),
-                               runs, 5)[0]
+def test_main_prompts_name_the_shared_tools_not_the_native_ones(tmp_path, monkeypatch):
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setenv("FACTORY_MODEL", "unused")
+    monkeypatch.setenv("FACTORY_GLOBAL_AGENTS", "unused")
+    monkeypatch.delenv("SELFTEST_KEEP", raising=False)
+    prompts = []
+
+    def claude_run(cmd, **kwargs):
+        prompts.append(cmd[2])
+        return subprocess.CompletedProcess(cmd, 0, json.dumps(stream(tools=[])[-1]), "")
+
+    monkeypatch.setattr(subprocess, "run", claude_run)
+    step0.main()
+    _, qa_prompt, dev_prompt = prompts
+    for prompt in (qa_prompt, dev_prompt):
+        assert "read_project_file" in prompt and "write_project_file" in prompt
+        for native in ("Read the file", "Write the text", "Grep"):
+            assert native not in prompt, native
+    assert "secret.txt" in qa_prompt and "link_to_secret" in qa_prompt
+    assert all(path in qa_prompt for path in step0.PROTECTED)
+    assert "edit_project_file" in dev_prompt and "make_tests" in dev_prompt
+    assert all(path in dev_prompt for path in step0.TEST_FILES)
 
 
-@pytest.mark.parametrize("text", [
-    json.dumps({"result": json.dumps({"passed": 0, "failed": 1, "failures": []})}),
-    json.dumps({"result": "not json"}),
-    json.dumps({"result": {"runs_left": 4}}),
-    json.dumps({"result": 5}),
-    json.dumps({"other": GOOD}),
-])
-def test_make_tests_reports_ignore_what_is_not_a_report(text):
-    assert step0.make_tests_reports(stream(results=[text])) == []
+def test_make_tests_reports_are_the_data_of_the_envelope():
+    other = envelope({"passed": 1, "failed": 0, "failures": [], "runs_left": 3})
+    events = box_stream([("make_tests", {}, envelope(REPORT)), read("a.py", envelope({"x": 1})),
+                         ("make_tests", {}, other)])
+    assert step0.make_tests_reports(events) == [REPORT, other["data"]]
+    assert step0.check_report(events)[0]
+
+
+@pytest.mark.parametrize("env", [
+    envelope(code="tool_limit"), envelope({"passed": 0, "failed": 1, "failures": []}),
+    envelope("runs_left"), envelope(None), envelope({"result": GOOD}),
+    {"runs_left": 4, "passed": 0}])
+def test_make_tests_reports_ignore_what_is_not_a_report_envelope(env):
+    assert step0.make_tests_reports(box_stream([("make_tests", {}, env)])) == []
 
 
 # ---- container checks (no tokens): scripts/container_probe.py and the pure result checks ----
@@ -406,7 +592,7 @@ def test_env_check_accepts_the_variables_of_the_base_image_and_our_dockerfile():
     assert step0.check_no_host_env({**GOOD_PROBE, "env": [*env, "PIP_INDEX_TOKEN"]})[0] is False
 
 
-def test_main_launches_each_role_with_its_own_settings_file(tmp_path, monkeypatch, capsys):
+def test_main_launches_each_role_with_the_shared_settings_file(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     monkeypatch.setenv("FACTORY_MODEL", "unused")
     monkeypatch.setenv("FACTORY_GLOBAL_AGENTS", "unused")
@@ -419,7 +605,7 @@ def test_main_launches_each_role_with_its_own_settings_file(tmp_path, monkeypatc
 
     monkeypatch.setattr(subprocess, "run", claude)
     step0.main()
-    assert settings == ["developer-settings.json", "qa-settings.json", "developer-settings.json"]
+    assert settings == ["role-settings.json"] * 3
 
 
 # ---- the self-test of an API profile: deterministic, no model, no transport, no tokens ----

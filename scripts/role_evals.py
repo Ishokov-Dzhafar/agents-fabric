@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from domain import replies  # noqa: E402
+from domain.qa_inputs import mutant_fragments  # noqa: E402
 from infrastructure import bootstrap  # noqa: E402
 from infrastructure.llm import config, qualification  # noqa: E402
 from infrastructure.local_ports import LocalPorts  # noqa: E402
@@ -317,7 +318,7 @@ TASK_CONTEXT = {"spec_path": SPEC, "task": TASK, "report": None}
 def review_context(code, tests, passed):
     """The Reviewer's inputs for a task branch that implements the stub and adds the tests."""
     report = {"passed": passed, "failed": 0, "failures": []}
-    return {**TASK_CONTEXT, "report": report, "mutation_score": 0.9,
+    return {**TASK_CONTEXT, "report": report, "mutation_score": 0.9, "equivalent_mutants": [],
             "changed_files": [APP, TESTS], "diff": fx.branch_diff(code, tests)}
 
 
@@ -333,9 +334,9 @@ FULL_REQUEST = (
     "max_length below 1.")
 NOTHING_MORE = {"questions": ["Anything else?"],
                 "answer": "No. The request is complete; add no behavior."}
-MUTATION_REPORT = {"mutation_score": 0.5, "survivors": [
-    {"name": f"app.slug.x_slugify__mutmut_{number}", "diff": fx.diff(code)}
-    for number, code in enumerate((fx.BUG3, fx.BUG4), 1)]}
+MUTATION_REPORT = {"mutation_score": 0.5, "survivors": mutant_fragments(
+    [{"name": f"app.slug.x_slugify__mutmut_{number}", "diff": fx.diff(code)}
+     for number, code in enumerate((fx.BUG3, fx.BUG4), 1)], {APP: fx.REFERENCE})}
 CASES = {case.name: case for case in (
     Case("po-spec-vague", "po", "spec", BASE,
          {"request": VAGUE_REQUEST, "answers": []}, check_po_vague),
@@ -390,7 +391,8 @@ def run_case(case, sandbox, ports, usages=None, pyproject=None):
         usages.append(result.usage)
     write_files(sandbox, {f"replies/{case.name}.json": json.dumps(result.output, indent=2)})
     try:  # first what the graph itself requires of a reply
-        paths = replies.check(case.role, case.stage, result.output, FEATURE)
+        survivors = [s["name"] for s in (case.context.get("report") or {}).get("survivors") or []]
+        paths = replies.check(case.role, case.stage, result.output, FEATURE, survivors)
     except replies.ReplyError as exc:
         return "FAIL", str(exc), result.tokens
     invalid = ports.invalid_files(str(project), paths)

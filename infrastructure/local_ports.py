@@ -5,7 +5,9 @@ import json
 import logging
 import os
 import re
+import stat
 import tomllib
+import unicodedata
 from pathlib import Path
 
 from application.agent import AgentError as AgentError
@@ -16,12 +18,14 @@ from application.ports import Ports as Ports
 from application.ports import SandboxError
 from domain.guards import check_ref, git_argv
 from domain.path_rules import is_test_path
+from domain.qa_inputs import interface_summary, mutant_fragments
 from infrastructure import container, hooks, logs, workspace
 from infrastructure.llm import config
 from infrastructure.llm.claude import ClaudeAgent
 from infrastructure.llm.claude import parse_reply as parse_reply
 from infrastructure.paths import REPO_ROOT
 from infrastructure.process import run
+from infrastructure.qa_sources import production_sources
 
 MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
 # Reuse make_tests' copy ignores, venv lookup and timeout instead of duplicating them.
@@ -39,6 +43,61 @@ hooks_in_container = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(hooks_in_container)
 
 log = logging.getLogger("orchestrator.ports")
+
+
+MAX_PATH_SHOWN, MAX_REASON_SHOWN, MAX_DEPRECATED = 300, 500, 50
+MAX_DEPRECATIONS_BYTES = 1 << 20
+RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+
+
+def _span(text, limit=None):
+    """Text safe inside a Markdown code span: no backticks, no control or line-break characters."""
+    text = "".join(c for c in text.replace("`", "'")
+                   if unicodedata.category(c) not in ("Cc", "Zl", "Zp"))
+    return text if limit is None or len(text) <= limit else text[:limit - 3] + "..."
+
+
+def _escapes(path):
+    return os.path.isabs(path) or ".." in Path(path).parts
+
+
+def _differs(project, path, *base):
+    """Whether git sees `path` changed against the index, or against `base` (HEAD)."""
+    proc = run(git_argv(project, "diff", "--name-only", *base, "--", path), check=False)
+    return proc.returncode == 0 and bool(proc.stdout.strip())
+
+
+def _deprecated_files():
+    """(path, reason) pairs of this run's deprecations.jsonl, deduplicated; [] on any problem."""
+    try:
+        run_id = os.environ.get("FACTORY_RUN_ID", "")
+        if not RUN_ID.fullmatch(run_id):
+            return []
+        runs = os.path.abspath(os.environ.get("FACTORY_RUNS_DIR") or REPO_ROOT / ".runs")
+        dir_fd = os.open(f"{runs}/{run_id}", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            fd = os.open("deprecations.jsonl", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,
+                         dir_fd=dir_fd)
+        finally:
+            os.close(dir_fd)
+        with os.fdopen(fd, "rb") as handle:
+            if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+                return []
+            data = handle.read(MAX_DEPRECATIONS_BYTES)
+        found = {}
+        for line in data.decode("utf-8", "replace").splitlines():
+            try:
+                record = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(record, dict):
+                continue
+            path, reason = record.get("path"), record.get("reason")
+            if isinstance(path, str) and isinstance(reason, str) and path:
+                found[path] = reason
+        return list(found.items())
+    except Exception:  # the PR text is never worth a failed run
+        return []
 
 
 def default_branch(project):
@@ -99,6 +158,9 @@ SURVIVOR_KINDS = mutation_in_container.SURVIVOR_KINDS
 MAX_SURVIVORS = mutation_in_container.MAX_SURVIVORS  # what the host takes from the report
 MAX_DIFF = mutation_in_container.MAX_DIFF
 LISTED_IN_LOG = 20  # mutants named in one `mutants` event
+INTERFACES = "interfaces.md"  # QA's interface summary, next to the spec
+# The factory's summary file: no stage's change, never committed, also after a resume.
+FACTORY_SUMMARY = re.compile(r"docs/factory/.+/" + re.escape(INTERFACES), re.DOTALL)
 
 
 NOTHING_RAN = dict.fromkeys(("ran", "killed", "survived", "no_tests", "crashed"), 0)
@@ -114,19 +176,28 @@ def mutmut_stats(found):
                            f"({type(exc).__name__}). Did `mutmut run` fail?") from exc
 
 
-def mutmut_found(report):
-    """(stats, survivors, kinds) of the report of mutation_in_container."""
+def mutmut_found(report, equivalent=()):
+    """(stats, survivors, kinds, approved) of the report of mutation_in_container. The mutants
+    named in `equivalent` (approved by the human) are no survivors; `approved` lists them as
+    (kind, name). An approval counts only if something was killed and at most 30% of all mutants
+    that ran are approved; otherwise none is honoured."""
     stats = mutmut_stats(report["stats"])
     lost = sum(stats[key] for key in ("survived", "no_tests", *CRASHED))
     if not lost:
-        return stats, [], []
+        return stats, [], [], []
     found = [line.strip().rsplit(": ", 1) for line in report["results"].splitlines()
              if line.strip().endswith(tuple(f": {status}" for status in SURVIVOR_KINDS))]
+    approved = [(SURVIVOR_KINDS[status], container.first_line(name)) for name, status in found
+                if container.first_line(name) in equivalent]
+    if not stats["killed"] or len(approved) * 10 > sum(stats.values()) * 3:
+        approved = []
+    found = [(name, status) for name, status in found
+             if container.first_line(name) not in {name for _, name in approved}]
     kinds = [(SURVIVOR_KINDS[status], container.first_line(name)) for name, status in found]
     survivors = [{"name": container.first_line(name),
                   "diff": report["diffs"].get(name, "")[:MAX_DIFF]}
                  for name, _ in found[:MAX_SURVIVORS]]
-    return stats, survivors, kinds
+    return stats, survivors, kinds, approved
 
 
 class LocalPorts:
@@ -138,7 +209,25 @@ class LocalPorts:
 
     def run_agent(self, role, stage, context):
         config.check_run(config.load_policy(context["project"]), self.profile)
+        if (role, stage) == ("qa", "tests") and "spec_path" in context:
+            context = {**context, "interfaces_path": self._write_interfaces(context)}
         return self.agent.run_agent(role, stage, context)
+
+    def _write_interfaces(self, context):
+        """The interface summary of the production code, written next to the spec for QA, who
+        reads no production file (decision Q1)."""
+        project = context["project"]
+        path = (Path(context["spec_path"]).parent / INTERFACES).as_posix()
+        root = Path(project).resolve()
+        folder = root / Path(path).parent
+        if folder.resolve() != folder or not folder.is_relative_to(root):  # a link, `..`, `/`
+            raise RuntimeError(f"{path}: its folder is a link or outside the project")
+        target = folder / INTERFACES
+        target.unlink(missing_ok=True)
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+        with os.fdopen(fd, "w") as out:
+            out.write(interface_summary(production_sources(project)))
+        return path
 
     def check_sandbox(self, project):
         """Docker answers and the project's test image is current; otherwise a SandboxError that
@@ -213,22 +302,29 @@ class LocalPorts:
         return self._mutation(project, task)[0]
 
     def surviving_mutants(self, project, task):
-        """Survivors of the last mutation_score run of this project (mutmut ran once)."""
-        return self._mutation(project, task, cached=True)[1]
+        """Survivors of the last mutation_score run of this project (mutmut ran once), as
+        fragments of the changed lines: QA reads no production file (decision Q1)."""
+        survivors = self._mutation(project, task, cached=True)[1]
+        return mutant_fragments(survivors, production_sources(project))
+
+    def honoured_equivalents(self, project, task):
+        """The approved mutants the last mutation_score run left out of its score."""
+        return self._mutation(project, task, cached=True)[4]
 
     def _mutation(self, project, task, cached=False):
         """(score, survivors) from mutmut, run in a throwaway copy scoped to changed sources."""
-        key = (project, task["id"], tuple(task["sources"]))
+        key = (project, task["id"], tuple(task["sources"]), tuple(task.get("equivalent", ())))
         if cached and getattr(self, "_last", (None,))[0] == key:
             return self._last[1]
         result = self._run_mutmut(project, task)
-        score, survivors, counts, kinds = result
+        score, survivors, counts, kinds, approved = result
         logs.event(log, "mutation", **counts, score=round(score, 2), threshold=MUTATION_MIN,
-                   attempt=task.get("attempt"), survivors=len(survivors))
-        if kinds:
+                   attempt=task.get("attempt"), survivors=len(survivors), approved=len(approved))
+        if kinds or approved:
             listed = {kind: [name for k, name in kinds[:LISTED_IN_LOG] if k == kind]
                       for kind in ("survived", "no_tests", "crashed")}
             logs.event(log, "mutants", **{f"{kind}_ids": names for kind, names in listed.items()},
+                       approved_ids=approved[:LISTED_IN_LOG],
                        more=len(kinds) - LISTED_IN_LOG if len(kinds) > LISTED_IN_LOG else None)
         self._last = (key, result)
         return result
@@ -242,12 +338,12 @@ class LocalPorts:
     def _run_mutmut(self, project, task):
         sources = [p for p in task["sources"] if p.endswith(".py") and not is_test_path(p)]
         if not sources:
-            return 1.0, [], NOTHING_RAN, []  # nothing to mutate
+            return 1.0, [], NOTHING_RAN, [], []  # nothing to mutate
         configured = mutmut_source_paths(project)
         globs = [mutmut_glob(p) for p in sources
                  if any(Path(p).is_relative_to(root) for root in configured)]
         if not globs:
-            return 1.0, [], NOTHING_RAN, []  # changed code is outside mutmut's source_paths
+            return 1.0, [], NOTHING_RAN, [], []  # changed code is outside mutmut's source_paths
         found, problem = self._mutation_report(project, globs)
         if problem:
             raise RuntimeError(f"mutmut: {problem}")
@@ -255,14 +351,18 @@ class LocalPorts:
         if found["run_code"] != 0 and not found["no_mutants"]:
             raise RuntimeError("mutmut run failed in the container "
                                f"(exit code {found['run_code']})")
-        found, survivors, kinds = mutmut_found(found)
+        found, survivors, kinds, approved = mutmut_found(found, task.get("equivalent", ()))
         # no_tests = no test reaches the mutant: untested code, counted as survived.
         # `total` is ignored: in a scoped run it counts mutants that were not run.
-        ran = sum(found.values())  # a crashed mutant isn't killed either
+        ran = sum(found.values()) - len(approved)  # a crashed mutant isn't killed either
+        dropped = [kind for kind, _ in approved]
         counts = {"ran": ran, "killed": found["killed"],
-                  "survived": found["survived"] + found["timeout"] + found["suspicious"],
-                  "no_tests": found["no_tests"], "crashed": sum(found[k] for k in CRASHED)}
-        return (found["killed"] / ran if ran else 1.0), survivors, counts, kinds
+                  "survived": (found["survived"] + found["timeout"] + found["suspicious"]
+                               - dropped.count("survived")),
+                  "no_tests": found["no_tests"] - dropped.count("no_tests"),
+                  "crashed": sum(found[k] for k in CRASHED) - dropped.count("crashed")}
+        return ((found["killed"] / ran if ran else 1.0), survivors, counts, kinds,
+                [name for _, name in approved])
 
     def off_default_branch(self, project):
         """The checked-out branch if it is not the default branch, else None."""
@@ -294,7 +394,8 @@ class LocalPorts:
 
     def changed_paths(self, project):
         proc = run(git_argv(project, "status", "--porcelain", "-z", "--untracked-files=all"))
-        paths = parse_porcelain(proc.stdout)
+        paths = [path for path in parse_porcelain(proc.stdout)
+                 if not FACTORY_SUMMARY.fullmatch(path)]
         logs.event(log, "changed_paths", level=logging.DEBUG, paths=len(paths))
         return paths
 
@@ -319,8 +420,22 @@ class LocalPorts:
                 "diff": omit_binary(run(diff).stdout)}
 
     def commit(self, project, message, paths):
-        run(git_argv(project, "add", "-A", "--", *paths))
-        run(git_argv(project, "commit", "-m", message))
+        """Commit exactly `paths`; what the human staged besides stays staged."""
+        paths = [path for path in paths if not FACTORY_SUMMARY.fullmatch(path)]
+        if not paths:  # `git add -A --` without paths would add the whole tree
+            return
+        gone = [path for path in paths if not _escapes(path)
+                and not os.path.lexists(os.path.join(project, path))]
+        addable = [path for path in paths if path not in gone or _differs(project, path)]
+        kept = [path for path in paths if path not in gone or _differs(project, path, "HEAD")]
+        if len(kept) < len(paths):
+            logs.event(log, "commit_paths_dropped", count=len(paths) - len(kept))
+        if not kept:
+            raise RuntimeError("nothing to commit: none of the paths exists")
+        paths = kept
+        if addable:  # `git add -A -- <gone>` exits 128 for a path in neither index nor disk
+            run(git_argv(project, "add", "-A", "--", *addable))
+        run(git_argv(project, "commit", "-m", message, "--", *paths))
 
     def open_pr(self, project, branch, task, base=None):
         check_ref(branch)
@@ -335,8 +450,20 @@ class LocalPorts:
         if pr:
             return pr["url"]
         title = f"{task['id']}: {Path(task['path']).stem}"
+        body = f"Task: {task['path']}"
+        if task.get("equivalent_mutants"):
+            body += "\n\nMutants approved as equivalent by the human:\n" + "\n".join(
+                f"- {item['id']}: `{_span(item['reason'])}`"
+                for item in task["equivalent_mutants"])
+        deprecated = _deprecated_files()
+        if deprecated:
+            body += "\n\nDeprecated files:\n" + "\n".join(
+                f"- `{_span(path, MAX_PATH_SHOWN)}`: `{_span(reason, MAX_REASON_SHOWN)}`"
+                for path, reason in deprecated[:MAX_DEPRECATED])
+            if len(deprecated) > MAX_DEPRECATED:
+                body += f"\n- {len(deprecated) - MAX_DEPRECATED} more not shown"
         proc = run(["gh", "pr", "create", "--head", branch, "--title", title,
-                    "--body", f"Task: {task['path']}", *(["--base", base] if base else [])],
+                    "--body", body, *(["--base", base] if base else [])],
                    cwd=project)
         return proc.stdout.strip().splitlines()[-1]
 

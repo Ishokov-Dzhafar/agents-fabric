@@ -43,6 +43,7 @@ class Policy:
     endpoints: tuple[str, ...] = ()
     declared: bool = False  # False: the project declares no policy, so nothing but the provider
     models: tuple[tuple[str, str], ...] = ()  # (provider, reviewer model) of the API clients
+    cli_models: tuple[tuple[str, str, tuple[str, ...]], ...] = ()  # (provider, client, allowed)
 
 
 def names(section, key, required):
@@ -59,6 +60,8 @@ def declared_models(section):
         raise denied("the project's policy models must be a table")
     found = []
     for provider, clients in models.items():
+        if provider == "claude" and isinstance(clients, dict):
+            clients = {client: roles for client, roles in clients.items() if client != "claude"}
         if provider not in API_PROVIDERS or not isinstance(clients, dict):
             raise denied("the project's policy declares models for an unknown provider")
         for client, roles in clients.items():
@@ -74,6 +77,16 @@ def declared_models(section):
     return tuple(found)
 
 
+def declared_cli_models(section):
+    """The (provider, client, allowed) lists of `[tool.factory.llm.models.claude.claude]`."""
+    cli = section.get("models", {}).get("claude", {}).get("claude")
+    if cli is None:
+        return ()
+    if not isinstance(cli, dict) or set(cli) != {"allowed"} or not cli["allowed"]:
+        raise denied("the project's policy declares the claude models only as a list allowed")
+    return (("claude", "claude", names(cli, "allowed", True)),)
+
+
 def load_policy(project):
     try:
         data = tomllib.loads((Path(project) / "pyproject.toml").read_text())
@@ -87,7 +100,7 @@ def load_policy(project):
     if not isinstance(section, dict):
         raise denied("the project's policy [tool.factory.llm] must be a table")
     return Policy(names(section, "providers", True), names(section, "endpoints", False), True,
-                  declared_models(section))
+                  declared_models(section), declared_cli_models(section))
 
 
 def parse_endpoint(url):
@@ -151,9 +164,10 @@ def check_run(policy, profile, env=None):
         if set(profile.roles) != {API_ROLE}:
             raise denied("the api profile must carry exactly the reviewer role")
         check_capability(profile, API_ROLE, set(policy.models))
+    env = os.environ if env is None else env
+    check_cli_model(policy, profile, env)
     if not policy.declared:
         return
-    env = os.environ if env is None else env
     endpoint = profile.endpoint
     for name in OVERRIDES.get(profile.provider, ()):
         override = env.get(name)
@@ -164,6 +178,16 @@ def check_run(policy, profile, env=None):
             endpoint = override
     if endpoint is not None:
         check_endpoint(policy, endpoint)
+
+
+def check_cli_model(policy, profile, env):
+    """Raise a policy AgentError unless `env["FACTORY_MODEL"]` is a model the project allows for
+    the CLI client of the profile, if it declares a list. The message never names the model."""
+    for provider, client, allowed in policy.cli_models:
+        if (provider, client) == (profile.provider, profile.client):
+            if env.get("FACTORY_MODEL") not in allowed:
+                raise denied("set FACTORY_MODEL to a model the project's policy allows: "
+                             + ", ".join(allowed[:5]))
 
 
 def check_capability(profile, role, supported):

@@ -18,7 +18,7 @@ DEFAULTS = {
     ("po", "spec"): {"questions": [], "spec_path": SPEC},
     ("po", "tasks"): {"tasks": [TASK]},
     ("qa", "tests"): {},
-    ("qa", "mutation"): {},
+    ("qa", "mutation"): {"equivalent": []},
     ("qa", "acceptance"): {"defects": []},
     ("developer", "code"): {"dispute": None, "dependency": None},
     ("reviewer", "review"): {"verdict": "approve", "blocking": [], "non_blocking": []},
@@ -48,6 +48,7 @@ class FakePorts:
         self.agents = {key: list(value) for key, value in (agents or {}).items()}
         self.queues = {"check": list(check), "verify": list(verify),
                        "mutation": list(mutation), "pr": list(pr), "changed": list(changed),
+                       "honoured": [],
                        "po": list(po_changed), "reviewer": list(reviewer_changed)}
         self.snapshotted = set()
         self.tree = dict(tree or {})  # what snapshot() sees: {path: content hash}
@@ -118,7 +119,12 @@ class FakePorts:
 
     def surviving_mutants(self, project, task):
         self.calls.append("survivors")
-        return [{"name": "m_1", "diff": "- a\n+ b"}]
+        return [{"name": "m_1", "path": "app/m.py", "line": 3, "fragment": "-a\n+b"}]
+
+    def honoured_equivalents(self, project, task):
+        """The approved names the last mutation run honoured: all of them unless scripted."""
+        scripted = self.queues.get("honoured")
+        return scripted.pop(0) if scripted else list(task.get("equivalent", []))
 
     def off_default_branch(self, project):
         return self.branch
@@ -624,7 +630,8 @@ def test_survivors_go_to_qa_only_never_to_developer():
                       verify=[(True, {}), (False, {"failed": 1}), (True, {})])
     run(ports)
     qa_report = ports.contexts["qa/mutation"][0]["report"]
-    assert qa_report == {"mutation_score": 0.5, "survivors": [{"name": "m_1", "diff": "- a\n+ b"}]}
+    assert qa_report == {"mutation_score": 0.5, "survivors": [
+        {"name": "m_1", "path": "app/m.py", "line": 3, "fragment": "-a\n+b"}]}
     for context in ports.contexts["developer/code"]:
         assert "survivors" not in json.dumps(context)
         assert "mutation_score" not in json.dumps(context)

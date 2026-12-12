@@ -16,6 +16,11 @@ class State(TypedDict, total=False):
     committed: list[str]
     paths: list[str] | None
     sources: list[str]
+    claims: list[dict] | None  # QA's equivalent-mutant claims waiting for the human
+    equivalent: list[str]  # mutants the human approved as equivalent, of the current task
+    equivalent_mutants: list[dict]  # the same with QA's reasons: {id, reason}
+    rejected: list[str]  # claimed mutants the human did not approve; not to be claimed again
+    reject_comment: str | None  # the human's words with a rejection, for QA's next attempt
     code_report: dict
     mutation_score: float
     baseline: dict[str, str | None]

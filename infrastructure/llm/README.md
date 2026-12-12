@@ -32,3 +32,9 @@
 Тесты находятся в `tests/test_llm.py` и `tests/test_llm_properties.py`, а для API-пути — в `tests/test_llm_openai.py`, `test_anthropic_messages.py`, `test_gemini_api_agent.py`, `test_gemini_transport.py`, `test_gemini_profile.py`, `test_llm_operation.py`, `test_api_reviewer.py`, `test_api_roles.py`, `test_api_bootstrap.py`, `test_api_logs_and_metrics.py` и `test_offline_guards.py`. Hypothesis проверяет JSON-ответы, промпты и параметры запуска на генерируемых данных. `make mutation-llm` запускает mutmut для этой папки, `application/agent.py` и общего `infrastructure/process.py`, требует минимум 80% и показывает выжившие мутации.
 
 Общие настройки Hypothesis находятся в `tests/conftest.py`. Профиль `project` задаёт `max_examples=200` и `derandomize=True`. Для отдельного теста можно задать, например, `@settings(max_examples=300)` из `hypothesis`, остальные настройки он унаследует. Генерация детерминирована до изменения теста, версии Python или Hypothesis. База сохранённых примеров при `derandomize=True` отключена.
+
+## Офлайн-основа Codex CLI
+
+`codex.py` содержит чистое построение команды `exec_command` и разбор ответа `parse_reply` для CLI 0.175.0. Это частичный результат E5 13. Модуль не запускает процесс, не подключён как `AgentPort` и не добавлен в `bootstrap.ADAPTERS`.
+
+E5 14 остаётся открытым из-за отсутствия доказанного ограничения файловых инструментов по роли. До решения этого блокера и квалификации обычный профиль Codex CLI недоступен. Подробности и подтверждённые ограничения записаны в [плане E5](../../docs/plans/e5-plan.md#codex-cli-частичная-реализация-и-блокер-ограничений).

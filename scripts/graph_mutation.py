@@ -15,7 +15,7 @@ def main(ports=None):
     ports = ports or FactoryMutation()
     score = ports.mutation_score(str(ROOT), TASK)  # mutmut runs once, in a temp copy
     for mutant in ports.surviving_mutants(str(ROOT), TASK):
-        print(f"--- {mutant['name']}\n{mutant['diff']}")
+        print(f"--- {mutant['name']}\n{mutant['fragment']}")
     print(f"mutation score of application/graph.py: {score:.1%} "
           f"(minimum {MUTATION_MIN:.0%})")
     return 0 if score >= MUTATION_MIN else 1

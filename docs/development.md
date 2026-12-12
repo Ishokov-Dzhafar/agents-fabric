@@ -84,12 +84,22 @@ Known projects are listed in [projects-path.md](../.claude/skills/factory/projec
 ```text
 python -m orchestrator start [--provider <name>] [--client <name>] <project> <feature-slug> "<request>"
 python -m orchestrator resume <thread> accept|rework [comment]
+python -m orchestrator resume <thread> accept <mutant id>...|reject   # only at the equivalent-mutants gate
 python -m orchestrator resume <thread> answer "<text>"
 python -m orchestrator resume|retry [--provider <name> [--client <name>]] <thread>
 python -m orchestrator status <thread>
 ```
 
 `start` chooses the AI provider of the run (E5), in this order: `--provider <name>` (`claude`, `codex`, `gemini`, `deepseek`, `ollama`); else the identity the launching agent declares in the environment variable `FACTORY_CALLER` (`claude`, `codex`, `gemini` or `deepseek`; any other value, even an empty one, is refused); else, for a manual call with neither, Claude, but only if the project's policy allows it (otherwise the command asks for `--provider`). `--client <name>` picks the client of the provider (`gemini`: `antigravity`, the default, or `api`; `claude` and `codex`: the CLI, the default, or `api`; the other providers have one client). The `api` client of `claude` (Anthropic Messages), `codex` (OpenAI Chat) and `gemini` (Gemini API `generateContent`) runs only the Reviewer's review stage, so it is meant for a reviewer-only run. Its model is declared by the project in `[tool.factory.llm.models.<provider>.api]` (`reviewer = "<model>"`; there is no `--model` option and no environment setting), the key comes from `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY` in the factory's environment (never in a file; set only its name, for example `export GEMINI_API_KEY=...` in the shell that runs the factory), and the profile must be qualified in the qualification store (`FACTORY_QUALIFICATION_DIR`, by default `<runs dir>/qualification`) before any request is sent. A Gemini reviewer model is declared as `[tool.factory.llm.models.gemini.api]` with `reviewer = "<model>"` (for example `gemini-3.8-flash`); its name must match `[a-z0-9][a-z0-9.-]{0,63}` without `..`, because it becomes a URL path segment, and `gemini` must be listed in `providers`. The free tier is a property of the key's project at Google, not of the profile: on it Google may use the content to improve its products and human reviewers may read it, so use only synthetic data there. The options stand directly after `start`; the text of the request, the project's files and the prompt never choose a provider, and the factory does not guess the caller from installed programs, processes or chat files. The choice must be allowed by the project's policy (`[tool.factory.llm]`). An unknown caller, provider or client, a provider the policy denies, and a provider without an adapter (`claude`, and the reviewer-only `api` clients of `claude`, `codex` and `gemini`, have one so far) end the command with exit code 2 before any file is made, context read or agent started; a provider is never replaced by Claude. `resume` and `status` take no such options; `retry` takes them only to switch a paused run (below).
+
+The model of the Claude CLI comes from `FACTORY_MODEL`. A project may restrict it with a list (only the `claude` CLI pair may declare one; any other CLI pair, another key or a bad value makes the policy invalid):
+
+```toml
+[tool.factory.llm.models.claude.claude]
+allowed = ["claude-sonnet-5-5"]
+```
+
+With the list, `start`, `resume`, `retry` (also when switching) and the listed alternatives require `FACTORY_MODEL` to match one listed model exactly; unset, empty or unlisted ends the command with exit code 2 before any run file or agent. The message names `FACTORY_MODEL` and up to 5 allowed models, never the requested one; there is no fallback. Without the list nothing changes; old threads without a saved profile, `make selftest` and `make evals` are not checked. Until the model is saved in the run profile, changing `FACTORY_MODEL` changes the model of a saved thread, and `resume` checks it against the list again.
 
 Each wait takes only its own words, spelled exactly (the waiting gate lists them as `takes` in `status`):
 
@@ -98,6 +108,7 @@ Each wait takes only its own words, spelled exactly (the waiting gate lists them
 | A stage gate, including push | `accept`, or `rework [comment]` |
 | PO questions | `answer "<text>"` |
 | Base branch (the project is not on its default branch at `start`) | `answer base` (task branches start from the current branch, uncommitted changes stay, the PR targets that branch) or `answer main` (switch to the default branch, pull, branch from it, as before) |
+| Equivalent mutants (QA marked surviving mutants as equivalent) | `accept` (all claims), `accept <id>...` (only those), or `reject` (none; rejected ids cannot be claimed again, `reject` takes no comment) |
 | Merge | `accept` (check the PR again), or `rework [comment]` (back to the Developer on the task branch; the same PR is updated) |
 
 With `answer base`, the first task branch is made with `git switch -c`; later task branches return to the base branch and pull it (`git pull --ff-only`, so the base must exist on the remote) before branching, and `gh pr create` gets `--base <that branch>`. The Reviewer's diff is taken against the same branch. A thread saved before this gate has no base and keeps the default-branch behavior. `answer main` on a tree with uncommitted changes fails as before, because `git switch` refuses; clean the tree and `retry`. The log shows the gate as `gate=base`.
@@ -110,7 +121,7 @@ Recovering a stopped push or branch update (the factory never rebases, merges or
 - **`... is closed: nothing pushed`**: reopen the PR (`gh pr reopen <url>`), then `retry <thread>`.
 - **`... is merged: nothing pushed`** (merged while the Developer was reworking): `retry` alone fails the same way every time. The rework commits exist only in the local task branch. Either push it and open a new PR by hand (`git push origin <branch>`, `gh pr create --head <branch>`), then `retry <thread>` so the thread waits for that PR; or abandon the thread and carry the commits over yourself. After a squash merge the new PR may conflict. An abandoned thread does not run the remaining tasks.
 
-`accept` takes no further words, and `answer` takes exactly one non-blank quoted text. Anything else is refused and nothing changes. A thread saved by an older version that stopped with `KeyError: 'answer'` asks its questions again after `retry`; `resume <thread> answer "<text>"` does the same and drops that text, so answer once more.
+`accept` takes no further words (except the ids at the equivalent-mutants gate), and `answer` takes exactly one non-blank quoted text. Anything else is refused and nothing changes. A thread saved by an older version that stopped with `KeyError: 'answer'` asks its questions again after `retry`; `resume <thread> answer "<text>"` does the same and drops that text, so answer once more.
 
 After the PO and the Reviewer, the run stops if they changed a file they may not. The orchestrator compares the changed, untracked and git-ignored files with a snapshot taken before the role ran, so files that were already there don't count. It doesn't look into `venv`, `.venv`, `node_modules`, `__pycache__`, `.pytest_cache`, `.ruff_cache`, `.mypy_cache` or `.git`.
 

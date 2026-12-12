@@ -6,6 +6,7 @@ import re
 import shutil
 import sys
 import tempfile
+import uuid
 from pathlib import Path
 
 from application.agent import AgentError, AgentResult, ErrorCategory, Usage
@@ -13,30 +14,44 @@ from infrastructure import logs
 from infrastructure.llm import session
 from infrastructure.llm.context import REPO_ROOT
 from infrastructure.llm.errors import failure
+from infrastructure.llm.role_tools import ToolContext, toolset
 from infrastructure.process import run
 
 AGENT_TIMEOUT = 1800
-WRITE_TOOLS = "Read,Edit,Write,Glob,Grep"
-READ_TOOLS = "Read,Glob,Grep"
-# Permission settings by role; QA's depend on the stage (acceptance may also write bug tasks).
-SETTINGS = {"po": "po-settings.json", "developer": "developer-settings.json",
-            "reviewer": "reviewer-settings.json"}
-QA_SETTINGS = {"tests": "qa-settings.json", "mutation": "qa-settings.json",
-               "acceptance": "qa-acceptance-settings.json"}
-
 log = logging.getLogger("orchestrator.ports")
 
 
-def mcp_config(role, workspace_dir, project, runs_file):
-    if role != "developer":
-        return {"mcpServers": {}}
-    env = {"FACTORY_WORKSPACE": str(workspace_dir), "FACTORY_PROJECT": str(project),
-           "FACTORY_RUNS_FILE": str(runs_file), "FACTORY_MAX_RUNS": "5",
-           "PYTHONPATH": str(REPO_ROOT), "FACTORY_LOGS_DIR": str(logs.folder())}
+RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+
+
+def run_id():
+    """FACTORY_RUN_ID of the process when it is a valid id, else a fresh one."""
+    value = os.environ.get("FACTORY_RUN_ID", "")
+    return value if RUN_ID.fullmatch(value) else uuid.uuid4().hex[:8]
+
+
+def mcp_config(role, stage, root, project, runs_file):
+    """The one `box` server of a role: tools, role, stage and root come only from its env."""
+    runs_dir = os.path.abspath(os.environ.get("FACTORY_RUNS_DIR") or REPO_ROOT / ".runs")
+    env = {"FACTORY_TOOLS_ROLE": role, "FACTORY_TOOLS_STAGE": stage,
+           "FACTORY_TOOLS_ROOT": str(root), "FACTORY_RUN_ID": run_id(),
+           "FACTORY_RUNS_DIR": runs_dir, "PYTHONPATH": str(REPO_ROOT),
+           "FACTORY_LOGS_DIR": str(logs.folder())}
+    if role == "developer":
+        env |= {"FACTORY_WORKSPACE": str(root), "FACTORY_PROJECT": str(project),
+                "FACTORY_RUNS_FILE": str(runs_file), "FACTORY_MAX_RUNS": "5"}
     # -P: the project's own domain/ or infrastructure/ folder must not shadow the factory's.
     return {"mcpServers": {"box": {"command": sys.executable,
-                                   "args": ["-P", "-m", "orchestrator.make_tests_server"],
+                                   "args": ["-P", "-m", "orchestrator.role_tools_server"],
                                    "env": env}}}
+
+
+def allowed_tools(role, stage, root):
+    """`--allowedTools` value: the shared tools of this role and stage, nothing native."""
+    developer = (role, stage) == ("developer", "code")
+    context = ToolContext(root=root, deprecations=[],
+                          make_tests=(lambda: "") if developer else None)  # only listed here
+    return ",".join(f"mcp__box__{tool['name']}" for tool in toolset(role, stage, context))
 
 
 def count(value):
@@ -89,12 +104,13 @@ class ClaudeAgent:
     """Run factory roles through the Claude CLI."""
 
     def claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool=None,
-                       output_format="json", tools=WRITE_TOOLS):
+                       output_format="json"):
         # Launch checked manually on 2026-12-01 (design §14); scripts/step0_selftest.py repeats it.
         cmd = ["claude", "-p", prompt,
                "--restricted",
-               "--tools", tools,
+               "--tools", "",
                "--strict-mcp-config", "--mcp-config", str(mcp_file),
+               "--disable-slash-commands",
                "--permission-mode", "dontAsk",
                "--settings", str(settings_file),
                "--append-system-prompt-file", str(context_file),
@@ -112,21 +128,20 @@ class ClaudeAgent:
                stage=None):
         """One `claude -p` in a clean session; returns its stdout. The per-run files go in run_dir.
 
-        Settings and mcp.json are per-run copies the agent can't change. Only the Developer gets
-        the make_tests server, which tests `project` against the code in `cwd`.
+        Settings and mcp.json are per-run copies the agent can't change. Every role gets only the
+        shared `box` tools; the Developer's make_tests tests `project` against the code in `cwd`.
         """
         run_dir = Path(run_dir)
-        developer = role == "developer"
-        name = QA_SETTINGS[stage] if role == "qa" else SETTINGS[role]
+        tools = allowed_tools(role, stage, cwd)  # an unknown role or stage fails before any file
         (run_dir / "context.md").write_text(context_text, encoding="utf-8", errors="replace")
-        shutil.copy(REPO_ROOT / "config" / name, run_dir / name)
+        shutil.copy(REPO_ROOT / "config" / "role-settings.json", run_dir / "role-settings.json")
         (run_dir / "mcp.json").write_text(json.dumps(
-            mcp_config(role, cwd, project, run_dir / "runs.json")))
-        cmd = self.claude_command(prompt, run_dir / "context.md", run_dir / name,
-                                  run_dir / "mcp.json",
-                                  "mcp__box__make_tests" if developer else None, output_format,
-                                  READ_TOOLS if role == "reviewer" else WRITE_TOOLS)
-        return run(cmd, cwd=cwd, check=False, timeout=AGENT_TIMEOUT).stdout
+            mcp_config(role, stage, cwd, project, run_dir / "runs.json")))
+        cmd = self.claude_command(prompt, run_dir / "context.md", run_dir / "role-settings.json",
+                                  run_dir / "mcp.json", tools, output_format)
+        # No telemetry from the role's session (UT-2b).
+        return run(cmd, cwd=cwd, check=False, timeout=AGENT_TIMEOUT,
+                   env={**os.environ, "DISABLE_TELEMETRY": "1"}).stdout
 
     def run_agent(self, role, stage, context):
         """Run one role in a clean `claude -p` session and return its JSON reply.
