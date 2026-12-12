@@ -16,20 +16,20 @@ E5 ведётся другим агентом. До принятия основ�
 ## Этап 0. Общий контракт
 
 - [x] [003. Определить общий LLM контракт](../../tasks/003-structured-capability.md) (M)
-- [ ] Контрольная точка A. Технически выполнена: schema/domain parity проверена, совместимость старых checkpoints проверена только по форме `AgentResult`. Остаётся человеку: принять основу E5, согласовать scope, endpoints и бюджеты
+- [ ] Контрольная точка A. Технически выполнена: schema/domain parity проверена, настоящий старый SQLite-checkpoint читается через CLI (`test_structured_acceptance.py`). Остаётся человеку: принять основу E5, согласовать scope, endpoints и бюджеты
 
 ## Этап 1. Провайдеры и безопасные инструменты
 
 - [x] [004. Реализовать OpenAI driver](../../tasks/004-openai-adapter.md) (M)
 - [x] [005. Реализовать Anthropic driver](../../tasks/005-anthropic-adapter.md) (M)
 - [x] [007. Защитить реестр инструментов чтения](../../tasks/007-review-tool-registry.md) (M)
-- [x] Контрольная точка B. Оба драйвера проходят conformance suite на подменах HTTP (не вживую), tool registry проверен на unsafe paths, аргументы и ограничение вывода; гонка проверка/открытие закрыта `O_NOFOLLOW`, отдельного теста гонки нет
+- [x] Контрольная точка B. Оба драйвера проходят conformance suite на подменах HTTP (не вживую), tool registry проверен на unsafe paths, аргументы и ограничение вывода; гонка проверка/открытие закрыта `O_NOFOLLOW` и проверена подменой перед `os.open` (`test_review_tools_race.py`)
 
 ## Этап 2. Ограниченный production pipeline
 
 - [x] [006. Ограничить запросы общим бюджетом](../../tasks/006-bounded-llm-retries.md) (M)
 - [x] [008. Подключить API tool loop Reviewer](../../tasks/008-api-reviewer.md) (M)
-- [x] Контрольная точка C. Оба API-провайдера проходят fake Reviewer transcript через профиль, допуск и `operation.py`, retry не дублирует dispatch. Единого теста от CLI self-test до вердикта нет, цепочка собрана из нескольких
+- [x] Контрольная точка C. Оба API-провайдера проходят fake Reviewer transcript через профиль, допуск и `operation.py`, retry не дублирует dispatch. Единый сценарий от CLI self-test через допуск до вердикта с обоими tools — `test_api_qualification_flow.py`
 
 ## Этап 3. Offline приёмка
 
@@ -39,14 +39,14 @@ E5 ведётся другим агентом. До принятия основ�
 
 ## Итоговые проверки
 
-- [x] Строгая схема, бизнес-инварианты и все EC-01–EC-18 покрыты тестами (EC-03, 10, 14, 15, 16 покрыты частично, см. traceability в плане)
+- [x] Строгая схема, бизнес-инварианты и все EC-01–EC-18 покрыты тестами (см. traceability в плане; EC-15 — на loopback, включая TLS)
 - [x] OpenAI и Claude проходят общий conformance suite и интеграцию с выбранным профилем E5 (на подменах)
 - [x] Контекст, usage, checkpoint, resume/retry и API tool loop переиспользуют E5, профиль един для запуска
-- [x] Оба безопасных инструмента проверены на аргументы, allowlist, symlink и valid bounded JSON (гонка подмены между проверкой и открытием отдельным тестом не проверена)
+- [x] Оба безопасных инструмента проверены на аргументы, allowlist, symlink и valid bounded JSON, гонка подмены между проверкой и открытием проверена тестом
 - [x] Deadline, request timeout, retry/repair/round/call/output budgets соблюдаются совместно
 - [x] Latency измеряется монотонно, TTFT указан как неизвестный для non-streaming
-- [x] Полный `make check` проходит без реального API-ключа и Claude login, guards блокируют неожиданный live transport (3140 passed, 1 skipped)
-- [x] `make mutation-llm` после изменений LLM-кода или его тестов (85,9%)
+- [x] Полный `make check` проходит без реального API-ключа и Claude login, guards блокируют неожиданный live transport (3583 passed, 1 skipped)
+- [x] `make mutation-llm` после изменений LLM-кода или его тестов (86,9%)
 - [x] `make mutation` после изменений графа или его тестов, line/branch coverage графа 100% (граф не менялся, mutation не требовался, покрытие 100%)
 - [x] `make context-refresh SKILL_DIR=…` после изменений кода
 - [x] `make context-verify SKILL_DIR=…`
