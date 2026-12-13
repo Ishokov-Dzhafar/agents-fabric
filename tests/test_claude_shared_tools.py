@@ -113,7 +113,7 @@ def test_qa_neither_reads_nor_changes_production_files(project, stage):
     refused_writes("qa", stage, project, ["src/app.py", "README.md"])
 
 
-@pytest.mark.parametrize("stage", ["tests", "mutation", "acceptance"])
+@pytest.mark.parametrize("stage", ["tests", "mutation"])
 def test_qa_writes_tests(project, stage):
     assert can_write("qa", stage, project, "tests/test_x.py")
     assert (project / "tests/test_x.py").read_text() == "new = 1\n"

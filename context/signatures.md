@@ -58,13 +58,13 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `blank` | `blank(value)` | L35 | 1 |
 | `declare` | `declare()` | L39 | 3 |
 | `word` | `word(reply)` | L55 | 1 |
-| `note` | `note(event)` | L94 | 2 |
-| `escalate` | `escalate(state, stage, code, reason, report)` | L99 | 2 |
-| `replay_command` | `replay_command(state, profile)` | L119 | 1 |
-| `attempt` | `attempt(state, stage, report)` | L127 | 1 |
-| `add_usage` | `add_usage(detail, stage, provider, model, usage)` | L138 | 1 |
-| `survivors_of` | `survivors_of(state)` | L153 | 1 |
-| `build_graph` | `build_graph(ports, checkpointer)` | L157 | 2 |
+| `note` | `note(event)` | L95 | 2 |
+| `escalate` | `escalate(state, stage, code, reason, report)` | L100 | 2 |
+| `replay_command` | `replay_command(state, profile)` | L120 | 1 |
+| `attempt` | `attempt(state, stage, report)` | L128 | 1 |
+| `add_usage` | `add_usage(detail, stage, provider, model, usage)` | L139 | 1 |
+| `survivors_of` | `survivors_of(state)` | L154 | 1 |
+| `build_graph` | `build_graph(ports, checkpointer)` | L158 | 2 |
 
 ### Types & Interfaces
 - `type_alias LIMIT` (L18)
@@ -77,7 +77,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias SWITCH_REFUSED` (L27)
 - `type_alias CONTINUE` (L64)
 - `type_alias SANDBOX_STAGES` (L79)
-- `type_alias ATTEMPT_OF` (L90)
+- `type_alias ATTEMPT_OF` (L91)
 
 ## [`application/ports.py`](../application/ports.py)
 
@@ -95,19 +95,20 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Ports.invalid_files` | `invalid_files(self, project: str, paths: list[str]) -> list[str]` | L17 | 2 |
 | `Ports.check_new_tests_fail` | `check_new_tests_fail(self, project: str, task: dict) -> tuple[bool, dict]` | L18 | 2 |
 | `Ports.verify_code` | `verify_code(self, project: str, task: dict, stage: str) -> tuple[bool, dict]` | L19 | 3 |
-| `Ports.mutation_score` | `mutation_score(self, project: str, task: dict) -> float` | L20 | 3 |
-| `Ports.surviving_mutants` | `surviving_mutants(self, project: str, task: dict) -> list[dict]` | L21 | 3 |
-| `Ports.mutation_gap` | `mutation_gap(self, project: str, task: dict) -> dict \| None` | L22 | 2 |
-| `Ports.off_default_branch` | `off_default_branch(self, project: str) -> str \| None` | L23 | 1 |
-| `Ports.switch_to_default` | `switch_to_default(self, project: str) -> None` | L24 | 1 |
-| `Ports.start_branch` | `start_branch(self, project: str, name: str, base: str \| None) -> None` | L25 | 1 |
-| `Ports.switch_branch` | `switch_branch(self, project: str, name: str) -> None` | L26 | 1 |
-| `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L27 | 9 |
-| `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L28 | 2 |
-| `Ports.branch_diff` | `branch_diff(self, project: str, branch: str, base: str \| None) -> dict` | L29 | 2 |
-| `Ports.commit` | `commit(self, project: str, message: str, paths: list[str]) -> None` | L30 | 1 |
-| `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict, base: str \| None) -> str` | L31 | 1 |
-| `Ports.pr_status` | `pr_status(self, project: str, branch: str) -> str` | L32 | 1 |
+| `Ports.acceptance_report` | `acceptance_report(self, project: str) -> dict` | L20 | 1 |
+| `Ports.mutation_score` | `mutation_score(self, project: str, task: dict) -> float` | L21 | 3 |
+| `Ports.surviving_mutants` | `surviving_mutants(self, project: str, task: dict) -> list[dict]` | L22 | 3 |
+| `Ports.mutation_gap` | `mutation_gap(self, project: str, task: dict) -> dict \| None` | L23 | 2 |
+| `Ports.off_default_branch` | `off_default_branch(self, project: str) -> str \| None` | L24 | 1 |
+| `Ports.switch_to_default` | `switch_to_default(self, project: str) -> None` | L25 | 1 |
+| `Ports.start_branch` | `start_branch(self, project: str, name: str, base: str \| None) -> None` | L26 | 1 |
+| `Ports.switch_branch` | `switch_branch(self, project: str, name: str) -> None` | L27 | 1 |
+| `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L28 | 9 |
+| `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L29 | 2 |
+| `Ports.branch_diff` | `branch_diff(self, project: str, branch: str, base: str \| None) -> dict` | L30 | 2 |
+| `Ports.commit` | `commit(self, project: str, message: str, paths: list[str]) -> None` | L31 | 1 |
+| `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict, base: str \| None) -> str` | L32 | 1 |
+| `Ports.pr_status` | `pr_status(self, project: str, branch: str) -> str` | L33 | 1 |
 
 ## [`application/state.py`](../application/state.py)
 
@@ -632,9 +633,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_everything` | `_everything(path)` | L72 | 0 |
 | `_qa_hidden` | `_qa_hidden(path)` | L76 | 2 |
 | `_qa` | `_qa(stage)` | L81 | 1 |
-| `_task` | `_task(path)` | L99 | 2 |
+| `_task` | `_task(path)` | L99 | 1 |
 | `_po_writes` | `_po_writes(path)` | L104 | 0 |
-| `_qa_writes` | `_qa_writes(path)` | L110 | 1 |
+| `_qa_writes` | `_qa_writes(path)` | L110 | 0 |
 | `_developer_writes` | `_developer_writes(path)` | L115 | 0 |
 | `_prefix_parts` | `_prefix_parts(prefix, rule)` | L139 | 2 |
 | `_files` | `_files(root, parts, rule)` | L152 | 2 |
@@ -802,29 +803,30 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `LocalPorts._write_interfaces` | `_write_interfaces(self, context)` | L229 | 1 |
 | `LocalPorts.check_sandbox` | `check_sandbox(self, project)` | L245 | 2 |
 | `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L251 | 2 |
-| `LocalPorts._make_tests` | `_make_tests(self, project)` | L260 | 2 |
-| `LocalPorts._format` | `_format(self, project, stage)` | L268 | 2 |
-| `LocalPorts._run_format` | `_run_format(self, project, stage)` | L275 | 1 |
-| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L298 | 2 |
-| `LocalPorts.verify_code` | `verify_code(self, project, task, stage)` | L304 | 3 |
-| `LocalPorts._with` | `_with(self, report, hooked)` | L311 | 2 |
-| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L314 | 3 |
-| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L317 | 3 |
-| `LocalPorts.mutation_gap` | `mutation_gap(self, project, task)` | L323 | 2 |
-| `LocalPorts.honoured_equivalents` | `honoured_equivalents(self, project, task)` | L328 | 1 |
-| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L332 | 4 |
-| `LocalPorts._mutation_report` | `_mutation_report(self, project, globs)` | L350 | 1 |
-| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L356 | 1 |
-| `LocalPorts.off_default_branch` | `off_default_branch(self, project)` | L388 | 1 |
-| `LocalPorts.switch_to_default` | `switch_to_default(self, project)` | L395 | 1 |
-| `LocalPorts.start_branch` | `start_branch(self, project, name, base)` | L404 | 1 |
-| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L420 | 1 |
-| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L425 | 9 |
-| `LocalPorts.snapshot` | `snapshot(self, project)` | L432 | 2 |
-| `LocalPorts.branch_diff` | `branch_diff(self, project, branch, base)` | L439 | 2 |
-| `LocalPorts.commit` | `commit(self, project, message, paths)` | L452 | 1 |
-| `LocalPorts.open_pr` | `open_pr(self, project, branch, task, base)` | L470 | 1 |
-| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L500 | 1 |
+| `LocalPorts._make_tests` | `_make_tests(self, project)` | L260 | 3 |
+| `LocalPorts.acceptance_report` | `acceptance_report(self, project)` | L268 | 1 |
+| `LocalPorts._format` | `_format(self, project, stage)` | L274 | 2 |
+| `LocalPorts._run_format` | `_run_format(self, project, stage)` | L281 | 1 |
+| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L304 | 2 |
+| `LocalPorts.verify_code` | `verify_code(self, project, task, stage)` | L310 | 3 |
+| `LocalPorts._with` | `_with(self, report, hooked)` | L317 | 2 |
+| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L320 | 3 |
+| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L323 | 3 |
+| `LocalPorts.mutation_gap` | `mutation_gap(self, project, task)` | L329 | 2 |
+| `LocalPorts.honoured_equivalents` | `honoured_equivalents(self, project, task)` | L334 | 1 |
+| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L338 | 4 |
+| `LocalPorts._mutation_report` | `_mutation_report(self, project, globs)` | L356 | 1 |
+| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L362 | 1 |
+| `LocalPorts.off_default_branch` | `off_default_branch(self, project)` | L394 | 1 |
+| `LocalPorts.switch_to_default` | `switch_to_default(self, project)` | L401 | 1 |
+| `LocalPorts.start_branch` | `start_branch(self, project, name, base)` | L410 | 1 |
+| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L426 | 1 |
+| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L431 | 9 |
+| `LocalPorts.snapshot` | `snapshot(self, project)` | L438 | 2 |
+| `LocalPorts.branch_diff` | `branch_diff(self, project, branch, base)` | L445 | 2 |
+| `LocalPorts.commit` | `commit(self, project, message, paths)` | L458 | 1 |
+| `LocalPorts.open_pr` | `open_pr(self, project, branch, task, base)` | L476 | 1 |
+| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L506 | 1 |
 
 ### Types & Interfaces
 - `type_alias MAKE_TESTS` (L30)
@@ -1102,8 +1104,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias _DEFAULT` (L145)
 - `type_alias FULL_TESTS` (L151)
 - `type_alias WEAK_TESTS` (L152)
-- `type_alias NO_EC02_TESTS` (L153)
-- `type_alias HOLDOUT_TESTS` (L156)
+- `type_alias _ACCEPTANCE_EC03` (L153)
+- `type_alias ACCEPTANCE_TESTS` (L159)
+- `type_alias NO_EC02_TESTS` (L160)
+- `type_alias HOLDOUT_TESTS` (L163)
 
 ## [`scripts/factory_mutation.py`](../scripts/factory_mutation.py)
 
@@ -1248,13 +1252,13 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_po_complete` | `check_po_complete(project, output, ports)` | L264 | 0 |
 | `check_po_tasks` | `check_po_tasks(project, output, ports)` | L275 | 0 |
 | `review_context` | `review_context(code, tests, passed)` | L318 | 1 |
-| `context_for` | `context_for(case, project)` | L364 | 1 |
-| `profile_pyproject` | `profile_pyproject(profile)` | L369 | 1 |
-| `run_case` | `run_case(case, sandbox, ports, usages, pyproject)` | L383 | 3 |
-| `_error_status` | `_error_status(exc, categories)` | L405 | 1 |
-| `sum_usage` | `sum_usage(usages)` | L417 | 1 |
-| `split_flags` | `split_flags(names)` | L424 | 1 |
-| `main` | `main(argv, ports)` | L436 | 18 |
+| `context_for` | `context_for(case, project)` | L368 | 1 |
+| `profile_pyproject` | `profile_pyproject(profile)` | L373 | 1 |
+| `run_case` | `run_case(case, sandbox, ports, usages, pyproject)` | L387 | 3 |
+| `_error_status` | `_error_status(exc, categories)` | L409 | 1 |
+| `sum_usage` | `sum_usage(usages)` | L421 | 1 |
+| `split_flags` | `split_flags(names)` | L428 | 1 |
+| `main` | `main(argv, ports)` | L440 | 18 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L21)
@@ -1276,7 +1280,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias FULL_REQUEST` (L327)
 - `type_alias NOTHING_MORE` (L335)
 - `type_alias MUTATION_REPORT` (L337)
-- `type_alias CASES` (L340)
+- `type_alias ACCEPTANCE_REPORT` (L341)
+- `type_alias CASES` (L344)
 
 ## [`scripts/step0_selftest.py`](../scripts/step0_selftest.py)
 

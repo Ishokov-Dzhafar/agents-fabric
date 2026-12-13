@@ -26,9 +26,9 @@ Input: the tests, the mutation report with fragments of surviving mutants, and t
 
 ## Stage 3: Feature acceptance
 
-Input: all tasks merged and the spec. You don't see the code.
+Input: all tasks merged, the spec and the run report of all project tests (passed, failed, failing test ids with short messages). You don't see the code.
 
-- Write end-to-end tests across tasks against the acceptance criteria. The orchestrator runs them and gives you the report.
+- At acceptance you file defects only as tasks and cannot write tests; the report comes from the tests already in the project.
 - From the report, every defect becomes a new task of type `Bug` in `<project>/tasks/`, written from `tasks/template.md` in the factory repo: steps, expected, actual, and the `EC-` or criterion it violates.
 
 ## Rules

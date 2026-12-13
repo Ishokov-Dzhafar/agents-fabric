@@ -83,7 +83,8 @@ SANDBOX_STAGES = frozenset({
                        "wait_merge")
       for reply in ("accept", "rework")),
     ("gate_mutation_gap", "rework"), ("gate_equivalent", "accept"), ("gate_equivalent", "reject"),
-    ("gate_tasks", "accept"), ("gate_push", "rework")})
+    ("gate_tasks", "accept"), ("gate_push", "rework"),
+    ("acceptance", None), ("gate_acceptance", "rework")})
 
 
 # The attempt counter of the stages that have one, by role and stage.
@@ -454,8 +455,10 @@ def build_graph(ports, checkpointer):
 
     @declare("project", "feature", "spec_path", "tasks")
     def acceptance(state):
+        report = ports.acceptance_report(state["project"])
         out, update = agent(state, "qa", "acceptance",
-                          {"spec_path": state["spec_path"], "tasks": state["tasks"]})
+                            {"spec_path": state["spec_path"], "tasks": state["tasks"],
+                             "report": report})
         defect_tasks(state, out)
         return Command(goto="gate_acceptance", update=update)
 

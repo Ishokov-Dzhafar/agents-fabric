@@ -115,6 +115,9 @@ class FakePorts:
         self.verify_stages.append(stage)
         return self._next("verify", (True, {"passed": 1}))
 
+    def acceptance_report(self, project):
+        return {"passed": 1, "failed": 0, "failures": []}
+
     def mutation_score(self, project, task):
         self.calls.append("mutation")
         self.mutation_tasks.append(task)

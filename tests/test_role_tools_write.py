@@ -183,7 +183,7 @@ def test_po_writes_nothing_else(root, role, stage):
 # QA
 
 
-@pytest.mark.parametrize(("role", "stage"), QA_PAIRS)
+@pytest.mark.parametrize(("role", "stage"), QA_TEST_PAIRS)
 @pytest.mark.parametrize("path", ["tests/test_login.py", "tests/test_new.py",
                                   "tests/unit/deep/test_a.py", "tests/unit/conftest.py",
                                   "tests/helpers/factory.py", "test/test_y.py"])

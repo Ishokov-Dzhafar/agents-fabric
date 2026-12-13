@@ -265,6 +265,12 @@ class LocalPorts:
                    error="error" in report)
         return report
 
+    def acceptance_report(self, project):
+        """Run report of all project tests for QA's acceptance stage; messages cut to 300 chars."""
+        report = self._make_tests(project)
+        failures = [{**f, "message": f["message"][:300]} for f in report.get("failures", [])]
+        return {**report, "failures": failures}
+
     def _format(self, project, stage):
         hooked = self._run_format(project, stage)
         if hooked:

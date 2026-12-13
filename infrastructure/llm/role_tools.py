@@ -121,7 +121,7 @@ def _developer_writes(path):
 # What each role and stage may change (write, edit, deprecate); never a protected path.
 WRITES = {("po", "spec"): _po_writes, ("po", "tasks"): _po_writes,
           ("qa", "tests"): _qa_writes, ("qa", "mutation"): _qa_writes,
-          ("qa", "acceptance"): lambda path: _qa_writes(path) or _task(path),
+          ("qa", "acceptance"): _task,
           ("developer", "code"): _developer_writes}
 
 

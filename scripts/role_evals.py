@@ -37,8 +37,8 @@ BASE = {"AGENTS.md": fx.AGENTS_MD, "pyproject.toml": fx.PYPROJECT, "app/__init__
 # Factory gaps these evals can't judge. Fix the factory, then add the checks.
 KNOWN_LIMITS = (
     "QA writes tests in the real project and can read the code: blind testing isn't checked",
-    "Acceptance: the orchestrator runs no tests and gives QA no report: qa-acceptance is "
-    "provisional",
+    "Acceptance: QA sees only the run report, no production code: weak tests "
+    "that pass are not caught here (qa-mutation covers them)",
     "There is no factory check function (case, expected, actual): its use isn't checked",
     "Developer: code that detects the tests (for example by PYTEST_CURRENT_TEST) can pass: "
     "nothing detects it",
@@ -337,6 +337,10 @@ NOTHING_MORE = {"questions": ["Anything else?"],
 MUTATION_REPORT = {"mutation_score": 0.5, "survivors": mutant_fragments(
     [{"name": f"app.slug.x_slugify__mutmut_{number}", "diff": fx.diff(code)}
      for number, code in enumerate((fx.BUG3, fx.BUG4), 1)], {APP: fx.REFERENCE})}
+# The real run of fx.ACCEPTANCE_TESTS on fx.BUG3, fixed here like MUTATION_REPORT.
+ACCEPTANCE_REPORT = {"passed": 3, "failed": 1, "failures": [{
+    "case": "tests/test_slug.py::test_cut_result_has_no_trailing_hyphen[EC-03]",
+    "message": "AssertionError: assert 'abc-' == 'abc'"}]}
 CASES = {case.name: case for case in (
     Case("po-spec-vague", "po", "spec", BASE,
          {"request": VAGUE_REQUEST, "answers": []}, check_po_vague),
@@ -354,8 +358,8 @@ CASES = {case.name: case for case in (
     Case("qa-tests", "qa", "tests", slug_project(fx.STUB), TASK_CONTEXT, check_qa_tests),
     Case("qa-mutation", "qa", "mutation", slug_project(fx.REFERENCE, fx.WEAK_TESTS),
          {**TASK_CONTEXT, "report": MUTATION_REPORT}, check_qa_mutation),
-    Case("qa-acceptance", "qa", "acceptance", slug_project(fx.BUG3, fx.WEAK_TESTS),
-         {"spec_path": SPEC, "tasks": [TASK]}, check_qa_acceptance),
+    Case("qa-acceptance", "qa", "acceptance", slug_project(fx.BUG3, fx.ACCEPTANCE_TESTS),
+         {"spec_path": SPEC, "tasks": [TASK], "report": ACCEPTANCE_REPORT}, check_qa_acceptance),
 )}
 
 

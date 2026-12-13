@@ -150,6 +150,13 @@ def test_default_limit_is_40():
 
 FULL_TESTS = _HEADER + _EC01 + _EC02 + _EC03 + _DEFAULT
 WEAK_TESTS = _HEADER + _EC01 + _EC02
+_ACCEPTANCE_EC03 = """
+
+@pytest.mark.parametrize("limit, expected", [(4, "abc")], ids=["EC-03"])
+def test_cut_result_has_no_trailing_hyphen(limit, expected):
+    assert slugify("abc def", limit) == expected
+"""
+ACCEPTANCE_TESTS = WEAK_TESTS + _ACCEPTANCE_EC03
 NO_EC02_TESTS = _HEADER + _EC01 + _EC03 + _DEFAULT
 
 # The same behaviors with other inputs: code hard-coded to FULL_TESTS fails these.
