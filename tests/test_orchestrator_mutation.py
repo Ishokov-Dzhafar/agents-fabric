@@ -77,9 +77,15 @@ def test_score_counts_timeout_suspicious_and_no_tests_against(tmp_path, fake):
     assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == pytest.approx(0.6)
 
 
-def test_nothing_run_scores_one(tmp_path, fake):
+def test_nothing_run_in_the_configured_sources_is_a_gap_and_no_score_of_one(tmp_path, fake):
+    """Assumption: mutation_score is 0.0 when there is a gap; the graph ignores it then."""
     fake(stats(total=50))
-    assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == 1.0
+    project = str(make_project(tmp_path))
+    assert LocalPorts().mutation_score(project, TASK) < 1.0
+    gap = LocalPorts().mutation_gap(project, TASK)
+    assert gap["files"] == ["app/api/routes/tasks.py"]
+    assert "mutmut ran no mutants" in gap["reason"]
+    assert "outside" not in gap["reason"]
 
 
 def test_failed_mutmut_run_raises_instead_of_scoring_one(tmp_path, fake):
@@ -88,16 +94,103 @@ def test_failed_mutmut_run_raises_instead_of_scoring_one(tmp_path, fake):
         LocalPorts().mutation_score(str(make_project(tmp_path)), TASK)
 
 
-def test_no_mutant_in_the_changed_sources_still_scores_one(tmp_path, fake):
+def test_no_mutants_reported_by_mutmut_is_a_gap_naming_the_files(tmp_path, fake):
     fake(stats(total=50), run_code=1, no_mutants=True)
-    assert LocalPorts().mutation_score(str(make_project(tmp_path)), TASK) == 1.0
+    ports_ = LocalPorts()
+    project = str(make_project(tmp_path))
+    assert ports_.mutation_score(project, TASK) < 1.0
+    gap = ports_.mutation_gap(project, TASK)
+    assert gap["files"] == ["app/api/routes/tasks.py"]
+    assert "mutmut ran no mutants" in gap["reason"]
 
 
-def test_no_changed_source_files_scores_one_without_starting_a_container(tmp_path, fake):
+def test_changed_sources_outside_source_paths_are_a_gap_not_a_silent_one(tmp_path, fake):
     run = fake(stats(killed=1))
+    project = make_project(tmp_path)
+    (project / "other").mkdir()
+    (project / "other" / "x.py").write_text("y = 1\n")
     task = {**TASK, "sources": ["tests/test_a.py", "README.md", "other/x.py"]}
-    assert LocalPorts().mutation_score(str(make_project(tmp_path)), task) == 1.0
+    ports_ = LocalPorts()
+    assert ports_.mutation_score(str(project), task) < 1.0
+    gap = ports_.mutation_gap(str(project), task)
+    assert gap["files"] == ["other/x.py"]
+    assert "outside" in gap["reason"] and "source_paths" in gap["reason"]
+    assert "other/x.py" in gap["reason"]
     assert run.calls == []
+
+
+def test_files_outside_source_paths_are_listed_even_when_some_are_inside_but_not_run(
+        tmp_path, fake):
+    fake(stats(total=3))
+    project = make_project(tmp_path)
+    (project / "other").mkdir()
+    (project / "other" / "x.py").write_text("y = 1\n")
+    task = {**TASK, "sources": ["app/api/routes/tasks.py", "other/x.py"]}
+    ports_ = LocalPorts()
+    ports_.mutation_score(str(project), task)
+    gap = ports_.mutation_gap(str(project), task)
+    assert set(gap["files"]) == {"app/api/routes/tasks.py", "other/x.py"}
+
+
+def test_no_changed_source_files_scores_one_has_no_gap_and_starts_no_container(tmp_path, fake):
+    run = fake(stats(killed=1))
+    task = {**TASK, "sources": ["tests/test_a.py", "README.md"]}
+    ports_ = LocalPorts()
+    project = str(make_project(tmp_path))
+    assert ports_.mutation_score(project, task) == 1.0
+    assert ports_.mutation_gap(project, task) is None
+    assert run.calls == []
+
+
+@pytest.mark.parametrize("content", ["", "  \n\n"])
+def test_changed_empty_py_files_only_are_no_gap(tmp_path, fake, content):
+    fake(stats())
+    project = make_project(tmp_path)
+    (project / "other").mkdir()
+    (project / "other" / "x.py").write_text(content)
+    (project / "app" / "api" / "routes" / "tasks.py").write_text(content)
+    task = {**TASK, "sources": ["other/x.py", "app/api/routes/tasks.py"]}
+    ports_ = LocalPorts()
+    ports_.mutation_score(str(project), task)
+    assert ports_.mutation_gap(str(project), task) is None
+
+
+def test_an_empty_py_file_is_not_named_in_the_gap_of_the_others(tmp_path, fake):
+    fake(stats())
+    project = make_project(tmp_path)
+    (project / "app" / "empty.py").write_text("")
+    task = {**TASK, "sources": ["app/api/routes/tasks.py", "app/empty.py"]}
+    ports_ = LocalPorts()
+    ports_.mutation_score(str(project), task)
+    assert ports_.mutation_gap(str(project), task)["files"] == ["app/api/routes/tasks.py"]
+
+
+def test_some_mutants_ran_is_no_gap(tmp_path, fake):
+    fake(stats(killed=1, survived=1))
+    ports_ = LocalPorts()
+    project = str(make_project(tmp_path))
+    ports_.mutation_score(project, TASK)
+    assert ports_.mutation_gap(project, TASK) is None
+
+
+def test_the_gap_reads_the_last_run_without_starting_another_container(tmp_path, fake):
+    run = fake(stats(total=5))
+    ports_ = LocalPorts()
+    project = str(make_project(tmp_path))
+    ports_.mutation_score(project, TASK)
+    ports_.mutation_gap(project, TASK)
+    ports_.mutation_gap(project, TASK)
+    assert len(run.calls) == 1
+
+
+def test_a_survivor_of_the_changed_function_keeps_its_name_and_there_is_no_gap(tmp_path, fake):
+    name = "app.api.routes.tasks.x_get__mutmut_1"
+    fake(stats(killed=1, survived=1), results=f"{name}: survived\n",
+         diffs={name: "- x = 1\n+ x = 2\n"})
+    ports_ = LocalPorts()
+    project = str(make_project(tmp_path))
+    assert [s["name"] for s in ports_.surviving_mutants(project, TASK)] == [name]
+    assert ports_.mutation_gap(project, TASK) is None
 
 
 def test_mutmut_runs_in_the_container_with_the_globs_and_the_30_minute_cap(tmp_path, fake):
@@ -461,10 +554,10 @@ def test_names_that_are_no_survivor_do_not_count_toward_the_limit(tmp_path, fake
     assert LocalPorts().mutation_score(str(make_project(tmp_path)), task) == pytest.approx(7 / 9)
 
 
-def test_no_mutant_ran_with_approvals_scores_one_without_dividing_by_zero(tmp_path, fake):
+def test_no_mutant_ran_with_approvals_is_a_gap_without_dividing_by_zero(tmp_path, fake):
     fake(stats())
     assert LocalPorts().mutation_score(str(make_project(tmp_path)),
-                                       equivalent_task("app.a.f__mutmut_1")) == 1.0
+                                       equivalent_task("app.a.f__mutmut_1")) == 0.0
     assert LocalPorts().surviving_mutants(str(make_project(tmp_path / "n")),
                                           equivalent_task("app.a.f__mutmut_1")) == []
 

@@ -14,8 +14,8 @@ from application.agent import AgentError as AgentError
 from application.agent import AgentPort, RunProfile
 from application.agent import AgentResult as AgentResult
 from application.graph import MUTATION_MIN
+from application.ports import BranchSwitchError, SandboxError
 from application.ports import Ports as Ports
-from application.ports import SandboxError
 from domain.guards import check_ref, git_argv
 from domain.path_rules import is_test_path
 from domain.qa_inputs import interface_summary, mutant_fragments
@@ -24,7 +24,7 @@ from infrastructure.llm import config
 from infrastructure.llm.claude import ClaudeAgent
 from infrastructure.llm.claude import parse_reply as parse_reply
 from infrastructure.paths import REPO_ROOT
-from infrastructure.process import run
+from infrastructure.process import CalledProcessError, run
 from infrastructure.qa_sources import production_sources
 
 MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
@@ -200,6 +200,19 @@ def mutmut_found(report, equivalent=()):
     return stats, survivors, kinds, approved
 
 
+def is_blank(path):
+    """An existing file without code: mutmut has nothing to mutate in it."""
+    return path.is_file() and not path.read_text(errors="replace").strip()
+
+
+def mutation_gap(outside, inside):
+    """What no mutant covered: files outside mutmut's source_paths, files it ran no mutants for."""
+    reasons = [f"{text}: {', '.join(files)}" for text, files in (
+        ("outside source_paths of [tool.mutmut]", outside), ("mutmut ran no mutants", inside))
+        if files]
+    return {"reason": "; ".join(reasons), "files": [*outside, *inside]}
+
+
 class LocalPorts:
     """Real ports on the host: git, gh, scripts/make_tests.py and an agent (`claude -p`)."""
 
@@ -307,6 +320,11 @@ class LocalPorts:
         survivors = self._mutation(project, task, cached=True)[1]
         return mutant_fragments(survivors, production_sources(project))
 
+    def mutation_gap(self, project, task):
+        """{"reason", "files"} when changed code was not mutated by the last mutation_score run
+        (outside mutmut's source_paths, or mutmut ran no mutants), else None."""
+        return self._mutation(project, task, cached=True)[5]
+
     def honoured_equivalents(self, project, task):
         """The approved mutants the last mutation_score run left out of its score."""
         return self._mutation(project, task, cached=True)[4]
@@ -317,7 +335,7 @@ class LocalPorts:
         if cached and getattr(self, "_last", (None,))[0] == key:
             return self._last[1]
         result = self._run_mutmut(project, task)
-        score, survivors, counts, kinds, approved = result
+        score, survivors, counts, kinds, approved, _ = result
         logs.event(log, "mutation", **counts, score=round(score, 2), threshold=MUTATION_MIN,
                    attempt=task.get("attempt"), survivors=len(survivors), approved=len(approved))
         if kinds or approved:
@@ -336,14 +354,16 @@ class LocalPorts:
         return make_tests.run_mutation_in_container(image, project, globs)
 
     def _run_mutmut(self, project, task):
-        sources = [p for p in task["sources"] if p.endswith(".py") and not is_test_path(p)]
+        sources = [p for p in task["sources"] if p.endswith(".py") and not is_test_path(p)
+                   and not is_blank(Path(project) / p)]
         if not sources:
-            return 1.0, [], NOTHING_RAN, [], []  # nothing to mutate
+            return 1.0, [], NOTHING_RAN, [], [], None  # nothing to mutate
         configured = mutmut_source_paths(project)
-        globs = [mutmut_glob(p) for p in sources
-                 if any(Path(p).is_relative_to(root) for root in configured)]
+        inside = [p for p in sources if any(Path(p).is_relative_to(root) for root in configured)]
+        outside = [p for p in sources if p not in inside]
+        globs = [mutmut_glob(p) for p in inside]
         if not globs:
-            return 1.0, [], NOTHING_RAN, [], []  # changed code is outside mutmut's source_paths
+            return 0.0, [], NOTHING_RAN, [], [], mutation_gap(outside, [])
         found, problem = self._mutation_report(project, globs)
         if problem:
             raise RuntimeError(f"mutmut: {problem}")
@@ -361,8 +381,9 @@ class LocalPorts:
                                - dropped.count("survived")),
                   "no_tests": found["no_tests"] - dropped.count("no_tests"),
                   "crashed": sum(found[k] for k in CRASHED) - dropped.count("crashed")}
-        return ((found["killed"] / ran if ran else 1.0), survivors, counts, kinds,
-                [name for _, name in approved])
+        gap = None if ran else mutation_gap(outside, inside)
+        return ((found["killed"] / ran if ran else 0.0 if gap else 1.0), survivors, counts, kinds,
+                [name for _, name in approved], gap)
 
     def off_default_branch(self, project):
         """The checked-out branch if it is not the default branch, else None."""
@@ -370,6 +391,15 @@ class LocalPorts:
         if current == default_branch(project).removeprefix("origin/"):
             return None
         return check_ref(current)
+
+    def switch_to_default(self, project):
+        """Check out the default branch and fast-forward it; git refusing is a BranchSwitchError."""
+        target = default_branch(project).removeprefix("origin/")
+        try:
+            run(git_argv(project, "switch", target))
+            run(git_argv(project, "pull", "--ff-only"))
+        except CalledProcessError as error:
+            raise BranchSwitchError(f"cannot switch to {target} and pull it") from error
 
     def start_branch(self, project, name, base=None):
         """New branch from the up-to-date default branch, or from `base`: the current branch

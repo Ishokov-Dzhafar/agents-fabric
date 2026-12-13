@@ -314,6 +314,8 @@ def execute(args, thread, graph, ports, profile):
     logs.event(log, "result", status=status, gate=pending[0]["gate"] if pending else None)
     out = {"thread": thread, "status": status, "reason": snapshot.values.get("reason"),
            "interrupt": pending[0] if pending else None}
+    if snapshot.values.get("skipped"):
+        out["skipped"] = snapshot.values["skipped"]
     if status == WAITING_PROVIDER:
         out |= {"alternatives": alternatives(snapshot.values),
                 "qualified": qualified(snapshot.values),

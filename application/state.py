@@ -10,9 +10,13 @@ class State(TypedDict, total=False):
     spec_path: str
     tasks: list[dict]
     merged: list[str]
+    skipped: list[str]  # tasks whose new tests were green and changed nothing
+    docs_on_branch: bool  # the task's branch carries the spec/tasks docs commit: never skipped
+    already_green: bool  # QA's tests passed before any code; accept skips the Developer
     current: dict
     branch: str
     base: str | None
+    base_error: str | None  # why the last answer main was refused; cleared on success
     committed: list[str]
     paths: list[str] | None
     sources: list[str]

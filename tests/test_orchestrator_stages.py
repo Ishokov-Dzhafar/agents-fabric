@@ -45,6 +45,7 @@ STAGES = {
     "gate_tests": ("", "commit_tests"),
     "gate_code": ("", "commit_code"),
     "gate_mutation_tests": ("", "commit_mutation_tests"),
+    "gate_mutation_gap": ("", "snapshot_reviewer"),
     "gate_review": ("", "gate_push"),
     "gate_push": ("", "open_pr"),
     "gate_acceptance": ("summary tasks", None),
@@ -76,6 +77,24 @@ RUNS = [pytest.param(name, {"changed": [["app.py"]]} if name == "check_code" els
                      {}, destination, id=name)
         for name, (_, destination) in STAGES.items()]
 RUNS += [pytest.param(name, *branch, id=f"{name}-branch") for name, branch in BRANCHES.items()]
+GAP = {"reason": "r", "files": ["app.py"]}
+RUNS += [pytest.param("mutation", {"mutation": [0.0], "gap": [GAP]}, {}, "gate_mutation_gap",
+                      id="mutation-gap-branch")]
+GREEN = (False, {"passed": 2, "failed": 0})
+RUNS += [
+    # a green run that changed nothing skips the task; `merged` is read to record it
+    pytest.param("qa_tests", {"check": [GREEN], "changed": [[]]}, {"merged": []}, "next_task",
+                 id="qa_tests-green-no-paths"),
+    pytest.param("qa_tests", {"check": [GREEN], "changed": [["tests/test_app.py"]]},
+                 {"merged": []}, "check_tests", id="qa_tests-green-with-paths"),
+    pytest.param("qa_tests", {"check": [GREEN], "changed": [[]]},
+                 {"merged": [], "docs_on_branch": True}, "qa_tests",
+                 id="qa_tests-green-no-paths-docs-on-branch"),
+    pytest.param("commit_tests", {}, {"already_green": True}, "mutation",
+                 id="commit_tests-already-green"),
+    pytest.param("commit_tests", {}, {"already_green": False}, "developer",
+                 id="commit_tests-not-green"),
+]
 
 
 def minimal_state(name):
@@ -120,3 +139,29 @@ def test_the_missing_keys_of_a_saved_stage_are_named_together():
     assert str(error.value) == (
         "stage po_spec: missing or blank state ['project', 'feature', 'request']")
     assert ports.calls == []
+
+
+def test_next_task_resets_already_green_for_the_new_task():
+    _, graph = saved_stage("next_task", {**minimal_state("next_task"), "already_green": True})
+    graph.invoke(None, CONFIG, interrupt_after=["next_task"])
+    assert graph.get_state(CONFIG).values["already_green"] is False
+
+
+def test_a_skipped_task_is_added_to_merged_and_skipped_of_the_saved_state():
+    state = {**minimal_state("qa_tests"), "merged": ["000"], "skipped": ["000"]}
+    _, graph = saved_stage("qa_tests", state, check=[GREEN], changed=[[]])
+    graph.invoke(None, CONFIG, interrupt_after=["qa_tests"])
+    values = graph.get_state(CONFIG).values
+    assert values["merged"] == ["000", "001"] and values["skipped"] == ["000", "001"]
+    assert values["attempts"] == {}  # the skip spent no attempt of this task
+
+
+@pytest.mark.parametrize("committed, expected", [
+    ([], True), ([SPEC], True), ([SPEC, TASK["path"]], False)],
+    ids=["nothing", "spec-only", "all-docs"])
+def test_next_task_records_whether_its_branch_carries_the_docs_commit(committed, expected):
+    state = {**minimal_state("next_task"), "committed": committed, "docs_on_branch": not expected}
+    ports, graph = saved_stage("next_task", state)
+    graph.invoke(None, CONFIG, interrupt_after=["next_task"])
+    assert graph.get_state(CONFIG).values["docs_on_branch"] is expected
+    assert any(c.startswith("commit") for c in ports.calls) is expected

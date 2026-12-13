@@ -3,7 +3,7 @@ import json
 import re
 
 import pytest
-from test_orchestrator_graph import FakePorts, reply
+from test_orchestrator_graph import GREEN, RED, FakePorts, QaChanges, reply, two_tasks
 from test_orchestrator_mutation import canned, make_project, stats
 from test_orchestrator_replay import ESCALATIONS
 
@@ -204,3 +204,28 @@ def test_an_agent_call_without_a_reported_counter_logs_no_value_for_it_not_zero(
     done = [m for m in lines(logs_dir) if m.startswith("agent_done")][0]
     assert "output_tokens=4" in done.split()
     assert "input_tokens" not in done
+
+
+def test_task_skipped_is_in_the_closed_log_vocabulary():
+    from infrastructure import logs
+    assert "task_skipped" in logs.EVENTS
+    assert "no_new_tests" in logs.ENUMS["reason"]
+
+
+def test_a_skipped_task_logs_one_closed_word_event_and_no_free_text(capsys, logs_dir):
+    ports = QaChanges({2: []}, check=[RED, GREEN], agents={("po", "tasks"): [two_tasks()]})
+    assert drive(capsys, ports)["status"] == "done"
+    skipped = [m for m in lines(logs_dir) if m.startswith("task_skipped")]
+    assert skipped == ["task_skipped reason=no_new_tests"]
+    assert not [m for m in lines(logs_dir) if m.startswith("escalated")]
+
+
+def test_no_task_skipped_event_when_the_tests_were_red(capsys, logs_dir):
+    assert drive(capsys, FakePorts())["status"] == "done"
+    assert not [m for m in lines(logs_dir) if m.startswith("task_skipped")]
+
+
+def test_the_development_doc_names_the_skip_event_and_the_flag():
+    from pathlib import Path
+    text = (Path(__file__).parent.parent / "docs" / "development.md").read_text(encoding="utf-8")
+    assert "task_skipped" in text and "no_new_tests" in text and "already_green" in text

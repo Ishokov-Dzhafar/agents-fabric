@@ -156,7 +156,8 @@ class WorldPorts(FakePorts):
 
     def check_new_tests_fail(self, project, task):
         self.calls.append("check")
-        return self.world.red, {"failed": int(self.world.red)}
+        # not red because of an error: a clean green run is no longer a spent attempt
+        return self.world.red, {"failed": 1} if self.world.red else {"failed": 0, "error": "x"}
 
     def verify_code(self, project, task, stage):
         self.calls.append("verify")

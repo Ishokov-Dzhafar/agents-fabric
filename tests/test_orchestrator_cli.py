@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import closing
 
 import pytest
-from test_orchestrator_graph import FakePorts, asks
+from test_orchestrator_graph import GREEN, RED, FakePorts, QaChanges, asks, two_tasks
 
 from application.agent import AgentError, ErrorCategory, RunProfile
 from application.ports import SandboxError
@@ -437,6 +437,17 @@ def test_start_off_the_default_branch_waits_for_base_or_main(tmp_path, monkeypat
     refused(capsys, ports, thread, ["answer", "develop"], "takes only answer base | answer main")
     out = call(capsys, "resume", thread, "answer", "base", ports=ports)
     assert out["interrupt"]["gate"] == "spec"
+
+
+def test_answer_main_puts_the_project_on_the_default_branch_before_the_PO_runs(
+        tmp_path, monkeypatch, capsys):
+    ports = FakePorts(branch="feature/x")
+    thread = start(capsys, monkeypatch, tmp_path, ports)
+    assert ports.switched == []
+    out = call(capsys, "resume", thread, "answer", "main", ports=ports)
+    assert out["interrupt"]["gate"] == "spec"
+    assert ports.switched == ["/p"] and ports.branch is None
+    assert ports.calls.index("switch_to_default") < ports.calls.index("po/spec")
 
 
 def test_retry_of_a_base_gate_that_waits_is_refused(tmp_path, monkeypatch, capsys):
@@ -1222,3 +1233,65 @@ def test_a_switch_without_the_sandbox_changes_nothing(chosen, tmp_path, monkeypa
 
     assert checkpoint_rows(tmp_path) == rows
     assert saved_values(thread)["profile"] == CLAUDE_SAVED
+
+
+GAP = {"reason": "outside source_paths of [tool.mutmut]: app.py", "files": ["app.py"]}
+
+
+def test_cli_shows_the_mutation_gap_gate_and_takes_accept_and_rework(tmp_path, monkeypatch, capsys):
+    ports = FakePorts(mutation=[0.0, 0.9], gap=[GAP])
+    thread = to_gate(capsys, monkeypatch, tmp_path, ports, "mutation_gap")
+    out = call(capsys, "status", thread, ports=ports)
+    assert out["interrupt"]["summary"] == GAP
+    assert out["interrupt"]["takes"] == ["accept", "rework"]
+
+    out = call(capsys, "resume", thread, "rework", "move it", ports=ports)
+    assert ports.contexts["developer/code"][-1]["comment"] == "move it"
+    assert out["interrupt"]["gate"] == "code"
+    assert to_end(capsys, ports, thread)["status"] == "done"
+
+
+def test_cli_accepts_the_mutation_gap_gate_and_refuses_claim_ids(tmp_path, monkeypatch, capsys):
+    ports = FakePorts(mutation=[0.0], gap=[GAP])
+    thread = to_gate(capsys, monkeypatch, tmp_path, ports, "mutation_gap")
+    refused(capsys, ports, thread, ["accept", "m_1"], USAGE)
+    out = call(capsys, "resume", thread, "accept", ports=ports)
+    assert out["interrupt"]["gate"] == "review"
+    assert ports.contexts["reviewer/review"][0]["mutation_score"] is None
+
+
+def test_status_lists_the_tasks_skipped_because_earlier_tasks_built_them(tmp_path, monkeypatch,
+                                                                         capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = QaChanges({2: []}, check=[RED, GREEN], agents={("po", "tasks"): [two_tasks()]})
+    out = call(capsys, "start", "/p", "short", "make it", ports=ports)
+    thread = out["thread"]
+    while out["interrupt"]["gate"] != "acceptance":
+        out = call(capsys, "resume", thread, "accept", ports=ports)
+    assert out["skipped"] == ["002"]
+    assert call(capsys, "status", thread, ports=ports)["skipped"] == ["002"]
+
+
+def test_status_has_no_skipped_key_when_no_task_was_skipped(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts()
+    thread = call(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
+    assert "skipped" not in call(capsys, "status", thread, ports=ports)
+    out = call(capsys, "resume", thread, "accept", ports=ports)
+    assert "skipped" not in out
+
+
+def test_the_tests_gate_shows_why_green_tests_are_flagged(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path))
+    ports = FakePorts(check=[(False, {"passed": 5, "failed": 0})])
+    thread = call(capsys, "start", "/p", "short", "make it", ports=ports)["thread"]
+    call(capsys, "resume", thread, "accept", ports=ports)
+    out = call(capsys, "resume", thread, "accept", ports=ports)
+    gate = out["interrupt"]
+    assert gate["gate"] == "tests" and gate["takes"] == ["accept", "rework"]
+    text = gate["summary"]["already_green"]
+    assert "green" in text and "before" in text and "5" in text
+    assert gate["summary"]["passed"] == 5
+    out = call(capsys, "resume", thread, "accept", ports=ports)
+    assert out["interrupt"]["gate"] == "review"  # no developer gate in between
+    assert "skipped" not in out
