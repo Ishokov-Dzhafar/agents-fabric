@@ -17,6 +17,8 @@ Design these tests pin (human-approved 2026-12-11):
   refusal is a POLICY error that lists at most the first 5 allowed models, tells to set
   FACTORY_MODEL to one of them and never names the requested model. No fallback.
 """
+from datetime import UTC, datetime
+
 import pytest
 from test_orchestrator_cli import (
     FakePorts,
@@ -27,7 +29,8 @@ from test_orchestrator_cli import (
 )
 
 from application.agent import AgentError, ErrorCategory, RoleSettings, RunProfile
-from infrastructure.llm import config
+from infrastructure import bootstrap
+from infrastructure.llm import config, qualification
 from orchestrator.__main__ import main
 
 CLAUDE = RunProfile("claude", "claude", "e2-v1")
@@ -51,6 +54,15 @@ def declared(allowed=ALLOWED, provider="claude", client="claude"):
 
 def policy_of(tmp_path, body=None):
     return config.load_policy(project(tmp_path, declared() if body is None else body))
+
+
+def qualified(tmp_path, monkeypatch, model):
+    """Record a fresh self-test and evals for `model` at a fixed client version."""
+    monkeypatch.setenv("FACTORY_QUALIFICATION_DIR", str(tmp_path / "qual"))
+    monkeypatch.setattr(bootstrap, "cli_version", lambda client, **kw: "1.0")
+    for kind in ("self_test", "evals"):
+        qualification.record_result(tmp_path / "qual", CLAUDE, kind, True, datetime.now(UTC),
+                                    model=model, version="1.0")
 
 
 def refusal(call_it):
@@ -205,6 +217,7 @@ def test_start_without_factory_model_is_refused_when_the_list_is_declared(
 def test_start_with_an_allowed_model_runs(chosen, tmp_path, monkeypatch, capsys):  # noqa: F811
     root = project(tmp_path, declared())
     monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
+    qualified(tmp_path, monkeypatch, "claude-fake-1")
 
     call(capsys, "start", str(root), "short", "make it", ports=None)
 
@@ -215,6 +228,7 @@ def test_resume_is_refused_when_factory_model_is_now_disallowed(
         chosen, tmp_path, monkeypatch, capsys):  # noqa: F811
     root = project(tmp_path, declared())
     monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
+    qualified(tmp_path, monkeypatch, "claude-fake-1")
     thread = call(capsys, "start", str(root), "short", "make it", ports=FakePorts())["thread"]
     before = saved_values(thread)
     monkeypatch.setenv("FACTORY_MODEL", REQUESTED)
