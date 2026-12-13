@@ -32,6 +32,7 @@ class State(TypedDict, total=False):
     report: dict | None
     comment: str | None
     summary: dict
+    reviews: list[dict]  # the Reviewer replies of the task, oldest first; cleared by open_pr
     pr: str
     next: str
     usage: dict[str, int]

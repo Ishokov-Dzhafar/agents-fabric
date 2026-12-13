@@ -28,7 +28,7 @@ STAGES = {
     "mutation": ("project current attempts", "snapshot_reviewer"),
     "qa_mutation": ("project feature spec_path current", "check_mutation_tests"),
     "reviewer": ("project feature spec_path current branch attempts", "gate_review"),
-    "open_pr": ("project branch current summary", "wait_merge"),
+    "open_pr": ("project branch current", "wait_merge"),
     "wait_merge": ("project branch current pr merged attempts", "next_task"),
     "acceptance": ("project feature spec_path tasks", "gate_acceptance"),
     "snapshot_po_spec": ("project", "po_spec"),
@@ -130,6 +130,22 @@ def test_a_saved_stage_runs_on_just_its_required_state(name, scripted, changes, 
             "decision": "accept", "comment": ""}
         graph.invoke(Command(resume=answer), CONFIG, interrupt_after=[name])
     assert graph.get_state(CONFIG).next == ((destination,) if destination else ())
+
+
+def test_a_thread_saved_without_reviews_still_opens_its_pr_with_an_empty_history():
+    opened = []
+
+    class Recording(FakePorts):
+        def open_pr(self, project, branch, task, base=None):
+            opened.append(task)
+            return super().open_pr(project, branch, task, base)
+
+    graph = build_graph(Recording(), InMemorySaver())
+    graph.update_state(CONFIG, Command(goto="open_pr", update=minimal_state("open_pr")),
+                       as_node="open_pr")
+    graph.invoke(None, CONFIG, interrupt_after=["open_pr"])
+    assert [task["reviews"] for task in opened] == [[]]
+    assert graph.get_state(CONFIG).values["reviews"] == []
 
 
 def test_the_missing_keys_of_a_saved_stage_are_named_together():

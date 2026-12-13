@@ -1039,18 +1039,44 @@ def test_ports_get_the_project_branch_and_current_task():
         assert all(args[1] == TASK for args in ports.args[name])
     for name in ("mutation_score", "surviving_mutants"):
         assert all(args[1]["id"] == "001" for args in ports.args[name])
-    review = reply("reviewer", "review")
-    assert ports.args["open_pr"] == [("/p", "factory/short-001", {**TASK, "review": review})]
+    reviews = [reply("reviewer", "review")]
+    assert ports.args["open_pr"] == [("/p", "factory/short-001", {**TASK, "reviews": reviews})]
     assert ports.args["pr_status"] == [("/p", "factory/short-001")]
 
 
-def test_the_task_reaching_open_pr_carries_the_reviewers_output():
-    verdict = reply("reviewer", "review", summary="looks fine", non_blocking=["rename x"])
-    ports = RecordingPorts(agents={("reviewer", "review"): [verdict]})
+ASKED = reply("reviewer", "review", summary="needs EC-2", verdict="changes_requested",
+              blocking=["no EC-2"])
+FINE = reply("reviewer", "review", summary="looks fine", non_blocking=["rename x"])
+
+
+def test_the_task_reaching_open_pr_carries_every_review_round_in_order():
+    ports = RecordingPorts(agents={("reviewer", "review"): [ASKED, FINE]})
     run(ports)
     ((_, _, task),) = ports.args["open_pr"]
-    assert task["review"] == verdict
-    assert task["review"]["verdict"] == "approve"
+    assert task["reviews"] == [ASKED, FINE]
+    assert "review" not in task
+
+
+def test_open_pr_clears_the_review_history():
+    state, _ = run(RecordingPorts(agents={("reviewer", "review"): [ASKED, FINE]}))
+    assert state["reviews"] == []
+
+
+def test_a_reply_of_a_reviewer_that_changed_files_is_not_kept_in_the_history():
+    state, _ = run(FakePorts(reviewer_changed=[["stray.py"]]))
+    assert state["status"] == "escalated"
+    assert not state.get("reviews")
+
+
+def test_a_review_round_after_a_pr_rework_carries_only_the_new_reply():
+    later = reply("reviewer", "review", summary="second look is fine")
+    ports = RecordingPorts(agents={("reviewer", "review"): [ASKED, FINE, later]},
+                           pr=["open", "merged"])
+    state, gates = run(ports, {"merge": [REWORK]})
+    first, second = [args[2] for args in ports.args["open_pr"]]
+    assert first["reviews"] == [ASKED, FINE]
+    assert second["reviews"] == [later]
+    assert state["reviews"] == []
 
 
 def test_bad_path_error_names_the_role_stage_and_reply():
