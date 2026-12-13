@@ -202,7 +202,9 @@ def saved_profile(thread):
     if "project" not in values:
         return None
     profile = profile_of(values)
-    llm_config.check_run(llm_config.load_policy(values["project"]), profile)
+    policy = llm_config.load_policy(values["project"])
+    llm_config.check_run(policy, profile)
+    bootstrap.check_cli_admission(policy, profile, os.environ, catalog=bootstrap.codex_catalog)
     return profile
 
 
@@ -221,6 +223,7 @@ def switch_profile(thread, options):
         raise AgentError(f"thread {thread} already runs on provider {profile.provider!r}; "
                          "choose another")
     llm_config.check_run(policy, profile)
+    bootstrap.check_cli_admission(policy, profile, os.environ, catalog=bootstrap.codex_catalog)
     bootstrap.check_adapter(profile.provider)
     return profile
 
@@ -234,6 +237,7 @@ def choose_ports(args, options, ports):
         profile = llm_config.resolve_profile(
             policy, **options, caller=os.environ.get("FACTORY_CALLER"))
         llm_config.check_run(policy, profile)
+        bootstrap.check_cli_admission(policy, profile, os.environ, catalog=bootstrap.codex_catalog)
     elif args[0] == "retry" and options or args[0] == "resume" and len(args) == 2:
         profile = switch_profile(args[1], options)
     elif args[0] in ("resume", "retry"):

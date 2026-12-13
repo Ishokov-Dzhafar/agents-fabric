@@ -208,19 +208,23 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `checkpoints` | `checkpoints()` | L29 | 2 |
-| `open_graph` | `open_graph(ports)` | L38 | 1 |
-| `saved_state` | `saved_state(thread)` | L45 | 2 |
-| `check_adapter` | `check_adapter(provider)` | L51 | 2 |
-| `qualification_store` | `qualification_store(env)` | L58 | 4 |
-| `is_qualified` | `is_qualified(profile, env, now)` | L66 | 1 |
-| `check_profile` | `check_profile(profile, env, now, admit)` | L75 | 2 |
-| `local_ports` | `local_ports(profile, env, now, admit)` | L90 | 2 |
+| `checkpoints` | `checkpoints()` | L31 | 2 |
+| `open_graph` | `open_graph(ports)` | L40 | 1 |
+| `saved_state` | `saved_state(thread)` | L47 | 2 |
+| `check_adapter` | `check_adapter(provider)` | L53 | 2 |
+| `qualification_store` | `qualification_store(env)` | L60 | 6 |
+| `is_qualified` | `is_qualified(profile, env, now)` | L68 | 1 |
+| `cli_version` | `cli_version(client, run)` | L77 | 1 |
+| `codex_catalog` | `codex_catalog(run)` | L88 | 0 |
+| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L98 | 3 |
+| `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L130 | 0 |
+| `check_profile` | `check_profile(profile, env, now, admit)` | L159 | 2 |
+| `local_ports` | `local_ports(profile, env, now, admit)` | L174 | 2 |
 
 ### Types & Interfaces
-- `type_alias ADAPTERS` (L21)
-- `type_alias API_PROVIDERS` (L23)
-- `type_alias API_ADAPTERS` (L24)
+- `type_alias ADAPTERS` (L23)
+- `type_alias API_PROVIDERS` (L25)
+- `type_alias API_ADAPTERS` (L26)
 
 ## [`infrastructure/container.py`](../infrastructure/container.py)
 
@@ -395,33 +399,34 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/config.py`](../infrastructure/llm/config.py)
 
 ### Classes
-- **`class Policy`** (L39)
+- **`class Policy`** (L43)
   *Which providers a project allows. Without a declared policy only Claude is allowed.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `denied` | `denied(message)` | L34 | 18 |
-| `names` | `names(section, key, required)` | L49 | 2 |
-| `declared_models` | `declared_models(section)` | L56 | 1 |
-| `declared_cli_models` | `declared_cli_models(section)` | L80 | 1 |
-| `load_policy` | `load_policy(project)` | L94 | 8 |
-| `parse_endpoint` | `parse_endpoint(url)` | L110 | 3 |
-| `check_endpoint` | `check_endpoint(policy, url)` | L128 | 1 |
-| `is_local` | `is_local(url)` | L140 | 1 |
-| `check_ollama` | `check_ollama(profile)` | L150 | 1 |
-| `check_run` | `check_run(policy, profile, env)` | L159 | 7 |
-| `check_cli_model` | `check_cli_model(policy, profile, env)` | L187 | 1 |
-| `check_capability` | `check_capability(profile, role, supported)` | L197 | 1 |
-| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L205 | 6 |
+| `denied` | `denied(message)` | L38 | 20 |
+| `names` | `names(section, key, required)` | L53 | 2 |
+| `declared_models` | `declared_models(section)` | L60 | 1 |
+| `load_factory_models` | `load_factory_models(path)` | L84 | 1 |
+| `load_policy` | `load_policy(project)` | L105 | 8 |
+| `parse_endpoint` | `parse_endpoint(url)` | L122 | 3 |
+| `check_endpoint` | `check_endpoint(policy, url)` | L140 | 1 |
+| `is_local` | `is_local(url)` | L152 | 1 |
+| `check_ollama` | `check_ollama(profile)` | L162 | 1 |
+| `check_run` | `check_run(policy, profile, env)` | L171 | 7 |
+| `check_cli_model` | `check_cli_model(policy, profile, env)` | L199 | 2 |
+| `check_capability` | `check_capability(profile, role, supported)` | L209 | 1 |
+| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L217 | 6 |
 
 ### Types & Interfaces
-- `type_alias OVERRIDES` (L13)
-- `type_alias CLIENTS` (L19)
-- `type_alias API_PROVIDERS` (L23)
-- `type_alias API_ROLE` (L24)
-- `type_alias CALLERS` (L27)
-- `type_alias LEGACY_PROFILE` (L31)
+- `type_alias OVERRIDES` (L14)
+- `type_alias CLIENTS` (L20)
+- `type_alias API_PROVIDERS` (L24)
+- `type_alias API_ROLE` (L25)
+- `type_alias CALLERS` (L28)
+- `type_alias FACTORY_MODELS` (L32)
+- `type_alias LEGACY_PROFILE` (L35)
 
 ## [`infrastructure/llm/context.py`](../infrastructure/llm/context.py)
 
@@ -516,7 +521,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_Operation.fit` | `fit(self, content)` | L104 | 1 |
 | `_Operation.run_tool` | `run_tool(self, call)` | L114 | 1 |
 | `_Operation.tool_round` | `tool_round(self, messages, response)` | L125 | 1 |
-| `_Operation.run` | `run(self, messages, tools)` | L148 | 27 |
+| `_Operation.run` | `run(self, messages, tools)` | L148 | 29 |
 
 ### Types & Interfaces
 - `type_alias DEADLINE` (L14)
@@ -549,13 +554,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `snapshot` | `snapshot(root)` | L103 | 2 |
 | `run_role` | `run_role(agent, role, fixture, workspace)` | L114 | 1 |
 | `run_self_test` | `run_self_test(agent, fixture, roles)` | L136 | 1 |
-| `record_path` | `record_path(store, profile)` | L151 | 2 |
-| `load_record` | `load_record(path)` | L156 | 2 |
-| `record_result` | `record_result(store, profile, kind, passed, now)` | L166 | 2 |
-| `fresh` | `fresh(entry, now)` | L181 | 1 |
-| `admit` | `admit(profile, store, now)` | L188 | 2 |
-| `qualify_self_test` | `qualify_self_test(profile, agent, fixture, store, now)` | L201 | 1 |
-| `qualify_evals` | `qualify_evals(profile, outcomes, store, now)` | L211 | 1 |
+| `record_path` | `record_path(store, profile, model, version)` | L151 | 2 |
+| `load_record` | `load_record(path)` | L163 | 2 |
+| `record_result` | `record_result(store, profile, kind, passed, now, model, version)` | L173 | 2 |
+| `fresh` | `fresh(entry, now)` | L190 | 1 |
+| `admit` | `admit(profile, store, now, model, version)` | L197 | 4 |
+| `qualified_models` | `qualified_models(profile, models, store, now, version)` | L211 | 2 |
+| `qualify_self_test` | `qualify_self_test(profile, agent, fixture, store, now, model, version)` | L223 | 1 |
+| `qualify_evals` | `qualify_evals(profile, outcomes, store, now, model, version)` | L233 | 1 |
 | `SelfTestResult.passed` | `passed(self)` | L59 | 0 |
 
 ### Types & Interfaces
@@ -723,7 +729,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_Appender.write_line` | `write_line(self, line)` | L117 | 2 |
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L140 | 5 |
 | `Journal.before` | `before(self, name, arguments)` | L144 | 1 |
-| `DeprecationStore.append` | `append(self, entry)` | L168 | 53 |
+| `DeprecationStore.append` | `append(self, entry)` | L168 | 54 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L178 | 5 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L186 | 1 |
 | `RoleToolsServer._call` | `_call(self, identifier, params)` | L222 | 1 |
@@ -888,7 +894,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run` | `run(cmd, cwd, check, timeout, env)` | L15 | 26 |
+| `run` | `run(cmd, cwd, check, timeout, env)` | L15 | 28 |
 
 ### Types & Interfaces
 - `type_alias DEFAULT_TIMEOUT` (L12)
@@ -933,10 +939,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `alternatives` | `alternatives(values)` | L168 | 2 |
 | `qualified` | `qualified(values)` | L184 | 1 |
 | `saved_profile` | `saved_profile(thread)` | L197 | 2 |
-| `switch_profile` | `switch_profile(thread, options)` | L209 | 1 |
-| `choose_ports` | `choose_ports(args, options, ports)` | L228 | 1 |
-| `sandbox_missing` | `sandbox_missing(ports, project)` | L244 | 1 |
-| `execute` | `execute(args, thread, graph, ports, profile)` | L255 | 1 |
+| `switch_profile` | `switch_profile(thread, options)` | L211 | 1 |
+| `choose_ports` | `choose_ports(args, options, ports)` | L231 | 1 |
+| `sandbox_missing` | `sandbox_missing(ports, project)` | L248 | 1 |
+| `execute` | `execute(args, thread, graph, ports, profile)` | L259 | 1 |
 
 ### Types & Interfaces
 - `type_alias USAGE` (L22)
@@ -1034,7 +1040,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `approval_mcp` | `approval_mcp(markers, resources, empty_resources, audit)` | L155 | 1 |
 | `classify` | `classify(advertised, refused, positive, unchanged, leaked)` | L207 | 3 |
 | `is_unknown_tool` | `is_unknown_tool(output)` | L217 | 1 |
-| `catalog` | `catalog()` | L223 | 1 |
+| `catalog` | `catalog()` | L223 | 3 |
 | `real_model_catalog` | `real_model_catalog()` | L235 | 1 |
 | `real_model_verdict` | `real_model_verdict(controls, models, efforts)` | L245 | 1 |
 | `tool_names` | `tool_names(tools)` | L254 | 1 |

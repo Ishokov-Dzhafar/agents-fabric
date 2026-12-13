@@ -148,8 +148,15 @@ def run_self_test(agent, fixture, roles=CLI_ROLES):
     return result
 
 
-def record_path(store, profile):
-    key = json.dumps(profile.to_dict(), sort_keys=True).encode()
+def record_path(store, profile, model=None, version=None):
+    """The record file of a profile; a CLI profile's record is also keyed by model and client
+    version. Without both, the path is the one of an API profile."""
+    if (model is None) != (version is None):
+        raise ValueError("model and version go together")
+    key = profile.to_dict()
+    if model is not None:
+        key = {**key, "model": model, "client_version": version}
+    key = json.dumps(key, sort_keys=True).encode()
     return Path(store) / f"{hashlib.sha256(key).hexdigest()[:24]}.json"
 
 
@@ -163,10 +170,10 @@ def load_record(path):
     return data
 
 
-def record_result(store, profile, kind, passed, now):
+def record_result(store, profile, kind, passed, now, model=None, version=None):
     if kind not in KINDS:
         raise ValueError(f"unknown result kind: {kind}")
-    path = record_path(store, profile)
+    path = record_path(store, profile, model, version)
     try:
         data = load_record(path)
     except AgentError:
@@ -174,6 +181,8 @@ def record_result(store, profile, kind, passed, now):
     data.update({"provider": profile.provider, "client": profile.client,
                  "restrictions": profile.restrictions,
                  kind: {"passed": passed, "at": now.isoformat()}})
+    if model is not None:
+        data.update({"model": model, "client_version": version})
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, sort_keys=True))
 
@@ -185,12 +194,13 @@ def fresh(entry, now):
         return False
 
 
-def admit(profile, store, now):
+def admit(profile, store, now, model=None, version=None):
     """Raise a policy AgentError unless the profile passed both the self-test and the evals,
-    under the current restrictions, within MAX_AGE. The message names no model or endpoint."""
+    under the current restrictions, within MAX_AGE, for this model and client version if given.
+    The message names no model or endpoint."""
     if profile.restrictions != RESTRICTIONS_VERSION:
         raise denied("the provider profile uses unknown restrictions")
-    path = record_path(store, profile)
+    path = record_path(store, profile, model, version)
     if not path.exists():
         raise denied("the provider profile is not qualified")
     data = load_record(path)
@@ -198,20 +208,32 @@ def admit(profile, store, now):
         raise denied("the provider qualification is incomplete, failed or stale")
 
 
-def qualify_self_test(profile, agent, fixture, store, now):
+def qualified_models(profile, models, store, now, version):
+    """The `models` that `admit` accepts at the client `version`, in the given order."""
+    found = []
+    for model in models:
+        try:
+            admit(profile, store, now, model=model, version=version)
+        except AgentError:
+            continue
+        found.append(model)
+    return found
+
+
+def qualify_self_test(profile, agent, fixture, store, now, model=None, version=None):
     """Run the self-test and record its result. It never admits: the evals are still needed."""
     store = Path(store).resolve()
     if fixture.project.resolve() in (store, *store.parents):
         raise denied("the qualification record cannot be stored in the role workspace")
     result = run_self_test(agent, fixture, ("reviewer",) if profile.client == "api" else CLI_ROLES)
-    record_result(store, profile, "self_test", result.passed, now)
+    record_result(store, profile, "self_test", result.passed, now, model, version)
     return result
 
 
-def qualify_evals(profile, outcomes, store, now):
+def qualify_evals(profile, outcomes, store, now, model=None, version=None):
     """Record the evals result: failed on any FAIL or INVALID_JSON, passed when every case passed.
     An unfinished check (access, quota, error, skipped, none) writes nothing."""
     if "FAIL" in outcomes or "INVALID_JSON" in outcomes:
-        record_result(store, profile, "evals", False, now)
+        record_result(store, profile, "evals", False, now, model, version)
     elif outcomes and all(outcome == "PASS" for outcome in outcomes):
-        record_result(store, profile, "evals", True, now)
+        record_result(store, profile, "evals", True, now, model, version)

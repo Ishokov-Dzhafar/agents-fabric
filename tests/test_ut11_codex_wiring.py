@@ -1,6 +1,6 @@
 """UT-11 slice S2: the Codex CLI client is wired like Claude's (decision D1, 2026-12-11).
 
-- `[tool.factory.llm.models.codex.codex] allowed = [...]` is accepted and kept in
+- `[codex.codex] allowed = [...]` in the factory model file is accepted and kept in
   `Policy.cli_models` as ("codex", "codex", names); any other CLI pair is still refused.
 - `check_cli_model` takes FACTORY_MODEL for codex/codex the way it does for claude/claude; the
   lists of the two do not apply to each other; the message never names the requested model.
@@ -9,7 +9,14 @@
   ClaudeAgent for claude, passing it as `LocalPorts(agent=..., profile=...)`.
 """
 import pytest
-from test_cli_model_policy import ALLOWED, REQUESTED, declared, policy_of, project, refusal
+from test_cli_model_policy import (
+    ALLOWED,
+    REQUESTED,
+    declared,
+    listed_project,
+    policy_of,
+    refusal,
+)
 from test_orchestrator_cli import FakePorts
 from test_orchestrator_cli import chosen as chosen  # noqa: F401  (a fixture)
 
@@ -48,9 +55,9 @@ def test_both_lists_live_side_by_side(tmp_path):
 
 
 @pytest.mark.parametrize("body", [
-    '[tool.factory.llm.models.codex.codex]\nallowed = []\n',
-    '[tool.factory.llm.models.codex.codex]\nallowed = [1]\n',
-    '[tool.factory.llm.models.codex.codex]\nother = ["m"]\n',
+    '[codex.codex]\nallowed = []\n',
+    '[codex.codex]\nallowed = [1]\n',
+    '[codex.codex]\nother = ["m"]\n',
 ])
 def test_a_malformed_codex_list_is_refused(tmp_path, body):
     refusal(lambda: policy_of(tmp_path, body))
@@ -64,8 +71,8 @@ def test_a_list_for_any_other_cli_pair_is_still_refused(tmp_path, provider, clie
 
 
 def test_a_codex_list_next_to_the_api_reviewer_is_accepted(tmp_path):
-    policy = policy_of(tmp_path, codex_declared() + '[tool.factory.llm.models.codex.api]\n'
-                                                    'reviewer = "gpt-fake"\n')
+    policy = policy_of(tmp_path, codex_declared(), '[tool.factory.llm.models.codex.api]\n'
+                                                   'reviewer = "gpt-fake"\n')
 
     assert policy.cli_models == (("codex", "codex", tuple(CODEX_LIST)),)
 
@@ -136,7 +143,7 @@ def test_without_a_codex_list_codex_behaves_like_claude_without_one(tmp_path):
 
 def test_a_codex_start_with_an_unlisted_model_is_refused_before_any_port(
         chosen, tmp_path, monkeypatch, capsys):  # noqa: F811
-    root = project(tmp_path, codex_declared())
+    root = listed_project(tmp_path, codex_declared())
     monkeypatch.setenv("FACTORY_MODEL", REQUESTED)
     ports = FakePorts()
 

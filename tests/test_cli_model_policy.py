@@ -2,21 +2,24 @@
 
 Design these tests pin (human-approved 2026-12-11):
 
-- A project may declare the models a CLI client may run, by provider and client:
+- The factory (not the project) declares the models a CLI client may run, in
+  `config.FACTORY_MODELS` (config/llm-models.toml), by provider and client:
 
-      [tool.factory.llm.models.claude.claude]
+      [claude.claude]
       allowed = ["model-a", "model-b"]
 
-  Only the pairs claude/claude and codex/codex may declare a list (any other non-api pair is
-  refused at load).
-  `load_policy` keeps them in `Policy.cli_models`, a tuple of (provider, client, allowed) with
-  `allowed` a tuple of strings in the declared order. A malformed declaration is a POLICY error.
+  Only the tables claude.claude and codex.codex, each with the single key `allowed`, are valid
+  (see test_factory_models.py). `load_policy` keeps them in `Policy.cli_models`, a tuple of
+  (provider, client, allowed) with `allowed` a tuple of strings in the declared order. A project
+  declaring `[tool.factory.llm.models.claude.claude]` or `...codex.codex` is a POLICY error.
 - `check_cli_model(policy, profile, env)` (called by `check_run`) applies only when the project
   declares a list for the profile's (provider, client), client not "api". Then the model is
   `env["FACTORY_MODEL"]`: unset or empty is refused, a model not in the list is refused. The
   refusal is a POLICY error that lists at most the first 5 allowed models, tells to set
   FACTORY_MODEL to one of them and never names the requested model. No fallback.
 """
+from datetime import UTC, datetime
+
 import pytest
 from test_orchestrator_cli import (
     FakePorts,
@@ -27,7 +30,8 @@ from test_orchestrator_cli import (
 )
 
 from application.agent import AgentError, ErrorCategory, RoleSettings, RunProfile
-from infrastructure.llm import config
+from infrastructure import bootstrap
+from infrastructure.llm import config, qualification
 from orchestrator.__main__ import main
 
 CLAUDE = RunProfile("claude", "claude", "e2-v1")
@@ -45,12 +49,35 @@ def project(tmp_path, body, providers=("claude", "codex")):
 
 
 def declared(allowed=ALLOWED, provider="claude", client="claude"):
+    """The text of a factory model file (config/llm-models.toml) with one list."""
     listed = ", ".join(f'"{name}"' for name in allowed)
-    return f"[tool.factory.llm.models.{provider}.{client}]\nallowed = [{listed}]\n"
+    return f"[{provider}.{client}]\nallowed = [{listed}]\n"
 
 
-def policy_of(tmp_path, body=None):
-    return config.load_policy(project(tmp_path, declared() if body is None else body))
+def factory(tmp_path, text):
+    """Write the factory model file the autouse fixture `factory_models` points the config at."""
+    path = tmp_path / "factory-models.toml"
+    path.write_text(text)
+    return path
+
+
+def listed_project(tmp_path, lists, body="", providers=("claude", "codex")):
+    factory(tmp_path, lists)
+    return project(tmp_path, body, providers)
+
+
+def policy_of(tmp_path, lists=None, project_body=""):
+    return config.load_policy(listed_project(tmp_path, declared() if lists is None else lists,
+                                             project_body))
+
+
+def qualified(tmp_path, monkeypatch, model):
+    """Record a fresh self-test and evals for `model` at a fixed client version."""
+    monkeypatch.setenv("FACTORY_QUALIFICATION_DIR", str(tmp_path / "qual"))
+    monkeypatch.setattr(bootstrap, "cli_version", lambda client, **kw: "1.0")
+    for kind in ("self_test", "evals"):
+        qualification.record_result(tmp_path / "qual", CLAUDE, kind, True, datetime.now(UTC),
+                                    model=model, version="1.0")
 
 
 def refusal(call_it):
@@ -66,32 +93,48 @@ def test_the_declared_list_is_kept_in_the_policy_in_its_order(tmp_path):
     assert policy_of(tmp_path).cli_models == (("claude", "claude", tuple(ALLOWED)),)
 
 
-def test_a_project_without_the_declaration_has_no_cli_models(tmp_path):
+def test_without_a_factory_list_there_are_no_cli_models(tmp_path):
     assert policy_of(tmp_path, "").cli_models == ()
+    assert config.load_policy(project(tmp_path, "")).cli_models == ()
     assert config.Policy().cli_models == ()
 
 
 def test_cli_and_api_declarations_live_side_by_side(tmp_path):
-    policy = policy_of(tmp_path, declared() + '[tool.factory.llm.models.claude.api]\n'
-                                              'reviewer = "claude-reviewer-fake"\n')
+    policy = policy_of(tmp_path, declared(), '[tool.factory.llm.models.claude.api]\n'
+                                             'reviewer = "claude-reviewer-fake"\n')
 
     assert policy.cli_models == (("claude", "claude", tuple(ALLOWED)),)
     assert policy.models == (("claude", "claude-reviewer-fake"),)
 
 
 @pytest.mark.parametrize("body", [
-    '[tool.factory.llm.models.claude.claude]\nallowed = "claude-fake-1"\n',   # not a list
-    "[tool.factory.llm.models.claude.claude]\nallowed = []\n",                # empty list
-    "[tool.factory.llm.models.claude.claude]\nallowed = [1]\n",               # not a string
-    '[tool.factory.llm.models.claude.claude]\nallowed = [""]\n',              # empty entry
-    '[tool.factory.llm.models.claude.claude]\nallowed = ["a", ""]\n',         # one empty entry
-    "[tool.factory.llm.models.claude.claude]\n",                              # no list at all
-    '[tool.factory.llm.models.claude.claude]\nallowed = ["a"]\nother = 1\n',  # an unknown key
-    '[tool.factory.llm.models.claude.dsh]\nallowed = ["a"]\n',                # not its client
-    '[tool.factory.llm.models.nobody.cli]\nallowed = ["a"]\n',                # unknown provider
+    '[claude.claude]\nallowed = "claude-fake-1"\n',   # not a list
+    "[claude.claude]\nallowed = []\n",                # empty list
+    "[claude.claude]\nallowed = [1]\n",               # not a string
+    '[claude.claude]\nallowed = [""]\n',              # empty entry
+    '[claude.claude]\nallowed = ["a", ""]\n',         # one empty entry
+    "[claude.claude]\n",                              # no list at all
+    '[claude.claude]\nallowed = ["a"]\nother = 1\n',  # an unknown key
+    '[claude.dsh]\nallowed = ["a"]\n',                # not its client
+    '[claude.api]\nallowed = ["a"]\n',                # not a CLI client
+    '[nobody.cli]\nallowed = ["a"]\n',                # unknown provider
+    'allowed = ["a"]\n',                              # no provider table
+    "[claude.claude\nallowed = [\n",                   # invalid TOML
 ])
-def test_a_malformed_cli_declaration_is_a_policy_error_when_the_policy_loads(tmp_path, body):
+def test_a_malformed_factory_declaration_is_a_policy_error_when_the_policy_loads(tmp_path, body):
     refusal(lambda: policy_of(tmp_path, body))
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+def test_a_project_declaring_cli_models_is_refused_when_the_policy_loads(tmp_path, provider):
+    body = declared(["a"], provider, provider).replace(f"[{provider}.{provider}]",
+                                                       f"[tool.factory.llm.models.{provider}."
+                                                       f"{provider}]")
+
+    for lists in (declared(), ""):  # whatever the factory declares
+        message = refusal(lambda: policy_of(tmp_path, lists, body))
+
+        assert "factory" in message
 
 
 # ---- check_cli_model ---------------------------------------------------------------------------
@@ -168,8 +211,8 @@ def test_the_claude_list_does_not_apply_to_another_provider(tmp_path):
 
 
 def test_an_api_profile_ignores_the_cli_list_and_factory_model(tmp_path):
-    policy = policy_of(tmp_path, declared() + '[tool.factory.llm.models.claude.api]\n'
-                                              'reviewer = "claude-reviewer-fake"\n')
+    policy = policy_of(tmp_path, declared(), '[tool.factory.llm.models.claude.api]\n'
+                                             'reviewer = "claude-reviewer-fake"\n')
     profile = RunProfile("claude", "api", "e2-v1",
                          roles={"reviewer": RoleSettings("claude-reviewer-fake")})
 
@@ -181,7 +224,7 @@ def test_an_api_profile_ignores_the_cli_list_and_factory_model(tmp_path):
 
 def test_start_with_a_disallowed_model_stops_before_any_file_or_agent(
         chosen, tmp_path, monkeypatch, capsys):  # noqa: F811
-    root = project(tmp_path, declared())
+    root = listed_project(tmp_path, declared())
     monkeypatch.setenv("FACTORY_MODEL", REQUESTED)
     ports = FakePorts()
 
@@ -194,7 +237,7 @@ def test_start_with_a_disallowed_model_stops_before_any_file_or_agent(
 
 def test_start_without_factory_model_is_refused_when_the_list_is_declared(
         chosen, tmp_path, monkeypatch, capsys):  # noqa: F811
-    root = project(tmp_path, declared())
+    root = listed_project(tmp_path, declared())
     monkeypatch.delenv("FACTORY_MODEL", raising=False)
 
     err = refused_start(capsys, str(root), "short", "make it")
@@ -203,8 +246,9 @@ def test_start_without_factory_model_is_refused_when_the_list_is_declared(
 
 
 def test_start_with_an_allowed_model_runs(chosen, tmp_path, monkeypatch, capsys):  # noqa: F811
-    root = project(tmp_path, declared())
+    root = listed_project(tmp_path, declared())
     monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
+    qualified(tmp_path, monkeypatch, "claude-fake-1")
 
     call(capsys, "start", str(root), "short", "make it", ports=None)
 
@@ -213,8 +257,9 @@ def test_start_with_an_allowed_model_runs(chosen, tmp_path, monkeypatch, capsys)
 
 def test_resume_is_refused_when_factory_model_is_now_disallowed(
         chosen, tmp_path, monkeypatch, capsys):  # noqa: F811
-    root = project(tmp_path, declared())
+    root = listed_project(tmp_path, declared())
     monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
+    qualified(tmp_path, monkeypatch, "claude-fake-1")
     thread = call(capsys, "start", str(root), "short", "make it", ports=FakePorts())["thread"]
     before = saved_values(thread)
     monkeypatch.setenv("FACTORY_MODEL", REQUESTED)

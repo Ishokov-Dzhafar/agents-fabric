@@ -16,6 +16,16 @@ def logs_dir(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def factory_models(tmp_path, monkeypatch):
+    """No test reads the factory's real config/llm-models.toml: the file lives in the test's
+    tmp_path (absent unless the test writes it). `raising=False` only until the constant exists."""
+    from infrastructure.llm import config
+    path = tmp_path / "factory-models.toml"
+    monkeypatch.setattr(config, "FACTORY_MODELS", path, raising=False)
+    return path
+
+
+@pytest.fixture(autouse=True)
 def container_runner(request, monkeypatch):
     """No test starts Docker: the container is replaced (tests/container_fake.py). Only
     test_container.py, which tests the real functions against a fake `docker`, keeps them."""

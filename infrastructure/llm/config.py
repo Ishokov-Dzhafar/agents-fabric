@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from application.agent import AgentError, ErrorCategory, RoleSettings, RunProfile
 from infrastructure.llm.gemini_api import SAFE_MODEL
+from infrastructure.paths import REPO_ROOT
 
 # Client settings that move a client to another endpoint, by provider.
 OVERRIDES = {"claude": ("ANTHROPIC_BASE_URL",), "codex": ("OPENAI_BASE_URL",),
@@ -26,6 +27,9 @@ API_ROLE = "reviewer"
 # The caller identities a launching agent may declare, and the provider each one stands for.
 CALLERS = {"claude": "claude", "codex": "codex", "gemini": "gemini", "deepseek": "deepseek"}
 
+
+# The factory's own file with the models each CLI client may run. The project cannot set them.
+FACTORY_MODELS = REPO_ROOT / "config" / "llm-models.toml"
 
 # The profile of a thread saved before E5, which had no choice of provider.
 LEGACY_PROFILE = RunProfile("claude", "claude", "e2-v1")
@@ -60,8 +64,8 @@ def declared_models(section):
         raise denied("the project's policy models must be a table")
     found = []
     for provider, clients in models.items():
-        if provider in ("claude", "codex") and isinstance(clients, dict):
-            clients = {client: roles for client, roles in clients.items() if client != provider}
+        if provider in ("claude", "codex") and isinstance(clients, dict) and provider in clients:
+            raise denied("the CLI models are set by the factory, not by the project")
         if provider not in API_PROVIDERS or not isinstance(clients, dict):
             raise denied("the project's policy declares models for an unknown provider")
         for client, roles in clients.items():
@@ -77,34 +81,42 @@ def declared_models(section):
     return tuple(found)
 
 
-def declared_cli_models(section):
-    """The (provider, client, allowed) lists of `[tool.factory.llm.models.<cli>.<cli>]`."""
+def load_factory_models(path=None):
+    """The (provider, client, allowed) lists of the factory file `[claude.claude]` and
+    `[codex.codex]` (default `FACTORY_MODELS`). A missing file declares none."""
+    path = FACTORY_MODELS if path is None else Path(path)
+    try:
+        data = tomllib.loads(path.read_bytes().decode())
+    except FileNotFoundError:
+        return ()
+    except (OSError, ValueError):  # a TOML or UTF-8 error is a ValueError
+        raise denied("cannot read the factory's model file") from None
     found = []
-    for provider in ("claude", "codex"):
-        cli = section.get("models", {}).get(provider, {}).get(provider)
-        if cli is None:
-            continue
-        if not isinstance(cli, dict) or set(cli) != {"allowed"} or not cli["allowed"]:
-            raise denied(f"the project's policy declares the {provider} models only as a list "
-                         "allowed")
+    for provider, clients in data.items():
+        cli = clients.get(provider) if isinstance(clients, dict) else None
+        if (provider not in ("claude", "codex") or set(clients) != {provider}
+                or not isinstance(cli, dict) or set(cli) != {"allowed"} or not cli["allowed"]):
+            raise denied("the factory's model file declares only [claude.claude] and "
+                         "[codex.codex], each with a list allowed")
         found.append((provider, provider, names(cli, "allowed", True)))
     return tuple(found)
 
 
 def load_policy(project):
+    cli_models = load_factory_models()
     try:
         data = tomllib.loads((Path(project) / "pyproject.toml").read_text())
     except FileNotFoundError:
-        return Policy()
+        return Policy(cli_models=cli_models)
     except (OSError, ValueError):  # a TOML or UTF-8 error is a ValueError
         raise denied("cannot read the project's pyproject.toml for its provider policy") from None
     section = data.get("tool", {}).get("factory", {}).get("llm")
     if section is None:
-        return Policy()
+        return Policy(cli_models=cli_models)
     if not isinstance(section, dict):
         raise denied("the project's policy [tool.factory.llm] must be a table")
     return Policy(names(section, "providers", True), names(section, "endpoints", False), True,
-                  declared_models(section), declared_cli_models(section))
+                  declared_models(section), cli_models)
 
 
 def parse_endpoint(url):
