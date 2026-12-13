@@ -132,6 +132,22 @@ def test_a_saved_stage_runs_on_just_its_required_state(name, scripted, changes, 
     assert graph.get_state(CONFIG).next == ((destination,) if destination else ())
 
 
+def test_a_thread_saved_without_reviews_still_opens_its_pr_with_an_empty_history():
+    opened = []
+
+    class Recording(FakePorts):
+        def open_pr(self, project, branch, task, base=None):
+            opened.append(task)
+            return super().open_pr(project, branch, task, base)
+
+    graph = build_graph(Recording(), InMemorySaver())
+    graph.update_state(CONFIG, Command(goto="open_pr", update=minimal_state("open_pr")),
+                       as_node="open_pr")
+    graph.invoke(None, CONFIG, interrupt_after=["open_pr"])
+    assert [task["reviews"] for task in opened] == [[]]
+    assert graph.get_state(CONFIG).values["reviews"] == []
+
+
 def test_the_missing_keys_of_a_saved_stage_are_named_together():
     ports, graph = saved_stage("po_spec", {"project": " "})
     with pytest.raises(StateError) as error:

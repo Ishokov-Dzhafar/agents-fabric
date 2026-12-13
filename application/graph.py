@@ -408,17 +408,18 @@ def build_graph(ports, checkpointer):
         if bad := stray_paths(state, before):
             return escalate(state, "reviewer", "forbidden_files",
                             f"reviewer changed files: {bad}", **update)
+        update = {**update, "reviews": [*state.get("reviews", []), out]}
         if out.get("blocking"):
             return attempt(state, "developer", {"blocking": out["blocking"]}, **update)
         return Command(goto="gate_review", update=update)
 
     @declare("project", "branch", "current")
     def open_pr(state):
-        task = state["current"]
+        task = {**state["current"], "reviews": state.get("reviews") or []}
         if state.get("equivalent_mutants"):
             task = {**task, "equivalent_mutants": state["equivalent_mutants"]}
         url = ports.open_pr(state["project"], state["branch"], task, base=state.get("base"))
-        return Command(goto="wait_merge", update={"pr": url})
+        return Command(goto="wait_merge", update={"pr": url, "reviews": []})
 
     @declare("project", "branch", "current", "pr", "merged", "attempts",
              takes=("accept", "rework"))

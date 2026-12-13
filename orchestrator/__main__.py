@@ -18,6 +18,7 @@ from infrastructure import bootstrap, logs
 from infrastructure.bootstrap import open_graph
 from infrastructure.llm import config as llm_config
 from infrastructure.llm.errors import PHRASES
+from infrastructure.pr_verdict import VerdictPorts
 
 USAGE = """usage:
   python -m orchestrator start [--provider <name>] [--client <name>]
@@ -242,7 +243,7 @@ def choose_ports(args, options, ports):
         profile = switch_profile(args[1], options)
     elif args[0] in ("resume", "retry"):
         profile = saved_profile(args[1])
-    return ports or bootstrap.local_ports(profile), profile
+    return ports or VerdictPorts(bootstrap.local_ports(profile)), profile
 
 
 def sandbox_missing(ports, project):
