@@ -60,8 +60,8 @@ def declared_models(section):
         raise denied("the project's policy models must be a table")
     found = []
     for provider, clients in models.items():
-        if provider == "claude" and isinstance(clients, dict):
-            clients = {client: roles for client, roles in clients.items() if client != "claude"}
+        if provider in ("claude", "codex") and isinstance(clients, dict):
+            clients = {client: roles for client, roles in clients.items() if client != provider}
         if provider not in API_PROVIDERS or not isinstance(clients, dict):
             raise denied("the project's policy declares models for an unknown provider")
         for client, roles in clients.items():
@@ -78,13 +78,17 @@ def declared_models(section):
 
 
 def declared_cli_models(section):
-    """The (provider, client, allowed) lists of `[tool.factory.llm.models.claude.claude]`."""
-    cli = section.get("models", {}).get("claude", {}).get("claude")
-    if cli is None:
-        return ()
-    if not isinstance(cli, dict) or set(cli) != {"allowed"} or not cli["allowed"]:
-        raise denied("the project's policy declares the claude models only as a list allowed")
-    return (("claude", "claude", names(cli, "allowed", True)),)
+    """The (provider, client, allowed) lists of `[tool.factory.llm.models.<cli>.<cli>]`."""
+    found = []
+    for provider in ("claude", "codex"):
+        cli = section.get("models", {}).get(provider, {}).get(provider)
+        if cli is None:
+            continue
+        if not isinstance(cli, dict) or set(cli) != {"allowed"} or not cli["allowed"]:
+            raise denied(f"the project's policy declares the {provider} models only as a list "
+                         "allowed")
+        found.append((provider, provider, names(cli, "allowed", True)))
+    return tuple(found)
 
 
 def load_policy(project):

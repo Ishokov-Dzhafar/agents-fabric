@@ -352,13 +352,13 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `run_id` | `run_id()` | L27 | 1 |
-| `mcp_config` | `mcp_config(role, stage, root, project, runs_file)` | L33 | 1 |
-| `allowed_tools` | `allowed_tools(role, stage, root)` | L49 | 2 |
+| `mcp_config` | `mcp_config(role, stage, root, project, runs_file)` | L33 | 2 |
+| `allowed_tools` | `allowed_tools(role, stage, root)` | L49 | 3 |
 | `count` | `count(value)` | L57 | 6 |
-| `parse_reply` | `parse_reply(stdout)` | L62 | 1 |
+| `parse_reply` | `parse_reply(stdout)` | L62 | 2 |
 | `parse_usage` | `parse_usage(stdout)` | L92 | 4 |
 | `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format)` | L106 | 1 |
-| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L127 | 3 |
+| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L127 | 4 |
 | `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L146 | 3 |
 
 ### Types & Interfaces
@@ -367,13 +367,28 @@ Quick-reference catalog of function and method signatures, arguments, and return
 
 ## [`infrastructure/llm/codex.py`](../infrastructure/llm/codex.py)
 
+### Classes
+- **`class CodexAgent`** (L56)
+  *Run factory roles through the Codex CLI.*
+
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `exec_command` | `exec_command(settings, schema_path, prompt)` | L14 | 0 |
-| `reject_constant` | `reject_constant(value)` | L26 | 0 |
-| `unique_object` | `unique_object(pairs)` | L31 | 0 |
-| `parse_reply` | `parse_reply(stdout, returncode)` | L41 | 1 |
+| `write_catalog` | `write_catalog(slug, run_dir)` | L42 | 1 |
+| `reject_constant` | `reject_constant(value)` | L108 | 0 |
+| `unique_object` | `unique_object(pairs)` | L113 | 0 |
+| `limit_code` | `limit_code(event)` | L123 | 1 |
+| `parse_reply` | `parse_reply(stdout, returncode)` | L133 | 2 |
+| `CodexAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L59 | 4 |
+| `CodexAgent.run_agent` | `run_agent(self, role, stage, context)` | L86 | 3 |
+
+### Types & Interfaces
+- `type_alias MAX_PROMPT_BYTES` (L28)
+- `type_alias LIMIT_CODES` (L29)
+- `type_alias CATALOG_DIR` (L30)
+- `type_alias CATALOGS` (L31)
+- `type_alias KEPT_ENV` (L32)
+- `type_alias CLOSED` (L33)
 
 ## [`infrastructure/llm/config.py`](../infrastructure/llm/config.py)
 
@@ -384,19 +399,19 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `denied` | `denied(message)` | L34 | 16 |
+| `denied` | `denied(message)` | L34 | 18 |
 | `names` | `names(section, key, required)` | L49 | 2 |
 | `declared_models` | `declared_models(section)` | L56 | 1 |
 | `declared_cli_models` | `declared_cli_models(section)` | L80 | 1 |
-| `load_policy` | `load_policy(project)` | L90 | 8 |
-| `parse_endpoint` | `parse_endpoint(url)` | L106 | 3 |
-| `check_endpoint` | `check_endpoint(policy, url)` | L124 | 1 |
-| `is_local` | `is_local(url)` | L136 | 1 |
-| `check_ollama` | `check_ollama(profile)` | L146 | 1 |
-| `check_run` | `check_run(policy, profile, env)` | L155 | 7 |
-| `check_cli_model` | `check_cli_model(policy, profile, env)` | L183 | 1 |
-| `check_capability` | `check_capability(profile, role, supported)` | L193 | 1 |
-| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L201 | 6 |
+| `load_policy` | `load_policy(project)` | L94 | 8 |
+| `parse_endpoint` | `parse_endpoint(url)` | L110 | 3 |
+| `check_endpoint` | `check_endpoint(policy, url)` | L128 | 1 |
+| `is_local` | `is_local(url)` | L140 | 1 |
+| `check_ollama` | `check_ollama(profile)` | L150 | 1 |
+| `check_run` | `check_run(policy, profile, env)` | L159 | 7 |
+| `check_cli_model` | `check_cli_model(policy, profile, env)` | L187 | 1 |
+| `check_capability` | `check_capability(profile, role, supported)` | L197 | 1 |
+| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L205 | 6 |
 
 ### Types & Interfaces
 - `type_alias OVERRIDES` (L13)
@@ -499,7 +514,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_Operation.fit` | `fit(self, content)` | L104 | 1 |
 | `_Operation.run_tool` | `run_tool(self, call)` | L114 | 1 |
 | `_Operation.tool_round` | `tool_round(self, messages, response)` | L125 | 1 |
-| `_Operation.run` | `run(self, messages, tools)` | L148 | 26 |
+| `_Operation.run` | `run(self, messages, tools)` | L148 | 27 |
 
 ### Types & Interfaces
 - `type_alias DEADLINE` (L14)
@@ -696,20 +711,20 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_write_all` | `_write_all(fd, data)` | L83 | 1 |
 | `open_run_folder` | `open_run_folder(runs, run_id)` | L127 | 1 |
 | `_refused` | `_refused()` | L156 | 0 |
-| `_result` | `_result(identifier, result)` | L229 | 2 |
-| `_error` | `_error(identifier, code, message)` | L233 | 3 |
-| `launch` | `launch(env, make_tests_for)` | L237 | 3 |
-| `_read_line` | `_read_line(stream)` | L256 | 1 |
-| `serve` | `serve(server, stdin, stdout)` | L270 | 1 |
-| `main` | `main(make_tests_for)` | L291 | 18 |
+| `_result` | `_result(identifier, result)` | L236 | 2 |
+| `_error` | `_error(identifier, code, message)` | L240 | 3 |
+| `launch` | `launch(env, make_tests_for)` | L244 | 4 |
+| `_read_line` | `_read_line(stream)` | L263 | 1 |
+| `serve` | `serve(server, stdin, stdout)` | L277 | 1 |
+| `main` | `main(make_tests_for)` | L298 | 18 |
 | `_Appender.open_file` | `open_file(self, name, dir_fd, count)` | L97 | 2 |
 | `_Appender.write_line` | `write_line(self, line)` | L117 | 2 |
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L140 | 5 |
 | `Journal.before` | `before(self, name, arguments)` | L144 | 1 |
-| `DeprecationStore.append` | `append(self, entry)` | L168 | 51 |
+| `DeprecationStore.append` | `append(self, entry)` | L168 | 52 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L178 | 5 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L186 | 1 |
-| `RoleToolsServer._call` | `_call(self, identifier, params)` | L215 | 1 |
+| `RoleToolsServer._call` | `_call(self, identifier, params)` | L222 | 1 |
 
 ### Types & Interfaces
 - `type_alias MAX_LINE_BYTES` (L21)
@@ -732,8 +747,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `prepare` | `prepare(role, stage, context, project, run_dir)` | L25 | 2 |
-| `Session.copy_back` | `copy_back(self)` | L18 | 1 |
+| `prepare` | `prepare(role, stage, context, project, run_dir)` | L25 | 3 |
+| `Session.copy_back` | `copy_back(self)` | L18 | 2 |
 
 ## [`infrastructure/llm/transport.py`](../infrastructure/llm/transport.py)
 
@@ -838,7 +853,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `folder` | `folder()` | L23 | 2 |
-| `event` | `event(logger, name)` | L83 | 15 |
+| `event` | `event(logger, name)` | L83 | 16 |
 | `metadata` | `metadata(record)` | L89 | 1 |
 | `to_files` | `to_files(thread)` | L178 | 3 |
 | `SafeFormatter.__init__` | `__init__(self, thread)` | L115 | 4 |
@@ -870,7 +885,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run` | `run(cmd, cwd, check, timeout, env)` | L15 | 25 |
+| `run` | `run(cmd, cwd, check, timeout, env)` | L15 | 26 |
 
 ### Types & Interfaces
 - `type_alias DEFAULT_TIMEOUT` (L12)
@@ -893,7 +908,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `files` | `files(root, skip)` | L21 | 2 |
 | `copy_out` | `copy_out(project, dest)` | L36 | 2 |
-| `copy_back` | `copy_back(workspace, project, before)` | L46 | 2 |
+| `copy_back` | `copy_back(workspace, project, before)` | L46 | 3 |
 
 ### Types & Interfaces
 - `type_alias SKIP_DIRS` (L15)

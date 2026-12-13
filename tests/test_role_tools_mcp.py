@@ -587,7 +587,7 @@ def test_an_unknown_method_is_method_not_found_with_the_request_id(env):
     server = env.start("reviewer", "review")
     reply = server.rpc("tools/execute")
     assert reply["error"]["code"] == -32601 and "result" not in reply
-    assert server.rpc("resources/list")["error"]["code"] == -32601
+    assert server.rpc("resources/subscribe")["error"]["code"] == -32601
     assert server.call("read_project_file", READ)["ok"] is True
 
 

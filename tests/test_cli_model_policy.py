@@ -7,7 +7,8 @@ Design these tests pin (human-approved 2026-12-11):
       [tool.factory.llm.models.claude.claude]
       allowed = ["model-a", "model-b"]
 
-  Only the pair claude/claude may declare a list (any other non-api pair is refused at load).
+  Only the pairs claude/claude and codex/codex may declare a list (any other non-api pair is
+  refused at load).
   `load_policy` keeps them in `Policy.cli_models`, a tuple of (provider, client, allowed) with
   `allowed` a tuple of strings in the declared order. A malformed declaration is a POLICY error.
 - `check_cli_model(policy, profile, env)` (called by `check_run`) applies only when the project
@@ -150,9 +151,9 @@ def test_without_a_declared_list_nothing_changes(tmp_path):
             assert config.check_run(policy, config.LEGACY_PROFILE, env=env) is None
 
 
-@pytest.mark.parametrize("provider, client", [("codex", "codex"), ("gemini", "antigravity"),
+@pytest.mark.parametrize("provider, client", [("gemini", "antigravity"),
                                               ("deepseek", "dsh"), ("ollama", "ollama")])
-def test_a_cli_list_for_any_pair_but_claude_claude_is_refused_when_the_policy_loads(
+def test_a_cli_list_for_any_pair_but_claude_and_codex_is_refused_when_the_policy_loads(
         tmp_path, provider, client):
     refusal(lambda: policy_of(tmp_path, declared(provider=provider, client=client)))
 

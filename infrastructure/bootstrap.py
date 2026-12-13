@@ -8,7 +8,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 
 from application.agent import AgentError, ErrorCategory
 from application.graph import build_graph
-from infrastructure.llm import qualification
+from infrastructure.llm import codex, qualification
 from infrastructure.llm.anthropic_messages import AnthropicMessagesAdapter
 from infrastructure.llm.api_reviewer import ApiReviewerAgent
 from infrastructure.llm.config import API_ROLE, denied
@@ -18,7 +18,7 @@ from infrastructure.llm.transport import make_transport
 from infrastructure.local_ports import LocalPorts
 from infrastructure.paths import REPO_ROOT
 
-ADAPTERS = ("claude",)  # the providers that have an AgentPort implementation
+ADAPTERS = ("claude", "codex")  # the providers that have an AgentPort implementation
 # The providers with an API client (client "api") and the transport of each.
 API_PROVIDERS = {"claude": "anthropic", "codex": "openai", "gemini": "gemini"}
 API_ADAPTERS = {"anthropic": AnthropicMessagesAdapter, "openai": OpenAIChatAdapter,
@@ -95,6 +95,8 @@ def local_ports(profile=None, env=None, now=None, admit=True):
         return LocalPorts()
     check_profile(profile, env, now, admit)
     if profile.client != "api":
+        if profile.provider == "codex":
+            return LocalPorts(agent=codex.CodexAgent(), profile=profile)
         return LocalPorts(profile=profile)
     transport = make_transport(API_PROVIDERS[profile.provider],
                                os.environ if env is None else env)

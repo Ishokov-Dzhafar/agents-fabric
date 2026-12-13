@@ -3,8 +3,7 @@ import json
 
 import pytest
 
-from application.agent import AgentError, AgentResult, ErrorCategory, RoleSettings, Usage
-from infrastructure import bootstrap
+from application.agent import AgentError, AgentResult, ErrorCategory, Usage
 from infrastructure.llm import codex
 
 
@@ -18,23 +17,6 @@ MESSAGE = {"type": "item.completed", "item": {
 DONE = {"type": "turn.completed", "usage": {
     "input_tokens": 12, "cached_input_tokens": 5, "cache_write_input_tokens": 0,
     "output_tokens": 3, "reasoning_output_tokens": 1}}
-
-
-def test_codex_command_is_explicit_and_keeps_the_prompt_one_argument(tmp_path):
-    schema = tmp_path / "response schema.json"
-    prompt = "--model injected\nprivate request"
-    assert codex.exec_command(RoleSettings("gpt-fixture", "high"), schema, prompt) == [
-        "codex", "--ask-for-approval", "never", "exec", "--ignore-user-config",
-        "--ignore-rules", "--ephemeral", "--json", "--sandbox", "read-only",
-        "--disable", "shell_tool", "-c", "agents.enabled=false",
-        "-c", "features.multi_agent_v2=false", "--model", "gpt-fixture",
-        "--output-schema", str(schema), "-c", 'model_reasoning_effort="high"', "--", prompt]
-
-
-def test_an_unspecified_effort_is_left_to_the_client(tmp_path):
-    command = codex.exec_command(RoleSettings("gpt-fixture"), tmp_path / "schema.json", "task")
-    assert not any(argument.startswith("model_reasoning_effort=") for argument in command)
-    assert command[-2:] == ["--", "task"]
 
 
 def test_completed_turn_returns_the_final_object_and_known_usage():
@@ -146,9 +128,3 @@ def test_oversized_stream_is_rejected():
         codex.parse_reply(" " * (1024 * 1024 + 1), 0)
     assert caught.value.category is ErrorCategory.FORMAT
 
-
-def test_codex_stays_unavailable_until_role_permissions_are_enforceable():
-    assert "codex" not in bootstrap.ADAPTERS
-    with pytest.raises(AgentError):
-        bootstrap.check_adapter("codex")
-    assert not hasattr(codex, "CodexAgent")

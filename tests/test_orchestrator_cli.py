@@ -8,6 +8,7 @@ from test_orchestrator_graph import GREEN, RED, FakePorts, QaChanges, asks, two_
 from application.agent import AgentError, ErrorCategory, RunProfile
 from application.ports import SandboxError
 from infrastructure import bootstrap
+from infrastructure.llm import codex as codex_module
 from infrastructure.llm.claude import ClaudeAgent
 from infrastructure.llm.errors import PHRASES
 from orchestrator.__main__ import USAGE, main
@@ -571,11 +572,13 @@ def chosen(tmp_path, monkeypatch):
         monkeypatch.delenv(name, raising=False)
     built = []
 
-    def assemble(profile=None):
+    def assemble(agent=None, profile=None):
         built.append(profile)
         return FakePorts()
 
     monkeypatch.setattr(bootstrap, "LocalPorts", assemble)
+    # Codex has an adapter (UT-11); its agent class comes in slice S3, so a stand-in here.
+    monkeypatch.setattr(codex_module, "CodexAgent", lambda: object(), raising=False)
     return built
 
 
@@ -627,11 +630,11 @@ def test_explicit_provider_not_in_the_policy_is_refused(chosen, tmp_path, capsys
 
 
 def test_provider_without_an_adapter_is_refused_not_replaced_by_claude(chosen, tmp_path, capsys):
-    project = project_with(tmp_path, ["claude", "codex"])
+    project = project_with(tmp_path, ["claude", "gemini"])
 
-    err = refused_start(capsys, "--provider", "codex", project, "short", "make it")
+    err = refused_start(capsys, "--provider", "gemini", project, "short", "make it")
 
-    assert err == "no adapter for provider 'codex' yet\n"
+    assert err == "no adapter for provider 'gemini' yet\n"
     assert chosen == []
 
 
@@ -650,12 +653,12 @@ def test_client_of_another_provider_is_refused(chosen, capsys):
 
 def test_the_caller_chooses_the_provider_when_nothing_is_explicit(chosen, tmp_path, monkeypatch,
                                                                   capsys):
-    monkeypatch.setenv("FACTORY_CALLER", "codex")
-    project = project_with(tmp_path, ["claude", "codex"])
+    monkeypatch.setenv("FACTORY_CALLER", "gemini")
+    project = project_with(tmp_path, ["claude", "gemini"])
 
     err = refused_start(capsys, project, "short", "make it")
 
-    assert err == "no adapter for provider 'codex' yet\n"
+    assert err == "no adapter for provider 'gemini' yet\n"
     assert chosen == []
 
 

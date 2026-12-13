@@ -197,13 +197,20 @@ class RoleToolsServer:
         if not has_id:
             return None
         params = message.get("params")
+        if method == "resources/read":
+            return {"jsonrpc": "2.0", "id": identifier,
+                    "error": {"code": -32000, "message": "resource_read_denied"}}
+        if method == "resources/list":
+            return _result(identifier, {"resources": []})
+        if method == "resources/templates/list":
+            return _result(identifier, {"resourceTemplates": []})
         if method == "ping":
             return _result(identifier, {})
         if method == "initialize":
             if not isinstance(params, dict) or not isinstance(params.get("protocolVersion"), str):
                 return _error(identifier, INVALID_PARAMS, "invalid params")
             return _result(identifier, {"protocolVersion": params["protocolVersion"],
-                                        "capabilities": {"tools": {}},
+                                        "capabilities": {"tools": {}, "resources": {}},
                                         "serverInfo": {"name": "factory-role-tools",
                                                        "version": "1"}})
         if method == "tools/list":
