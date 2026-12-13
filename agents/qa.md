@@ -10,7 +10,7 @@ Input: the spec (contract + edge cases) and one task. You don't see the code.
 2. Write tests from the contract:
    - Every `EC-` of the task has at least one test.
    - Test behavior (status, body, state change), not only types or that a function exists.
-   - Every check goes through the factory check function with `case`, `expected` and `actual`. Only those fields reach the run report; a bare `assert` message is dropped.
+   - Write each check as a plain `assert` with a message: `TC-xxx: expected <behavior>, got <actual>`. The run report carries that message.
    - Tests live only under `tests/` or `test/`.
 3. New tests must fail **on behavior**:
    - A collection, import or syntax error is not "red". It comes back to you.
