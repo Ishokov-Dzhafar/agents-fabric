@@ -26,6 +26,8 @@ log = logging.getLogger("orchestrator.ports")
 # Linux caps ONE argv item at MAX_ARG_STRLEN = 131072 bytes, so the prompt stays below it;
 # larger contexts are refused with the POLICY error before launch.
 MAX_PROMPT_BYTES = 120_000
+TOOLS_NOTE = ("Files change only through the box tools; "
+              "the read-only sandbox note does not apply to them.")
 LIMIT_CODES = ("rate_limit_exceeded", "rate_limit_reached")
 CATALOG_DIR = REPO_ROOT / "config" / "codex"
 CATALOGS = {"gpt-6.1-sol": "da0ea2d43f98e8ad0469dbabdd1aaa4e818728a11f0e484b972d8b675d4b08a2"}
@@ -63,7 +65,7 @@ class CodexAgent:
         if slug not in CATALOGS:
             raise denied("the model is not one the factory has pinned for Codex")
         tools = allowed_tools(role, stage, cwd)  # an unknown role or stage fails before any file
-        text = context_text + prompt
+        text = f"{TOOLS_NOTE}\n\n{context_text}{prompt}"
         if len(text.encode("utf-8", errors="replace")) > MAX_PROMPT_BYTES:
             raise denied("the prompt is too large for one argument")
         catalog = write_catalog(slug, run_dir)

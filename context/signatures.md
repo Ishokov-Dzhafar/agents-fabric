@@ -369,27 +369,28 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/codex.py`](../infrastructure/llm/codex.py)
 
 ### Classes
-- **`class CodexAgent`** (L56)
+- **`class CodexAgent`** (L58)
   *Run factory roles through the Codex CLI.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `write_catalog` | `write_catalog(slug, run_dir)` | L42 | 1 |
-| `reject_constant` | `reject_constant(value)` | L108 | 0 |
-| `unique_object` | `unique_object(pairs)` | L113 | 0 |
-| `limit_code` | `limit_code(event)` | L123 | 1 |
-| `parse_reply` | `parse_reply(stdout, returncode)` | L133 | 2 |
-| `CodexAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L59 | 4 |
-| `CodexAgent.run_agent` | `run_agent(self, role, stage, context)` | L86 | 3 |
+| `write_catalog` | `write_catalog(slug, run_dir)` | L44 | 1 |
+| `reject_constant` | `reject_constant(value)` | L110 | 0 |
+| `unique_object` | `unique_object(pairs)` | L115 | 0 |
+| `limit_code` | `limit_code(event)` | L125 | 1 |
+| `parse_reply` | `parse_reply(stdout, returncode)` | L135 | 2 |
+| `CodexAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L61 | 4 |
+| `CodexAgent.run_agent` | `run_agent(self, role, stage, context)` | L88 | 3 |
 
 ### Types & Interfaces
 - `type_alias MAX_PROMPT_BYTES` (L28)
-- `type_alias LIMIT_CODES` (L29)
-- `type_alias CATALOG_DIR` (L30)
-- `type_alias CATALOGS` (L31)
-- `type_alias KEPT_ENV` (L32)
-- `type_alias CLOSED` (L33)
+- `type_alias TOOLS_NOTE` (L29)
+- `type_alias LIMIT_CODES` (L31)
+- `type_alias CATALOG_DIR` (L32)
+- `type_alias CATALOGS` (L33)
+- `type_alias KEPT_ENV` (L34)
+- `type_alias CLOSED` (L35)
 
 ## [`infrastructure/llm/config.py`](../infrastructure/llm/config.py)
 
@@ -654,10 +655,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_decoded_limit` | `_decoded_limit(handler)` | L401 | 1 |
 | `_integer` | `_integer(minimum, maximum)` | L419 | 2 |
 | `_schemas` | `_schemas()` | L426 | 2 |
-| `_read_schemas` | `_read_schemas()` | L441 | 1 |
-| `_write_schemas` | `_write_schemas(deprecating)` | L453 | 1 |
-| `toolset` | `toolset(role, stage, context)` | L473 | 5 |
-| `dispatch` | `dispatch(role, stage, context, name, arguments)` | L494 | 4 |
+| `_read_schemas` | `_read_schemas()` | L443 | 1 |
+| `_write_schemas` | `_write_schemas(deprecating)` | L455 | 1 |
+| `toolset` | `toolset(role, stage, context)` | L475 | 5 |
+| `dispatch` | `dispatch(role, stage, context, name, arguments)` | L496 | 4 |
 | `_Rule.__init__` | `__init__(self, reads)` | L131 | 5 |
 | `_Rule.__contains__` | `__contains__(self, path)` | L134 | 0 |
 

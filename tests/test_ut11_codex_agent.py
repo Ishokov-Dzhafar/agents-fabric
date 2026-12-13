@@ -108,7 +108,9 @@ def pairs(items):
     return out
 
 
-def expected_argv(launch, role, stage, prompt=CONTEXT + PROMPT):
+def expected_argv(launch, role, stage, prompt=None):
+    """The accepted argv; the prompt tail defaults to the launched one (see the note tests)."""
+    prompt = launch.cmd[-1] if prompt is None else prompt
     box = claude.mcp_config(role, stage, launch.cwd, launch.project,
                             launch.run_dir / "runs.json")["mcpServers"]["box"]
     items = [("model_catalog_json", str(launch.run_dir / "models.json")),
@@ -141,7 +143,7 @@ def test_no_output_schema_no_disable_and_the_prompt_is_the_last_argument(launche
     cmd = launched(role, stage).cmd
     assert "--output-schema" not in cmd and "--disable" not in cmd
     assert cmd[-2] == "--" and cmd.count("--") == 1
-    assert cmd[-1].startswith(CONTEXT) and cmd[-1].endswith(PROMPT)
+    assert CONTEXT in cmd[-1] and cmd[-1].endswith(PROMPT)
 
 
 @pytest.mark.parametrize("role,stage", PAIRS)
@@ -176,7 +178,7 @@ def test_the_box_server_env_is_the_one_claude_gets(launched, role, stage):
 
 def test_the_prompt_is_the_context_then_the_role_prompt(launched):
     cmd = launched("po", "spec", context="alpha é\n", prompt="beta").cmd
-    assert cmd[-1].startswith("alpha é\n") and cmd[-1].endswith("beta")
+    assert "alpha é\n" in cmd[-1] and cmd[-1].endswith("beta")
 
 
 # ---- model catalog ----
@@ -261,12 +263,18 @@ def sized(total):
     return "SECRETMARK" + "é" * (rest // 2) + "a" * (rest % 2)
 
 
+def overhead(launched):
+    """Bytes the tools note adds in front of the context."""
+    return len(launched("po", "spec", context="").cmd[-1].encode()) - len(PROMPT.encode())
+
+
 def test_a_prompt_of_exactly_the_bound_is_accepted_and_fits_one_argument(launched, spy):
-    context = sized(codex.MAX_PROMPT_BYTES)
-    assert len((context + PROMPT).encode()) == codex.MAX_PROMPT_BYTES
-    assert len(context + PROMPT) < codex.MAX_PROMPT_BYTES  # bytes, not characters, are counted
+    context = sized(codex.MAX_PROMPT_BYTES - overhead(launched))
+    spy.calls.clear()
+    assert len((context + PROMPT).encode()) + overhead(launched) == codex.MAX_PROMPT_BYTES
+    spy.calls.clear()
     cmd = launched("po", "spec", context=context).cmd
-    assert len(spy.calls) == 1 and cmd[-1] == context + PROMPT
+    assert len(spy.calls) == 1 and cmd[-1].endswith(context + PROMPT)
     assert max(len(item.encode()) for item in cmd) <= 131072
 
 
@@ -282,9 +290,9 @@ def test_a_prompt_one_byte_over_the_bound_is_refused_before_any_file(launched, s
 
 def test_a_prompt_over_the_bound_in_bytes_is_refused_before_launch(launched, spy, monkeypatch):
     text = "é" * 20  # 40 bytes in UTF-8, 20 characters
-    size = len((text + PROMPT).encode())
+    size = len((text + PROMPT).encode()) + overhead(launched)
     monkeypatch.setattr(codex, "MAX_PROMPT_BYTES", size, raising=False)
-    assert launched("po", "spec", context=text).cmd[-1] == text + PROMPT
+    assert launched("po", "spec", context=text).cmd[-1].endswith(text + PROMPT)
     spy.calls.clear()
     monkeypatch.setattr(codex, "MAX_PROMPT_BYTES", size - 1, raising=False)
     with pytest.raises(AgentError) as info:

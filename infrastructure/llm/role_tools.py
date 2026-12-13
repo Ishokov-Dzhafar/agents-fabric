@@ -435,7 +435,9 @@ def _schemas():
                  "limit": _integer(1, review_tools.MAX_LIST_LIMIT)}),
         declare("read_project_file", "Read a window of a project file you may read.",
                 {"path": {"type": "string"}, "offset": _integer(0),
-                 "length": _integer(review_tools.MIN_READ_LENGTH, review_tools.MAX_READ_LENGTH)})]
+                 "length": {**_integer(review_tools.MIN_READ_LENGTH, review_tools.MAX_READ_LENGTH),
+                            "description": "Number of characters, from "
+                            f"{review_tools.MIN_READ_LENGTH} to {review_tools.MAX_READ_LENGTH}"}})]
 
 
 def _read_schemas():

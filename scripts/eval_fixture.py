@@ -3,7 +3,7 @@ import difflib
 
 AGENTS_MD = """# Project rules
 
-- Python standard library only.
+- Python standard library only; pytest is allowed for tests.
 - Code lives in `app/`, tests in `tests/`.
 """
 PYPROJECT = '[project]\nname = "slug"\nversion = "0.0.0"\nrequires-python = ">=3.12"\n'
