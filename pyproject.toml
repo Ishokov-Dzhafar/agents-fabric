@@ -42,7 +42,14 @@ pytest_add_cli_args_test_selection = ["tests/test_orchestrator_graph.py",
     "tests/test_gemini_transport.py", "tests/test_gemini_profile.py", "tests/test_codex_agent.py",
     "tests/test_step0_selftest.py",
     "tests/test_llm_transport_timeout.py", "tests/test_review_tools_race.py",
-    "tests/test_api_qualification_flow.py", "tests/test_structured_acceptance.py"]
+    "tests/test_api_qualification_flow.py", "tests/test_structured_acceptance.py",
+    "tests/test_cli_model_policy.py", "tests/test_ut11_codex_agent.py",
+    "tests/test_ut11_codex_wiring.py", "tests/test_ut12_api_reviewer_shared_dispatch.py",
+    "tests/test_claude_shared_tools.py", "tests/test_claude_shared_tools_launch.py",
+    "tests/test_ut13_mutation_kills.py", "tests/test_role_tools.py",
+    "tests/test_role_tools_write.py", "tests/test_role_tools_make_tests.py",
+    "tests/test_role_tools_runs_hidden.py", "tests/test_role_tools_mcp.py",
+    "tests/test_role_tools_mcp_hardening.py", "tests/test_ut11_mcp_resources.py"]
 
 [tool.ruff]
 line-length = 100

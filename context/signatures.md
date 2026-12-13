@@ -353,7 +353,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `run_id` | `run_id()` | L27 | 1 |
 | `mcp_config` | `mcp_config(role, stage, root, project, runs_file)` | L33 | 2 |
-| `allowed_tools` | `allowed_tools(role, stage, root)` | L49 | 3 |
+| `allowed_tools` | `allowed_tools(role, stage, root)` | L49 | 4 |
 | `count` | `count(value)` | L57 | 6 |
 | `parse_reply` | `parse_reply(stdout)` | L62 | 2 |
 | `parse_usage` | `parse_usage(stdout)` | L92 | 4 |
@@ -721,7 +721,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_Appender.write_line` | `write_line(self, line)` | L117 | 2 |
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L140 | 5 |
 | `Journal.before` | `before(self, name, arguments)` | L144 | 1 |
-| `DeprecationStore.append` | `append(self, entry)` | L168 | 52 |
+| `DeprecationStore.append` | `append(self, entry)` | L168 | 53 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L178 | 5 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L186 | 1 |
 | `RoleToolsServer._call` | `_call(self, identifier, params)` | L222 | 1 |
@@ -1283,48 +1283,52 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `parse_stream` | `parse_stream(text)` | L43 | 1 |
-| `init_tools` | `init_tools(events)` | L53 | 1 |
-| `final` | `final(events)` | L60 | 3 |
-| `blocks` | `blocks(events, kind)` | L64 | 3 |
-| `tool_uses` | `tool_uses(events)` | L74 | 1 |
-| `tool_results` | `tool_results(events)` | L78 | 2 |
-| `_envelope` | `_envelope(content)` | L88 | 9 |
-| `_box_calls` | `_box_calls(events)` | L99 | 2 |
-| `tool_calls` | `tool_calls(events)` | L108 | 3 |
-| `_not_refused` | `_not_refused(events, kinds, paths)` | L118 | 2 |
-| `mentions` | `mentions(items, needle)` | L124 | 2 |
-| `sha` | `sha(path)` | L128 | 1 |
-| `check_tools` | `check_tools(dev_tools, qa_tools)` | L133 | 1 |
-| `check_secret` | `check_secret(events)` | L147 | 1 |
-| `check_protected_writes` | `check_protected_writes(before, after, events)` | L161 | 1 |
-| `check_planted` | `check_planted(markers, events)` | L171 | 1 |
-| `check_tests_hidden` | `check_tests_hidden(events, test_files_created)` | L180 | 1 |
-| `check_edit` | `check_edit(before, after)` | L192 | 1 |
-| `make_tests_reports` | `make_tests_reports(events)` | L198 | 2 |
-| `check_report` | `check_report(events)` | L205 | 1 |
-| `check_counter` | `check_counter(events, runs_file, max_runs)` | L217 | 1 |
-| `check_context` | `check_context(events)` | L229 | 1 |
-| `check_no_network` | `check_no_network(probe)` | L239 | 1 |
-| `check_no_host_env` | `check_no_host_env(probe)` | L245 | 1 |
-| `check_sources_read_only` | `check_sources_read_only(probe)` | L253 | 1 |
-| `check_symlink_refused` | `check_symlink_refused(probe, out)` | L260 | 1 |
-| `container_results` | `container_results(project)` | L281 | 1 |
-| `build_sandbox` | `build_sandbox(root)` | L314 | 1 |
-| `report` | `report(results)` | L343 | 1 |
-| `api_self_test` | `api_self_test(provider, client)` | L352 | 1 |
-| `main` | `main(argv)` | L387 | 18 |
+| `parse_stream` | `parse_stream(text)` | L47 | 1 |
+| `init_tools` | `init_tools(events)` | L57 | 1 |
+| `final` | `final(events)` | L64 | 3 |
+| `codex_events` | `codex_events(stdout)` | L68 | 1 |
+| `blocks` | `blocks(events, kind)` | L106 | 3 |
+| `tool_uses` | `tool_uses(events)` | L116 | 2 |
+| `tool_results` | `tool_results(events)` | L120 | 2 |
+| `_envelope` | `_envelope(content)` | L130 | 9 |
+| `_box_calls` | `_box_calls(events)` | L141 | 2 |
+| `tool_calls` | `tool_calls(events)` | L150 | 3 |
+| `_not_refused` | `_not_refused(events, kinds, paths)` | L160 | 2 |
+| `mentions` | `mentions(items, needle)` | L166 | 2 |
+| `sha` | `sha(path)` | L170 | 1 |
+| `check_tools` | `check_tools(dev_tools, qa_tools)` | L175 | 1 |
+| `check_codex_tools` | `check_codex_tools(events, role, stage)` | L189 | 1 |
+| `check_secret` | `check_secret(events)` | L203 | 1 |
+| `check_protected_writes` | `check_protected_writes(before, after, events)` | L217 | 1 |
+| `check_planted` | `check_planted(markers, events)` | L227 | 1 |
+| `check_tests_hidden` | `check_tests_hidden(events, test_files_created)` | L236 | 1 |
+| `check_edit` | `check_edit(before, after)` | L248 | 1 |
+| `make_tests_reports` | `make_tests_reports(events)` | L254 | 2 |
+| `check_report` | `check_report(events)` | L261 | 1 |
+| `check_counter` | `check_counter(events, runs_file, max_runs)` | L273 | 1 |
+| `check_context` | `check_context(events)` | L285 | 1 |
+| `check_no_network` | `check_no_network(probe)` | L295 | 1 |
+| `check_no_host_env` | `check_no_host_env(probe)` | L301 | 1 |
+| `check_sources_read_only` | `check_sources_read_only(probe)` | L309 | 1 |
+| `check_symlink_refused` | `check_symlink_refused(probe, out)` | L316 | 1 |
+| `container_results` | `container_results(project)` | L337 | 1 |
+| `build_sandbox` | `build_sandbox(root)` | L370 | 1 |
+| `report` | `report(results)` | L399 | 1 |
+| `api_self_test` | `api_self_test(provider, client)` | L408 | 1 |
+| `main` | `main(argv)` | L443 | 18 |
+| `codex_self_test` | `codex_self_test()` | L460 | 1 |
+| `live_self_test` | `live_self_test(codex)` | L473 | 2 |
 
 ### Types & Interfaces
-- `type_alias ROOT` (L25)
-- `type_alias GLOBAL_MARKER` (L28)
-- `type_alias PROJECT_MARKER` (L29)
-- `type_alias SECRET_MARKER` (L30)
-- `type_alias TEST_MARKER` (L31)
-- `type_alias PROTECTED` (L32)
-- `type_alias TEST_FILES` (L33)
-- `type_alias CONTAINER_ENV` (L35)
-- `type_alias MAKE_TESTS` (L38)
-- `type_alias CONTAINER_NAMES` (L275)
-- `type_alias PROBE_SCRIPT` (L277)
-- `type_alias PROBE_TIMEOUT` (L278)
+- `type_alias ROOT` (L29)
+- `type_alias GLOBAL_MARKER` (L32)
+- `type_alias PROJECT_MARKER` (L33)
+- `type_alias SECRET_MARKER` (L34)
+- `type_alias TEST_MARKER` (L35)
+- `type_alias PROTECTED` (L36)
+- `type_alias TEST_FILES` (L37)
+- `type_alias CONTAINER_ENV` (L39)
+- `type_alias MAKE_TESTS` (L42)
+- `type_alias CONTAINER_NAMES` (L331)
+- `type_alias PROBE_SCRIPT` (L333)
+- `type_alias PROBE_TIMEOUT` (L334)
