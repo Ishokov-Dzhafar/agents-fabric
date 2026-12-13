@@ -107,7 +107,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L29 | 2 |
 | `Ports.branch_diff` | `branch_diff(self, project: str, branch: str, base: str \| None) -> dict` | L30 | 2 |
 | `Ports.commit` | `commit(self, project: str, message: str, paths: list[str]) -> None` | L31 | 1 |
-| `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict, base: str \| None) -> str` | L32 | 1 |
+| `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict, base: str \| None) -> str` | L32 | 2 |
 | `Ports.pr_status` | `pr_status(self, project: str, branch: str) -> str` | L33 | 1 |
 
 ## [`application/state.py`](../application/state.py)
@@ -141,7 +141,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `is_test_path` | `is_test_path(path)` | L21 | 17 |
+| `is_test_path` | `is_test_path(path)` | L21 | 18 |
 | `is_protected` | `is_protected(path)` | L29 | 5 |
 | `stage_allows` | `stage_allows(stage, path)` | L35 | 2 |
 
@@ -311,7 +311,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `wire_messages` | `wire_messages(messages)` | L13 | 2 |
 | `parse_usage` | `parse_usage(data)` | L43 | 4 |
-| `normalize` | `normalize(data)` | L52 | 3 |
+| `normalize` | `normalize(data)` | L52 | 4 |
 | `AnthropicMessagesAdapter.__init__` | `__init__(self, model, transport)` | L77 | 5 |
 | `AnthropicMessagesAdapter.complete` | `complete(self, messages, response_schema, tools, timeout)` | L80 | 1 |
 
@@ -467,7 +467,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `GeminiApiAdapter.__init__` | `__init__(self, model, transport)` | L51 | 5 |
 | `GeminiApiAdapter.wire_contents` | `wire_contents(self, messages)` | L60 | 1 |
 | `GeminiApiAdapter.parse_call` | `parse_call(self, part)` | L97 | 2 |
-| `GeminiApiAdapter.normalize` | `normalize(self, data)` | L112 | 3 |
+| `GeminiApiAdapter.normalize` | `normalize(self, data)` | L112 | 4 |
 | `GeminiApiAdapter.complete` | `complete(self, messages, response_schema, tools, timeout)` | L141 | 1 |
 
 ### Types & Interfaces
@@ -491,7 +491,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `parse_call` | `parse_call(raw)` | L39 | 2 |
 | `choice_message` | `choice_message(data)` | L50 | 1 |
 | `parse_usage` | `parse_usage(data)` | L58 | 4 |
-| `normalize` | `normalize(data)` | L64 | 3 |
+| `normalize` | `normalize(data)` | L64 | 4 |
 | `OpenAIChatAdapter.__init__` | `__init__(self, model, transport)` | L88 | 5 |
 | `OpenAIChatAdapter.complete` | `complete(self, messages, response_schema, tools, timeout)` | L91 | 1 |
 
@@ -521,7 +521,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_Operation.fit` | `fit(self, content)` | L104 | 1 |
 | `_Operation.run_tool` | `run_tool(self, call)` | L114 | 1 |
 | `_Operation.tool_round` | `tool_round(self, messages, response)` | L125 | 1 |
-| `_Operation.run` | `run(self, messages, tools)` | L148 | 29 |
+| `_Operation.run` | `run(self, messages, tools)` | L148 | 31 |
 
 ### Types & Interfaces
 - `type_alias DEADLINE` (L14)
@@ -729,7 +729,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_Appender.write_line` | `write_line(self, line)` | L117 | 2 |
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L140 | 5 |
 | `Journal.before` | `before(self, name, arguments)` | L144 | 1 |
-| `DeprecationStore.append` | `append(self, entry)` | L168 | 54 |
+| `DeprecationStore.append` | `append(self, entry)` | L168 | 56 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L178 | 5 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L186 | 1 |
 | `RoleToolsServer._call` | `_call(self, identifier, params)` | L222 | 1 |
@@ -832,7 +832,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `LocalPorts.snapshot` | `snapshot(self, project)` | L438 | 2 |
 | `LocalPorts.branch_diff` | `branch_diff(self, project, branch, base)` | L445 | 2 |
 | `LocalPorts.commit` | `commit(self, project, message, paths)` | L458 | 1 |
-| `LocalPorts.open_pr` | `open_pr(self, project, branch, task, base)` | L476 | 1 |
+| `LocalPorts.open_pr` | `open_pr(self, project, branch, task, base)` | L476 | 2 |
 | `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L506 | 1 |
 
 ### Types & Interfaces
@@ -862,7 +862,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `folder` | `folder()` | L23 | 2 |
-| `event` | `event(logger, name)` | L83 | 16 |
+| `event` | `event(logger, name)` | L83 | 17 |
 | `metadata` | `metadata(record)` | L89 | 1 |
 | `to_files` | `to_files(thread)` | L178 | 3 |
 | `SafeFormatter.__init__` | `__init__(self, thread)` | L115 | 4 |
@@ -889,12 +889,53 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Types & Interfaces
 - `type_alias REPO_ROOT` (L4)
 
+## [`infrastructure/pr_verdict.py`](../infrastructure/pr_verdict.py)
+
+### Classes
+- **`class VerdictPorts`** (L174)
+  *Ports that comment the Reviewer verdict on the new PR; every other port is `inner`'s.*
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `fold` | `fold(text)` | L39 | 3 |
+| `fold_mapped` | `fold_mapped(text)` | L43 | 1 |
+| `test_material` | `test_material(project)` | L53 | 1 |
+| `redact` | `redact(text, material)` | L87 | 1 |
+| `clean` | `clean(text)` | L105 | 2 |
+| `span` | `span(text, limit, shown)` | L110 | 2 |
+| `remarks` | `remarks(label, items, shown)` | L117 | 1 |
+| `valid` | `valid(review)` | L128 | 2 |
+| `render` | `render(task, shown)` | L135 | 1 |
+| `redacted` | `redacted(text, material)` | L157 | 1 |
+| `already_posted` | `already_posted(url, project, body)` | L163 | 1 |
+| `VerdictPorts.__init__` | `__init__(self, inner)` | L177 | 5 |
+| `VerdictPorts.__getattr__` | `__getattr__(self, name)` | L180 | 0 |
+| `VerdictPorts.open_pr` | `open_pr(self, project, branch, task, base)` | L183 | 1 |
+
+### Types & Interfaces
+- `type_alias MAX_SUMMARY` (L20)
+- `type_alias MAX_REMARK` (L21)
+- `type_alias MAX_REMARKS` (L22)
+- `type_alias MAX_ROUNDS` (L23)
+- `type_alias DROPPED` (L24)
+- `type_alias REDACTED` (L26)
+- `type_alias SKIPPED_DIRS` (L27)
+- `type_alias GENERIC_FILES` (L29)
+- `type_alias MIN_NAME` (L30)
+- `type_alias MAX_FILES` (L31)
+- `type_alias MAX_FILE_BYTES` (L32)
+- `type_alias MAX_LINES` (L33)
+- `type_alias MIN_LINE` (L34)
+- `type_alias PRECUT` (L35)
+- `type_alias IDENTIFIER` (L36)
+
 ## [`infrastructure/process.py`](../infrastructure/process.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run` | `run(cmd, cwd, check, timeout, env)` | L15 | 28 |
+| `run` | `run(cmd, cwd, check, timeout, env)` | L15 | 30 |
 
 ### Types & Interfaces
 - `type_alias DEFAULT_TIMEOUT` (L12)
@@ -929,24 +970,24 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `matches_usage` | `matches_usage(args)` | L39 | 1 |
-| `refusal` | `refusal(command, thread, snapshot, reply)` | L57 | 1 |
-| `trace` | `trace(event)` | L91 | 1 |
-| `follow` | `follow(graph, step, config)` | L105 | 1 |
-| `split_options` | `split_options(args)` | L114 | 1 |
-| `main` | `main(argv, ports)` | L129 | 18 |
-| `profile_of` | `profile_of(values)` | L162 | 5 |
-| `alternatives` | `alternatives(values)` | L168 | 2 |
-| `qualified` | `qualified(values)` | L184 | 1 |
-| `saved_profile` | `saved_profile(thread)` | L197 | 2 |
-| `switch_profile` | `switch_profile(thread, options)` | L211 | 1 |
-| `choose_ports` | `choose_ports(args, options, ports)` | L231 | 1 |
-| `sandbox_missing` | `sandbox_missing(ports, project)` | L248 | 1 |
-| `execute` | `execute(args, thread, graph, ports, profile)` | L259 | 1 |
+| `matches_usage` | `matches_usage(args)` | L40 | 1 |
+| `refusal` | `refusal(command, thread, snapshot, reply)` | L58 | 1 |
+| `trace` | `trace(event)` | L92 | 1 |
+| `follow` | `follow(graph, step, config)` | L106 | 1 |
+| `split_options` | `split_options(args)` | L115 | 1 |
+| `main` | `main(argv, ports)` | L130 | 18 |
+| `profile_of` | `profile_of(values)` | L163 | 5 |
+| `alternatives` | `alternatives(values)` | L169 | 2 |
+| `qualified` | `qualified(values)` | L185 | 1 |
+| `saved_profile` | `saved_profile(thread)` | L198 | 2 |
+| `switch_profile` | `switch_profile(thread, options)` | L212 | 1 |
+| `choose_ports` | `choose_ports(args, options, ports)` | L232 | 1 |
+| `sandbox_missing` | `sandbox_missing(ports, project)` | L249 | 1 |
+| `execute` | `execute(args, thread, graph, ports, profile)` | L260 | 1 |
 
 ### Types & Interfaces
-- `type_alias USAGE` (L22)
-- `type_alias FORMS` (L33)
+- `type_alias USAGE` (L23)
+- `type_alias FORMS` (L34)
 
 ## [`orchestrator/make_tests_server.py`](../orchestrator/make_tests_server.py)
 
@@ -1249,7 +1290,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_developer` | `check_developer(project, output, ports)` | L135 | 0 |
 | `check_test_changes` | `check_test_changes(changed)` | L154 | 2 |
 | `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L160 | 2 |
-| `read` | `read(project, paths)` | L168 | 10 |
+| `read` | `read(project, paths)` | L168 | 11 |
 | `check_qa_tests` | `check_qa_tests(project, output, ports)` | L173 | 0 |
 | `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L190 | 0 |
 | `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L197 | 0 |
