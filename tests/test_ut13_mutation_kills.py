@@ -433,10 +433,6 @@ LLM = '[tool.factory.llm]\nproviders = ["claude"]\n'
      "the project's policy needs each model as a non-empty string"),
     (LLM + "[tool.factory.llm.models.gemini.api]\nreviewer = 'A b'\n",
      "the project's policy needs a Gemini model name that is safe in a URL path"),
-    (LLM + "[tool.factory.llm.models.claude.claude]\nallowed = []\n",
-     "the project's policy declares the claude models only as a list allowed"),
-    (LLM + "[tool.factory.llm.models.codex.codex]\nother = 1\n",
-     "the project's policy declares the codex models only as a list allowed"),
     ('[tool.factory]\nllm = "x"\n', "the project's policy [tool.factory.llm] must be a table"),
     ("[tool.factory.llm]\n", "the project's policy needs providers as a list of strings"),
     ('[tool.factory.llm]\nproviders = [""]\n',
@@ -448,11 +444,10 @@ def test_a_bad_policy_is_refused_with_its_closed_message(tmp_path, body, message
 
 
 def test_a_policy_without_endpoints_has_none_and_one_with_models_keeps_them(tmp_path):
-    policy = policy_of(tmp_path, LLM + "[tool.factory.llm.models.claude.claude]\n"
-                       "allowed = ['a', 'b']\n[tool.factory.llm.models.gemini.api]\n"
+    policy = policy_of(tmp_path, LLM + "[tool.factory.llm.models.gemini.api]\n"
                        "reviewer = 'g-1'\n")
     assert policy.providers == ("claude",) and policy.endpoints == () and policy.declared
-    assert policy.cli_models == (("claude", "claude", ("a", "b")),)
+    assert policy.cli_models == ()
     assert policy.models == (("gemini", "g-1"),)
 
 

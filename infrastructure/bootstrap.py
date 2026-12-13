@@ -7,7 +7,7 @@ from pathlib import Path
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from application.agent import AgentError, ErrorCategory
+from application.agent import AgentError, ErrorCategory, RunProfile
 from application.graph import build_graph
 from infrastructure import process
 from infrastructure.llm import codex, qualification
@@ -125,6 +125,35 @@ def check_cli_admission(policy, profile, env, now=None, store=None, version=None
     if known is not None and model not in known:
         message += "; the model is not in the client's catalog"
     raise denied(message)
+
+
+def available_models(policy, env=None, now=None, store=None, versions=None, catalog=None):
+    """For each (provider, client) with a factory list: what is allowed, what is qualified at the
+    client version (None if it cannot be read, then nothing is qualified) and, for Codex, the
+    sorted catalog of the client (information only, it never qualifies)."""
+    now = now or datetime.now(UTC)
+    store = store or qualification_store(env)
+    versions = versions or cli_version
+    found = {}
+    for provider, client, allowed in policy.cli_models:
+        try:
+            version = versions(client)
+        except AgentError:
+            version = None
+        qualified = []
+        if version is not None:
+            profile = RunProfile(provider, client, "e2-v1")
+            qualified = qualification.qualified_models(profile, allowed, store, now, version)
+        known = None
+        if provider == "codex" and catalog:
+            try:
+                known = catalog()
+            except Exception:
+                known = None
+        found[provider, client] = {"allowed": list(allowed), "qualified": qualified,
+                                   "version": version,
+                                   "catalog": None if known is None else sorted(known)}
+    return found
 
 
 def check_profile(profile, env=None, now=None, admit=True):

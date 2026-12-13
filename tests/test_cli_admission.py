@@ -22,7 +22,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from test_cli_model_policy import declared, policy_of, project
+from test_cli_model_policy import declared, factory, listed_project, policy_of, project
 from test_orchestrator_cli import (  # noqa: F401
     FakePorts,
     call,
@@ -290,7 +290,7 @@ def runs_empty(tmp_path):
 
 def test_start_with_an_unqualified_model_exits_2_before_any_run_file(
         chosen, qualified_dir, tmp_path, monkeypatch, capsys):  # noqa: F811
-    root = project(tmp_path, declared())
+    root = listed_project(tmp_path, declared())
     monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
     ports = FakePorts()
 
@@ -302,7 +302,7 @@ def test_start_with_an_unqualified_model_exits_2_before_any_run_file(
 
 def test_start_with_a_qualified_model_proceeds(
         chosen, qualified_dir, tmp_path, monkeypatch, capsys):  # noqa: F811
-    root = project(tmp_path, declared())
+    root = listed_project(tmp_path, declared())
     monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
     qualify(qualified_dir, CLAUDE, "claude-fake-1")
 
@@ -328,7 +328,7 @@ def test_start_without_a_list_needs_no_qualification_and_no_version(
 
 def test_resume_is_refused_when_the_client_version_changed(
         chosen, qualified_dir, tmp_path, monkeypatch, capsys):  # noqa: F811
-    root = project(tmp_path, declared())
+    root = listed_project(tmp_path, declared())
     monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
     qualify(qualified_dir, CLAUDE, "claude-fake-1")
     thread = call(capsys, "start", str(root), "short", "make it", ports=FakePorts())["thread"]
@@ -347,8 +347,8 @@ def test_a_switch_to_an_unqualified_model_exits_2_and_changes_nothing(
     ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
     root = saved_values(thread)["project"]
     (Path(root) / "pyproject.toml").write_text(
-        '[tool.factory.llm]\nproviders = ["claude", "codex"]\n'
-        + declared(CODEX_ALLOWED, "codex", "codex"))
+        '[tool.factory.llm]\nproviders = ["claude", "codex"]\n')
+    factory(tmp_path, declared(CODEX_ALLOWED, "codex", "codex"))
     monkeypatch.setenv("FACTORY_MODEL", "codex-fake-1")
     before, calls = saved_values(thread), list(ports.calls)
 
@@ -362,7 +362,7 @@ def test_a_switch_to_an_unqualified_model_exits_2_and_changes_nothing(
 
 def test_the_cli_shows_the_catalog_hint_for_a_refused_codex_run(
         chosen, qualified_dir, tmp_path, monkeypatch, capsys):  # noqa: F811
-    root = project(tmp_path, declared(CODEX_ALLOWED, "codex", "codex"))
+    root = listed_project(tmp_path, declared(CODEX_ALLOWED, "codex", "codex"))
     monkeypatch.setenv("FACTORY_MODEL", "codex-fake-1")
     monkeypatch.setattr(bootstrap, "codex_catalog", lambda: {"other"})
 
