@@ -117,6 +117,9 @@ def test_the_summary_is_not_counted_as_a_qa_change(tmp_path):
 def committed_repo(tmp_path):
     project = project_with_code(tmp_path)
     git(project, "init", "-q", "-b", "main")
+    # LocalPorts.commit runs a plain `git commit`: a CI runner has no global identity
+    git(project, "config", "user.name", "t")
+    git(project, "config", "user.email", "t@localhost")
     git(project, "add", "-A")
     git(project, "commit", "-qm", "init")
     return project
