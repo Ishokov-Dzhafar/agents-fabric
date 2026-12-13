@@ -42,7 +42,7 @@ flowchart TD
     RV -- "yes: next attempt" --> D
     RV -- "no ✋" --> PU{"Human: may I push? ✋"}
     PU -- rework --> D
-    PU -- yes --> PR["Orchestrator: push branch, open PR"]
+    PU -- yes --> PR["Orchestrator: push branch, open PR,<br/>comment the Reviewer verdict"]
     PR --> CI{"CI green?"}
     CI -- "no: next attempt" --> D
     CI -- yes --> H(["Human merges ✋ always"])
@@ -104,6 +104,7 @@ flowchart LR
 | A reply the gate doesn't take (a typo, a wrong word) | Nothing changes; the gate keeps waiting | nothing |
 | "Rework" on the push gate | Developer, with the comment | nothing |
 | A stage changed paths it may not touch, or nothing | Same role | 1 of 3 attempts |
+| The PR is opened (or found open) after the review | The orchestrator posts the Reviewer verdict as a PR comment: `approve`, the stage (`review`), the task id and path, the summary and the non-blocking remarks. Reviewer text is untrusted: each part is a one-line Markdown code span, control and format characters are dropped, the summary is cut to 600 characters, a remark to 300, at most 10 remarks per list (the rest is counted). Only the final `approve` reaches a PR: `changes_requested` goes straight to the Developer before any PR exists. An identical existing comment is not posted again (`retry`); a failed comment is logged as `verdict_comment_failed` and the stage goes on | nothing |
 | "Rework" on the PR (`resume <thread> rework "<remarks>"`) | Developer, with the comments (and the red CI report, if red), on the task branch; all checks and gates run again and the push updates the same PR. A PR already merged or closed is handled as on `accept` and the comments are dropped | nothing |
 | Before "rework" on the PR, the task branch has diverged from GitHub (new commits there are pulled with `--ff-only`) | The merge gate keeps waiting; human reconciles the branch, then `retry` | nothing |
 | The branch's PR is already merged or closed when the factory is about to push | Run stops, nothing is pushed. Closed: human reopens it, then `retry`. Merged: `retry` alone keeps failing; human pushes and opens a new PR by hand, then `retry`, or abandons the thread | nothing |

@@ -242,7 +242,7 @@ def test_the_pr_port_gets_the_approved_equivalents_when_there_are_some():
         {"id": "m_2", "reason": "m_2: only changes a log message"}]
 
 
-def test_the_pr_port_gets_the_task_unchanged_when_nothing_was_approved():
+def test_the_pr_port_gets_the_task_with_only_the_review_when_nothing_was_approved():
     opened = []
 
     class Recording(Ports):
@@ -251,7 +251,7 @@ def test_the_pr_port_gets_the_task_unchanged_when_nothing_was_approved():
             return super().open_pr(project, branch, task, base)
 
     run(Recording(mutation=[0.9]))
-    assert opened == [TASK]
+    assert opened == [{**TASK, "review": reply("reviewer", "review")}]
 
 
 def claiming_with(cls, *ids):

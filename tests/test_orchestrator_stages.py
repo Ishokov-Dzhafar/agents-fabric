@@ -28,7 +28,7 @@ STAGES = {
     "mutation": ("project current attempts", "snapshot_reviewer"),
     "qa_mutation": ("project feature spec_path current", "check_mutation_tests"),
     "reviewer": ("project feature spec_path current branch attempts", "gate_review"),
-    "open_pr": ("project branch current", "wait_merge"),
+    "open_pr": ("project branch current summary", "wait_merge"),
     "wait_merge": ("project branch current pr merged attempts", "next_task"),
     "acceptance": ("project feature spec_path tasks", "gate_acceptance"),
     "snapshot_po_spec": ("project", "po_spec"),

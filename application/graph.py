@@ -412,9 +412,9 @@ def build_graph(ports, checkpointer):
             return attempt(state, "developer", {"blocking": out["blocking"]}, **update)
         return Command(goto="gate_review", update=update)
 
-    @declare("project", "branch", "current")
+    @declare("project", "branch", "current", "summary")
     def open_pr(state):
-        task = state["current"]
+        task = {**state["current"], "review": state.get("summary")}
         if state.get("equivalent_mutants"):
             task = {**task, "equivalent_mutants": state["equivalent_mutants"]}
         url = ports.open_pr(state["project"], state["branch"], task, base=state.get("base"))

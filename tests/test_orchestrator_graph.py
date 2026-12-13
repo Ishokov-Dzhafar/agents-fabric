@@ -1039,8 +1039,18 @@ def test_ports_get_the_project_branch_and_current_task():
         assert all(args[1] == TASK for args in ports.args[name])
     for name in ("mutation_score", "surviving_mutants"):
         assert all(args[1]["id"] == "001" for args in ports.args[name])
-    assert ports.args["open_pr"] == [("/p", "factory/short-001", TASK)]
+    review = reply("reviewer", "review")
+    assert ports.args["open_pr"] == [("/p", "factory/short-001", {**TASK, "review": review})]
     assert ports.args["pr_status"] == [("/p", "factory/short-001")]
+
+
+def test_the_task_reaching_open_pr_carries_the_reviewers_output():
+    verdict = reply("reviewer", "review", summary="looks fine", non_blocking=["rename x"])
+    ports = RecordingPorts(agents={("reviewer", "review"): [verdict]})
+    run(ports)
+    ((_, _, task),) = ports.args["open_pr"]
+    assert task["review"] == verdict
+    assert task["review"]["verdict"] == "approve"
 
 
 def test_bad_path_error_names_the_role_stage_and_reply():
