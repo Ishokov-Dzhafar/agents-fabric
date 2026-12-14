@@ -26,6 +26,7 @@ from infrastructure.llm.claude import parse_reply as parse_reply
 from infrastructure.paths import REPO_ROOT
 from infrastructure.process import CalledProcessError, run
 from infrastructure.qa_sources import production_sources
+from infrastructure.run_dirs import RUN_ID, runs_dir
 
 MAKE_TESTS = REPO_ROOT / "scripts" / "make_tests.py"
 # Reuse make_tests' copy ignores, venv lookup and timeout instead of duplicating them.
@@ -47,7 +48,6 @@ log = logging.getLogger("orchestrator.ports")
 
 MAX_PATH_SHOWN, MAX_REASON_SHOWN, MAX_DEPRECATED = 300, 500, 50
 MAX_DEPRECATIONS_BYTES = 1 << 20
-RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
 def _span(text, limit=None):
@@ -73,7 +73,7 @@ def _deprecated_files():
         run_id = os.environ.get("FACTORY_RUN_ID", "")
         if not RUN_ID.fullmatch(run_id):
             return []
-        runs = os.path.abspath(os.environ.get("FACTORY_RUNS_DIR") or REPO_ROOT / ".runs")
+        runs = runs_dir()
         dir_fd = os.open(f"{runs}/{run_id}", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
             fd = os.open("deprecations.jsonl", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK,

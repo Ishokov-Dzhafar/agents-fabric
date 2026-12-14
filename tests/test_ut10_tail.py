@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 
 from infrastructure import local_ports as ports
+from infrastructure import run_dirs
 from infrastructure.local_ports import LocalPorts
 
 MAX_PATH_SHOWN, MAX_REASON_SHOWN, MAX_ENTRIES = 300, 500, 50
@@ -300,7 +301,7 @@ def test_without_a_run_id_in_the_environment_nothing_is_read(pr, monkeypatch):
 
 def test_the_runs_dir_defaults_to_the_repo_runs_folder(pr, monkeypatch, tmp_path):
     monkeypatch.delenv("FACTORY_RUNS_DIR")
-    monkeypatch.setattr(ports, "REPO_ROOT", tmp_path / "repo")
+    monkeypatch.setattr(run_dirs, "REPO_ROOT", tmp_path / "repo")
     folder = tmp_path / "repo" / ".runs" / RUN_ID
     folder.mkdir(parents=True)
     (folder / "deprecations.jsonl").write_text(json.dumps({"path": "a.py", "reason": "r"}) + "\n")

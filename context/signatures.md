@@ -350,25 +350,24 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/claude.py`](../infrastructure/llm/claude.py)
 
 ### Classes
-- **`class ClaudeAgent`** (L103)
+- **`class ClaudeAgent`** (L100)
   *Run factory roles through the Claude CLI.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run_id` | `run_id()` | L27 | 1 |
-| `mcp_config` | `mcp_config(role, stage, root, project, runs_file)` | L33 | 2 |
-| `allowed_tools` | `allowed_tools(role, stage, root)` | L49 | 4 |
-| `count` | `count(value)` | L57 | 6 |
-| `parse_reply` | `parse_reply(stdout)` | L62 | 2 |
-| `parse_usage` | `parse_usage(stdout)` | L92 | 4 |
-| `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format)` | L106 | 1 |
-| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L127 | 4 |
-| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L146 | 3 |
+| `run_id` | `run_id()` | L25 | 1 |
+| `mcp_config` | `mcp_config(role, stage, root, project, runs_file)` | L31 | 2 |
+| `allowed_tools` | `allowed_tools(role, stage, root)` | L46 | 4 |
+| `count` | `count(value)` | L54 | 6 |
+| `parse_reply` | `parse_reply(stdout)` | L59 | 2 |
+| `parse_usage` | `parse_usage(stdout)` | L89 | 4 |
+| `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format)` | L103 | 1 |
+| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L124 | 4 |
+| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L143 | 3 |
 
 ### Types & Interfaces
-- `type_alias AGENT_TIMEOUT` (L20)
-- `type_alias RUN_ID` (L24)
+- `type_alias AGENT_TIMEOUT` (L21)
 
 ## [`infrastructure/llm/codex.py`](../infrastructure/llm/codex.py)
 
@@ -702,11 +701,11 @@ Quick-reference catalog of function and method signatures, arguments, and return
   *The factory's launch parameters are missing or invalid.*
 - **`class _Appender`** (L89)
   *A private JSON-lines file of the run folder. After a failed write the torn bytes stay and*
-- **`class Journal`** (L137)
+- **`class Journal`** (L147)
   *Write-ahead: a call's record is written before the call runs, so its outcome is unknown.*
-- **`class DeprecationStore`** (L160)
+- **`class DeprecationStore`** (L170)
   *The deprecation list of the run, also appended to `deprecations.jsonl` for the factory.*
-- **`class RoleToolsServer`** (L177)
+- **`class RoleToolsServer`** (L192)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
@@ -717,22 +716,25 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_chars` | `_chars(value)` | L58 | 1 |
 | `summarize` | `summarize(arguments)` | L62 | 4 |
 | `_write_all` | `_write_all(fd, data)` | L83 | 1 |
-| `open_run_folder` | `open_run_folder(runs, run_id)` | L127 | 1 |
-| `_refused` | `_refused()` | L156 | 0 |
-| `_result` | `_result(identifier, result)` | L236 | 2 |
-| `_error` | `_error(identifier, code, message)` | L240 | 3 |
-| `launch` | `launch(env, make_tests_for)` | L244 | 4 |
-| `_read_line` | `_read_line(stream)` | L263 | 1 |
-| `serve` | `serve(server, stdin, stdout)` | L277 | 1 |
-| `main` | `main(make_tests_for)` | L298 | 18 |
+| `open_run_folder` | `open_run_folder(runs, run_id)` | L133 | 1 |
+| `_refused` | `_refused()` | L166 | 0 |
+| `_result` | `_result(identifier, result)` | L268 | 2 |
+| `_error` | `_error(identifier, code, message)` | L272 | 3 |
+| `launch` | `launch(env, make_tests_for)` | L276 | 4 |
+| `_read_line` | `_read_line(stream)` | L300 | 1 |
+| `serve` | `serve(server, stdin, stdout)` | L314 | 1 |
+| `main` | `main(make_tests_for)` | L335 | 18 |
 | `_Appender.open_file` | `open_file(self, name, dir_fd, count)` | L97 | 2 |
-| `_Appender.write_line` | `write_line(self, line)` | L117 | 2 |
-| `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L140 | 5 |
-| `Journal.before` | `before(self, name, arguments)` | L144 | 1 |
-| `DeprecationStore.append` | `append(self, entry)` | L168 | 56 |
-| `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L178 | 5 |
-| `RoleToolsServer.handle` | `handle(self, message)` | L186 | 1 |
-| `RoleToolsServer._call` | `_call(self, identifier, params)` | L222 | 1 |
+| `_Appender.close` | `close(self)` | L117 | 24 |
+| `_Appender.write_line` | `write_line(self, line)` | L123 | 2 |
+| `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 5 |
+| `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
+| `DeprecationStore.close` | `close(self)` | L178 | 24 |
+| `DeprecationStore.append` | `append(self, entry)` | L183 | 56 |
+| `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 5 |
+| `RoleToolsServer.close` | `close(self)` | L202 | 24 |
+| `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
+| `RoleToolsServer._call` | `_call(self, identifier, params)` | L254 | 1 |
 
 ### Types & Interfaces
 - `type_alias MAX_LINE_BYTES` (L21)
@@ -836,11 +838,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L506 | 1 |
 
 ### Types & Interfaces
-- `type_alias MAKE_TESTS` (L30)
-- `type_alias MUTATION_SCRIPT` (L36)
-- `type_alias HOOKS_SCRIPT` (L40)
-- `type_alias MAX_DEPRECATIONS_BYTES` (L49)
-- `type_alias RUN_ID` (L50)
+- `type_alias MAKE_TESTS` (L31)
+- `type_alias MUTATION_SCRIPT` (L37)
+- `type_alias HOOKS_SCRIPT` (L41)
+- `type_alias MAX_DEPRECATIONS_BYTES` (L50)
 - `type_alias CRASHED` (L156)
 - `type_alias SURVIVOR_KINDS` (L157)
 - `type_alias MAX_SURVIVORS` (L158)
@@ -950,6 +951,16 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Types & Interfaces
 - `type_alias MAX_SOURCE_BYTES` (L12)
 - `type_alias MAX_SOURCE_FILES` (L13)
+
+## [`infrastructure/run_dirs.py`](../infrastructure/run_dirs.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `runs_dir` | `runs_dir(env: Mapping[str, str] \| None) -> str` | L11 | 4 |
+
+### Types & Interfaces
+- `type_alias RUN_ID` (L8)
 
 ## [`infrastructure/workspace.py`](../infrastructure/workspace.py)
 
@@ -1227,7 +1238,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `runs_dir` | `runs_dir()` | L26 | 2 |
+| `runs_dir` | `runs_dir()` | L26 | 4 |
 | `state_file` | `state_file(project)` | L32 | 2 |
 | `load_runs` | `load_runs(project)` | L37 | 1 |
 | `save_runs` | `save_runs(project, runs_left)` | L44 | 2 |

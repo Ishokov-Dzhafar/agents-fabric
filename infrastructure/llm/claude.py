@@ -16,12 +16,10 @@ from infrastructure.llm.context import REPO_ROOT
 from infrastructure.llm.errors import failure
 from infrastructure.llm.role_tools import ToolContext, toolset
 from infrastructure.process import run
+from infrastructure.run_dirs import RUN_ID, runs_dir
 
 AGENT_TIMEOUT = 1800
 log = logging.getLogger("orchestrator.ports")
-
-
-RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
 def run_id():
@@ -32,10 +30,9 @@ def run_id():
 
 def mcp_config(role, stage, root, project, runs_file):
     """The one `box` server of a role: tools, role, stage and root come only from its env."""
-    runs_dir = os.path.abspath(os.environ.get("FACTORY_RUNS_DIR") or REPO_ROOT / ".runs")
     env = {"FACTORY_TOOLS_ROLE": role, "FACTORY_TOOLS_STAGE": stage,
            "FACTORY_TOOLS_ROOT": str(root), "FACTORY_RUN_ID": run_id(),
-           "FACTORY_RUNS_DIR": runs_dir, "PYTHONPATH": str(REPO_ROOT),
+           "FACTORY_RUNS_DIR": runs_dir(), "PYTHONPATH": str(REPO_ROOT),
            "FACTORY_LOGS_DIR": str(logs.folder())}
     if role == "developer":
         env |= {"FACTORY_WORKSPACE": str(root), "FACTORY_PROJECT": str(project),

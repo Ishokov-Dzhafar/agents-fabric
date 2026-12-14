@@ -114,6 +114,12 @@ class _Appender:
             raise
         self.fd = fd
 
+    def close(self):
+        """Release the file; a second call does nothing."""
+        fd, self.fd = self.fd, None
+        if fd is not None:
+            os.close(fd)
+
     def write_line(self, line):
         data = (b"\n" if self.dirty else b"") + line.encode("utf-8") + b"\n"
         try:
@@ -130,7 +136,11 @@ def open_run_folder(runs, run_id):
     with suppress(FileExistsError):
         os.mkdir(runs / run_id, 0o700)
     fd = os.open(runs / run_id, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    os.fchmod(fd, 0o700)
+    try:
+        os.fchmod(fd, 0o700)
+    except BaseException:
+        os.close(fd)
+        raise
     return fd
 
 
@@ -165,6 +175,11 @@ class DeprecationStore(list, _Appender):
     extend = insert = remove = pop = clear = sort = reverse = _refused
     __setitem__ = __delitem__ = __iadd__ = __imul__ = _refused
 
+    def close(self):
+        """Release the file and drop the run folder: a later append fails, it does not reopen."""
+        self.dir_fd = None
+        super().close()
+
     def append(self, entry):
         if self.fd is None:
             self.open_file("deprecations.jsonl", self.dir_fd, count=True)
@@ -177,11 +192,28 @@ class DeprecationStore(list, _Appender):
 class RoleToolsServer:
     def __init__(self, role, stage, root, make_tests=None):
         self.role, self.stage, self.journal = role, stage, None
+        self.dir_fd = None
         self.deprecations = DeprecationStore()
         self.context = ToolContext(root, deprecations=self.deprecations, make_tests=make_tests)
         self.tools = [{"name": tool["name"], "description": tool["description"],
                        "inputSchema": tool["parameters"]}
                       for tool in toolset(role, stage, self.context)]
+
+    def close(self):
+        """Release the journal, the deprecations file and the run folder; safe to repeat."""
+        dir_fd, self.dir_fd = self.dir_fd, None
+        try:
+            with suppress(OSError):
+                if self.journal is not None:
+                    self.journal.close()
+        finally:
+            try:
+                with suppress(OSError):
+                    self.deprecations.close()
+            finally:
+                if dir_fd is not None:
+                    with suppress(OSError):
+                        os.close(dir_fd)
 
     def handle(self, message):
         """The answer to one parsed message, or None for a notification."""
@@ -252,10 +284,15 @@ def launch(env, make_tests_for):
     try:
         # The toolset rejects an unsupported role and stage before the run folder is created.
         server = RoleToolsServer(role, stage, Path(root), make_tests_for(role, stage))
+    except Exception:
+        raise LaunchError from None
+    try:
         dir_fd = open_run_folder(runs, run_id)
+        server.dir_fd = dir_fd
         server.journal = Journal(dir_fd, run_id, role, stage)
         server.deprecations.dir_fd = dir_fd
     except Exception:
+        server.close()
         raise LaunchError from None
     return server
 
@@ -306,4 +343,7 @@ def main(make_tests_for):
     except Exception:  # Never its text: it may hold a path or a fragment of a request.
         sys.stderr.write("role tools: stopped\n")
         return 1
+    finally:
+        with suppress(Exception):
+            server.close()
     return 0
