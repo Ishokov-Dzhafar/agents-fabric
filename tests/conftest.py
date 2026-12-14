@@ -43,3 +43,10 @@ def offline_guard_fixture(monkeypatch):
     yield
     leftover = offline_guard.take_violations()
     assert not leftover, f"offline guard violations: {leftover}"
+
+
+@pytest.fixture(autouse=True)
+def qualification_store_dir(tmp_path, monkeypatch):
+    """No test writes a qualification record into the repo's .runs/ (tests that look at the
+    store set their own FACTORY_QUALIFICATION_DIR)."""
+    monkeypatch.setenv("FACTORY_QUALIFICATION_DIR", str(tmp_path / "qualification-default"))

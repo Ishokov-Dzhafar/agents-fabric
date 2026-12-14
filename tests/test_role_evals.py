@@ -1168,6 +1168,127 @@ def test_the_default_claude_run_without_flags_records_nothing(monkeypatch, qual)
     assert not qual.exists()
 
 
+# ---- a CLI profile's evals result is recorded under its model and client version ----
+
+CLI_MODEL, CLI_VERSION = "cli-model-1", "9.9.9 (Test CLI)"
+
+
+@pytest.fixture
+def cli_qual(monkeypatch, qual):
+    """The store of `qual`, FACTORY_MODEL set and the client version scripted."""
+    from infrastructure import bootstrap
+    monkeypatch.setenv("FACTORY_MODEL", CLI_MODEL)
+    versions = []
+    monkeypatch.setattr(bootstrap, "cli_version",
+                        lambda client, *a, **k: versions.append(client) or CLI_VERSION)
+    allow(monkeypatch, "codex", models=[("gemini", MODEL)])
+    return qual, versions
+
+
+def run_cli(monkeypatch, agent, flags):
+    """Run the evals of a CLI profile; returns the exit code and the resolved profile."""
+    if not flags:
+        return evals.main([BUG], EvalPorts(agent)), None
+    profiles = record_ports(monkeypatch, agent)
+    return evals.main([*flags, BUG]), profiles[0]
+
+
+CLI_FLAGS = [(), ("--provider", "claude"), ("--provider", "codex", "--client", "codex")]
+
+
+def cli_profile(profile, flags):
+    from application.agent import RunProfile
+    return profile or RunProfile("claude", "claude", "e2-v1")
+
+
+def admitted_cli(store, profile, now=None):
+    from datetime import UTC, datetime
+
+    from infrastructure.llm import qualification
+    now = now or datetime.now(UTC)
+    qualification.record_result(store, profile, "self_test", True, now,
+                                model=CLI_MODEL, version=CLI_VERSION)
+    try:
+        qualification.admit(profile, store, now, model=CLI_MODEL, version=CLI_VERSION)
+    except AgentError:
+        return False
+    return True
+
+
+@pytest.mark.parametrize("flags", CLI_FLAGS)
+def test_a_complete_passing_cli_run_records_evals_under_the_model_and_version(
+        monkeypatch, cli_qual, flags):
+    from infrastructure.llm import qualification
+    store, versions = cli_qual
+    code, profile = run_cli(monkeypatch, FakeAgent(blocks(REMARK)), flags)
+    profile = cli_profile(profile, flags)
+    assert code == 0 and versions == [profile.client]
+    path = qualification.record_path(store, profile, CLI_MODEL, CLI_VERSION)
+    assert json.loads(path.read_text())["evals"]["passed"] is True
+    assert recorded(store, profile) is None  # not the record of an API profile
+    assert admitted_cli(store, profile)
+
+
+@pytest.mark.parametrize("flags", CLI_FLAGS)
+def test_a_failing_cli_run_records_evals_failed_under_the_model_and_version(
+        monkeypatch, cli_qual, flags):
+    from infrastructure.llm import qualification
+    store, _ = cli_qual
+    code, profile = run_cli(monkeypatch, FakeAgent(reply("reviewer", "review")), flags)
+    profile = cli_profile(profile, flags)
+    assert code == 1
+    path = qualification.record_path(store, profile, CLI_MODEL, CLI_VERSION)
+    assert json.loads(path.read_text())["evals"]["passed"] is False
+    assert not admitted_cli(store, profile)
+
+
+@pytest.mark.parametrize("flags", CLI_FLAGS)
+def test_a_cli_run_without_factory_model_records_nothing_and_says_so(
+        monkeypatch, cli_qual, flags, capsys):
+    store, _ = cli_qual
+    monkeypatch.delenv("FACTORY_MODEL")
+    code, _ = run_cli(monkeypatch, FakeAgent(blocks(REMARK)), flags)
+    assert code == 0
+    assert not store.exists()
+    assert "FACTORY_MODEL" in capsys.readouterr().out.split("1/1 cases passed", 1)[1]
+
+
+def test_an_unknown_client_version_records_nothing_and_exits_2(monkeypatch, cli_qual, capsys):
+    from infrastructure import bootstrap
+    from infrastructure.llm.config import denied
+    store, _ = cli_qual
+
+    def refuse(client, *args, **kwargs):
+        raise denied("the client version cannot be determined")
+
+    monkeypatch.setattr(bootstrap, "cli_version", refuse)
+    code, _ = run_cli(monkeypatch, FakeAgent(blocks(REMARK)), ())
+    assert code == 2
+    assert not store.exists()
+    err = capsys.readouterr().err
+    assert "cannot record the qualification:" in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("provider, client", [("gemini", "antigravity"), ("deepseek", "dsh")])
+def test_a_non_factory_cli_profile_keeps_the_unkeyed_record_and_asks_no_version(
+        monkeypatch, cli_qual, provider, client):
+    from infrastructure.llm import qualification
+    store, versions = cli_qual
+    allow(monkeypatch, provider, models=[("gemini", MODEL)])
+    code, profile = run_cli(monkeypatch, FakeAgent(blocks(REMARK)),
+                            ("--provider", provider, "--client", client))
+    assert code == 0 and not versions
+    assert recorded(store, profile)["passed"] is True
+    assert not qualification.record_path(store, profile, CLI_MODEL, CLI_VERSION).exists()
+
+
+def test_a_partial_cli_selection_records_nothing(monkeypatch, cli_qual):
+    store, _ = cli_qual
+    monkeypatch.setattr(evals, "CASES", {BUG: evals.CASES[BUG], "other": evals.CASES[BUG]})
+    assert evals.main([BUG], EvalPorts(FakeAgent(blocks(REMARK)))) == 0
+    assert not store.exists()
+
+
 # ---- an API profile is evaluated on the reviewer cases only ----
 
 REVIEWER_CASES = [BUG, "reviewer-correct"]

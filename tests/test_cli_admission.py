@@ -369,3 +369,66 @@ def test_the_cli_shows_the_catalog_hint_for_a_refused_codex_run(
     err = refused_start(capsys, "--provider", "codex", str(root), "short", "make it")
 
     assert HINT in err and "codex-fake-1" not in err
+
+
+# ---- the admission is checked once per command ---------------------------------------------------
+
+@pytest.fixture
+def probes(qualified_dir, monkeypatch):
+    """The calls of check_cli_admission and of the client version probe; the real checks run."""
+    calls = {"admission": 0, "version": 0}
+    real_check = bootstrap.check_cli_admission
+
+    def counted_check(*args, **kwargs):
+        calls["admission"] += 1
+        return real_check(*args, **kwargs)
+
+    def counted_version(client, **kwargs):
+        calls["version"] += 1
+        return V
+
+    monkeypatch.setattr(bootstrap, "check_cli_admission", counted_check)
+    monkeypatch.setattr(bootstrap, "cli_version", counted_version)
+    return calls
+
+
+def test_start_checks_the_admission_and_probes_the_version_once(
+        chosen, probes, qualified_dir, tmp_path, monkeypatch, capsys):  # noqa: F811
+    root = listed_project(tmp_path, declared())
+    monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
+    qualify(qualified_dir, CLAUDE, "claude-fake-1")
+
+    call(capsys, "start", str(root), "short", "make it", ports=None)
+
+    assert probes == {"admission": 1, "version": 1}
+
+
+@pytest.mark.parametrize("argv", [["resume", "{thread}", "accept"], ["retry", "{thread}"]])
+def test_resume_and_retry_of_a_saved_thread_check_the_admission_once(
+        argv, chosen, probes, qualified_dir, tmp_path, monkeypatch, capsys):  # noqa: F811
+    root = listed_project(tmp_path, declared())
+    monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
+    qualify(qualified_dir, CLAUDE, "claude-fake-1")
+    thread = call(capsys, "start", str(root), "short", "make it", ports=FakePorts())["thread"]
+    probes.update(admission=0, version=0)
+
+    main([part.format(thread=thread) for part in argv], ports=FakePorts())
+
+    assert probes == {"admission": 1, "version": 1}
+
+
+@pytest.mark.parametrize("command", ["retry", "resume"])
+def test_a_switch_checks_the_admission_of_the_new_profile_once(
+        command, chosen, probes, tmp_path, monkeypatch, capsys):  # noqa: F811
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+    root = saved_values(thread)["project"]
+    (Path(root) / "pyproject.toml").write_text(
+        '[tool.factory.llm]\nproviders = ["claude", "codex"]\n')
+    factory(tmp_path, declared(CODEX_ALLOWED, "codex", "codex"))
+    monkeypatch.setenv("FACTORY_MODEL", "codex-fake-1")
+    qualify(Path(bootstrap.qualification_store()), CODEX, "codex-fake-1")
+    probes.update(admission=0, version=0)
+
+    main([command, "--provider", "codex", thread], ports=ports)
+
+    assert probes == {"admission": 1, "version": 1}

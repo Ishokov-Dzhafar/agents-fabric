@@ -212,9 +212,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `open_graph` | `open_graph(ports)` | L40 | 1 |
 | `saved_state` | `saved_state(thread)` | L47 | 2 |
 | `check_adapter` | `check_adapter(provider)` | L53 | 2 |
-| `qualification_store` | `qualification_store(env)` | L60 | 6 |
+| `qualification_store` | `qualification_store(env)` | L60 | 7 |
 | `is_qualified` | `is_qualified(profile, env, now)` | L68 | 1 |
-| `cli_version` | `cli_version(client, run)` | L77 | 1 |
+| `cli_version` | `cli_version(client, run)` | L77 | 3 |
 | `codex_catalog` | `codex_catalog(run)` | L88 | 0 |
 | `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L98 | 3 |
 | `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L130 | 0 |
@@ -556,12 +556,12 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `run_self_test` | `run_self_test(agent, fixture, roles)` | L136 | 1 |
 | `record_path` | `record_path(store, profile, model, version)` | L151 | 2 |
 | `load_record` | `load_record(path)` | L163 | 2 |
-| `record_result` | `record_result(store, profile, kind, passed, now, model, version)` | L173 | 2 |
+| `record_result` | `record_result(store, profile, kind, passed, now, model, version)` | L173 | 3 |
 | `fresh` | `fresh(entry, now)` | L190 | 1 |
 | `admit` | `admit(profile, store, now, model, version)` | L197 | 4 |
 | `qualified_models` | `qualified_models(profile, models, store, now, version)` | L211 | 2 |
 | `qualify_self_test` | `qualify_self_test(profile, agent, fixture, store, now, model, version)` | L223 | 1 |
-| `qualify_evals` | `qualify_evals(profile, outcomes, store, now, model, version)` | L233 | 1 |
+| `qualify_evals` | `qualify_evals(profile, outcomes, store, now, model, version)` | L233 | 2 |
 | `SelfTestResult.passed` | `passed(self)` | L59 | 0 |
 
 ### Types & Interfaces
@@ -1306,7 +1306,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_error_status` | `_error_status(exc, categories)` | L409 | 1 |
 | `sum_usage` | `sum_usage(usages)` | L421 | 1 |
 | `split_flags` | `split_flags(names)` | L428 | 1 |
-| `main` | `main(argv, ports)` | L440 | 18 |
+| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L440 | 1 |
+| `main` | `main(argv, ports)` | L462 | 18 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L21)
@@ -1370,7 +1371,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `api_self_test` | `api_self_test(provider, client)` | L408 | 1 |
 | `main` | `main(argv)` | L443 | 18 |
 | `codex_self_test` | `codex_self_test()` | L460 | 1 |
-| `live_self_test` | `live_self_test(codex)` | L473 | 2 |
+| `record_cli_self_test` | `record_cli_self_test(client, passed)` | L473 | 1 |
+| `live_self_test` | `live_self_test(codex)` | L498 | 2 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L29)

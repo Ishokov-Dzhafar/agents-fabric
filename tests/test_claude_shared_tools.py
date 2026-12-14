@@ -25,6 +25,14 @@ from infrastructure.llm.role_tools import ToolContext, dispatch, toolset
 from infrastructure.paths import REPO_ROOT
 from orchestrator.__main__ import main
 
+
+@pytest.fixture(autouse=True)
+def known_client_version(monkeypatch):
+    """The mains record a qualification: no test runs `<cli> --version`."""
+    from infrastructure import bootstrap
+    monkeypatch.setattr(bootstrap, "cli_version", lambda client, *a, **k: "test-version")
+
+
 CONFIG = REPO_ROOT / "config"
 OLD_FILES = ["po-settings.json", "developer-settings.json", "qa-settings.json",
              "qa-acceptance-settings.json", "reviewer-settings.json"]

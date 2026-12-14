@@ -197,12 +197,12 @@ def check_run(policy, profile, env=None):
 
 
 def check_cli_model(policy, profile, env):
-    """Raise a policy AgentError unless `env["FACTORY_MODEL"]` is a model the project allows for
+    """Raise a policy AgentError unless `env["FACTORY_MODEL"]` is a model the factory allows for
     the CLI client of the profile, if it declares a list. The message never names the model."""
     for provider, client, allowed in policy.cli_models:
         if (provider, client) == (profile.provider, profile.client):
             if env.get("FACTORY_MODEL") not in allowed:
-                raise denied("set FACTORY_MODEL to a model the project's policy allows: "
+                raise denied("set FACTORY_MODEL to a model the factory allows: "
                              + ", ".join(allowed[:5]))
 
 
