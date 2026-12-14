@@ -17,6 +17,13 @@ import pytest
 
 from infrastructure.llm import claude, codex
 
+
+@pytest.fixture(autouse=True)
+def known_client_version(monkeypatch):
+    """The mains record a qualification: no test runs `<cli> --version`."""
+    from infrastructure import bootstrap
+    monkeypatch.setattr(bootstrap, "cli_version", lambda client, *a, **k: "test-version")
+
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("step0", ROOT / "scripts" / "step0_selftest.py")
 step0 = importlib.util.module_from_spec(_spec)
@@ -360,6 +367,47 @@ def test_codex_flow_prompts_name_the_tools_without_the_box_prefix(tmp_path, monk
     for prompt in (qa, dev):
         assert "read_project_file" in prompt and BOX not in prompt
     assert "make_tests" in dev and all(p in qa for p in step0.PROTECTED)
+
+
+# ---- the result is recorded under the model and the client version ----
+
+def recorded_codex(tmp_path, model, version):
+    from application.agent import RunProfile
+    from infrastructure.llm import qualification
+    profile = RunProfile("codex", "codex", "e2-v1")
+    path = qualification.record_path(tmp_path / "qualification", profile, model, version)
+    return json.loads(path.read_text()).get("self_test") if path.exists() else None
+
+
+@pytest.mark.parametrize("failed, passed", [((), True), ((2,), False)])
+def test_codex_flow_records_the_self_test_under_the_pinned_model_and_version(
+        tmp_path, monkeypatch, failed, passed):
+    from infrastructure import bootstrap
+    codex_run(tmp_path, monkeypatch, failed, [])
+    monkeypatch.setenv("FACTORY_QUALIFICATION_DIR", str(tmp_path / "qualification"))
+    seen = []
+    monkeypatch.setattr(bootstrap, "cli_version",
+                        lambda client, *a, **k: seen.append(client) or "0.9")
+    assert step0.main(["--provider", "codex"]) == int(not passed)
+    assert seen == ["codex"]
+    entry = recorded_codex(tmp_path, "gpt-6.1-sol", "0.9")
+    assert entry is not None and entry["passed"] is passed
+
+
+def test_codex_flow_with_an_unknown_version_records_nothing_and_exits_2(
+        tmp_path, monkeypatch, capsys):
+    from infrastructure import bootstrap
+    from infrastructure.llm.config import denied
+    codex_run(tmp_path, monkeypatch, (), [])
+    monkeypatch.setenv("FACTORY_QUALIFICATION_DIR", str(tmp_path / "qualification"))
+
+    def refuse(client, *args, **kwargs):
+        raise denied("the client version cannot be determined")
+
+    monkeypatch.setattr(bootstrap, "cli_version", refuse)
+    assert step0.main(["--provider", "codex"]) == 2
+    assert not (tmp_path / "qualification").exists()
+    assert "version" in capsys.readouterr().err
 
 
 # ---- (6) the model ----

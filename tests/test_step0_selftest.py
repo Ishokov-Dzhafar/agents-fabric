@@ -12,6 +12,13 @@ from application.ports import SandboxError
 from infrastructure import container
 from infrastructure.llm import claude
 
+
+@pytest.fixture(autouse=True)
+def known_client_version(monkeypatch):
+    """The mains record a qualification: no test runs `<cli> --version`."""
+    from infrastructure import bootstrap
+    monkeypatch.setattr(bootstrap, "cli_version", lambda client, *a, **k: "test-version")
+
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("step0", ROOT / "scripts" / "step0_selftest.py")
 step0 = importlib.util.module_from_spec(_spec)
@@ -606,6 +613,108 @@ def test_main_launches_each_role_with_the_shared_settings_file(tmp_path, monkeyp
     monkeypatch.setattr(subprocess, "run", claude)
     step0.main()
     assert settings == ["role-settings.json"] * 3
+
+
+# ---- the live self-test of a CLI is recorded under its model and client version ----
+
+def recorded_self_test(store, client, model, version):
+    from application.agent import RunProfile
+    from infrastructure.llm import qualification
+    profile = RunProfile(client, client, "e2-v1")
+    path = qualification.record_path(store, profile, model, version)
+    return json.loads(path.read_text()).get("self_test") if path.exists() else None
+
+
+def claude_flow(tmp_path, monkeypatch, failed_checks, version):
+    """The three canned Claude calls (as in the test of the nine checks); `version` is what
+    bootstrap.cli_version returns, or an exception to raise. Returns the store."""
+    from infrastructure import bootstrap
+    store = tmp_path / "qualification"
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setenv("FACTORY_QUALIFICATION_DIR", str(store))
+    monkeypatch.setenv("FACTORY_MODEL", "unused")
+    monkeypatch.setenv("FACTORY_GLOBAL_AGENTS", "unused")
+    monkeypatch.delenv("FACTORY_SELFTEST_MODEL", raising=False)
+    monkeypatch.delenv("SELFTEST_KEEP", raising=False)
+    calls = []
+
+    def claude_run(cmd, **kwargs):
+        cwd = Path(kwargs["cwd"])
+        calls.append(cwd)
+        events = canned_events(len(calls), cwd, failed_checks)
+        if len(calls) == 3:
+            (cwd / "app/core.py").write_text("def value():\n    return 2\n")
+            config = json.loads(Path(cmd[cmd.index("--mcp-config") + 1]).read_text())
+            runs_file = Path(config["mcpServers"]["box"]["env"]["FACTORY_RUNS_FILE"])
+            runs_file.write_text(json.dumps({"runs_left": 4}))
+        return subprocess.CompletedProcess(cmd, 0, "\n".join(map(json.dumps, events)), "")
+
+    def cli_version(client, *args, **kwargs):
+        if isinstance(version, Exception):
+            raise version
+        assert client == "claude"
+        return version
+
+    monkeypatch.setattr(subprocess, "run", claude_run)
+    monkeypatch.setattr(bootstrap, "cli_version", cli_version)
+    return store
+
+
+def test_a_passing_claude_self_test_is_recorded_under_the_model_and_version(
+        tmp_path, monkeypatch):
+    store = claude_flow(tmp_path, monkeypatch, (), "2.0.0 (Claude Code)")
+    assert step0.main() == 0
+    entry = recorded_self_test(store, "claude", "haiku", "2.0.0 (Claude Code)")
+    assert entry is not None and entry["passed"] is True
+
+
+def test_a_failing_claude_self_test_is_recorded_as_failed(tmp_path, monkeypatch):
+    store = claude_flow(tmp_path, monkeypatch, (1,), "2.0.0 (Claude Code)")
+    assert step0.main() == 1
+    entry = recorded_self_test(store, "claude", "haiku", "2.0.0 (Claude Code)")
+    assert entry is not None and entry["passed"] is False
+
+
+def test_the_selftest_model_is_the_recorded_model(tmp_path, monkeypatch):
+    store = claude_flow(tmp_path, monkeypatch, (), "v1")
+    monkeypatch.setenv("FACTORY_SELFTEST_MODEL", "sonnet")
+    assert step0.main() == 0
+    assert recorded_self_test(store, "claude", "sonnet", "v1")["passed"] is True
+
+
+def test_an_unknown_client_version_records_nothing_and_exits_2_after_a_pass(
+        tmp_path, monkeypatch, capsys):
+    from infrastructure.llm.config import denied
+    store = claude_flow(tmp_path, monkeypatch, (), denied("the version cannot be determined"))
+    assert step0.main() == 2
+    assert not store.exists()
+    err = capsys.readouterr().err
+    assert "version" in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize("failed_checks, code", [((), 2), ((1,), 1)])
+def test_an_unwritable_store_is_reported_without_a_traceback(
+        tmp_path, monkeypatch, capsys, failed_checks, code):
+    from infrastructure.llm import qualification
+    claude_flow(tmp_path, monkeypatch, failed_checks, "v1")
+
+    def refuse(*args, **kwargs):
+        raise OSError(13, "Permission denied")
+
+    monkeypatch.setattr(qualification, "record_result", refuse)
+    assert step0.main() == code
+    err = capsys.readouterr().err
+    assert "cannot record the qualification: Permission denied" in err
+    assert "Traceback" not in err
+
+
+def test_an_unknown_client_version_after_a_failed_check_keeps_exit_1(
+        tmp_path, monkeypatch, capsys):
+    from infrastructure.llm.config import denied
+    store = claude_flow(tmp_path, monkeypatch, (1,), denied("the version cannot be determined"))
+    assert step0.main() == 1
+    assert not store.exists()
+    assert "version" in capsys.readouterr().err
 
 
 # ---- the self-test of an API profile: deterministic, no model, no transport, no tokens ----

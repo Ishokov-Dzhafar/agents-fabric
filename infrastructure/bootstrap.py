@@ -99,12 +99,12 @@ def check_cli_admission(policy, profile, env, now=None, store=None, version=None
     """Raise a policy AgentError unless `env["FACTORY_MODEL"]` is qualified for the CLI client at
     its current version, if the project declares a model list for it. The message never names
     the requested model; it lists up to 5 qualified models of the list, or says none is."""
+    check_cli_model(policy, profile, env)
     for provider, client, allowed in policy.cli_models:
         if (provider, client) == (profile.provider, profile.client):
             break
     else:
         return
-    check_cli_model(policy, profile, env)
     now = now or datetime.now(UTC)
     store = store or qualification_store(env)
     version = version or cli_version(profile.client)

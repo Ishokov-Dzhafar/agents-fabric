@@ -100,24 +100,27 @@ def test_cli_version_fails_closed_when_the_client_fails(error):
 
 # ---- check_cli_admission -----------------------------------------------------------------------
 
-def test_without_a_declared_list_it_does_nothing_and_never_asks_for_the_version(
+def test_without_a_declared_list_it_is_refused_and_never_asks_for_the_version(
         tmp_path, monkeypatch):
     def boom(client, **kwargs):
         raise AssertionError("the version must not be probed")
 
     monkeypatch.setattr(bootstrap, "cli_version", boom)
     policy = policy_of(tmp_path, "")
-    assert bootstrap.check_cli_admission(policy, CLAUDE, {}, now=NOW,
-                                         store=tmp_path / "q") is None
-    assert bootstrap.check_cli_admission(policy, CLAUDE, {"FACTORY_MODEL": REQUESTED},
-                                         now=NOW, store=tmp_path / "q") is None
+    for env in ({}, {"FACTORY_MODEL": REQUESTED}):
+        with pytest.raises(AgentError) as caught:
+            bootstrap.check_cli_admission(policy, CLAUDE, env, now=NOW, store=tmp_path / "q")
+        assert caught.value.category is ErrorCategory.POLICY
+        assert REQUESTED not in str(caught.value)
 
 
-def test_a_list_for_another_provider_does_not_apply(tmp_path):
+def test_a_list_for_another_provider_does_not_make_this_one_pass(tmp_path):
     policy = policy_of(tmp_path)  # claude list only
 
-    assert bootstrap.check_cli_admission(policy, CODEX, {"FACTORY_MODEL": REQUESTED},
-                                         now=NOW, store=tmp_path / "q", version=V) is None
+    with pytest.raises(AgentError) as caught:
+        bootstrap.check_cli_admission(policy, CODEX, {"FACTORY_MODEL": REQUESTED},
+                                      now=NOW, store=tmp_path / "q", version=V)
+    assert caught.value.category is ErrorCategory.POLICY and REQUESTED not in str(caught.value)
 
 
 def test_a_qualified_model_at_this_version_is_admitted(tmp_path):
@@ -311,7 +314,7 @@ def test_start_with_a_qualified_model_proceeds(
     assert chosen == [CLAUDE]
 
 
-def test_start_without_a_list_needs_no_qualification_and_no_version(
+def test_start_without_a_list_exits_2_before_any_run_file_and_no_version_probe(
         chosen, tmp_path, monkeypatch, capsys):  # noqa: F811
     root = project(tmp_path, "")
     monkeypatch.setenv("FACTORY_QUALIFICATION_DIR", str(tmp_path / "qual"))
@@ -320,10 +323,12 @@ def test_start_without_a_list_needs_no_qualification_and_no_version(
         raise AssertionError("no version probe")
 
     monkeypatch.setattr(bootstrap, "cli_version", boom)
+    ports = FakePorts()
 
-    call(capsys, "start", str(root), "short", "make it", ports=None)
+    err = refused_start(capsys, str(root), "short", "make it", ports=ports)
 
-    assert chosen == [CLAUDE]
+    assert "llm-models.toml" in err and chosen == [] and ports.calls == []
+    assert runs_empty(tmp_path)
 
 
 def test_resume_is_refused_when_the_client_version_changed(
@@ -344,6 +349,9 @@ def test_resume_is_refused_when_the_client_version_changed(
 @pytest.mark.parametrize("command", ["retry", "resume"])
 def test_a_switch_to_an_unqualified_model_exits_2_and_changes_nothing(
         command, chosen, qualified_dir, tmp_path, monkeypatch, capsys):  # noqa: F811
+    factory(tmp_path, declared())  # the paused Claude run needs its own qualified list
+    monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
+    qualify(Path(bootstrap.qualification_store()), CLAUDE, "claude-fake-1")
     ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
     root = saved_values(thread)["project"]
     (Path(root) / "pyproject.toml").write_text(
@@ -369,3 +377,69 @@ def test_the_cli_shows_the_catalog_hint_for_a_refused_codex_run(
     err = refused_start(capsys, "--provider", "codex", str(root), "short", "make it")
 
     assert HINT in err and "codex-fake-1" not in err
+
+
+# ---- the admission is checked once per command ---------------------------------------------------
+
+@pytest.fixture
+def probes(qualified_dir, monkeypatch):
+    """The calls of check_cli_admission and of the client version probe; the real checks run."""
+    calls = {"admission": 0, "version": 0}
+    real_check = bootstrap.check_cli_admission
+
+    def counted_check(*args, **kwargs):
+        calls["admission"] += 1
+        return real_check(*args, **kwargs)
+
+    def counted_version(client, **kwargs):
+        calls["version"] += 1
+        return V
+
+    monkeypatch.setattr(bootstrap, "check_cli_admission", counted_check)
+    monkeypatch.setattr(bootstrap, "cli_version", counted_version)
+    return calls
+
+
+def test_start_checks_the_admission_and_probes_the_version_once(
+        chosen, probes, qualified_dir, tmp_path, monkeypatch, capsys):  # noqa: F811
+    root = listed_project(tmp_path, declared())
+    monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
+    qualify(qualified_dir, CLAUDE, "claude-fake-1")
+
+    call(capsys, "start", str(root), "short", "make it", ports=None)
+
+    assert probes == {"admission": 1, "version": 1}
+
+
+@pytest.mark.parametrize("argv", [["resume", "{thread}", "accept"], ["retry", "{thread}"]])
+def test_resume_and_retry_of_a_saved_thread_check_the_admission_once(
+        argv, chosen, probes, qualified_dir, tmp_path, monkeypatch, capsys):  # noqa: F811
+    root = listed_project(tmp_path, declared())
+    monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
+    qualify(qualified_dir, CLAUDE, "claude-fake-1")
+    thread = call(capsys, "start", str(root), "short", "make it", ports=FakePorts())["thread"]
+    probes.update(admission=0, version=0)
+
+    main([part.format(thread=thread) for part in argv], ports=FakePorts())
+
+    assert probes == {"admission": 1, "version": 1}
+
+
+@pytest.mark.parametrize("command", ["retry", "resume"])
+def test_a_switch_checks_the_admission_of_the_new_profile_once(
+        command, chosen, probes, tmp_path, monkeypatch, capsys):  # noqa: F811
+    factory(tmp_path, declared())  # the paused Claude run needs its own qualified list
+    monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
+    qualify(Path(bootstrap.qualification_store()), CLAUDE, "claude-fake-1")
+    ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
+    root = saved_values(thread)["project"]
+    (Path(root) / "pyproject.toml").write_text(
+        '[tool.factory.llm]\nproviders = ["claude", "codex"]\n')
+    factory(tmp_path, declared(CODEX_ALLOWED, "codex", "codex"))
+    monkeypatch.setenv("FACTORY_MODEL", "codex-fake-1")
+    qualify(Path(bootstrap.qualification_store()), CODEX, "codex-fake-1")
+    probes.update(admission=0, version=0)
+
+    main([command, "--provider", "codex", thread], ports=ports)
+
+    assert probes == {"admission": 1, "version": 1}

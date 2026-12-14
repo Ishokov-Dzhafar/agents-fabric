@@ -523,7 +523,7 @@ def test_the_model_refusal_lists_at_most_five_allowed_models_joined_by_commas():
     allowed = ("a", "b", "c", "d", "e", "f")
     policy = config.Policy(providers=("codex",), cli_models=(("codex", "codex", allowed),))
     assert check(policy, RunProfile("codex", "codex", "e2-v1")) == (
-        "set FACTORY_MODEL to a model the project's policy allows: a, b, c, d, e")
+        "set FACTORY_MODEL to a model the factory allows: a, b, c, d, e")
 
 
 def test_a_capability_refusal_and_a_missing_api_model_have_closed_messages():

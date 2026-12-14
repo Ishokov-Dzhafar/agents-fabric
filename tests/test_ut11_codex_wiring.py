@@ -109,20 +109,20 @@ def test_the_codex_refusal_lists_at_most_five_models(tmp_path):
     assert all(name in message for name in names[:5]) and names[5] not in message
 
 
-def test_the_claude_list_does_not_apply_to_codex(tmp_path):
+def test_the_claude_list_does_not_make_codex_pass(tmp_path):
     only_claude = policy_of(tmp_path)
 
     for env in ({}, {"FACTORY_MODEL": REQUESTED}, {"FACTORY_MODEL": "claude-fake-1"}):
-        assert config.check_cli_model(only_claude, CODEX, env) is None
-        assert config.check_run(only_claude, CODEX, env=env) is None
+        refusal(lambda: config.check_cli_model(only_claude, CODEX, env))
+        refusal(lambda: config.check_run(only_claude, CODEX, env=env))
 
 
-def test_the_codex_list_does_not_apply_to_claude(tmp_path):
+def test_the_codex_list_does_not_make_claude_pass(tmp_path):
     only_codex = policy_of(tmp_path, codex_declared())
 
     for env in ({}, {"FACTORY_MODEL": REQUESTED}, {"FACTORY_MODEL": "codex-fake-1"}):
-        assert config.check_cli_model(only_codex, CLAUDE, env) is None
-        assert config.check_run(only_codex, CLAUDE, env=env) is None
+        refusal(lambda: config.check_cli_model(only_codex, CLAUDE, env))
+        refusal(lambda: config.check_run(only_codex, CLAUDE, env=env))
 
 
 def test_each_pair_is_checked_against_its_own_list(tmp_path):
@@ -134,11 +134,11 @@ def test_each_pair_is_checked_against_its_own_list(tmp_path):
     refusal(lambda: config.check_run(both, CODEX, env={"FACTORY_MODEL": "claude-fake-1"}))
 
 
-def test_without_a_codex_list_codex_behaves_like_claude_without_one(tmp_path):
+def test_without_a_codex_list_codex_is_refused_like_claude_without_one(tmp_path):
     for env in ({}, {"FACTORY_MODEL": REQUESTED}):
-        assert config.check_cli_model(config.Policy(), CODEX, env) is None
-        assert config.check_cli_model(policy_of(tmp_path, ""), CODEX, env) is None
-        assert config.check_run(policy_of(tmp_path, ""), CODEX, env=env) is None
+        refusal(lambda: config.check_cli_model(config.Policy(), CODEX, env))
+        refusal(lambda: config.check_cli_model(policy_of(tmp_path, ""), CODEX, env))
+        refusal(lambda: config.check_run(policy_of(tmp_path, ""), CODEX, env=env))
 
 
 def test_a_codex_start_with_an_unlisted_model_is_refused_before_any_port(

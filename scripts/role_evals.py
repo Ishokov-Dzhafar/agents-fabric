@@ -437,6 +437,28 @@ def split_flags(names):
     return options, names[i:]
 
 
+def record_cli_evals(profile, results, store):
+    """Record a full CLI run under FACTORY_MODEL and the client version; True when it failed."""
+    from application.agent import AgentError
+
+    profile = profile or config.LEGACY_PROFILE
+    model = os.environ.get("FACTORY_MODEL")
+    if not model:
+        print("FACTORY_MODEL is not set: the result is not recorded as a qualification")
+        return False
+    try:
+        version = bootstrap.cli_version(profile.client)
+        qualification.qualify_evals(profile, [result["status"] for result in results], store,
+                                    datetime.now(UTC), model=model, version=version)
+    except AgentError as exc:
+        print(f"cannot record the qualification: {exc}", file=sys.stderr)
+        return True
+    except OSError as exc:
+        print(f"cannot record the qualification: {exc.strerror}", file=sys.stderr)
+        return True
+    return False
+
+
 def main(argv=None, ports=None):
     from application.agent import AgentError, ErrorCategory
     from application.ports import SandboxError  # after ROOT is on sys.path, as build_image.py does
@@ -484,7 +506,7 @@ def main(argv=None, ports=None):
     store = bootstrap.qualification_store()  # before the sandbox redirects FACTORY_RUNS_DIR
     sandbox = Path(tempfile.mkdtemp(prefix="evals-")).resolve()
     prepare_environment(sandbox)
-    model = os.environ.get("FACTORY_MODEL") or "claude CLI default (FACTORY_MODEL is not set)"
+    model = os.environ.get("FACTORY_MODEL") or "FACTORY_MODEL is not set"
     if profile and profile.provider != "claude":
         reviewer = profile.roles.get("reviewer")
         model = (f"{reviewer.model if reviewer else 'the CLI default'} "
@@ -550,7 +572,11 @@ def main(argv=None, ports=None):
             print(f"sandbox kept: {sandbox}")
         else:
             shutil.rmtree(sandbox, ignore_errors=True)
-    if options and {case.name for case in cases} == full_set:
+    factory_cli = profile is None or (profile.provider in ("claude", "codex")
+                                       and profile.client == profile.provider)
+    if {case.name for case in cases} == full_set and factory_cli:
+        report_failed |= record_cli_evals(profile, results, store)
+    elif options and {case.name for case in cases} == full_set:
         try:
             qualification.qualify_evals(profile, [result["status"] for result in results],
                                         store, datetime.now(UTC))

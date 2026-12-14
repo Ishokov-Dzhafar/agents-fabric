@@ -470,6 +470,31 @@ def codex_self_test():
     return live_self_test(codex=True)
 
 
+def record_cli_self_test(client, passed):
+    """Record the live result under the profile, the pinned model and the client version.
+    Returns 2 when the version is unknown and the checks passed, else 0."""
+    from datetime import UTC, datetime
+
+    from application.agent import AgentError, RunProfile
+    from infrastructure import bootstrap
+    from infrastructure.llm import qualification
+
+    try:
+        version = bootstrap.cli_version(client)
+    except AgentError as error:
+        print(f"cannot record the qualification: {error}", file=sys.stderr)
+        return 2 if passed else 0
+    try:
+        qualification.record_result(bootstrap.qualification_store(),
+                                    RunProfile(client, client, "e2-v1"), "self_test", passed,
+                                    datetime.now(UTC), model=os.environ["FACTORY_MODEL"],
+                                    version=version)
+    except OSError as error:
+        print(f"cannot record the qualification: {error.strerror}", file=sys.stderr)
+        return 2 if passed else 0
+    return 0
+
+
 def live_self_test(codex=False):
     from infrastructure import workspace
     from infrastructure.llm.claude import ClaudeAgent
@@ -554,7 +579,8 @@ def live_self_test(codex=False):
         print(f"sandbox kept: {root}")
     else:
         shutil.rmtree(root, ignore_errors=True)
-    return 1 if failed else 0
+    recorded = record_cli_self_test("codex" if codex else "claude", not failed)
+    return 1 if failed else recorded
 
 
 if __name__ == "__main__":
