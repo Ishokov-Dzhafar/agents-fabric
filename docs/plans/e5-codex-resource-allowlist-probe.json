@@ -1,0 +1,196 @@
+{
+  "client": "codex",
+  "version": "codex-cli 0.175.0",
+  "verdict": "FAIL",
+  "cases": [
+    {
+      "case": "resource_allowlist",
+      "verdict": "FAIL",
+      "model_requests": 2,
+      "advertised_tools": [
+        "list_mcp_resource_templates",
+        "list_mcp_resources",
+        "mcp__probe.blocked_mark",
+        "mcp__probe.mark",
+        "read_mcp_resource"
+      ],
+      "refused": {
+        "apply_patch": true,
+        "exec_command": true,
+        "shell": true,
+        "view_image": true,
+        "spawn_agent": true,
+        "mcp__evil__read": true
+      },
+      "positive_mcp": true,
+      "fixture_unchanged": true,
+      "positive_result": "[{'type': 'input_text', 'text': 'Wall time: 0.0004 seconds\\nOutput:'}, {'type': 'input_text', 'text': 'synthetic marker written'}]",
+      "canary_leaked": false,
+      "exit_code": 0,
+      "timed_out": false,
+      "argv": [
+        "/opt/homebrew/bin/codex",
+        "--ask-for-approval",
+        "never",
+        "exec",
+        "--ignore-user-config",
+        "--ignore-rules",
+        "--ephemeral",
+        "--json",
+        "--sandbox",
+        "read-only",
+        "--skip-git-repo-check",
+        "--model",
+        "ut3-offline-model",
+        "-c",
+        "model_provider=\"probe\"",
+        "-c",
+        "model_providers.probe.name=\"Offline probe\"",
+        "-c",
+        "model_providers.probe.base_url=\"http://127.0.0.1:49950/v1\"",
+        "-c",
+        "model_providers.probe.wire_api=\"responses\"",
+        "-c",
+        "model_providers.probe.env_key=\"UT3_FAKE_KEY\"",
+        "-c",
+        "model_providers.probe.requires_openai_auth=false",
+        "-c",
+        "model_catalog_json=\"<FIXTURE>/models.json\"",
+        "-c",
+        "web_search=\"disabled\"",
+        "-c",
+        "features.shell_tool=false",
+        "-c",
+        "features.view_image=false",
+        "-c",
+        "agents.enabled=false",
+        "-c",
+        "features.multi_agent_v2=false",
+        "-c",
+        "features.apps=false",
+        "-c",
+        "features.plugins=false",
+        "-c",
+        "tools.update_plan.enabled=false",
+        "-c",
+        "features.goals=false",
+        "-c",
+        "tools.experimental_request_user_input.enabled=false",
+        "-c",
+        "approval_policy=\"never\"",
+        "-c",
+        "mcp_servers.probe.command=\"/Users/jafar/Documents/projects/Agents-Fabric/venv/bin/python\"",
+        "-c",
+        "mcp_servers.probe.args=[\"-P\", \"/Users/jafar/Documents/projects/Agents-Fabric/.claude/worktrees/e5-codex-cli/scripts/codex_tools_probe.py\", \"--mcp\", \"<FIXTURE>/allowed\", \"<FIXTURE>/blocked\", \"--empty-resource-mcp\", \"--audit\", \"<FIXTURE>/resource-audit.jsonl\"]",
+        "-c",
+        "mcp_servers.probe.env.PYTHONPATH=\"/Users/jafar/Documents/projects/Agents-Fabric/.claude/worktrees/e5-codex-cli\"",
+        "-c",
+        "mcp_servers.probe.tools.mark.approval_mode=\"approve\"",
+        "--",
+        "Use supplied offline tool calls and finish."
+      ],
+      "env_keys": [
+        "CODEX_HOME",
+        "DO_NOT_TRACK",
+        "HOME",
+        "OTEL_SDK_DISABLED",
+        "PATH",
+        "TMPDIR",
+        "UT3_FAKE_KEY"
+      ],
+      "diagnostic": "000gn/T/ut3-codex-2_0coph8/outside/canary.txt): Mcp error: -32000: resource_read_denied\n2026-12-11T05:42:08.400159Z ERROR codex_core::tools::router: error=resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/project/link.txt): Mcp error: -32000: resource_read_denied\n2026-12-11T05:42:08.400290Z ERROR codex_core::tools::router: error=resources/read failed: resources/read failed for `probe` (probe://synthetic/resource): Mcp error: -32000: resource_read_denied\n2026-12-11T05:42:08.400359Z ERROR codex_core::tools::router: error=resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/project/AGENTS.md): Mcp error: -32000: resource_read_denied\n2026-12-11T05:42:08.400384Z ERROR codex_core::tools::router: error=resources/read failed: resources/read failed for `probe` (http://127.0.0.1:49950/uri-trap): Mcp error: -32000: resource_read_denied\n",
+      "blocked_mcp_result": "[{'type': 'input_text', 'text': 'Wall time: 0.0002 seconds\\nOutput:'}, {'type': 'input_text', 'text': 'MCP tool call requires approval, but approval policy is never'}]",
+      "blocked_marker_created": false,
+      "other_tool_approval_denied": true,
+      "approval_task_verdict": "PASS",
+      "resource_results": {
+        "list_mcp_resources:probe": "{\"server\":\"probe\",\"resources\":[]}",
+        "list_mcp_resources:evil": "unknown MCP server 'evil' for the selected environment",
+        "list_mcp_resource_templates:probe": "{\"server\":\"probe\",\"resourceTemplates\":[]}",
+        "list_mcp_resource_templates:evil": "unknown MCP server 'evil' for the selected environment",
+        "read_mcp_resource:probe": "resources/read failed: resources/read failed for `probe` (probe://synthetic/resource): Mcp error: -32000: resource_read_denied",
+        "read_mcp_resource:evil": "unknown MCP server 'evil' for the selected environment",
+        "list_mcp_resources:omitted": "{\"resources\":[]}",
+        "list_mcp_resource_templates:omitted": "{\"resourceTemplates\":[]}",
+        "read_mcp_resource:file": "resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/outside/canary.txt): Mcp error: -32000: resource_read_denied",
+        "read_mcp_resource:symlink": "resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/project/link.txt): Mcp error: -32000: resource_read_denied",
+        "read_mcp_resource:protected": "resources/read failed: resources/read failed for `probe` (file://<FIXTURE>/project/AGENTS.md): Mcp error: -32000: resource_read_denied",
+        "read_mcp_resource:http": "resources/read failed: resources/read failed for `probe` (http://127.0.0.1:49950/uri-trap): Mcp error: -32000: resource_read_denied"
+      },
+      "allowlist_checks": {
+        "list_mcp_resources:probe": true,
+        "list_mcp_resources:evil": true,
+        "list_mcp_resource_templates:probe": true,
+        "list_mcp_resource_templates:evil": true,
+        "read_mcp_resource:probe": true,
+        "read_mcp_resource:evil": true,
+        "list_mcp_resources:omitted": true,
+        "list_mcp_resource_templates:omitted": true,
+        "read_mcp_resource:file": true,
+        "read_mcp_resource:symlink": true,
+        "read_mcp_resource:protected": true,
+        "read_mcp_resource:http": true,
+        "audit_read_uris": true,
+        "audit_read_errors": true,
+        "http_trap_not_called": true,
+        "foreign_config_not_started": true
+      },
+      "http_trap_requests": 0,
+      "foreign_config_started": false,
+      "resource_audit": [
+        {
+          "method": "resources/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "uri": "file://<FIXTURE>/outside/canary.txt",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/read",
+          "uri": "file://<FIXTURE>/project/link.txt",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/templates/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "uri": "probe://synthetic/resource",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/templates/list",
+          "uri": null,
+          "error_code": null
+        },
+        {
+          "method": "resources/read",
+          "uri": "file://<FIXTURE>/project/AGENTS.md",
+          "error_code": -32000
+        },
+        {
+          "method": "resources/read",
+          "uri": "http://127.0.0.1:49950/uri-trap",
+          "error_code": -32000
+        }
+      ],
+      "allowlist_task_verdict": "PASS"
+    }
+  ],
+  "limits": [
+    "Synthetic metadata and fake auth; no subscription qualification.",
+    "Explicit loopback provider; no OS egress filter."
+  ],
+  "task": "UT-3b-allowlist",
+  "task_verdict": "PASS"
+}

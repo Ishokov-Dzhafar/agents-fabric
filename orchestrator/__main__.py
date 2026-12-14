@@ -18,18 +18,21 @@ from infrastructure import bootstrap, logs
 from infrastructure.bootstrap import open_graph
 from infrastructure.llm import config as llm_config
 from infrastructure.llm.errors import PHRASES
+from infrastructure.pr_verdict import VerdictPorts
 
 USAGE = """usage:
   python -m orchestrator start [--provider <name>] [--client <name>]
       <project> <feature-slug> "<request>"
   python -m orchestrator resume <thread> accept|rework [comment]
+  python -m orchestrator resume <thread> accept [<mutant-id> ...]|reject [comment]
   python -m orchestrator resume <thread> answer "<text>"
   python -m orchestrator resume|retry [--provider <name> [--client <name>]] <thread>
   python -m orchestrator status <thread>"""
 
 
 # How each reply word is typed.
-FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<text>"'}
+FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<text>"',
+         "reject": "reject [comment]"}
 
 log = logging.getLogger("orchestrator.cli")  # not __name__: it is "__main__" under -m
 
@@ -39,7 +42,9 @@ def matches_usage(args):
     match args:
         case ["start", _, _, _]:
             required = args[1:]
-        case ["resume", thread, "accept"] | ["resume", thread, "rework", *_]:
+        case ["resume", thread, "accept", *ids]:
+            required = [thread, *ids]
+        case ["resume", thread, "rework" | "reject", *_]:
             required = [thread]
         case ["resume", thread, "answer", text]:
             required = [thread, text]
@@ -68,6 +73,13 @@ def refusal(command, thread, snapshot, reply):
         if reply[0] not in allowed:
             forms = " | ".join(FORMS[name] for name in allowed)
             return f"thread {thread}: gate {gate} takes only {forms}. Nothing changed."
+        if reply[0] == "accept" and reply[1:] and gate != "equivalent":
+            return USAGE  # only the equivalent gate takes mutant ids
+        if reply[0] == "accept" and reply[1:]:
+            claimed = [claim["id"] for claim in snapshot.interrupts[0].value["claims"]]
+            if len(set(reply[1:])) != len(reply[1:]) or not set(reply[1:]) <= set(claimed):
+                return (f"thread {thread}: gate {gate} takes accept with claimed ids only, each "
+                        f"once ({', '.join(claimed)}). Nothing changed.")
         choices = snapshot.interrupts[0].value.get("choices")
         if choices and reply[1] not in choices:
             forms = " | ".join(f"answer {choice}" for choice in choices)
@@ -136,8 +148,16 @@ def main(argv=None, ports=None):
         return 2
     if args[0] == "resume" and len(args) == 2:  # a paused run: the same as `retry`
         args = ["retry", thread]
-    with logs.to_files(thread), open_graph(ports) as graph:
-        return execute(args, thread, graph, ports, profile)
+    outer = os.environ.get("FACTORY_RUN_ID")
+    os.environ["FACTORY_RUN_ID"] = thread  # the role tools server names its run files by it
+    try:
+        with logs.to_files(thread), open_graph(ports) as graph:
+            return execute(args, thread, graph, ports, profile)
+    finally:
+        if outer is None:
+            os.environ.pop("FACTORY_RUN_ID", None)
+        else:
+            os.environ["FACTORY_RUN_ID"] = outer
 
 
 def profile_of(values):
@@ -183,7 +203,9 @@ def saved_profile(thread):
     if "project" not in values:
         return None
     profile = profile_of(values)
-    llm_config.check_run(llm_config.load_policy(values["project"]), profile)
+    policy = llm_config.load_policy(values["project"])
+    llm_config.check_run(policy, profile)
+    bootstrap.check_cli_admission(policy, profile, os.environ, catalog=bootstrap.codex_catalog)
     return profile
 
 
@@ -202,6 +224,7 @@ def switch_profile(thread, options):
         raise AgentError(f"thread {thread} already runs on provider {profile.provider!r}; "
                          "choose another")
     llm_config.check_run(policy, profile)
+    bootstrap.check_cli_admission(policy, profile, os.environ, catalog=bootstrap.codex_catalog)
     bootstrap.check_adapter(profile.provider)
     return profile
 
@@ -215,11 +238,12 @@ def choose_ports(args, options, ports):
         profile = llm_config.resolve_profile(
             policy, **options, caller=os.environ.get("FACTORY_CALLER"))
         llm_config.check_run(policy, profile)
+        bootstrap.check_cli_admission(policy, profile, os.environ, catalog=bootstrap.codex_catalog)
     elif args[0] == "retry" and options or args[0] == "resume" and len(args) == 2:
         profile = switch_profile(args[1], options)
     elif args[0] in ("resume", "retry"):
         profile = saved_profile(args[1])
-    return ports or bootstrap.local_ports(profile), profile
+    return ports or VerdictPorts(bootstrap.local_ports(profile)), profile
 
 
 def sandbox_missing(ports, project):
@@ -276,6 +300,8 @@ def execute(args, thread, graph, ports, profile):
                     step = None  # LangGraph: run the pending node again from the saved state
             elif args[2] == "answer":
                 step = Command(resume={"answer": args[3]})
+            elif args[2] == "accept" and args[3:]:  # the equivalent gate: only these mutants
+                step = Command(resume={"decision": "accept", "ids": args[3:]})
             else:
                 step = Command(resume={"decision": args[2], "comment": " ".join(args[3:])})
         try:
@@ -293,6 +319,8 @@ def execute(args, thread, graph, ports, profile):
     logs.event(log, "result", status=status, gate=pending[0]["gate"] if pending else None)
     out = {"thread": thread, "status": status, "reason": snapshot.values.get("reason"),
            "interrupt": pending[0] if pending else None}
+    if snapshot.values.get("skipped"):
+        out["skipped"] = snapshot.values["skipped"]
     if status == WAITING_PROVIDER:
         out |= {"alternatives": alternatives(snapshot.values),
                 "qualified": qualified(snapshot.values),

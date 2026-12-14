@@ -10,6 +10,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 
 from application.agent import AgentError, ErrorCategory
+from application.ports import BranchSwitchError
 from application.state import State
 from domain import replies
 from domain.path_rules import stage_allows
@@ -22,6 +23,9 @@ PAUSING = (ErrorCategory.LIMIT, ErrorCategory.UNAVAILABLE)  # the only failures 
 BASE_CHOICES = ("base", "main")  # the answers to the question of a project off its default branch
 BASE_QUESTION = ("The project is not on its default branch. Answer base to branch from the "
                  "current branch, or main to branch from the default branch.")
+
+SWITCH_REFUSED = ("Could not switch to the default branch and pull it (local changes or a diverged "
+                  "history). Fix this in the project, then answer main again, or answer base.")
 
 
 class StateError(Exception):
@@ -75,9 +79,12 @@ CONTINUE = {
 SANDBOX_STAGES = frozenset({
     *((node, None) for node in ("next_task", "qa_tests", "developer", "mutation", "qa_mutation",
                                 "commit_tests", "commit_code", "commit_mutation_tests")),
-    *((gate, reply) for gate in ("gate_tests", "gate_code", "gate_mutation_tests", "wait_merge")
+    *((gate, reply) for gate in ("gate_tests", "gate_code", "gate_mutation_tests",
+                       "wait_merge")
       for reply in ("accept", "rework")),
-    ("gate_tasks", "accept"), ("gate_push", "rework")})
+    ("gate_mutation_gap", "rework"), ("gate_equivalent", "accept"), ("gate_equivalent", "reject"),
+    ("gate_tasks", "accept"), ("gate_push", "rework"),
+    ("acceptance", None), ("gate_acceptance", "rework")})
 
 
 # The attempt counter of the stages that have one, by role and stage.
@@ -144,6 +151,10 @@ def add_usage(detail, stage, provider, model, usage):
     return detail
 
 
+def survivors_of(state):
+    return (state.get("report") or {}).get("survivors") or []
+
+
 def build_graph(ports, checkpointer):
     def agent(state, role, stage, context):
         """Run a role and check its reply; a bad reply fails the node (CLI: retry)."""
@@ -156,7 +167,10 @@ def build_graph(ports, checkpointer):
         result = ports.run_agent(role, stage, {"project": state["project"], **context,
                                                  "comment": state.get("comment"),
                                                  "reply_format": reply_format})
-        paths = replies.check(role, stage, result.output, state["feature"])
+        names = [s["name"] for s in survivors_of(state)
+                 if s["name"] not in state.get("equivalent", [])]
+        paths = replies.check(role, stage, result.output, state["feature"], names,
+                              rejected=state.get("rejected", []))
         invalid = ports.invalid_files(state["project"], paths)
         if invalid:
             raise replies.ReplyError(role, stage, f"not a file in the project: {invalid}",
@@ -201,12 +215,20 @@ def build_graph(ports, checkpointer):
 
     @declare("base", takes=("answer",))
     def gate_base(state):
-        reply = interrupt({"gate": "base", "task": None, "takes": list(gate_base.takes),
-                           "choices": list(BASE_CHOICES), "question": BASE_QUESTION})
+        payload = {"gate": "base", "task": None, "takes": list(gate_base.takes),
+                   "choices": list(BASE_CHOICES), "question": BASE_QUESTION}
+        if state.get("base_error"):  # kept in state: the node replays from the top on resume
+            payload["error"] = state["base_error"]
+        reply = interrupt(payload)
         if word(reply) not in gate_base.takes or reply["answer"] not in BASE_CHOICES:
             return Command(goto="gate_base")  # ask again; raising here would wedge the thread
-        return Command(goto="snapshot_po_spec",
-                       update={"base": state["base"] if reply["answer"] == "base" else None})
+        if reply["answer"] == "base":
+            return Command(goto="snapshot_po_spec", update={"base_error": None})
+        try:
+            ports.switch_to_default(state["project"])
+        except BranchSwitchError:  # git's own text stays out of the payload
+            return Command(goto="gate_base", update={"base_error": SWITCH_REFUSED})
+        return Command(goto="snapshot_po_spec", update={"base": None, "base_error": None})
 
     @declare("project", "feature", "request")
     def po_spec(state):
@@ -261,19 +283,40 @@ def build_graph(ports, checkpointer):
         if docs:
             ports.commit(state["project"], f"{state['feature']}: spec and tasks", docs)
         return attempt({"attempts": {}}, "qa_tests", current=task, branch=branch,
-                       committed=[*committed, *docs], sources=[])
+                       already_green=False, docs_on_branch=bool(docs),
+                       committed=[*committed, *docs], sources=[], claims=None,
+                       equivalent=[], equivalent_mutants=[], rejected=[], reject_comment=None)
 
     @declare("project", "feature", "spec_path", "current", "attempts")
     def qa_tests(state):
         _, update = agent(state, "qa", "tests", task_context(state))
         ok, report = ports.check_new_tests_fail(state["project"], state["current"])
-        if not ok:
+        if ok:
+            return Command(goto="check_tests",
+                           update={**update, "summary": report, "already_green": False})
+        green = (report.get("failed") == 0 and "error" not in report
+                 and not report.get("hooks", {}).get("failed"))
+        if not green:
             return attempt(state, "qa_tests", report, **update)
-        return Command(goto="check_tests", update={**update, "summary": report})
+        if not ports.changed_paths(state["project"]):  # QA wrote nothing: an earlier task built it
+            if state.get("docs_on_branch"):  # the docs commit makes the branch no skip
+                return attempt(state, "qa_tests", report, **update)
+            note("task_skipped", reason="no_new_tests")
+            task = state["current"]["id"]
+            return Command(goto="next_task", update={
+                **update, "merged": [*state.get("merged", []), task],
+                "skipped": [*state.get("skipped", []), task]})
+        text = ("The new tests were already green before any code: all "
+                f"{report.get('passed', 0)} passed. "
+                "accept commits them and skips the Developer; rework asks QA for tests that fail.")
+        return Command(goto="check_tests", update={
+            **update, "summary": {**report, "already_green": text}, "already_green": True})
 
     @declare("project", "feature", "spec_path", "current", "attempts")
     def developer(state):
         out, update = agent(state, "developer", "code", task_context(state))
+        update = {**update, "claims": None, "equivalent": [], "equivalent_mutants": [],
+                  "rejected": [], "reject_comment": None}  # approvals are for the old code
         for key in ("dispute", "dependency"):
             if out.get(key):
                 return escalate(state, "developer", f"developer_{key}",
@@ -289,46 +332,94 @@ def build_graph(ports, checkpointer):
     @declare("project", "current", "attempts")
     def mutation(state):
         task = {**state["current"], "sources": state.get("sources", []),
+                "equivalent": state.get("equivalent", []),
                 "attempt": state["attempts"].get("qa_mutation", 0)}
         score = ports.mutation_score(state["project"], task)
+        # An approval the port did not honour (the 30% rule) is no approval: drop it.
+        honoured = set(ports.honoured_equivalents(state["project"], task))
+        kept = [name for name in task["equivalent"] if name in honoured]
+        update = {}
+        if len(kept) != len(task["equivalent"]):
+            note("equivalent_dishonoured", count=len(task["equivalent"]) - len(kept))
+            update = {"equivalent": kept, "equivalent_mutants": [
+                item for item in state.get("equivalent_mutants", []) if item["id"] in kept]}
+        gap = ports.mutation_gap(state["project"], task)
+        if gap:  # changed code no mutant covered: the score says nothing, no attempt is spent
+            return Command(goto="gate_mutation_gap", update={**update, "summary": gap})
         if score >= MUTATION_MIN:
-            return Command(goto="snapshot_reviewer", update={"mutation_score": score})
+            return Command(goto="snapshot_reviewer", update={**update, "mutation_score": score})
         survivors = ports.surviving_mutants(state["project"], task)  # for QA only
-        return attempt(state, "qa_mutation", {"mutation_score": score, "survivors": survivors})
+        return attempt(state, "qa_mutation", {"mutation_score": score, "survivors": survivors},
+                       **update)
 
     @declare("project", "feature", "spec_path", "current")
     def qa_mutation(state):
-        _, update = agent(state, "qa", "mutation", task_context(state))
+        asked = {**state, "comment": state.get("reject_comment") or state.get("comment")}
+        out, update = agent(asked, "qa", "mutation", task_context(state))
+        fragments = {s["name"]: s["fragment"] for s in survivors_of(state)}
+        claims = [{**claim, "fragment": fragments[claim["id"]]} for claim in out["equivalent"]]
         ok, report = ports.verify_code(state["project"], state["current"], "qa_mutation")
         return Command(goto="check_mutation_tests", update={
-            **update, "summary": report, "code_report": report,
+            **update, "summary": report, "code_report": report, "claims": claims,
+            "reject_comment": None,
             "next": "mutation" if ok else "developer"})
 
     def after_mutation_tests(state):
         if state["next"] == "mutation":
-            return Command(goto="mutation")
+            return Command(goto="gate_equivalent" if state.get("claims") else "mutation")
         return attempt(state, "developer", state["summary"])
+
+    @declare("current", "claims", takes=("accept", "reject"))
+    def gate_equivalent(state):
+        """The human approves QA's claims of equivalent mutants. A rejected claim stays a
+        survivor, so the next mutation run counts it and a low score costs a QA attempt."""
+        claimed = [claim["id"] for claim in state["claims"]]
+        reply = interrupt({"gate": "equivalent", "task": state["current"]["id"],
+                           "takes": list(gate_equivalent.takes), "claims": state["claims"]})
+        if not isinstance(reply, dict):
+            return Command(goto="gate_equivalent")  # nothing to read: wait again, never raise
+        ids = reply.get("ids", claimed)
+        if word(reply) not in gate_equivalent.takes or (
+                reply["decision"] == "accept"
+                and not (isinstance(ids, list) and ids and all(i in claimed for i in ids)
+                         and len(set(ids)) == len(ids))):
+            return Command(goto="gate_equivalent")  # unknown reply: wait again, never raise
+        approved = ids if reply["decision"] == "accept" else []
+        if approved:
+            note("equivalent_approved", count=len(approved))
+        found = [{"id": c["id"], "reason": c["reason"]} for c in state["claims"]
+                 if c["id"] in approved]
+        return Command(goto="mutation", update={
+            "claims": None, "equivalent": sorted({*state.get("equivalent", []), *approved}),
+            "equivalent_mutants": sorted([*state.get("equivalent_mutants", []), *found],
+                                         key=lambda item: item["id"]),
+            "rejected": [*state.get("rejected", []), *(i for i in claimed if i not in approved)],
+            "reject_comment": reply.get("comment") if reply["decision"] == "reject" else None})
 
     @declare("project", "feature", "spec_path", "current", "branch", "attempts")
     def reviewer(state):
         before = tree_before(state)
         context = {**task_context(state), "report": state.get("code_report"),
                    "mutation_score": state.get("mutation_score"),
+                   "equivalent_mutants": state.get("equivalent_mutants", []),
                    **ports.branch_diff(state["project"], state["branch"],
                                          base=state.get("base"))}
         out, update = agent(state, "reviewer", "review", context)
         if bad := stray_paths(state, before):
             return escalate(state, "reviewer", "forbidden_files",
                             f"reviewer changed files: {bad}", **update)
+        update = {**update, "reviews": [*state.get("reviews", []), out]}
         if out.get("blocking"):
             return attempt(state, "developer", {"blocking": out["blocking"]}, **update)
         return Command(goto="gate_review", update=update)
 
     @declare("project", "branch", "current")
     def open_pr(state):
-        url = ports.open_pr(state["project"], state["branch"], state["current"],
-                           base=state.get("base"))
-        return Command(goto="wait_merge", update={"pr": url})
+        task = {**state["current"], "reviews": state.get("reviews") or []}
+        if state.get("equivalent_mutants"):
+            task = {**task, "equivalent_mutants": state["equivalent_mutants"]}
+        url = ports.open_pr(state["project"], state["branch"], task, base=state.get("base"))
+        return Command(goto="wait_merge", update={"pr": url, "reviews": []})
 
     @declare("project", "branch", "current", "pr", "merged", "attempts",
              takes=("accept", "rework"))
@@ -365,8 +456,10 @@ def build_graph(ports, checkpointer):
 
     @declare("project", "feature", "spec_path", "tasks")
     def acceptance(state):
+        report = ports.acceptance_report(state["project"])
         out, update = agent(state, "qa", "acceptance",
-                          {"spec_path": state["spec_path"], "tasks": state["tasks"]})
+                            {"spec_path": state["spec_path"], "tasks": state["tasks"],
+                             "report": report})
         defect_tasks(state, out)
         return Command(goto="gate_acceptance", update=update)
 
@@ -389,6 +482,9 @@ def build_graph(ports, checkpointer):
                 note("mutation_check",
                      outcome="forbidden_paths" if bad else "ok" if paths else "nothing_written",
                      paths=len(paths), attempt=state["attempts"].get(retry, 0), wrote=len(paths))
+            if (retry == "qa_mutation" and not paths and state.get("claims")
+                    and state["next"] == "mutation"):
+                return Command(goto="gate_equivalent")  # claims need no file: no attempt is spent
             if bad or not paths:
                 report = {"offending_paths": bad} if paths else {
                     "offending_paths": [], "error": "nothing was written"}
@@ -453,7 +549,8 @@ def build_graph(ports, checkpointer):
         builder.add_node(name, pausing(name, node))
 
     for node in (check_branch, gate_base, po_spec, questions, po_tasks, next_task, qa_tests,
-                 developer, mutation, qa_mutation, reviewer, open_pr, wait_merge, acceptance):
+                 developer, mutation, qa_mutation, gate_equivalent, reviewer, open_pr, wait_merge,
+                 acceptance):
         add(node.__name__, node)
     for stage in ("po_spec", "po_tasks", "reviewer"):
         add(f"snapshot_{stage}", snapshotter(stage))
@@ -462,7 +559,9 @@ def build_graph(ports, checkpointer):
     add("check_code", checker("code", functools.partial(stage_allows, "developer"), "developer"))
     add("check_mutation_tests",
         checker("mutation_tests", functools.partial(stage_allows, "qa_mutation"), "qa_mutation"))
-    add("commit_tests", committer("tests", lambda s: attempt(s, "developer"), "attempts"))
+    add("commit_tests", committer(
+        "tests", lambda s: Command(goto="mutation") if s.get("already_green")
+        else attempt(s, "developer"), "attempts"))
     add("commit_code", committer("code", lambda s: Command(
         goto="mutation", update={"sources": sorted({*s.get("sources", []), *s["paths"]})})))
     add("commit_mutation_tests", committer("mutation tests", after_mutation_tests,
@@ -473,6 +572,8 @@ def build_graph(ports, checkpointer):
         "tests": ("qa_tests", "commit_tests"),
         "code": ("developer", "commit_code"),
         "mutation_tests": ("qa_mutation", "commit_mutation_tests"),
+        "mutation_gap": ("developer", lambda s: Command(
+            goto="snapshot_reviewer", update={"mutation_score": None})),
         "review": ("snapshot_reviewer", "gate_push"),
         "push": ("developer", "open_pr"),
         "acceptance": ("acceptance", after_acceptance, "summary", "tasks"),

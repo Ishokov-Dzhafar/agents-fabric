@@ -251,7 +251,7 @@ def transports(monkeypatch):
 def test_the_bootstrap_providers_say_where_gemini_goes_and_the_cli_adapters_are_unchanged():
     assert bootstrap.API_PROVIDERS == {"claude": "anthropic", "codex": "openai",
                                        "gemini": "gemini"}
-    assert bootstrap.ADAPTERS == ("claude",)
+    assert bootstrap.ADAPTERS == ("claude", "codex")
 
 
 @pytest.mark.parametrize("records, message", [

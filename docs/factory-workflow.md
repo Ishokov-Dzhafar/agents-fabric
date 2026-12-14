@@ -18,7 +18,7 @@ flowchart TD
     A -- clean --> F(["Feature done"])
 ```
 
-- If the project is not on its default branch when `start` runs, the thread first asks `base` or `main` (an `answer`): `base` makes the current branch the base of all task branches and PRs, `main` branches from the default branch as usual. On the default branch nothing is asked.
+- If the project is not on its default branch when `start` runs, the thread first asks `base` or `main` (an `answer`): `base` makes the current branch the base of all task branches and PRs, `main` switches the project to the default branch at once (`git switch`, `git pull --ff-only`), before the PO runs, so the PO reads that branch; if git refuses (for example uncommitted changes to tracked files), nothing is forced or lost: the gate asks again with a fixed `error` text, and the human cleans the tree and answers again. On the default branch nothing is asked.
 - The PO asks in at most 3 answered rounds, then escalates. Once no questions are open, it writes the goal, out of scope, contract, `EC-` edge cases and acceptance criteria.
 - If the PO needs information from outside the project, it does not search itself: it returns the exact queries and the thread stops at a search gate (✋, never auto-approved). `accept` or `rework "<comment>"` covers all queries at once (changing a query is a rework). `accept` runs each query in its own call that has only `WebSearch` and no project files, and the orchestrator checks strictly that the call used exactly the approved query; `rework` runs nothing and the PO answers again with the comment. The results (each cut to 8000 characters) are untrusted data passed back to the PO and shown to the human at the spec approval gate. Only the PO on the spec stage can search. At most 3 queries per reply and 2 search rounds per spec; the question rounds are counted separately.
 - One task = one verifiable behavior. Every `EC-` belongs to a task.
@@ -29,7 +29,8 @@ flowchart TD
 ```mermaid
 flowchart TD
     Q["QA: test cases + tests from contract<br/>(doesn't see code)"] --> R{"Orchestrator runs tests:<br/>new tests fail on behavior?"}
-    R -- "no: error or already green" --> Q
+    R -- "no: error" --> Q
+    R -- "already green ✋ (accept: tests only, no Developer)" --> M
     R -- "yes ✋" --> D["Developer: code ⇄ make_tests<br/>(doesn't see tests)"]
     D --> G{"Green + linter,<br/>types, build OK?"}
     G -- "no: next attempt" --> D
@@ -41,7 +42,7 @@ flowchart TD
     RV -- "yes: next attempt" --> D
     RV -- "no ✋" --> PU{"Human: may I push? ✋"}
     PU -- rework --> D
-    PU -- yes --> PR["Orchestrator: push branch, open PR"]
+    PU -- yes --> PR["Orchestrator: push branch, open PR,<br/>comment the Reviewer history"]
     PR --> CI{"CI green?"}
     CI -- "no: next attempt" --> D
     CI -- yes --> H(["Human merges ✋ always"])
@@ -65,7 +66,7 @@ flowchart LR
     BOX -- report --> ORC
     ORC -- "short report: case, message" --> DEV
     ORC -- "full report" --> QA
-    ORC -- "code (mutation, acceptance)" --> QA
+    ORC -- "mutant fragments (mutation), run report (acceptance)" --> QA
     ORC -- "code, spec, tests, reports" --> REV["Reviewer (read-only)"]
     REV -- verdict --> ORC
     ORC -- "branch + PR" --> GH[("GitHub")]
@@ -74,12 +75,15 @@ flowchart LR
 - QA and the Developer never talk to each other. They are linked only through the spec, the code and the reports.
 - The search call sees only the approved query, never project files; the PO sees its results as untrusted data.
 - The Developer gets the number of passed tests and at most 5 failures, never the test source or the pytest output.
+- In force since UT-10 for Claude (E5, [ADR 0002](adr/0002-shared-role-tools.md)): QA never reads production source files. At the tests stage it reads the spec, tasks, existing tests, test config and an orchestrator interface summary (signatures without bodies, like `context/signatures.md`; written to `interfaces.md` next to the spec under `docs/factory/` before each tests stage and never committed); at mutation it reads tests, spec, tasks and the mutation report with surviving mutant fragments and context; at acceptance it reads tests, spec, tasks and the report of a run of all project tests that the orchestrator makes in the container before the QA agent (at most 5 failures, each message cut to 300 characters) and repeats after every `rework` round of the acceptance gate. At tests and mutation QA writes only test files under a top-level `tests/` or `test/` folder; at acceptance only `tasks/*.md` (since 2026-12-13): QA files defects only as `Bug` tasks, and the red test comes from the normal tests stage of that task. Weak tests that pass are not caught at acceptance (mutation covers them); pytest configuration and root `conftest.py` are left to the human. Below 80% QA may also mark a mutant equivalent with a justification; once the human approves, it no longer counts as survived. Tool calls are journaled in `.runs/<run id>/tool-journal.jsonl`, separate from `logs/debug.log`. No role reads secrets or `.git/`, and no role deletes files: a role marks a file deprecated and the human sees it as a manual-delete TODO in the final report and PR. At the tests stage QA also reads `pyproject.toml`, `.env.example` and `.env.sample`; every role is refused `.runs/` and `logs/` at the project root. Codex (UT-11) and the API Reviewer (UT-12) are not yet moved.
 
 ## 4. Loops and limits
 
 | Event | Goes to | Costs |
 |---|---|---|
-| New tests don't fail on behavior | QA | 1 of 3 QA attempts |
+| New tests give an error (collection, import, formatter) instead of failing on behavior | QA | 1 of 3 QA attempts |
+| New tests are already green (QA added test files) | The tests gate (✋) shows an `already_green` text: the behavior seems implemented by earlier tasks. `accept` commits the tests, skips the Developer and goes to mutation, review and a tests-only PR; `rework` asks QA again | nothing |
+| New tests are green and QA changed no file at all | Only if the task's branch did not carry the spec/tasks docs commit (the first task of a feature and defect tasks that add docs are never skipped: they spend attempts as before). The task counts as done earlier: no PR, it is marked merged, logged as `task_skipped` (`no_new_tests`) and listed in `status` as `skipped`; the next task starts. No gate | nothing |
 | Not green after 5 runs, or linter/types/build fails | Developer | 1 of 3 attempts |
 | Mutation testing < 80% | QA adds tests | 1 of 3 QA attempts |
 | Blocking review remark or red CI | Developer | 1 of 3 attempts |
@@ -88,16 +92,19 @@ flowchart LR
 | A saved acceptance gate from older code has invalid defect file numbers | QA repeats acceptance with the numbering error as feedback | nothing |
 | A stage starts without a state value it needs (missing or blank) | Run stops with a safe error notice and structural diagnostic frames. This is a bug or a damaged or old thread. `retry` runs the same stage on the same state and fails again | nothing |
 | The merge check fails (after a reply at the merge gate the PR state can't be read, or the task branch can't be checked out) | The merge gate keeps waiting; `retry` repeats the same reply, `resume <thread> accept\|rework` applies the new one | nothing |
-| Docker, its daemon or the project's test image is missing or outdated, checked by `start` always and by `resume` and `retry` only where the thread continues into a step that runs tests or mutation in the container (`SANDBOX_STAGES` in `application/graph.py`; an `accept` at the spec, push (`rework` there does) or acceptance gate needs no Docker), before any agent runs | The command prints what is missing (for an image, the build command) and exits with 2; nothing changes, no thread is made by `start` | nothing |
+| Docker, its daemon or the project's test image is missing or outdated, checked by `start` always and by `resume` and `retry` only where the thread continues into a step that runs tests or mutation in the container (`SANDBOX_STAGES` in `application/graph.py`; the acceptance stage and a `rework` at the acceptance gate need Docker, an `accept` at the spec, push (`rework` there does) or acceptance gate does not), before any agent runs | The command prints what is missing (for an image, the build command) and exits with 2; nothing changes, no thread is made by `start` | nothing |
 | Docker fails during `check_new_tests_fail`, `verify_code` or the mutation run, or the project's declared formatter cannot run in the container (`SandboxError`: it is no test result) | Run stops like any other failed step, state saved at the stage. Fix Docker, then `retry` runs that stage again from the start, so the agent (QA or Developer) is called again and its tokens are spent again | nothing |
+| Mutation testing ran no mutants although the task changed non-empty non-test `.py` files (all of them outside the project's `[tool.mutmut]` `source_paths`, or mutmut mutated nothing) | The `mutation_gap` gate (✋) names the reason and the files and never records a score of 1.0. `accept` goes on to the Reviewer with no `mutation_score`; `rework "<comment>"` goes to the Developer. No task without such files stops here | nothing |
 | Mutation testing in the container exceeds 30 minutes or leaves an unusable `/out/mutation.json` | The `mutation` step fails like any failed step, with no score; `retry` repeats it | see spec §15 |
 | The project's declared formatter (`[tool.factory] format`) exits non-zero on the agent's files | Counts as a failed check: the agent gets `hooks.failed` (first line, at most 300 characters) and a new attempt; nothing of the formatter's output is written back | one attempt |
 | PO asks for a third search round | Human (escalation) | — |
 | The search call fails | Run stops like any failed step; `retry` repeats only the search with the same approved queries | nothing |
 | "Rework" on a stage gate | Same stage, with the comment | nothing |
+| QA marks surviving mutants as equivalent (mutation stage) | The `equivalent` gate (✋, never auto-approved) asks the human: `accept`, `accept <id>...` or `reject`; approved mutants leave the mutation count (rules apply, see rules 13), rejected ids cannot be claimed again | nothing |
 | A reply the gate doesn't take (a typo, a wrong word) | Nothing changes; the gate keeps waiting | nothing |
 | "Rework" on the push gate | Developer, with the comment | nothing |
 | A stage changed paths it may not touch, or nothing | Same role | 1 of 3 attempts |
+| The PR is opened (or found open) after the review | The orchestrator posts one PR comment with the Reviewer history of the task: the stage (`review`), the task id and path, and for each of the last 5 rounds (`Round i of n`) the verdict (`approve` or `changes_requested`), the summary, the blocking and the non-blocking remarks; the headline is the last verdict. The history is kept in the `reviews` state key and cleared once the PR is opened, so a later round after a PR `rework` posts only the new rounds. Reviewer text is untrusted: each part is a one-line Markdown code span, control and format characters are dropped, the summary is cut to 600 characters, a remark to 300, at most 10 remarks per list. Before that, text that quotes the project's tests is redacted: test file paths and names become `[redacted]`, and a text containing a verbatim test line of 30 or more characters is replaced whole. An identical existing comment is not posted again (`retry`). A failed comment is logged as `verdict_comment_failed`, the CLI prints one fixed warning line on stderr with the PR address, and the stage goes on | nothing |
 | "Rework" on the PR (`resume <thread> rework "<remarks>"`) | Developer, with the comments (and the red CI report, if red), on the task branch; all checks and gates run again and the push updates the same PR. A PR already merged or closed is handled as on `accept` and the comments are dropped | nothing |
 | Before "rework" on the PR, the task branch has diverged from GitHub (new commits there are pulled with `--ff-only`) | The merge gate keeps waiting; human reconciles the branch, then `retry` | nothing |
 | The branch's PR is already merged or closed when the factory is about to push | Run stops, nothing is pushed. Closed: human reopens it, then `retry`. Merged: `retry` alone keeps failing; human pushes and opens a new PR by hand, then `retry`, or abandons the thread | nothing |

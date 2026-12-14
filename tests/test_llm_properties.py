@@ -81,13 +81,14 @@ def test_diff_truncation_has_an_exact_limit(extra):
 
 @given(st.text(max_size=60), st.sampled_from(["json", "stream-json", "text"]),
        st.one_of(st.none(), st.sampled_from(["Read", "mcp__box__make_tests"])),
-       st.sampled_from(["", "haiku", "sonnet"]), st.sampled_from(["Read", "Read,Edit,Write"]))
-def test_command_preserves_arguments_and_restrictions(prompt, output, allowed, model, tools):
+       st.sampled_from(["", "haiku", "sonnet"]))
+def test_command_preserves_arguments_and_restrictions(prompt, output, allowed, model):
     with patch.dict(os.environ, {"FACTORY_MODEL": model}):
         command = ClaudeAgent().claude_command(prompt, "context.md", "settings.json", "mcp.json",
-                                              allowed, output, tools)
-    expected = ["claude", "-p", prompt, "--restricted", "--tools", tools,
-                "--strict-mcp-config", "--mcp-config", "mcp.json", "--permission-mode", "dontAsk",
+                                              allowed, output)
+    expected = ["claude", "-p", prompt, "--restricted", "--tools", "",
+                "--strict-mcp-config", "--mcp-config", "mcp.json", "--disable-slash-commands",
+                "--permission-mode", "dontAsk",
                 "--settings", "settings.json", "--append-system-prompt-file", "context.md",
                 "--output-format", output, "--no-session-persistence"]
     if output == "stream-json":

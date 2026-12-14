@@ -3,7 +3,7 @@ import json
 import re
 
 import pytest
-from test_orchestrator_graph import FakePorts, reply
+from test_orchestrator_graph import GREEN, RED, FakePorts, QaChanges, reply, two_tasks
 from test_orchestrator_mutation import canned, make_project, stats
 from test_orchestrator_replay import ESCALATIONS
 
@@ -144,6 +144,9 @@ class MutmutPorts(FakePorts):
     def surviving_mutants(self, project, task):
         return self.real.surviving_mutants(self.project, task)
 
+    def honoured_equivalents(self, project, task):
+        return self.real.honoured_equivalents(self.project, task)
+
 
 def test_the_last_lines_after_an_escalation_name_the_stage_the_cause_and_the_numbers(
         capsys, logs_dir, tmp_path, monkeypatch):
@@ -154,7 +157,7 @@ def test_the_last_lines_after_an_escalation_name_the_stage_the_cause_and_the_num
     assert drive(capsys, ports)["status"] == "escalated"
     last = lines(logs_dir)[-30:]
     wanted = ["mutation ran=13 killed=9 survived=3 no_tests=1 crashed=0 score=0.69 threshold=0.8 "
-              "attempt=3 survivors=4",
+              "attempt=3 survivors=4 approved=0",
               "mutants survived_ids=app.m_0__mutmut_1,app.m_1__mutmut_1,app.m_2__mutmut_1 "
               "no_tests_ids=app.m_3__mutmut_1",
               "escalated node=qa_mutation reason=attempts_exhausted attempts=3 score=0.69 "
@@ -201,3 +204,28 @@ def test_an_agent_call_without_a_reported_counter_logs_no_value_for_it_not_zero(
     done = [m for m in lines(logs_dir) if m.startswith("agent_done")][0]
     assert "output_tokens=4" in done.split()
     assert "input_tokens" not in done
+
+
+def test_task_skipped_is_in_the_closed_log_vocabulary():
+    from infrastructure import logs
+    assert "task_skipped" in logs.EVENTS
+    assert "no_new_tests" in logs.ENUMS["reason"]
+
+
+def test_a_skipped_task_logs_one_closed_word_event_and_no_free_text(capsys, logs_dir):
+    ports = QaChanges({2: []}, check=[RED, GREEN], agents={("po", "tasks"): [two_tasks()]})
+    assert drive(capsys, ports)["status"] == "done"
+    skipped = [m for m in lines(logs_dir) if m.startswith("task_skipped")]
+    assert skipped == ["task_skipped reason=no_new_tests"]
+    assert not [m for m in lines(logs_dir) if m.startswith("escalated")]
+
+
+def test_no_task_skipped_event_when_the_tests_were_red(capsys, logs_dir):
+    assert drive(capsys, FakePorts())["status"] == "done"
+    assert not [m for m in lines(logs_dir) if m.startswith("task_skipped")]
+
+
+def test_the_development_doc_names_the_skip_event_and_the_flag():
+    from pathlib import Path
+    text = (Path(__file__).parent.parent / "docs" / "development.md").read_text(encoding="utf-8")
+    assert "task_skipped" in text and "no_new_tests" in text and "already_green" in text

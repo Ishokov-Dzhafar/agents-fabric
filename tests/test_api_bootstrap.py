@@ -286,13 +286,14 @@ def test_the_project_policy_still_blocks_an_admitted_api_profile_before_the_tran
 # ---- the CLI path is unchanged ----------------------------------------------------------------
 
 def test_the_cli_providers_are_unchanged():
-    assert bootstrap.ADAPTERS == ("claude",)
+    assert bootstrap.ADAPTERS == ("claude", "codex")
     assert bootstrap.API_PROVIDERS == {"claude": "anthropic", "codex": "openai",
                                        "gemini": "gemini"}
     bootstrap.check_adapter("claude")
+    bootstrap.check_adapter("codex")
     with pytest.raises(AgentError) as missing:
-        bootstrap.check_adapter("codex")
-    assert str(missing.value) == "no adapter for provider 'codex' yet"
+        bootstrap.check_adapter("gemini")
+    assert str(missing.value) == "no adapter for provider 'gemini' yet"
     assert missing.value.category is ErrorCategory.UNAVAILABLE
 
 
@@ -310,9 +311,9 @@ def test_a_claude_cli_profile_builds_what_it_built_and_touches_no_api_machinery(
 
 def test_a_cli_profile_without_an_adapter_is_refused_as_before():
     with pytest.raises(AgentError) as missing:
-        bootstrap.local_ports(RunProfile("codex", "codex", "e2-v1"))
+        bootstrap.local_ports(RunProfile("gemini", "antigravity", "e2-v1"))
 
-    assert str(missing.value) == "no adapter for provider 'codex' yet"
+    assert str(missing.value) == "no adapter for provider 'gemini' yet"
 
 
 # ---- the self-test entrypoint flow, the store and the status ----------------------------------

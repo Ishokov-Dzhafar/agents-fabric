@@ -13,7 +13,7 @@ STAGES = {
     ("po", "tasks"): {"summary", "tasks"},
     ("qa", "tests"): {"summary"},
     ("developer", "code"): {"summary", "dispute", "dependency"},
-    ("qa", "mutation"): {"summary"},
+    ("qa", "mutation"): {"summary", "equivalent"},
     ("reviewer", "review"): {"summary", "verdict", "blocking", "non_blocking"},
     ("qa", "acceptance"): {"summary", "defects"},
 }

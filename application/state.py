@@ -10,12 +10,21 @@ class State(TypedDict, total=False):
     spec_path: str
     tasks: list[dict]
     merged: list[str]
+    skipped: list[str]  # tasks whose new tests were green and changed nothing
+    docs_on_branch: bool  # the task's branch carries the spec/tasks docs commit: never skipped
+    already_green: bool  # QA's tests passed before any code; accept skips the Developer
     current: dict
     branch: str
     base: str | None
+    base_error: str | None  # why the last answer main was refused; cleared on success
     committed: list[str]
     paths: list[str] | None
     sources: list[str]
+    claims: list[dict] | None  # QA's equivalent-mutant claims waiting for the human
+    equivalent: list[str]  # mutants the human approved as equivalent, of the current task
+    equivalent_mutants: list[dict]  # the same with QA's reasons: {id, reason}
+    rejected: list[str]  # claimed mutants the human did not approve; not to be claimed again
+    reject_comment: str | None  # the human's words with a rejection, for QA's next attempt
     code_report: dict
     mutation_score: float
     baseline: dict[str, str | None]
@@ -23,6 +32,7 @@ class State(TypedDict, total=False):
     report: dict | None
     comment: str | None
     summary: dict
+    reviews: list[dict]  # the Reviewer replies of the task, oldest first; cleared by open_pr
     pr: str
     next: str
     usage: dict[str, int]

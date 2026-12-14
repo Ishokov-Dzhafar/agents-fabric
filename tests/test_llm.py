@@ -127,8 +127,8 @@ def test_developer_run_isolates_tests_and_only_copies_back_usable_results(
         assert f'"project": "{cwd}"' in context
         assert "Do the code stage. Reply with one JSON object only" in command[2]
         settings = Path(command[command.index("--settings") + 1])
-        assert settings.name == "developer-settings.json"
-        assert command[command.index("--allowedTools") + 1] == "mcp__box__make_tests"
+        assert settings.name == "role-settings.json"
+        assert "mcp__box__make_tests" in command[command.index("--allowedTools") + 1].split(",")
         mcp = json.loads(Path(command[command.index("--mcp-config") + 1]).read_text())
         env = mcp["mcpServers"]["box"]["env"]
         assert env["FACTORY_PROJECT"] == str(tmp_path)

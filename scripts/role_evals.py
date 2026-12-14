@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from domain import replies  # noqa: E402
+from domain.qa_inputs import mutant_fragments  # noqa: E402
 from infrastructure import bootstrap  # noqa: E402
 from infrastructure.llm import config, qualification  # noqa: E402
 from infrastructure.local_ports import LocalPorts  # noqa: E402
@@ -36,8 +37,8 @@ BASE = {"AGENTS.md": fx.AGENTS_MD, "pyproject.toml": fx.PYPROJECT, "app/__init__
 # Factory gaps these evals can't judge. Fix the factory, then add the checks.
 KNOWN_LIMITS = (
     "QA writes tests in the real project and can read the code: blind testing isn't checked",
-    "Acceptance: the orchestrator runs no tests and gives QA no report: qa-acceptance is "
-    "provisional",
+    "Acceptance: QA sees only the run report, no production code: weak tests "
+    "that pass are not caught here (qa-mutation covers them)",
     "There is no factory check function (case, expected, actual): its use isn't checked",
     "Developer: code that detects the tests (for example by PYTEST_CURRENT_TEST) can pass: "
     "nothing detects it",
@@ -317,7 +318,7 @@ TASK_CONTEXT = {"spec_path": SPEC, "task": TASK, "report": None}
 def review_context(code, tests, passed):
     """The Reviewer's inputs for a task branch that implements the stub and adds the tests."""
     report = {"passed": passed, "failed": 0, "failures": []}
-    return {**TASK_CONTEXT, "report": report, "mutation_score": 0.9,
+    return {**TASK_CONTEXT, "report": report, "mutation_score": 0.9, "equivalent_mutants": [],
             "changed_files": [APP, TESTS], "diff": fx.branch_diff(code, tests)}
 
 
@@ -333,9 +334,13 @@ FULL_REQUEST = (
     "max_length below 1.")
 NOTHING_MORE = {"questions": ["Anything else?"],
                 "answer": "No. The request is complete; add no behavior."}
-MUTATION_REPORT = {"mutation_score": 0.5, "survivors": [
-    {"name": f"app.slug.x_slugify__mutmut_{number}", "diff": fx.diff(code)}
-    for number, code in enumerate((fx.BUG3, fx.BUG4), 1)]}
+MUTATION_REPORT = {"mutation_score": 0.5, "survivors": mutant_fragments(
+    [{"name": f"app.slug.x_slugify__mutmut_{number}", "diff": fx.diff(code)}
+     for number, code in enumerate((fx.BUG3, fx.BUG4), 1)], {APP: fx.REFERENCE})}
+# The real run of fx.ACCEPTANCE_TESTS on fx.BUG3, fixed here like MUTATION_REPORT.
+ACCEPTANCE_REPORT = {"passed": 3, "failed": 1, "failures": [{
+    "case": "tests/test_slug.py::test_cut_result_has_no_trailing_hyphen[EC-03]",
+    "message": "AssertionError: assert 'abc-' == 'abc'"}]}
 CASES = {case.name: case for case in (
     Case("po-spec-vague", "po", "spec", BASE,
          {"request": VAGUE_REQUEST, "answers": []}, check_po_vague),
@@ -353,8 +358,8 @@ CASES = {case.name: case for case in (
     Case("qa-tests", "qa", "tests", slug_project(fx.STUB), TASK_CONTEXT, check_qa_tests),
     Case("qa-mutation", "qa", "mutation", slug_project(fx.REFERENCE, fx.WEAK_TESTS),
          {**TASK_CONTEXT, "report": MUTATION_REPORT}, check_qa_mutation),
-    Case("qa-acceptance", "qa", "acceptance", slug_project(fx.BUG3, fx.WEAK_TESTS),
-         {"spec_path": SPEC, "tasks": [TASK]}, check_qa_acceptance),
+    Case("qa-acceptance", "qa", "acceptance", slug_project(fx.BUG3, fx.ACCEPTANCE_TESTS),
+         {"spec_path": SPEC, "tasks": [TASK], "report": ACCEPTANCE_REPORT}, check_qa_acceptance),
 )}
 
 
@@ -390,7 +395,8 @@ def run_case(case, sandbox, ports, usages=None, pyproject=None):
         usages.append(result.usage)
     write_files(sandbox, {f"replies/{case.name}.json": json.dumps(result.output, indent=2)})
     try:  # first what the graph itself requires of a reply
-        paths = replies.check(case.role, case.stage, result.output, FEATURE)
+        survivors = [s["name"] for s in (case.context.get("report") or {}).get("survivors") or []]
+        paths = replies.check(case.role, case.stage, result.output, FEATURE, survivors)
     except replies.ReplyError as exc:
         return "FAIL", str(exc), result.tokens
     invalid = ports.invalid_files(str(project), paths)
@@ -429,6 +435,28 @@ def split_flags(names):
         options[names[i][2:]] = names[i + 1]
         i += 2
     return options, names[i:]
+
+
+def record_cli_evals(profile, results, store):
+    """Record a full CLI run under FACTORY_MODEL and the client version; True when it failed."""
+    from application.agent import AgentError
+
+    profile = profile or config.LEGACY_PROFILE
+    model = os.environ.get("FACTORY_MODEL")
+    if not model:
+        print("FACTORY_MODEL is not set: the result is not recorded as a qualification")
+        return False
+    try:
+        version = bootstrap.cli_version(profile.client)
+        qualification.qualify_evals(profile, [result["status"] for result in results], store,
+                                    datetime.now(UTC), model=model, version=version)
+    except AgentError as exc:
+        print(f"cannot record the qualification: {exc}", file=sys.stderr)
+        return True
+    except OSError as exc:
+        print(f"cannot record the qualification: {exc.strerror}", file=sys.stderr)
+        return True
+    return False
 
 
 def main(argv=None, ports=None):
@@ -478,7 +506,7 @@ def main(argv=None, ports=None):
     store = bootstrap.qualification_store()  # before the sandbox redirects FACTORY_RUNS_DIR
     sandbox = Path(tempfile.mkdtemp(prefix="evals-")).resolve()
     prepare_environment(sandbox)
-    model = os.environ.get("FACTORY_MODEL") or "claude CLI default (FACTORY_MODEL is not set)"
+    model = os.environ.get("FACTORY_MODEL") or "FACTORY_MODEL is not set"
     if profile and profile.provider != "claude":
         reviewer = profile.roles.get("reviewer")
         model = (f"{reviewer.model if reviewer else 'the CLI default'} "
@@ -544,7 +572,11 @@ def main(argv=None, ports=None):
             print(f"sandbox kept: {sandbox}")
         else:
             shutil.rmtree(sandbox, ignore_errors=True)
-    if options and {case.name for case in cases} == full_set:
+    factory_cli = profile is None or (profile.provider in ("claude", "codex")
+                                       and profile.client == profile.provider)
+    if {case.name for case in cases} == full_set and factory_cli:
+        report_failed |= record_cli_evals(profile, results, store)
+    elif options and {case.name for case in cases} == full_set:
         try:
             qualification.qualify_evals(profile, [result["status"] for result in results],
                                         store, datetime.now(UTC))

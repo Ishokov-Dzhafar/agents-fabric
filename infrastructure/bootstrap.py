@@ -1,4 +1,5 @@
 """Wiring of the application: the real ports and the graph with its SQLite checkpoints."""
+import json
 import os
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -6,19 +7,20 @@ from pathlib import Path
 
 from langgraph.checkpoint.sqlite import SqliteSaver
 
-from application.agent import AgentError, ErrorCategory
+from application.agent import AgentError, ErrorCategory, RunProfile
 from application.graph import build_graph
-from infrastructure.llm import qualification
+from infrastructure import process
+from infrastructure.llm import codex, qualification
 from infrastructure.llm.anthropic_messages import AnthropicMessagesAdapter
 from infrastructure.llm.api_reviewer import ApiReviewerAgent
-from infrastructure.llm.config import API_ROLE, denied
+from infrastructure.llm.config import API_ROLE, check_cli_model, denied
 from infrastructure.llm.gemini_api import GeminiApiAdapter
 from infrastructure.llm.openai_chat import OpenAIChatAdapter
 from infrastructure.llm.transport import make_transport
 from infrastructure.local_ports import LocalPorts
 from infrastructure.paths import REPO_ROOT
 
-ADAPTERS = ("claude",)  # the providers that have an AgentPort implementation
+ADAPTERS = ("claude", "codex")  # the providers that have an AgentPort implementation
 # The providers with an API client (client "api") and the transport of each.
 API_PROVIDERS = {"claude": "anthropic", "codex": "openai", "gemini": "gemini"}
 API_ADAPTERS = {"anthropic": AnthropicMessagesAdapter, "openai": OpenAIChatAdapter,
@@ -72,6 +74,88 @@ def is_qualified(profile, env=None, now=None):
     return True
 
 
+def cli_version(client, run=process.run):
+    """The version a CLI client reports, as the key of its qualification. Fails closed."""
+    try:
+        version = run([client, "--version"], timeout=30).stdout.strip()
+    except (OSError, process.CalledProcessError, process.TimeoutExpired):
+        raise denied("the client version cannot be determined") from None
+    if not version:
+        raise denied("the client version cannot be determined")
+    return version
+
+
+def codex_catalog(run=process.run):
+    """The model slugs the Codex client bundles, or None if they cannot be read."""
+    try:
+        models = json.loads(run(["codex", "debug", "models", "--bundled"], timeout=30).stdout)
+        return {entry["slug"] for entry in models["models"]}
+    except (OSError, process.CalledProcessError, process.TimeoutExpired, ValueError, TypeError,
+            KeyError):
+        return None
+
+
+def check_cli_admission(policy, profile, env, now=None, store=None, version=None, catalog=None):
+    """Raise a policy AgentError unless `env["FACTORY_MODEL"]` is qualified for the CLI client at
+    its current version, if the project declares a model list for it. The message never names
+    the requested model; it lists up to 5 qualified models of the list, or says none is."""
+    check_cli_model(policy, profile, env)
+    for provider, client, allowed in policy.cli_models:
+        if (provider, client) == (profile.provider, profile.client):
+            break
+    else:
+        return
+    now = now or datetime.now(UTC)
+    store = store or qualification_store(env)
+    version = version or cli_version(profile.client)
+    model = env["FACTORY_MODEL"]
+    try:
+        qualification.admit(profile, store, now, model=model, version=version)
+        return
+    except AgentError:
+        pass
+    found = qualification.qualified_models(profile, allowed, store, now, version)[:5]
+    message = ("the model is not qualified for this client version; "
+               + (f"qualified models: {', '.join(found)}" if found
+                  else "none of the allowed models is qualified"))
+    try:
+        known = catalog() if profile.provider == "codex" and catalog else None
+    except Exception:
+        known = None
+    if known is not None and model not in known:
+        message += "; the model is not in the client's catalog"
+    raise denied(message)
+
+
+def available_models(policy, env=None, now=None, store=None, versions=None, catalog=None):
+    """For each (provider, client) with a factory list: what is allowed, what is qualified at the
+    client version (None if it cannot be read, then nothing is qualified) and, for Codex, the
+    sorted catalog of the client (information only, it never qualifies)."""
+    now = now or datetime.now(UTC)
+    store = store or qualification_store(env)
+    versions = versions or cli_version
+    found = {}
+    for provider, client, allowed in policy.cli_models:
+        try:
+            version = versions(client)
+        except AgentError:
+            version = None
+        qualified = []
+        if version is not None:
+            profile = RunProfile(provider, client, "e2-v1")
+            qualified = qualification.qualified_models(profile, allowed, store, now, version)
+        known = None
+        if provider == "codex" and catalog:
+            try:
+                known = catalog()
+            except Exception:
+                known = None
+        found[provider, client] = {"allowed": list(allowed), "qualified": qualified,
+                                   "version": version,
+                                   "catalog": None if known is None else sorted(known)}
+    return found
+
+
 def check_profile(profile, env=None, now=None, admit=True):
     """Raise unless the profile can run: a CLI profile needs an adapter, an API profile a
     provider with a driver, a reviewer model and, unless `admit` is false (the evals that
@@ -95,6 +179,8 @@ def local_ports(profile=None, env=None, now=None, admit=True):
         return LocalPorts()
     check_profile(profile, env, now, admit)
     if profile.client != "api":
+        if profile.provider == "codex":
+            return LocalPorts(agent=codex.CodexAgent(), profile=profile)
         return LocalPorts(profile=profile)
     transport = make_transport(API_PROVIDERS[profile.provider],
                                os.environ if env is None else env)

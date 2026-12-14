@@ -12,7 +12,7 @@ TASK = {"id": "llm", "sources": ["application/agent.py",
         "infrastructure/llm/__init__.py", "infrastructure/llm/adapter.py",
         "infrastructure/llm/anthropic_messages.py", "infrastructure/llm/api_reviewer.py",
         "infrastructure/llm/api_roles.py",
-        "infrastructure/llm/claude.py",
+        "infrastructure/llm/claude.py", "infrastructure/llm/codex.py",
         "infrastructure/llm/config.py", "infrastructure/llm/context.py",
         "infrastructure/llm/errors.py", "infrastructure/llm/gemini_api.py",
         "infrastructure/llm/openai_chat.py",
@@ -26,7 +26,7 @@ def main(ports=None):
     ports = ports or FactoryMutation()
     score = ports.mutation_score(str(ROOT), TASK)
     for mutant in ports.surviving_mutants(str(ROOT), TASK):
-        print(f"--- {mutant['name']}\n{mutant['diff']}")
+        print(f"--- {mutant['name']}\n{mutant['fragment']}")
     print(f"mutation score of LLM modules: {score:.1%} (minimum {MUTATION_MIN:.0%})")
     return 0 if score >= MUTATION_MIN else 1
 

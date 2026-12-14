@@ -7,39 +7,13 @@ import json
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from infrastructure.llm import role_tools
 from infrastructure.llm.config import denied
 from infrastructure.llm.qualification import ToolEvent
-from infrastructure.llm.review_tools import (
-    MAX_LIST_LIMIT,
-    MAX_READ_LENGTH,
-    MIN_READ_LENGTH,
-    dispatch,
-    is_safe_path,
-)
+from infrastructure.llm.review_tools import MAX_READ_LENGTH, is_safe_path
+from infrastructure.llm.role_tools import ToolContext
 
 REVIEW = ("reviewer", "review")
-
-
-def _integer(minimum, maximum=None):
-    prop = {"type": "integer", "minimum": minimum}
-    if maximum is not None:
-        prop["maximum"] = maximum
-    return prop
-
-
-def _schemas():
-    def declare(name, description, properties):
-        return {"name": name, "description": description,
-                "parameters": {"type": "object", "properties": properties,
-                               "required": list(properties), "additionalProperties": False}}
-
-    return [
-        declare("list_project_files", "List the project files you may read, under a prefix.",
-                {"prefix": {"type": "string"}, "offset": _integer(0),
-                 "limit": _integer(1, MAX_LIST_LIMIT)}),
-        declare("read_project_file", "Read a window of a project file you may read.",
-                {"path": {"type": "string"}, "offset": _integer(0),
-                 "length": _integer(MIN_READ_LENGTH, MAX_READ_LENGTH)})]
 
 
 @dataclass(frozen=True)
@@ -51,9 +25,9 @@ class Toolset:
 def toolset(role, stage, project_root, allowlist):
     if (role, stage) != REVIEW:
         raise denied("this role and stage cannot run over an API")
-    allowed = frozenset(allowlist)
-    return Toolset(_schemas(), lambda name, arguments: dispatch(
-        name, arguments, root=project_root, allowlist=allowed))
+    ctx = ToolContext(project_root, allowlist=frozenset(allowlist), api=True)
+    return Toolset(role_tools.toolset(role, stage, ctx),
+                   lambda name, arguments: role_tools.dispatch(role, stage, ctx, name, arguments))
 
 
 def review_allowlist(context):

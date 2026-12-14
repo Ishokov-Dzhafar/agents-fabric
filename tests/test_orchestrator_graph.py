@@ -8,7 +8,7 @@ from langgraph.types import Command
 
 from application.agent import AgentError, ErrorCategory
 from application.graph import SANDBOX_STAGES, build_graph, replay_command
-from application.ports import SandboxError
+from application.ports import BranchSwitchError, SandboxError
 from domain.replies import ReplyError
 from infrastructure.local_ports import AgentResult
 
@@ -18,7 +18,7 @@ DEFAULTS = {
     ("po", "spec"): {"questions": [], "spec_path": SPEC},
     ("po", "tasks"): {"tasks": [TASK]},
     ("qa", "tests"): {},
-    ("qa", "mutation"): {},
+    ("qa", "mutation"): {"equivalent": []},
     ("qa", "acceptance"): {"defects": []},
     ("developer", "code"): {"dispute": None, "dependency": None},
     ("reviewer", "review"): {"verdict": "approve", "blocking": [], "non_blocking": []},
@@ -44,10 +44,12 @@ class FakePorts:
     """Scripted ports: each queue is consumed in order, then the happy default is used."""
 
     def __init__(self, agents=None, check=(), verify=(), mutation=(), pr=(), changed=(),
-                 invalid=(), po_changed=(), reviewer_changed=(), tree=None, branch=None):
+                 invalid=(), po_changed=(), reviewer_changed=(), tree=None, branch=None, switch=(),
+                 gap=()):
         self.agents = {key: list(value) for key, value in (agents or {}).items()}
         self.queues = {"check": list(check), "verify": list(verify),
                        "mutation": list(mutation), "pr": list(pr), "changed": list(changed),
+                       "honoured": [], "switch": list(switch), "gap": list(gap),
                        "po": list(po_changed), "reviewer": list(reviewer_changed)}
         self.snapshotted = set()
         self.tree = dict(tree or {})  # what snapshot() sees: {path: content hash}
@@ -57,9 +59,11 @@ class FakePorts:
         self.contexts = defaultdict(list)
         self.last_role = None
         self.mutation_tasks = []
+        self.gap_asked = []
         self.invalid = set(invalid)
         self.branch = branch  # the project's checked-out branch if it is not the default one
         self.bases, self.diff_bases, self.pr_bases = [], [], []
+        self.switched = []
         self.verify_stages = []
 
     def check_sandbox(self, project):
@@ -111,6 +115,9 @@ class FakePorts:
         self.verify_stages.append(stage)
         return self._next("verify", (True, {"passed": 1}))
 
+    def acceptance_report(self, project):
+        return {"passed": 1, "failed": 0, "failures": []}
+
     def mutation_score(self, project, task):
         self.calls.append("mutation")
         self.mutation_tasks.append(task)
@@ -118,10 +125,26 @@ class FakePorts:
 
     def surviving_mutants(self, project, task):
         self.calls.append("survivors")
-        return [{"name": "m_1", "diff": "- a\n+ b"}]
+        return [{"name": "m_1", "path": "app/m.py", "line": 3, "fragment": "-a\n+b"}]
+
+    def mutation_gap(self, project, task):
+        """The scripted gap of the last mutation run (None: mutmut mutated the changed code)."""
+        self.gap_asked.append(task)
+        return self._next("gap", None)
+
+    def honoured_equivalents(self, project, task):
+        """The approved names the last mutation run honoured: all of them unless scripted."""
+        scripted = self.queues.get("honoured")
+        return scripted.pop(0) if scripted else list(task.get("equivalent", []))
 
     def off_default_branch(self, project):
         return self.branch
+
+    def switch_to_default(self, project):
+        self.calls.append("switch_to_default")
+        self.switched.append(project)
+        self._next("switch", None)  # a scripted failure raises
+        self.branch = None
 
     def start_branch(self, project, name, base=None):
         self.calls.append(f"branch {name}")
@@ -624,7 +647,8 @@ def test_survivors_go_to_qa_only_never_to_developer():
                       verify=[(True, {}), (False, {"failed": 1}), (True, {})])
     run(ports)
     qa_report = ports.contexts["qa/mutation"][0]["report"]
-    assert qa_report == {"mutation_score": 0.5, "survivors": [{"name": "m_1", "diff": "- a\n+ b"}]}
+    assert qa_report == {"mutation_score": 0.5, "survivors": [
+        {"name": "m_1", "path": "app/m.py", "line": 3, "fragment": "-a\n+b"}]}
     for context in ports.contexts["developer/code"]:
         assert "survivors" not in json.dumps(context)
         assert "mutation_score" not in json.dumps(context)
@@ -696,6 +720,63 @@ def test_mutation_score_at_threshold_passes():
     state, _ = run(ports)
     assert state["status"] == "done"
     assert count(ports, "qa/mutation") == 0
+
+
+GAP = {"reason": "outside source_paths of [tool.mutmut]: app.py", "files": ["app.py"]}
+
+
+def test_a_mutation_gap_stops_the_run_at_its_gate_with_reason_and_files():
+    ports = FakePorts(mutation=[0.0], gap=[GAP])
+    state, gates = run(ports)
+    assert gates[gates.index("code") + 1] == "mutation_gap"
+    payload = ports.payloads[gates.index("mutation_gap")]
+    assert payload["summary"] == GAP
+    assert payload["takes"] == ["accept", "rework"]
+    assert ports.gap_asked and ports.gap_asked[0]["id"] == "001"
+    assert count(ports, "qa/mutation") == 0  # the score is ignored when there is a gap
+
+
+def test_accepting_a_mutation_gap_gives_the_reviewer_no_score_and_goes_on():
+    ports = FakePorts(mutation=[0.0], gap=[GAP])
+    state, gates = run(ports)
+    assert state["status"] == "done"
+    assert gates.count("mutation_gap") == 1
+    assert gates[gates.index("mutation_gap") + 1] == "review"
+    assert ports.contexts["reviewer/review"][0]["mutation_score"] is None
+
+
+def test_reworking_a_mutation_gap_calls_the_developer_with_the_comment_for_free():
+    ports = FakePorts(mutation=[0.0, 0.9], gap=[GAP])
+    state, gates = run(ports, {"mutation_gap": [{"decision": "rework", "comment": "move it"}]})
+    assert state["status"] == "done"
+    assert count(ports, "developer/code") == 2
+    assert ports.contexts["developer/code"][1]["comment"] == "move it"
+    assert state["attempts"]["developer"] == 1  # no attempt is spent
+    assert gates.count("mutation_gap") == 1  # the second run found no gap
+    assert ports.contexts["reviewer/review"][0]["mutation_score"] == 0.9
+
+
+def test_no_gap_and_a_good_score_never_opens_the_mutation_gap_gate():
+    ports = FakePorts(mutation=[0.9])
+    state, gates = run(ports)
+    assert "mutation_gap" not in gates
+    assert ports.gap_asked  # the graph asks after every mutation run
+    assert ports.contexts["reviewer/review"][0]["mutation_score"] == 0.9
+
+
+def test_a_low_score_without_a_gap_still_goes_to_qa():
+    ports = FakePorts(mutation=[0.5, 0.9])
+    state, gates = run(ports)
+    assert "mutation_gap" not in gates
+    assert count(ports, "qa/mutation") == 1
+
+
+def test_the_rework_of_the_mutation_gap_gate_runs_tests_in_the_container():
+    assert ("gate_mutation_gap", "rework") in SANDBOX_STAGES
+
+
+def test_the_accept_of_the_mutation_gap_gate_needs_no_sandbox():
+    assert ("gate_mutation_gap", "accept") not in SANDBOX_STAGES
 
 
 def test_tasks_run_in_id_order_whatever_the_reply_order():
@@ -944,7 +1025,7 @@ def recording(name):
 
 PROJECT_PORTS = ("invalid_files", "check_new_tests_fail", "verify_code", "mutation_score",
                  "surviving_mutants", "start_branch", "changed_paths", "commit", "open_pr",
-                 "pr_status")
+                 "pr_status")  # switch_to_default is called only after the answer main
 for _name in PROJECT_PORTS:
     setattr(RecordingPorts, _name, recording(_name))
 
@@ -958,8 +1039,44 @@ def test_ports_get_the_project_branch_and_current_task():
         assert all(args[1] == TASK for args in ports.args[name])
     for name in ("mutation_score", "surviving_mutants"):
         assert all(args[1]["id"] == "001" for args in ports.args[name])
-    assert ports.args["open_pr"] == [("/p", "factory/short-001", TASK)]
+    reviews = [reply("reviewer", "review")]
+    assert ports.args["open_pr"] == [("/p", "factory/short-001", {**TASK, "reviews": reviews})]
     assert ports.args["pr_status"] == [("/p", "factory/short-001")]
+
+
+ASKED = reply("reviewer", "review", summary="needs EC-2", verdict="changes_requested",
+              blocking=["no EC-2"])
+FINE = reply("reviewer", "review", summary="looks fine", non_blocking=["rename x"])
+
+
+def test_the_task_reaching_open_pr_carries_every_review_round_in_order():
+    ports = RecordingPorts(agents={("reviewer", "review"): [ASKED, FINE]})
+    run(ports)
+    ((_, _, task),) = ports.args["open_pr"]
+    assert task["reviews"] == [ASKED, FINE]
+    assert "review" not in task
+
+
+def test_open_pr_clears_the_review_history():
+    state, _ = run(RecordingPorts(agents={("reviewer", "review"): [ASKED, FINE]}))
+    assert state["reviews"] == []
+
+
+def test_a_reply_of_a_reviewer_that_changed_files_is_not_kept_in_the_history():
+    state, _ = run(FakePorts(reviewer_changed=[["stray.py"]]))
+    assert state["status"] == "escalated"
+    assert not state.get("reviews")
+
+
+def test_a_review_round_after_a_pr_rework_carries_only_the_new_reply():
+    later = reply("reviewer", "review", summary="second look is fine")
+    ports = RecordingPorts(agents={("reviewer", "review"): [ASKED, FINE, later]},
+                           pr=["open", "merged"])
+    state, gates = run(ports, {"merge": [REWORK]})
+    first, second = [args[2] for args in ports.args["open_pr"]]
+    assert first["reviews"] == [ASKED, FINE]
+    assert second["reviews"] == [later]
+    assert state["reviews"] == []
 
 
 def test_bad_path_error_names_the_role_stage_and_reply():
@@ -1159,6 +1276,35 @@ def test_answer_main_keeps_the_default_branch_flow():
     assert ports.bases == [None] and ports.diff_bases == [None] and ports.pr_bases == [None]
 
 
+def test_answer_main_switches_to_the_default_branch_once_before_the_PO_runs():
+    ports = FakePorts(branch="feature/x")
+    state, gates = run(ports, {"base": [MAIN]})
+    assert state["status"] == "done" and gates[:2] == ["base", "spec"]
+    assert ports.switched == ["/p"] and count(ports, "switch_to_default") == 1
+    assert ports.calls.index("switch_to_default") < ports.calls.index("po/spec")
+
+
+def test_answer_base_does_not_switch_branches():
+    ports = FakePorts(branch="feature/x")
+    run(ports, {"base": [BASE]})
+    assert ports.switched == [] and "switch_to_default" not in ports.calls
+
+
+def test_a_refused_switch_keeps_waiting_with_the_error_and_the_next_main_continues():
+    refused = BranchSwitchError("cannot switch to main and pull it")
+    ports = FakePorts(branch="feature/x", switch=[refused])
+    state, gates = run(ports, {"base": [MAIN, MAIN]})
+    assert gates[:3] == ["base", "base", "spec"]
+    first, second = ports.payloads[:2]
+    assert first.get("error") is None
+    assert isinstance(second["error"], str) and second["error"].strip()
+    assert {k: v for k, v in second.items() if k != "error"} == {
+        k: v for k, v in first.items() if k != "error"}
+    assert "po/spec" not in ports.calls[:ports.calls.index("switch_to_default") + 1]
+    assert count(ports, "switch_to_default") == 2
+    assert state["status"] == "done" and ports.bases == [None]  # not escalated, base None
+
+
 def test_a_project_on_its_default_branch_is_not_asked():
     ports = FakePorts()
     state, gates = run(ports)
@@ -1349,3 +1495,196 @@ def test_continuing_a_pause_without_a_profile_keeps_the_saved_one():
     paused = drive(graph, CONFIG, {**START, "profile": CLAUDE})
 
     assert drive(graph, CONFIG, replay_command(paused))["profile"] == CLAUDE
+
+
+# A task whose behavior earlier tasks already built: QA's new tests are green before any code.
+GREEN = (False, {"passed": 7, "failed": 0})
+TWO = {("po", "tasks"): [two_tasks()]}
+RED = (True, {"failed": 1})
+THREE = {("po", "tasks"): [reply("po", "tasks", tasks=[
+    {"id": f"00{n}", "path": f"tasks/00{n}-t.md", "blocked_by": []} for n in (1, 2, 3)])]}
+
+
+class QaChanges(FakePorts):
+    """changed_paths by the number of QA runs so far: {n: paths}; else the FakePorts default."""
+
+    def __init__(self, by_qa_run, **kwargs):
+        super().__init__(**kwargs)
+        self.by_qa_run = by_qa_run
+
+    def changed_paths(self, project):
+        runs = self.calls.count("qa/tests")
+        if runs in self.by_qa_run and self.last_role == "qa":
+            self.calls.append("changed_paths")
+            return list(self.by_qa_run[runs])
+        return super().changed_paths(project)
+
+
+def test_green_tests_and_no_changed_path_skip_the_task_without_attempt_or_gate():
+    ports = QaChanges({2: []}, check=[RED, GREEN], agents=TWO)
+    state, gates = run(ports)
+    assert state["status"] == "done"
+    assert state["skipped"] == ["002"]
+    assert state["merged"] == ["001", "002"]
+    assert count(ports, "qa/tests") == 2  # one run for task 001, one for task 002
+    assert count(ports, "developer/code") == 1  # only task 001
+    assert gates.count("tests") == 1 and gates.count("merge") == 1
+    assert "branch factory/short-002" in ports.calls
+    assert not any(c == "commit 002: tests" for c in ports.calls)
+    assert state["attempts"].get("qa_tests") == 1  # task 002's first attempt: none was spent
+    assert state["docs_on_branch"] is False
+
+
+def test_a_first_task_whose_branch_carries_the_docs_is_never_skipped_and_spends_an_attempt():
+    ports = QaChanges({1: []}, check=[GREEN])
+    state = drive(build_graph(ports, InMemorySaver()), CONFIG, START)
+    assert not state.get("skipped")
+    assert count(ports, "qa/tests") == 2
+    assert state["attempts"]["qa_tests"] == 2
+    assert ports.contexts["qa/tests"][1]["report"] == GREEN[1]
+    assert state["docs_on_branch"] is True
+    assert state["merged"] == ["001"]
+
+
+def test_three_green_runs_without_paths_on_the_docs_branch_escalate():
+    ports = QaChanges({1: [], 2: [], 3: []}, check=[GREEN] * 3)
+    state, gates = run(ports)
+    assert state["status"] == "escalated"
+    assert count(ports, "qa/tests") == 3 and not state.get("skipped")
+    assert "qa_tests" in state["reason"] and state["merged"] == []
+
+
+def test_the_docs_are_committed_with_the_first_task_only_so_a_later_task_is_skippable():
+    ports = QaChanges({2: []}, check=[RED, GREEN], agents=TWO)
+    state, _ = run(ports)
+    assert [m for m, _ in ports.commits].count("short: spec and tasks") == 1
+    assert state["skipped"] == ["002"]
+
+
+def test_skipped_ids_accumulate_across_tasks():
+    ports = QaChanges({2: [], 3: []}, check=[RED, GREEN, GREEN], agents=THREE)
+    state, gates = run(ports)
+    assert state["status"] == "done"
+    assert state["skipped"] == ["002", "003"]
+    assert state["merged"] == ["001", "002", "003"]
+    assert gates.count("tests") == 1 and count(ports, "developer/code") == 1
+
+
+def test_a_task_that_is_not_skipped_leaves_skipped_empty_or_absent():
+    state, _ = run(FakePorts())
+    assert not state.get("skipped")
+
+
+def test_a_green_run_with_a_closed_hooks_report_is_green_too():
+    ports = QaChanges({2: []}, check=[RED, (False, {"passed": 3, "failed": 0,
+                                                    "hooks": {"failed": 0}})], agents=TWO)
+    state, _ = run(ports)
+    assert state["skipped"] == ["002"] and count(ports, "qa/tests") == 2
+
+
+def test_green_tests_with_changed_paths_go_to_the_tests_gate_flagged_already_green():
+    ports = FakePorts(check=[GREEN])
+    state, gates = run(ports)
+    assert state["status"] == "done"
+    assert gates[:3] == ["spec", "tasks", "tests"]
+    summary = ports.payloads[2]["summary"]
+    assert summary["passed"] == 7 and summary["failed"] == 0
+    text = summary["already_green"]
+    assert "green" in text and "before" in text and "7" in text
+    assert count(ports, "qa/tests") == 1 and state["attempts"]["qa_tests"] == 1
+    assert not state.get("skipped")
+
+
+def test_accepting_already_green_tests_commits_them_and_skips_the_developer():
+    ports = FakePorts(check=[GREEN])
+    state, gates = run(ports)
+    assert state["status"] == "done"
+    assert "code" not in gates
+    assert gates == ["spec", "tasks", "tests", "review", "push", "merge", "acceptance"]
+    assert count(ports, "developer/code") == 0 and count(ports, "verify") == 0
+    assert ("001: tests", ["tests/test_app.py"]) in ports.commits
+    assert ports.mutation_tasks[0]["sources"] == []  # nothing changed: no mutation gap
+    assert count(ports, "reviewer/review") == 1 and "pr factory/short-001" in ports.calls
+    assert state["merged"] == ["001"]
+
+
+def test_the_red_path_sets_already_green_false_and_still_goes_to_the_developer():
+    ports = FakePorts()
+    state, gates = run(ports)
+    assert state["already_green"] is False
+    assert "code" in gates and count(ports, "developer/code") == 1
+    assert not ports.payloads[2]["summary"].get("already_green")
+
+
+def test_rework_of_already_green_tests_asks_qa_again_and_recomputes_the_check():
+    ports = FakePorts(check=[GREEN])
+    state, gates = run(ports, {"tests": [{"decision": "rework", "comment": "test more"}]})
+    assert state["status"] == "done"
+    assert count(ports, "qa/tests") == 2
+    assert ports.contexts["qa/tests"][1]["comment"] == "test more"
+    assert state["already_green"] is False  # the second check was red
+    assert not ports.payloads[3]["summary"].get("already_green")
+    assert gates.count("tests") == 2 and "code" in gates
+    assert count(ports, "developer/code") == 1
+
+
+def test_a_second_green_run_after_rework_is_flagged_again():
+    ports = FakePorts(check=[GREEN, GREEN])
+    state, gates = run(ports, {"tests": [{"decision": "rework", "comment": "again"}]})
+    assert ports.payloads[2]["summary"]["already_green"]
+    assert ports.payloads[3]["summary"]["already_green"]
+    assert "code" not in gates and count(ports, "developer/code") == 0
+
+
+def test_a_green_run_with_forbidden_paths_still_fails_the_path_check():
+    ports = QaChanges({1: ["tests/test_app.py", "app.py"]}, check=[GREEN])
+    state, gates = run(ports)
+    assert count(ports, "qa/tests") == 2  # check_tests spent an attempt
+    assert state["attempts"]["qa_tests"] == 2
+    assert state["already_green"] is False  # the second run is red
+    assert gates[2] == "tests"
+
+
+@pytest.mark.parametrize("report", [
+    {"passed": 3, "failed": 0, "hooks": {"failed": 1}},
+    {"passed": 0, "failed": 0, "error": "collection failed"},
+    {"passed": 3, "failed": 0, "error": "x", "hooks": {"failed": 2}},
+], ids=["hook-failed", "error", "error-and-hooks"])
+@pytest.mark.parametrize("changed", [[], ["tests/test_app.py"]], ids=["no-paths", "paths"])
+def test_a_green_run_with_an_error_or_a_failed_hook_still_spends_an_attempt(report, changed):
+    ports = QaChanges({1: changed}, check=[(False, report)])
+    state, gates = run(ports)
+    assert count(ports, "qa/tests") == 2
+    assert ports.contexts["qa/tests"][1]["report"] == report
+    assert state["attempts"]["qa_tests"] == 2
+    assert not state.get("skipped") and state["merged"] == ["001"]
+
+
+@pytest.mark.parametrize("report", [
+    {"passed": 3, "failed": 0, "hooks": {"failed": 1}},
+    {"passed": 0, "failed": 0, "error": "collection failed"},
+], ids=["hook-failed", "error"])
+@pytest.mark.parametrize("changed", [[], ["tests/test_app.py"]], ids=["no-paths", "paths"])
+def test_three_not_ok_runs_that_are_no_clean_green_still_escalate(report, changed):
+    ports = QaChanges({1: changed, 2: changed, 3: changed}, check=[(False, report)] * 3)
+    state, gates = run(ports)
+    assert state["status"] == "escalated"
+    assert count(ports, "qa/tests") == 3
+    assert "qa_tests" in state["reason"] and "tests" not in gates
+    assert not state.get("skipped") and state["merged"] == []
+
+
+def test_a_red_run_that_is_not_ok_for_a_hook_spends_an_attempt_even_with_no_paths():
+    ports = QaChanges({1: []}, check=[(False, {"passed": 0, "failed": 2, "hooks": {"failed": 1}})])
+    state, _ = run(ports)
+    assert count(ports, "qa/tests") == 2 and not state.get("skipped")
+
+
+def test_already_green_never_leaks_from_the_previous_task():
+    # task 001: green tests with paths, accepted; task 002: green and no paths: skipped at once.
+    ports = QaChanges({2: []}, check=[GREEN, GREEN], agents=TWO)
+    state, gates = run(ports)
+    assert state["status"] == "done"
+    assert state["skipped"] == ["002"] and state["merged"] == ["001", "002"]
+    assert state["already_green"] is False
+    assert state["docs_on_branch"] is False

@@ -1,0 +1,5 @@
+[claude.claude]
+allowed = ["haiku"]
+
+[codex.codex]
+allowed = ["gpt-6.1-sol"]
