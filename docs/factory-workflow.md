@@ -66,7 +66,7 @@ flowchart LR
     BOX -- report --> ORC
     ORC -- "short report: case, message" --> DEV
     ORC -- "full report" --> QA
-    ORC -- "code (mutation, acceptance)" --> QA
+    ORC -- "mutant fragments (mutation), run report (acceptance)" --> QA
     ORC -- "code, spec, tests, reports" --> REV["Reviewer (read-only)"]
     REV -- verdict --> ORC
     ORC -- "branch + PR" --> GH[("GitHub")]
