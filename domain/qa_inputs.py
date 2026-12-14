@@ -25,22 +25,26 @@ def _shown(expr):
     return ast.unparse(expr)
 
 
-def _annotated(arg, prefix=""):
+def _annotated(arg, prefix="", has_default=False):
     note = f": {_shown(arg.annotation)}" if arg.annotation else ""
-    return f"{prefix}{arg.arg}{note}"
+    return f"{prefix}{arg.arg}{note}" + (" = ..." if has_default else "")
 
 
 def _arguments(args):
-    """The parameters with their annotations, without defaults."""
-    found = [_annotated(arg) for arg in args.posonlyargs]
+    """The parameters with their annotations; a default is shown as `= ...`, never its value."""
+    positional = args.posonlyargs + args.args
+    bare = len(positional) - len(args.defaults)  # defaults belong to the last parameters
+    shown = [_annotated(arg, has_default=i >= bare) for i, arg in enumerate(positional)]
+    found = shown[:len(args.posonlyargs)]
     if args.posonlyargs:
         found.append("/")
-    found += [_annotated(arg) for arg in args.args]
+    found += shown[len(args.posonlyargs):]
     if args.vararg:
         found.append(_annotated(args.vararg, "*"))
     elif args.kwonlyargs:
         found.append("*")
-    found += [_annotated(arg) for arg in args.kwonlyargs]
+    found += [_annotated(arg, has_default=default is not None)
+              for arg, default in zip(args.kwonlyargs, args.kw_defaults)]
     if args.kwarg:
         found.append(_annotated(args.kwarg, "**"))
     return ", ".join(found)

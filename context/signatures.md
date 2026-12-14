@@ -159,14 +159,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `_public` | `_public(name)` | L16 | 1 |
 | `_shown` | `_shown(expr)` | L20 | 2 |
-| `_annotated` | `_annotated(arg, prefix)` | L28 | 1 |
+| `_annotated` | `_annotated(arg, prefix, has_default)` | L28 | 1 |
 | `_arguments` | `_arguments(args)` | L33 | 1 |
-| `_signature` | `_signature(node)` | L49 | 1 |
-| `_entries` | `_entries(body, indent)` | L60 | 1 |
-| `interface_summary` | `interface_summary(files, limit)` | L70 | 1 |
-| `_parse` | `_parse(diff)` | L84 | 1 |
-| `_line` | `_line(old, changes, source)` | L103 | 1 |
-| `mutant_fragments` | `mutant_fragments(survivors, files, context, limit)` | L113 | 2 |
+| `_signature` | `_signature(node)` | L53 | 1 |
+| `_entries` | `_entries(body, indent)` | L64 | 1 |
+| `interface_summary` | `interface_summary(files, limit)` | L74 | 1 |
+| `_parse` | `_parse(diff)` | L88 | 1 |
+| `_line` | `_line(old, changes, source)` | L107 | 1 |
+| `mutant_fragments` | `mutant_fragments(survivors, files, context, limit)` | L117 | 2 |
 
 ### Types & Interfaces
 - `type_alias MAX_SUMMARY_CHARS` (L10)
