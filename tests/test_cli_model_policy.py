@@ -186,12 +186,12 @@ def test_the_check_reads_the_process_environment_by_default(tmp_path, monkeypatc
     refusal(lambda: config.check_run(policy, CLAUDE))
 
 
-def test_without_a_declared_list_nothing_changes(tmp_path):
+def test_without_a_factory_list_a_cli_profile_is_refused_whatever_the_model(tmp_path):
     for policy in (policy_of(tmp_path, ""), config.Policy()):
         for env in ({}, {"FACTORY_MODEL": REQUESTED}):
-            assert config.check_cli_model(policy, CLAUDE, env) is None
-            assert config.check_run(policy, CLAUDE, env=env) is None
-            assert config.check_run(policy, config.LEGACY_PROFILE, env=env) is None
+            for profile in (CLAUDE, config.LEGACY_PROFILE):
+                refusal(lambda: config.check_cli_model(policy, profile, env))
+                refusal(lambda: config.check_run(policy, profile, env=env))
 
 
 @pytest.mark.parametrize("provider, client", [("gemini", "antigravity"),
@@ -201,13 +201,13 @@ def test_a_cli_list_for_any_pair_but_claude_and_codex_is_refused_when_the_policy
     refusal(lambda: policy_of(tmp_path, declared(provider=provider, client=client)))
 
 
-def test_the_claude_list_does_not_apply_to_another_provider(tmp_path):
+def test_the_claude_list_does_not_make_codex_pass(tmp_path):
     policy = policy_of(tmp_path)
     codex = RunProfile("codex", "codex", "e2-v1")
 
     for env in ({}, {"FACTORY_MODEL": REQUESTED}):
-        assert config.check_cli_model(policy, codex, env) is None
-        assert config.check_run(policy, codex, env=env) is None
+        refusal(lambda: config.check_cli_model(policy, codex, env))
+        refusal(lambda: config.check_run(policy, codex, env=env))
 
 
 def test_an_api_profile_ignores_the_cli_list_and_factory_model(tmp_path):

@@ -15,13 +15,30 @@ def logs_dir(tmp_path_factory, monkeypatch):
     return path
 
 
+# Modules that test the fail-closed rule itself: a CLI pair without a factory list is refused.
+FAIL_CLOSED_MODULES = {"test_cli_fail_closed", "test_cli_model_policy", "test_cli_admission",
+                       "test_factory_models", "test_ut11_codex_wiring"}
+
+
 @pytest.fixture(autouse=True)
-def factory_models(tmp_path, monkeypatch):
+def factory_models(request, tmp_path, monkeypatch):
     """No test reads the factory's real config/llm-models.toml: the file lives in the test's
-    tmp_path (absent unless the test writes it). `raising=False` only until the constant exists."""
+    tmp_path (absent unless the test writes it). A permissive default list is impractical (a list
+    also needs FACTORY_MODEL and a qualification record), so outside FAIL_CLOSED_MODULES a pair
+    without a list passes `check_cli_model`; a pair with a list is checked for real."""
+    from infrastructure import bootstrap
     from infrastructure.llm import config
     path = tmp_path / "factory-models.toml"
     monkeypatch.setattr(config, "FACTORY_MODELS", path, raising=False)
+    if request.module.__name__ not in FAIL_CLOSED_MODULES:
+        real = config.check_cli_model
+
+        def listed_only(policy, profile, env):
+            if any(entry[:2] == (profile.provider, profile.client) for entry in policy.cli_models):
+                real(policy, profile, env)
+
+        monkeypatch.setattr(config, "check_cli_model", listed_only)
+        monkeypatch.setattr(bootstrap, "check_cli_model", listed_only)
     return path
 
 

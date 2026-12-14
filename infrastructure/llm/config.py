@@ -198,12 +198,19 @@ def check_run(policy, profile, env=None):
 
 def check_cli_model(policy, profile, env):
     """Raise a policy AgentError unless `env["FACTORY_MODEL"]` is a model the factory allows for
-    the CLI client of the profile, if it declares a list. The message never names the model."""
+    the CLI client of the profile. A claude or codex CLI profile without a factory list is
+    refused (fail closed). The message never names the model."""
+    if profile.provider not in ("claude", "codex") or profile.client != profile.provider:
+        return
     for provider, client, allowed in policy.cli_models:
         if (provider, client) == (profile.provider, profile.client):
             if env.get("FACTORY_MODEL") not in allowed:
                 raise denied("set FACTORY_MODEL to a model the factory allows: "
                              + ", ".join(allowed[:5]))
+            return
+    raise denied(f"no model list for {profile.provider}: create config/llm-models.toml with the "
+                 f"table [{profile.provider}.{profile.provider}] and the key allowed, "
+                 "a list of model names")
 
 
 def check_capability(profile, role, supported):

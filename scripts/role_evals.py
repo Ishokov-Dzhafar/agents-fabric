@@ -506,7 +506,7 @@ def main(argv=None, ports=None):
     store = bootstrap.qualification_store()  # before the sandbox redirects FACTORY_RUNS_DIR
     sandbox = Path(tempfile.mkdtemp(prefix="evals-")).resolve()
     prepare_environment(sandbox)
-    model = os.environ.get("FACTORY_MODEL") or "claude CLI default (FACTORY_MODEL is not set)"
+    model = os.environ.get("FACTORY_MODEL") or "FACTORY_MODEL is not set"
     if profile and profile.provider != "claude":
         reviewer = profile.roles.get("reviewer")
         model = (f"{reviewer.model if reviewer else 'the CLI default'} "

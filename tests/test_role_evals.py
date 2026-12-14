@@ -180,7 +180,7 @@ def test_main_runs_the_selected_case_in_a_temporary_sandbox(tmp_path, capsys):
     out = capsys.readouterr().out
     assert f"PASS  {BUG}: ok (7 tokens)" in out
     assert "1/1 cases passed" in out and "7 tokens" in out
-    assert "model: claude CLI default" in out and "Known limits" in out
+    assert "model: FACTORY_MODEL is not set" in out and "Known limits" in out
 
 
 def test_main_checks_the_sandbox_of_a_fixture_project_before_the_first_call(capsys):

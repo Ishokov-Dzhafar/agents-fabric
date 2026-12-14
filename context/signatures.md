@@ -416,8 +416,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_ollama` | `check_ollama(profile)` | L162 | 1 |
 | `check_run` | `check_run(policy, profile, env)` | L171 | 7 |
 | `check_cli_model` | `check_cli_model(policy, profile, env)` | L199 | 2 |
-| `check_capability` | `check_capability(profile, role, supported)` | L209 | 1 |
-| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L217 | 6 |
+| `check_capability` | `check_capability(profile, role, supported)` | L216 | 1 |
+| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L224 | 6 |
 
 ### Types & Interfaces
 - `type_alias OVERRIDES` (L14)
