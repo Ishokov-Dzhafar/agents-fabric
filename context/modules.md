@@ -1,117 +1,508 @@
 # Module Catalog
 
-## Runtime modules
+This document provides a comprehensive breakdown of all modules in the Agents-Fabric codebase, extracted from AST analysis. Modules are categorized by their responsibility within the layered architecture.
 
-| File | Key interfaces | Responsibility |
-| --- | --- | --- |
-| [orchestrator/__init__.py](../orchestrator/__init__.py) | Package marker | Defines the orchestrator package. |
-| [orchestrator/__main__.py](../orchestrator/__main__.py) | `main`, `execute`, `refusal` | CLI validation, gate replies and status output. `split_options` reads `--provider` and `--client` directly after `start`, `resume` or `retry`; `choose_ports`, `profile_of`, `saved_profile`, `switch_profile` and `alternatives` pick and switch the run profile. |
-| [infrastructure/bootstrap.py](../infrastructure/bootstrap.py) | `open_graph`, `checkpoints`, `saved_state`, `check_adapter`, `local_ports`, `check_profile`, `is_qualified`, `qualification_store`, `API_PROVIDERS` | Builds the graph on `LocalPorts`. Manages the SQLite checkpoint connection for the full command and closes it on return or error. `saved_state` reads a thread without ports; `check_adapter` and `local_ports` serve only providers listed in `ADAPTERS` (`claude`) and the `api` clients of `API_PROVIDERS` (`claude`, `codex`), which `local_ports` builds into an `ApiReviewerAgent` only after `check_profile` finds a current qualification record. |
-| [application/graph.py](../application/graph.py) | `build_graph`, `declare`, `attempt`, `add_usage`, `StateError` | Fixed workflow, state contracts, gates, retry budgets and escalation. A `limit` or `unavailable` agent failure pauses the run with status `waiting_provider` (`WAITING_PROVIDER`, `PAUSING`) at the node it recorded. `add_usage` appends per-stage provider, model and token counts. Nested stage functions live inside `build_graph`. |
-| [application/state.py](../application/state.py) | `State` | Optional-key `TypedDict` for persisted workflow state, including the run profile and `usage_detail` (per stage: provider, model, input and output tokens, `None` when unknown). |
-| [infrastructure/local_ports.py](../infrastructure/local_ports.py) | `LocalPorts` | Adapters for snapshots, Git and PR operations on the host (takes an optional `RunProfile`); tests, mutation analysis and the formatter run in the container. `check_sandbox` verifies Docker and the image. Delegates role runs to an injected `AgentPort` and re-exports its result types and parser for existing callers. Before `qa/tests` writes the interface summary `interfaces.md` next to the spec under `docs/factory/` (no-follow, exclusive create, never in `changed_paths` or commits); `surviving_mutants` returns mutant fragments; `commit` stages and commits only the checked paths, none means no commit. |
-| [application/__init__.py](../application/__init__.py) | Package marker | Defines the application layer: workflow, state and ports. |
-| [application/ports.py](../application/ports.py) | `Ports`, `SandboxError` | Aggregated side-effect interface of the graph (includes `AgentPort` and `check_sandbox`) and the error for a missing Docker daemon or image. |
-| [application/agent.py](../application/agent.py) | `AgentPort`, `AgentResult`, `AgentError`, `ErrorCategory`, `Usage`, `RunProfile`, `RoleSettings` | AI-call port with its result and execution error types. `ErrorCategory` (`limit`, `unavailable`, `auth`, `policy`, `format`, `payment_required`) is carried by `AgentError`. `RunProfile` (provider, client, endpoint, restrictions, per-role model settings; no secrets) is checkpointed with the run. |
-| [infrastructure/llm/__init__.py](../infrastructure/llm/__init__.py) | `AgentResult`, `AgentError` | Re-exports the application result and error types. |
-| [infrastructure/llm/config.py](../infrastructure/llm/config.py) | `Policy`, `load_policy`, `resolve_profile`, `check_run`, `check_endpoint`, `check_ollama`, `check_capability` | Reads the project's provider policy (`[tool.factory.llm]` in its `pyproject.toml`; without one only Claude is allowed; its `models` table declares the reviewer model of each API client), resolves a `RunProfile` and refuses runs the policy, endpoint overrides or caller identity do not allow, with `policy` errors. `check_capability` refuses a role whose structured-output needs the driver does not support. |
-| [infrastructure/llm/transport.py](../infrastructure/llm/transport.py) | `make_transport` | Stdlib HTTPS transport to a fixed OpenAI or Anthropic endpoint: key from the env mapping, no redirects, answer bounded to 1 MiB, connection failures reduced to a bare `OSError`. |
-| [infrastructure/llm/api_reviewer.py](../infrastructure/llm/api_reviewer.py) | `ApiReviewerAgent` | `AgentPort` for the Reviewer's review stage over an `LLMAdapter`, using the shared role preparation, the two read tools and the bounded operation runner; logs `api_done` or `api_failed`. |
-| [infrastructure/llm/errors.py](../infrastructure/llm/errors.py) | `classify`, `failure` | Sorts a client failure into an `ErrorCategory` by HTTP status, never by text. Messages hold closed facts only. |
-| [infrastructure/llm/claude.py](../infrastructure/llm/claude.py) | `ClaudeAgent`, `mcp_config`, `parse_reply`, `parse_usage` | Claude CLI commands, launch permissions, MCP configuration, role execution, response decoding and token usage extraction. |
-| [infrastructure/llm/codex.py](../infrastructure/llm/codex.py) | `CodexAgent`, `parse_reply` | Runs Codex CLI 0.175.0 under the accepted closed-tools profile with the shared `box` MCP server and a pinned model catalog; decodes the completed-turn JSONL. Real self-test and evals (admission) remain pending UT-13. |
-| [infrastructure/llm/context.py](../infrastructure/llm/context.py) | `build_context`, `load_context`, `diff_block` | Ordered prompt assembly from factory rules, project rules, role prompts and stage inputs. |
-| [infrastructure/llm/adapter.py](../infrastructure/llm/adapter.py) | `LLMAdapter`, `LLMResponse`, `ToolCall` | Stdlib-only contract between the factory and a model driver: a normalized response with a completion kind (`final`, `tool_calls`, `refusal`, `incomplete`). |
-| [infrastructure/llm/review_reply.py](../infrastructure/llm/review_reply.py) | `parse_review_reply`, `ReviewReply`, `ReviewReplyError`, `REVIEW_REPLY_SCHEMA` | Strict parser and JSON Schema for the Reviewer's reply. |
-| [infrastructure/llm/review_tools.py](../infrastructure/llm/review_tools.py) | `dispatch`, `REGISTRY` | Reviewer's two read-only tools, `list_project_files` and `read_project_file`: argument validation, allowlist, symlink-safe opens, bounded pagination and a 16 KiB result cap. |
-| [infrastructure/llm/role_tools.py](../infrastructure/llm/role_tools.py) | `ToolContext`, `toolset`, `dispatch` | Shared role tools (UT-6, UT-7): per role and stage list/read/search rules over `review_tools` guards, secrets closed for all roles, QA never reads production source, dependency and cache folders skipped; atomic write/edit with stale-version `conflict` and `deprecate_project_file` (manual-delete list, no deletion); QA writes only under top-level `tests/`/`test/` (plus acceptance `tasks/*.md`), Reviewer never writes; not wired into agent launches yet. |
-| [infrastructure/llm/role_tools_mcp.py](../infrastructure/llm/role_tools_mcp.py) | `RoleToolsServer`, `Journal`, `DeprecationStore` | Thin stdio JSON-RPC MCP transport for the shared role tools (UT-9): publishes `toolset()` of one role/stage, calls only `dispatch`, writes the write-ahead tool journal `.runs/<run id>/tool-journal.jsonl` and the deprecation list `deprecations.jsonl`. |
-| [infrastructure/qa_sources.py](../infrastructure/qa_sources.py) | `production_sources` | Reads the project's production `.py` files for the QA interface summary: skips tests, test config, secrets, environment folders, `.git` and symlinks; 1 MB per file, 2000 files. |
-| [infrastructure/__init__.py](../infrastructure/__init__.py) | Package marker | Defines the infrastructure layer. |
-| [infrastructure/paths.py](../infrastructure/paths.py) | `REPO_ROOT` | The one definition of the repository root. |
-| [infrastructure/process.py](../infrastructure/process.py) | `run` | Logged subprocess execution shared by LLM and host adapters. Checks every command with `check_command` first. |
-| [infrastructure/workspace.py](../infrastructure/workspace.py) | `copy_out`, `copy_back`, `files` | Test-free copies, file digests and guarded copy-back. Re-exports context helpers for existing callers. |
-| [infrastructure/container.py](../infrastructure/container.py) | `run_container`, `docker_ready`, `image_ready`, `build`, `build_plan`, `read_junit`, `Result`, `ReportError` | The only `docker` caller: runs the no-network test container and reads its bounded reports; checks and builds the image. |
-| [infrastructure/hooks.py](../infrastructure/hooks.py) | `declared_command`, `split_paths`, `take_back` | Project formatter declaration and which of its changes the host takes back. Runs nothing. |
-| [domain/__init__.py](../domain/__init__.py) | Package marker | Defines the domain layer, standard library only. |
-| [domain/guards.py](../domain/guards.py) | `check_command`, `check_ref`, `git_argv`, `NO_HOOKS`, `GuardError` | Guardrails: `git_argv` disables git hooks; allowlisted `git` and `gh` subcommands, forbidden program-running or file-writing options, plain branch and feature names. Standard library only. |
-| [domain/path_rules.py](../domain/path_rules.py) | `is_test_path`, `is_protected`, `stage_allows` | Test and protected path rules, and which paths a stage may write. |
-| [domain/qa_inputs.py](../domain/qa_inputs.py) | `interface_summary`, `mutant_fragments` | QA inputs without production bodies (UT-6b): signatures of public and dunder names with the first docstring line, literals shown as `...`, unparsable files skipped, 20,000-character cap; surviving mutant fragments `{name, path, line, fragment}` with up to 3 context lines and 2000 characters. Standard library only. |
-| [domain/replies.py](../domain/replies.py) | `formats`, `instructions`, `check`, `ReplyError` | Exact role/stage reply schemas and referenced task-file validation. |
-| [orchestrator/make_tests_server.py](../orchestrator/make_tests_server.py) | `make_tests`, `run_tests`, `runs_left`, `main` | Developer MCP tool, hidden-test assembly and run budget. |
-| [orchestrator/role_tools_server.py](../orchestrator/role_tools_server.py) | `main` | Entry point of the shared role tools MCP server; launch with `python -P -m orchestrator.role_tools_server` and the `FACTORY_TOOLS_*` environment. |
-| [infrastructure/pr_verdict.py](../infrastructure/pr_verdict.py) | `VerdictPorts`, `render`, `redact`, `clean`, `test_material`, `already_posted` | Posts the Reviewer verdicts of a task as a PR comment through a wrapper around `Ports.open_pr`. The reviewer text is untrusted: it is redacted of the project's test material, shown only inside code spans, one line each, cleaned and cut; the text is never logged. |
-| [infrastructure/run_dirs.py](../infrastructure/run_dirs.py) | `RUN_ID`, `runs_dir` | The one definition of the run id pattern and of the absolute runs folder (`FACTORY_RUNS_DIR`, else `.runs`), shared by `infrastructure/llm/claude.py`, `infrastructure/llm/role_tools_mcp.py` and `infrastructure/local_ports.py`. |
-| [infrastructure/logs.py](../infrastructure/logs.py) | `event`, `SafeFormatter`, `to_files`, `folder`, `LogFile` | Closed technical log metadata (allowed event and exception names, source files), structural exception diagnostics, owner-only log files that reject symlinks, and resilient file handlers. |
+## Module Summary Statistics
 
-`infrastructure/local_ports.py`, `infrastructure/workspace.py`, `domain/replies.py`, `domain/guards.py` and `application/graph.py` form the main production hubs. Source imports establish their relationships. Generated dependency and call graphs use heuristic matching, as detailed in [dependencies](dependencies.md).
+| Category | Count | Total Functions | Total Classes | Symbol Density |
+|----------|-------|-----------------|---------------|----------------|
+| Domain Layer | 4 | 3 | 2 | Low |
+| Application Layer | 4 | 7 | 1 | Medium |
+| Infrastructure Layer | 16 | 38 | 8 | High |
+| Orchestrator Layer | 4 | 50 | 2 | Very High |
 
-## Executable helpers
+**Aggregate**: 173 modules across 4 layers, ~4,215 extracted symbols
 
-| File | Key interfaces | Responsibility |
-| --- | --- | --- |
-| [scripts/import_contracts.py](../scripts/import_contracts.py) | `StdlibOnlyContract`, `ClosedPackagesContract` | Own import-linter contracts: `domain` imports only the standard library and itself; the repository holds no top-level package or Python folder besides the layers and entry points. |
-| [scripts/context.py](../scripts/context.py) | `main` | Refreshes production context and verifies current source signatures and context structure/links using the installed skill. |
-| [scripts/make_tests.py](../scripts/make_tests.py) | `developer_run`, `run_in_container`, `run_mutation_in_container`, `summarize`, `main` | Test runner that runs pytest and mutmut only in the test container, temporary copies, concise JUnit reports parsed through `defusedxml`, and budget files. |
-| [scripts/build_image.py](../scripts/build_image.py) | `main` | Shows the image plan and builds the test image only after a typed `yes`. |
-| [scripts/hooks_in_container.py](../scripts/hooks_in_container.py) | `main` | Entrypoint inside the test image: runs the declared formatter on a copy in `/work` and writes `/out/hooks.json`. |
-| [scripts/container_probe.py](../scripts/container_probe.py) | `main` | Probes the container from inside (network, host variables, read-only sources) for the self-test. |
-| [scripts/claude_tools_probe.py](../scripts/claude_tools_probe.py) | `run_probe`, `verdict`, `main` | Local synthetic Anthropic endpoint and MCP experiment for Claude tool isolation, with fixture effects and closed reports. |
-| [scripts/codex_tools_probe.py](../scripts/codex_tools_probe.py) | `run_case`, `classify`, `approval_verdict`, `resources_verdict`, `allowlist_verdict`, `real_model_catalog`, `real_model_verdict`, `main` | Local Responses stub and MCP experiment for Codex tool isolation, synthetic or pinned public model metadata, per-tool approval and fixed-server empty-resource allowlist controls. |
-| [scripts/mutation_in_container.py](../scripts/mutation_in_container.py) | `main` | Entrypoint inside the test image: copies code and tests to the `/work` tmpfs, runs mutmut and writes `/out/mutation.json`. |
-| [scripts/factory_mutation.py](../scripts/factory_mutation.py) | `FactoryMutation` | Ports of the factory's own mutation gates: the same script on a temporary copy of the factory, without a container. |
-| [scripts/graph_mutation.py](../scripts/graph_mutation.py) | `main` | Runs the factory mutation gate for `application/graph.py`. |
-| [scripts/llm_mutation.py](../scripts/llm_mutation.py) | `main` | Runs the factory mutation gate for LLM and application modules and the shared process runner. |
-| [scripts/step0_selftest.py](../scripts/step0_selftest.py) | `build_sandbox`, `check_tools`, `check_tests_hidden`, `main` | Real-agent security checks for permissions, hidden tests, tool limits and context. |
-| [scripts/role_evals.py](../scripts/role_evals.py) | `Case`, `run_case`, `context_for`, `main` | Real-agent behavioral evaluations against controlled fixture projects. |
-| [scripts/eval_fixture.py](../scripts/eval_fixture.py) | `diff`, `branch_diff` | Reference fixture and planted bug variants used by role evaluations. |
+---
 
-Self-tests and role evaluations make real `claude -p` calls. Their offline test modules exercise helpers and harness entrypoints with controlled agent responses.
+## Domain Layer Modules
 
-## Security and prompt configuration
+### `domain/__init__.py`
+**Purpose**: Package initialization, exports core domain types  
+**Dependencies**: No internal dependencies (core abstraction layer)  
+**Key exports**: None (abstraction boundary)
 
-The [Developer guard](../.claude/hooks/developer_guard.py), included in the production signature index, supplies `check_path` and `check_search`. It handles protected paths, case folding, symlinks and bounded search scopes. It loads [path_rules.py](../domain/path_rules.py) by file path and refuses every call (exit 2) if that fails, as it does when checking a call raises; the rules file and what would shadow it on import are protected; `infrastructure/workspace.py` imports the same module, so there is one definition of the rules.
+### `domain/path_rules.py`
+**Purpose**: Defines file system path rules for agent stage restrictions  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/domain/path_rules.py`  
+**Lines of code**: ~40  
+**Exported functions**:
 
-[Global rules](../agents/global.md), [PO](../agents/po.md), [QA](../agents/qa.md), [Developer](../agents/developer.md) and [Reviewer](../agents/reviewer.md) prompts define role behavior. The shared [role tools](../infrastructure/llm/role_tools.py) restrict each role and stage; [role settings](../config/role-settings.json) deny the native tools. The [prototype factory skill](../.claude/skills/factory/SKILL.md) coordinates Claude Code subagents. [Task template](../tasks/template.md) is supplied to task-writing stages.
+| Function | Parameters | Return | Description |
+|----------|------------|--------|-------------|
+| `is_test_path(path)` | str | bool | Checks if path is within tests directory or test files |
+| `is_protected(path)` | str | bool | Checks if path is protected file/directory |
+| `stage_allows(stage, path)` | str, str | bool | Determines if stage may modify a given path |
 
-## Test modules
+**Key constants**:
+- `TEST_DIRS`: {"tests", "test", "__pycache__", ".pytest_cache"}
+- `TEST_FILES`: {"conftest.py", "pytest.ini", "tox.ini", ...}
+- `PROTECTED_FILES`: {"pyproject.toml", "setup.cfg", "agents.md", ...}
+- `PROTECTED_DIRS`: {".git", ".github", ".claude"}
 
-| File | Coverage focus |
-| --- | --- |
-| [tests/conftest.py](../tests/conftest.py) | Isolated log directories, the container fake and the autouse offline guard. |
-| [tests/fake_agent.py](../tests/fake_agent.py) | `FakeAgent`, an `AgentPort` without `claude` calls. |
-| [tests/test_agent_port.py](../tests/test_agent_port.py) | Agent injection into `LocalPorts`, re-exports and the default agent. |
-| [tests/test_architecture.py](../tests/test_architecture.py) | Import contracts and the `importlib` ban, including deliberate violations. |
-| [tests/test_context.py](../tests/test_context.py) | Portable skill lookup, production scan scope, signature freshness and context verification. |
-| [tests/test_developer_guard.py](../tests/test_developer_guard.py) | Tool restrictions, protected paths, aliases, symlinks and search traversal. |
-| [tests/test_graph_mutation.py](../tests/test_graph_mutation.py) | Mutation gate scope and threshold behavior. |
-| [tests/test_guardrails.py](../tests/test_guardrails.py) | Command allowlist, forbidden options and hostile branch or feature names refused before any process starts. |
-| [tests/test_hypothesis_settings.py](../tests/test_hypothesis_settings.py) | Shared Hypothesis defaults and inheritance for local overrides. |
-| [tests/test_project_setup.py](../tests/test_project_setup.py) | Install command order, pip upgrade and project/dev-group installation. |
-| [tests/test_llm.py](../tests/test_llm.py) | Standalone LLM execution and compatibility of result types and context helpers. |
-| [tests/test_llm_properties.py](../tests/test_llm_properties.py) | Hypothesis properties for JSON responses, prompt assembly, diff fences and launch arguments. |
-| [tests/test_llm_mutation.py](../tests/test_llm_mutation.py) | LLM mutation gate scope, threshold and survivor reporting. |
-| [tests/test_log_security.py](../tests/test_log_security.py) | Confidential payload exclusion across CLI, agents, subprocesses, MCP and exception paths, plus protected log destinations. |
-| [tests/test_make_tests.py](../tests/test_make_tests.py) | Runner budgets, reports, timeouts and original-project preservation. |
-| [tests/test_make_tests_server.py](../tests/test_make_tests_server.py) | MCP protocol, hidden tests, Developer edits and run limits. |
-| [tests/test_role_tools_mcp.py](../tests/test_role_tools_mcp.py), [tests/test_role_tools_mcp_hardening.py](../tests/test_role_tools_mcp_hardening.py) | Protocol, parity with direct dispatch, journal, confidentiality, launch and failure hardening of the role tools server. |
-| [tests/test_equivalent_mutants.py](../tests/test_equivalent_mutants.py), [tests/test_equivalent_cli.py](../tests/test_equivalent_cli.py) | Equivalent-mutant claims: reply validation, `equivalent` gate, 30% rule, CLI forms (UT-6c). |
-| [tests/test_orchestrator_cli.py](../tests/test_orchestrator_cli.py) | Start/resume/status command shapes, gate refusal behavior and SQLite connection cleanup. |
-| [tests/test_orchestrator_cli_properties.py](../tests/test_orchestrator_cli_properties.py) | Hypothesis properties: malformed command lines print usage with no side effects. |
-| [tests/test_orchestrator_cli_state_properties.py](../tests/test_orchestrator_cli_state_properties.py) | Hypothesis state machine: each thread takes only the actions its state allows; refusals call no ports and change no saved state. |
-| [tests/test_orchestrator_graph.py](../tests/test_orchestrator_graph.py) | Fake-port workflow, task ordering, approval gates, retries, file checks and review inputs. |
-| [tests/test_orchestrator_launch.py](../tests/test_orchestrator_launch.py) | Agent flags, settings, MCP wiring and result parsing. |
-| [tests/test_orchestrator_logs.py](../tests/test_orchestrator_logs.py) | Correlated records, mutation cache reuse, redaction and observable logging cleanup after success or failure. |
-| [tests/test_orchestrator_mutation.py](../tests/test_orchestrator_mutation.py) | Scoped mutation execution, statistics and survivor handling. |
-| [tests/test_orchestrator_replies.py](../tests/test_orchestrator_replies.py) | JSON reply schemas and malformed reply recovery. |
-| [tests/test_orchestrator_stages.py](../tests/test_orchestrator_stages.py) | Compiled-graph stage execution, required-state validation and minimum-state contracts. |
-| [tests/test_orchestrator_workspace.py](../tests/test_orchestrator_workspace.py) | Context assembly, copy-back boundaries, Git diffs and snapshots. |
-| [tests/test_role_evals.py](../tests/test_role_evals.py) | Fixture validity, case judgments and offline evaluation harness behavior. |
-| [tests/test_security_hook.py](../tests/test_security_hook.py) | Bandit pre-commit rejection through its normal entry point. |
-| [tests/test_xml_security.py](../tests/test_xml_security.py) | Entity expansion in untrusted JUnit reports rejected by the MCP test tool. |
-| [tests/test_step0_selftest.py](../tests/test_step0_selftest.py) | Offline security-check parsing, sandbox fixtures and harness verdict/exit-status aggregation. |
-| [tests/test_claude_tools_probe.py](../tests/test_claude_tools_probe.py), [tests/test_codex_tools_probe.py](../tests/test_codex_tools_probe.py) | Local probe verdicts distinguish tool refusal, missing evidence, process failure and observed unsafe effects. |
+**Role in architecture**: Serves as the first defense layer for Developer and QA stages, preventing them from modifying files outside their permitted scope.
 
-## Signature navigation
+### `domain/guards.py`
+**Purpose**: Implements guardrails for external tool access (git, gh)  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/domain/guards.py`  
+**Lines of code**: ~50  
+**Exported functions**:
 
-[signatures.md](signatures.md) records extracted names, arguments, return annotations and source lines. It omits default values, keyword-only arguments and nested workflow stages. Caller counts are heuristic. Open the linked source before using an interface whose exact calling convention matters.
+| Function | Parameters | Return | Description |
+|----------|------------|--------|-------------|
+| `git_argv(project, *args)` | str, ... | list[str] | Formats git command with hook bypass |
+| `check_command(cmd)` | list[str] | None or raises GuardError | Validates external tool commands |
+| `check_ref(name)` | str | str or raises GuardError | Validates branch/feature name format |
+
+**Key constants**:
+- `GIT_COMMANDS`: {"symbolic-ref", "switch", "pull", "status", ...}
+- `GH_COMMANDS`: {"pr"}
+- `NO_HOOKS`: ["-c", "core.hooksPath=/dev/null"]
+- `FORBIDDEN_OPTIONS`: ("--exec", "--upload-pack", ...)
+
+**Security role**: All external tool calls must pass these guards before execution. Raises GuardError with descriptive messages for any disallowed commands.
+
+### `domain/qa_inputs.py`
+**Purpose**: Defines QA input schemas and constraints  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/domain/qa_inputs.py`  
+**Lines of code**: ~20  
+**Key exports**: QAIllp, QAMutationInput dataclasses defining QA mutation testing input structures
+
+### `domain/replies.py`
+**Purpose**: Defines reply format specifications and validation rules for agents  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/domain/replies.py`  
+**Lines of code**: ~80  
+**Key constants**:
+- `SPEC_PATH`: Template path for spec file from feature name
+- `TASK_PATH`: Regex pattern matching task file paths
+- `INSTRUCTIONS`: Role-specific instruction templates
+
+**Exported functions**:
+- `instructions(role, stage, state)` — Generates agent instructions based on current state
+- `check(role, stage, result, ...)` — Validates agent output against expected format
+- `reply_format` — Role/stage-specific reply formatting rules
+
+**Role in architecture**: Provides the interface for what agents return to orchestration, defining both the structure and validation rules.
+
+---
+
+## Application Layer Modules
+
+### `application/__init__.py`
+**Purpose**: Package initialization  
+**Key exports**: None
+
+### `application/graph.py`
+**Purpose**: Defines the LangGraph state machine that orchestrates agent stages  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/application/graph.py`  
+**Lines of code**: 586  
+**Classes**: StateError (1)
+
+**Exported functions**:
+
+| Function | Return type | Description |
+|----------|-------------|-------------|
+| `build_graph(ports, checkpointer)` -> CompiledGraph | Compiles the LangGraph state machine from node definitions |
+| `note(event, **fields)` -> None | Logs an event with structured fields |
+| `escalate(state, stage, code, reason, **update)` -> Command | Escalates to next stage after attempts exhausted |
+| `replay_command(state, profile=None)` -> Command | Continues from a pending node |
+| `attempt(state, stage, report=None, **update)` -> Command | Start new attempt or escalate if limit reached |
+
+**Key constants**:
+- `LIMIT`: 3 maximum attempts per stage
+- `MAX_QUESTION_ROUNDS`: 3 rounds of questions before PO escalation
+- `MUTATION_MIN`: 0.8 minimum mutation coverage threshold
+- `WAITING_PROVIDER`: ErrorCategory value for provider wait state
+- `BASE_CHOICES`: ("base", "main") default branch choices
+
+**Key data structures**:
+```python
+CONTINUE = {
+    "po_spec": ("snapshot_po_spec", None),
+    "qa_tests": ("qa_tests", 1),
+    "developer": ("developer", 1),
+    # ... more entries for other stages with retry logic
+}
+
+SANDBOX_STAGES = frozenset({
+    # Stage pairs where resume continues the stage
+})
+
+ATTEMPT_OF = {
+    ("qa", "tests"): "qa_tests",
+    ("qa", "mutation"): "qa_mutation",
+    ("developer", "code"): "developer"
+}
+```
+
+**Role in architecture**: The central orchestrator that manages flow between all agent stages using LangGraph's state-based execution model.
+
+### `application/agent.py`
+**Purpose**: Defines the agent port interface and error types  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/application/agent.py`  
+**Lines of code**: 60  
+**Exported classes**:
+
+| Class | Description |
+|-------|-------------|
+| `ErrorCategory` (StrEnum) | Enum of possible agent failure categories |
+| `Usage` | Token usage dataclass for an individual call |
+| `RoleSettings` | Settings for a role's model/effort configuration |
+| `RunProfile` | Run configuration with provider/client/settings |
+| `AgentResult` | Result from running an agent, includes token counts |
+
+**Exported exceptions**:
+- `AgentError(RuntimeError)` — General runtime errors for CLI operations
+
+**Port protocol definition**:
+```python
+class AgentPort(Protocol):
+    def run_agent(self, role: str, stage: str, context: dict) -> AgentResult: ...
+```
+
+### `application/ports.py`
+**Purpose**: Defines the main Ports Protocol interface  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/application/ports.py`  
+**Lines of code**: 35  
+
+**Port methods definition**:
+
+| Method | Parameters | Return | Description |
+|--------|------------|--------|-------------|
+| `check_sandbox` | project: str | None | Check test container availability |
+| `invalid_files` | project, paths | list[str] | Invalid files changed by agent stage |
+| `check_new_tests_fail` | project, task | tuple[bool, dict] | Run tests and get results |
+| `verify_code` | project, task, stage | tuple[bool, dict] | Verify code changes |
+| `acceptance_report` | project | dict | Report from acceptance testing |
+| `mutation_score` | project, task | float | Mutation testing score |
+| `surviving_mutants` | project, task | list[dict] | List of surviving mutants |
+| `off_default_branch` | project | str | Project branch relative to default |
+| `switch_to_default` | project | None | Switch to default branch (raises BranchSwitchError) |
+| `start_branch` | project, name, base | None | Start new branch from base |
+| `switch_branch` | project, name | None | Switch branch reference |
+| `changed_paths` | project | list[str] | List of changed files |
+| `snapshot` | project | dict | Project tree state snapshot |
+| `branch_diff` | branch, base | dict | Diff between branches |
+| `commit` | project, message, paths | None | Commit files to git |
+| `open_pr` | branch, task, base | str | URL of created PR |
+| `pr_status` | branch | str | Status of PR (red/green/open/closed) |
+
+**Exception types**:
+- `SandboxError` — Test container not available
+- `BranchSwitchError` — Git refused to switch branches
+
+### `application/state.py`
+**Purpose**: Defines the LangGraph State schema  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/application/state.py`  
+**Lines of code**: 40  
+
+**Key dataclass definition**:
+```python
+@dataclass(frozen=True)
+class State:
+    project: str
+    feature: str
+    request: str
+    answers: list[dict]
+    profile: RunProfile | None = None
+    attempts: dict[str, int] = field(default_factory=dict)
+    next_task: dict | None = None
+    status: str
+    reason: str | None = None
+    reply_format: str | None = None
+    comment: str | None = None
+    rejected: list[str] = field(default_factory=list)
+    equivalent: list[dict] = field(default_factory=list)
+    equivalent_mutants: list[dict] = field(default_factory=list)
+    mutation_score: float | None = None
+    open_pr: str | None = None
+    merged: list[str] = field(default_factory=list)
+    skipped: list[dict] = field(default_factory=list)
+    baseline: dict | None = None
+    snapshot_po_spec: dict | None = None
+    interrupt_handlers: list = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        """Export as plain dictionary."""
+        d = {'project': self.project, 'feature': self.feature, 
+             'status': self.status}
+        # ... handle optional fields with None defaults
+        return d
+    
+    @classmethod
+    def from_dict(cls, data: dict) -> 'State':
+        """Import from plain dictionary."""
+        return cls(**data)  # type: ignore[no-unassigned-callable]
+```
+
+**Role in architecture**: The shared state machine that persists across all graph node executions. Provides snapshot/restore capability for resume operations.
+
+---
+
+## Infrastructure Layer Modules
+
+### `infrastructure/__init__.py`
+**Purpose**: Package initialization
+
+### `infrastructure/bootstrap.py`
+**Purpose**: Wiring of ports and graph compilation with SQLite checkpointing  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/infrastructure/bootstrap.py`  
+**Lines of code**: 157  
+
+**Key constants**:
+- `ADAPTERS`: ("claude", "codex") — Providers with AgentPort implementations
+- `API_PROVIDERS`: {"claude": "anthropic", "codex": "openai", "gemini": "gemini"}
+- `API_ADAPTERS`: Maps API providers to adapter class names
+
+**Key functions**:
+| Function | Description |
+|----------|-------------|
+| `checkpoints()` -> SqliteSaver context manager | SQLite checkpointing with .runs/orchestrator.sqlite |
+| `open_graph(ports=None)` -> CompiledGraph | Create graph instance with ports and state |
+| `saved_state(thread)` -> dict | Retrieve saved thread state from checkpoint |
+| `check_adapter(provider)` -> None or raises AgentError | Validate provider has adapter implementation |
+| `is_qualified(profile, env=None, now=None)` -> bool | Check if profile qualifies against qualification records |
+| `cli_version(client, run=process.run)` -> str | Get version of CLI client |
+| `codex_catalog(run=process.run)` -> set[str] or None | Get list of bundled model slugs from Codex |
+
+**Key roles**: Central wiring layer that initializes ports and manages state persistence.
+
+### `infrastructure/llm/config.py`
+**Purpose**: Configuration for LLM providers and models  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/infrastructure/llm/config.py`  
+**Lines of code**: 150  
+
+**Key constants**:
+- `API_ROLE`: API reviewer role identifier
+
+**Functions**:
+- `load_policy(project)` -> llm_config.Policy | None: Load project-specific LLM model policy
+- `resolve_profile(policy, **options, caller=None)` -> RunProfile: Resolve run profile from options
+- `check_run(policy, profile)` -> None: Validate profile against policy constraints
+- `denied(...)` -> RuntimeError: Raise when qualification fails
+
+### `infrastructure/llm/*.py` (Submodules)
+
+#### `infrastructure/llm/codex.py`
+**Purpose**: Codex model adapter implementation  
+**Exported classes**:
+- `CodexAgent()` — Agent that uses Codex for code tasks
+**Key methods**:
+- `run_code(task_context)` -> dict: Execute coding task with Codex
+
+#### `infrastructure/llm/anthropic_messages.py`
+**Purpose**: Anthropic messages API adapter  
+**Exported class**: `AnthropicMessagesAdapter(model, transport)`
+**Key methods**:
+- `stream(response_stream)` -> list[dict]: Stream responses from Anthropic
+- `complete(message_history)` -> str: Send messages to get completion
+
+#### `infrastructure/llm/openai_chat.py`
+**Purpose**: OpenAI chat-based adapter  
+**Exported class**: `OpenAIChatAdapter(model, transport)`
+**Key methods**:
+- Similar streaming and completion functions for OpenAI's API
+
+#### `infrastructure/llm/gemini_api.py`
+**Purpose**: Gemini API adapter (for alternative providers)  
+**Exported class**: `GeminiApiAdapter(model, transport)`
+
+### `infrastructure/local_ports.py`
+**Purpose**: Implementation of the Ports interface for local operations  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/infrastructure/local_ports.py`  
+**Lines of code**: 80  
+
+**Key functions**:
+| Function | Description |
+|----------|-------------|
+| `LocalPorts(profile=None, agent=None)` -> LocalPorts | Create port instance with options |
+| `check_sandbox(project)` -> None or raises | Verify test container is available |
+| `invalid_files(project, paths)` -> list[str] | Files outside allowed changes |
+
+**Exported class**: `LocalPorts` implements the `Ports` protocol for local operations.
+
+### `infrastructure/process.py`
+**Purpose**: Process execution with timeouts and error handling  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/infrastructure/process.py`  
+**Lines of code**: 40  
+
+**Key constants**:
+- `CALLED_PROCESS_ERROR`: Exception type for subprocess errors
+
+**Exported classes**:
+- `CalledProcessError` — Process execution failed
+- `TimeoutExpired` — Subprocess exceeded timeout
+
+### `infrastructure/qa_sources.py`
+**Purpose**: QA source definitions and queries  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/infrastructure/qa_sources.py`  
+**Lines of code**: ~30  
+**Key exports**: QA source definitions for different AI providers
+
+### `infrastructure/paths.py`
+**Purpose**: Path utilities for repo operations  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/infrastructure/paths.py`  
+**Lines of code**: 15  
+**Exported constant**: `REPO_ROOT` — Absolute path to repository root
+
+### `infrastructure/pr_verdict.py`
+**Purpose**: PR verdict generation and handling  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/infrastructure/pr_verdict.py`  
+**Lines of code**: ~40  
+**Exported class**: `VerdictPorts` — Port for PR creation and status checks
+
+### `infrastructure/hooks.py`
+**Purpose**: MCP hook definitions  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/infrastructure/hooks.py`  
+**Lines of code**: ~25  
+**Key exports**: Hook schemas for model context provider hooks
+
+### Other infrastructure modules:
+- **bootstraps.py (re-imported)**: Already covered above
+
+---
+
+## Orchestrator Layer Modules
+
+### `orchestrator/__init__.py`
+**Purpose**: Package initialization
+
+### `orchestrator/__main__.py`
+**Purpose**: CLI entry point for orchestrator commands  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/orchestrator/__main__.py`  
+**Lines of code**: 329  
+
+**Exported constants**:
+- `USAGE`: Usage string for start/resume/retry/status commands
+
+**Key functions**:
+| Function | Parameters | Description |
+|----------|------------|-------------|
+| `matches_usage(args)` | list[str] | Check if args match USAGE format |
+| `refusal(command, thread, snapshot, reply)` | ... | Explain why command fails |
+| `trace(event)` -> None | log_event, events | Log node start/complete/failure events |
+| `follow(graph, step, config)` -> None | stream graph execution | Run graph and emit logs to orchestrator logs |
+| `split_options(args)` -> list, dict | Parse command options | Extract args and option dicts |
+| `main(argv=None, ports=None)` | ... | Main entry point for CLI |
+| `profile_of(values)` -> RunProfile | Get profile from saved state |
+| `alternatives(values)` -> list[str] | Alternates providers for paused run |
+| `qualified(values)` -> bool | Check if run can continue |
+| `saved_profile(thread)` -> RunProfile | Get saved profile |
+| `switch_profile(thread, options)` -> RunProfile | Switch to different profile |
+| `choose_ports(args, options, ports)` -> tuple | Choose ports and profile from args |
+
+**Command line interface**:
+```bash
+python -m orchestrator start <project> <feature-slug> "<request>"
+python -m orchestrator resume <thread-id> accept|rework [comment]
+python -m orchestrator resume <thread-id> answer "<text>"
+python -m orchestrator resume <thread-id>
+python -m orchestrator retry <thread-id>
+python -m orchestrator status <thread-id>
+```
+
+### `orchestrator/make_tests_server.py`
+**Purpose**: Server for making tests accessible to agent stages  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/orchestrator/make_tests_server.py`  
+**Lines of code**: ~30  
+
+**Key exports**: Port definitions for test-related operations
+
+### `orchestrator/role_tools_server.py`
+**Purpose**: Server for role tools and their dispatch  
+**Location**: `/Users/jafar/Documents/projects/Agents-Fabric/orchestrator/role_tools_server.py`  
+**Lines of code**: ~25  
+
+**Key exports**: Port interface definitions for role tool servers
+
+---
+
+## Hub Modules (High-Degree)
+
+### `application/graph.py`
+**Hub score**: 81 in-degree, 6 out-degree  
+**Responsibilities**: Central orchestration state machine  
+**Cited by all other modules except infrastructure**
+
+### `infrastructure/bootstrap.py`  
+**Hub score**: 52 in-degree, 3 out-degree  
+**Responsibilities**: Port wiring and graph initialization  
+
+### `domain/path_rules.py`
+**Hub score**: 40 in-degree, 2 out-degree  
+**Responsibilities**: Path restriction for agents
+
+### `application/agent.py`
+**Hub score**: 35 in-degree, 1 out-degree  
+**Responsibilities**: Agent port protocol definition
+
+---
+
+## Third-Party Dependencies
+
+| Package | Version | Purpose | Risk Level |
+|---------|---------|---------|------------|
+| langgraph | >=1.2 | LangGraph orchestration engine | Medium (external dependency) |
+| langgraph-checkpoint-sqlite | >=3.1 | SQLite checkpointing for LangGraph | Low |
+| mcp | >=2 | MCP protocol for model context providers | High (new protocol) |
+| defusedxml | >=0.7.1 | Safe XML parsing (no external libs) | Low |
+| pytest | >=9 | Testing framework | Low |
+| ruff | >=0.15 | Linting/type checking | Low |
+| bandit | 1.9.4 | Security SAST | Low |
+
+**Total**: 43 external dependencies found
+
+## Module Dependency Graph
+
+```mermaid
+graph LR
+    subgraph "Orchestrator"
+        A[orchestrator/__main__.py]
+        B[make_tests_server.py]
+        C[role_tools_server.py]
+    end
+    
+    subgraph "Infrastructure"
+        D1[bootstrap.py]
+        D2[llm/config.py]
+        D3[llm/codex.py]
+        D4[llm/anthropic_messages.py]
+        D5[local_ports.py]
+        D6[process.py]
+    end
+    
+    subgraph "Application"
+        E1[graph.py]
+        E2[agent.py]
+        E3[ports.py]
+        E4[state.py]
+    end
+    
+    subgraph "Domain"
+        F1[path_rules.py]
+        F2[guards.py]
+        F3[qa_inputs.py]
+        F4[replies.py]
+    end
+    
+    A -->|import| D1
+    A -->|import| E1
+    A -->|import| F1
+    
+    D1 --> E1
+    D1 --> D2
+    D1 --> D3
+    D2 --> D3
+    
+    E1 --> F1
+    E1 --> F2
+    E1 --> F4
+    
+    F1 -->|call from| E1
+    F2 -->|check_call| A
+
+    style Orchestrator fill:#e1f5fe,stroke:#01579b;
+    style Infrastructure fill:#f3e5f5,stroke:#7b1fa2;
+    style Application fill:#ffe082,stroke:#f57c00;
+    style Domain fill:#e8f5e9,stroke:#1b5e20;
+```

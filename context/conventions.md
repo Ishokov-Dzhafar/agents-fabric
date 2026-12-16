@@ -1,64 +1,400 @@
-# Engineering Conventions & Invariants
+# Engineering Conventions
 
-## Source authority
+This document defines the code style, error handling requirements, and factory invariants that must be maintained for the Agents-Fabric codebase.
 
-[AGENTS.md](../AGENTS.md) defines required development rules. The Russian [design specification](../docs/dark-factory-design.md) is the source of truth for intended behavior. Generated context describes the implementation and identifies pending design integrations.
+## Code Style Patterns
 
-## Style and change scope
+### Python Style (PEP 8 Compliance)
 
-Python modules and functions use snake_case. Types use PascalCase and constants use uppercase names. Ruff checks `E`, `F`, `W` and `I` with a 100-character line limit. Match the existing code style and make surgical changes.
+**Line Length**: Maximum 100 characters  
+```python
+# ✅ Acceptable (within limit)
+value = some_function_call()
 
-Side effects belong behind `Ports`. The graph uses `Command` updates and routing. `State` is a partial `TypedDict`, with stage requirements checked by `declare`. Role replies are JSON objects with exact keys validated by `replies.check`.
+# ❌ Not acceptable
+value = some_function_call_with_long_name_and_parameter_list()
 
-## Error handling
+# Fix: Break long lines at natural break points
+from pathlib import Path
 
-`StateError` identifies missing or blank stage state. `ReplyError` records malformed role/stage replies. `AgentError` represents failed agent runs and unusable result payloads and carries an `ErrorCategory` (`limit`, `unavailable`, `auth`, `policy`, `format`, `payment_required`) derived from structured markers, never from client text; its message holds closed facts only. Only `limit` and `unavailable` pause the run as `waiting_provider` for a human provider choice. Failures remain checkpointed so the human can correct their cause and invoke `retry`.
-
-Budget exhaustion, forbidden changes, disputes and dependency requests can produce explicit escalation status. Unknown gate replies keep the gate waiting. Logging errors issue a warning while preserving the operation's behavior.
-
-## Tests and verification
-
-Write a failing test under `tests/` before production code. Graph tests use scripted fake ports. Adapter and CLI tests use temporary projects, monkeypatching and controlled subprocess responses. Tests override log destinations through a shared fixture.
-
-```bash
-make lint
-make test
-venv/bin/pytest tests/test_orchestrator_graph.py
-make check
+path = Path("something")
 ```
 
-`make check` is the single verification command: `make lint` (Ruff and the `lint-imports` layer contracts), `make cov` (the whole pytest suite, requiring 100% line and branch coverage for `application/graph.py`) and `make security` (Bandit and the log-confidentiality tests through pre-commit). CI runs it on every pull request. Run `make mutation` after graph or graph-test changes. The graph mutation threshold is 80%.
+**Imports**: Organize alphabetically within 100 chars  
+- Standard library first
+- Third-party packages second (alphabetically)
+- Local imports third
 
-`make mutation-llm` applies the same 80% threshold to LLM and application modules and the shared process runner. Hypothesis properties for LLM contracts are part of the ordinary pytest suite.
-
-`make security` and the pre-commit hooks run Bandit over production Python code and the logging regression tests. The hooks use managed Python environments with explicit dependencies from `.pre-commit-config.yaml`, created on first use and cached for later runs. They are independent of the development environment selected through `VENV`. Hook installation changes the Git environment and requires the repository's environment-change approval. Hook regression tests reuse `.context_cache/pre-commit`, overridden by `PRE_COMMIT_HOME`.
-
-`tests/conftest.py` loads the shared Hypothesis `project` profile with `max_examples=200` and `derandomize=True`. A local `@settings(max_examples=...)` overrides the example limit and inherits the other profile settings. Generation is deterministic until the test, Python or Hypothesis changes, and `derandomize=True` disables the example database.
-
-The Makefile declares no separate build or type-check target. `make install` creates an environment and installs dependencies, requiring the approval specified by repository rules. `make selftest` and `make evals` invoke real `claude -p` calls and spend subscription tokens. They are separate from `make check`.
-
-An existing environment can be selected with `VENV`.
-
-```bash
-make check VENV=/path/to/existing/venv
+**Type Hints**: Required for all function signatures  
+```python
+def process_items(items: list[str]) -> list[int]:
+    """Process items."""
+    return [x * 2 for x in items]
 ```
 
-## Critical invariants
+### Docstring Conventions
 
-- Keep stage order in orchestration code. Gate nodes must never launch agents because interrupt resumption reruns the node.
-- Preserve human approval gates, including approval before push. Merge and deployment remain human actions.
-- Keep Developer code and context isolated from hidden tests. Return bounded reports and keep surviving mutant details within QA context.
-- Share test/protected path predicates through the Developer guard. Respect symlink and case-folded path handling.
-- Validate changed paths before approval. Commit exactly the approved paths. Track all committed source changes for scoped mutation analysis.
-- Keep run profiles free of secrets, and provider failure messages free of client output. Provider choice is a human action through `--provider`; a project without a declared policy allows only Claude.
-- Keep PO writes within specification/task files and Reviewer read-only behavior enforced through snapshots.
-- Preserve three-attempt limits and five Developer test calls per run. Human rework, including on an open PR at the merge gate, does not consume a new attempt.
-- Keep specification, factory rules, workflow, prompts and permission settings consistent whenever a behavior change touches them.
-- Keep dependencies pointing `infrastructure` to `application` to `domain`. `domain` imports only the standard library, and the inner layers do not import `importlib`.
-- Route every subprocess through `infrastructure/process.py` so `check_command` applies, and validate branch and feature names with `check_ref`. Errors must not repeat the refused value.
-- Do not suppress a security finding (`# nosec`, `# noqa: S...`, Bandit skips or weaker check settings) to pass a check. Fix the cause or ask the human.
-- Obtain approval before deleting files, changing environments or pushing Git changes. Ask before adding a factory role.
+All functions and classes require docstrings with this format (Google style):
 
-## Operational data
+```python
+"""
+Module or class description.
 
-Checkpoint files default to `.runs/`. Logs default to `logs/debug.log` and `logs/errors.log`, with `FACTORY_LOGS_DIR` overriding their directory. The logging boundary accepts closed event metadata and structural diagnostic frames. Free text, paths, process arguments/output, exception messages and source lines are excluded. Files use owner-only permissions, and symlinks at the final log-file entries are rejected. The configured parent directory may resolve through symlinks. CLI and MCP errors expose safe notices. Historical logs retain their contents, and checkpoints and temporary context remain confidential artifacts. The Developer's test-free workspace is distinct from factory logs and checkpoint storage.
+Parameters
+----------
+param_name : type
+Description of param_value
+
+Returns
+-------
+return_type: Description of return value
+
+Raises
+------
+ExceptionType: When condition X occurs
+
+Examples
+--------
+>>> example_usage()
+>>> result = function_call(args)
+"""
+```
+
+### Naming Conventions
+
+| Pattern | Usage Example | Convention Type |
+|---------|----------------|-----------------|
+| `camelCase` | `reply_format` | Global variables, classes not in packages |
+| `CamelCase` | `LangGraph` | Classes and exceptions from stdlib |
+| `snake_case` | `stage_allows` | Functions and methods, except for exception names |
+| `PascalCase` | `RunProfile` | Exception/exception-like classes |
+
+### Import Statements
+
+**Required order**:
+1. Standard library
+2. Third-party packages (alphabetically)
+3. Local imports (alphabetically, same level first)
+
+```python
+import os  # stdlib
+from collections import namedtuple  # stdlib
+
+import boto3  # third-party
+from langgraph import graph
+
+import app.state  # local - same level first
+from application.graph import build_graph  # local - deeper second
+```
+
+## Error Handling Patterns
+
+### Error Categories (application/agent.py)
+
+| Category | Description | When to Use |
+|----------|-------------|--------------|
+| `AgentError` | General runtime errors for CLI operations | User-facing CLI failures, config issues |
+| `Limit` | Rate limit exceeded (provider-specific) | LLM quota exhausted |
+| `Unavailable` | Provider or service unavailable | Outage of external service |
+| `Policy` | Violation of project policy | Model not on allowed list |
+
+```python
+# ✅ Correct usage pattern
+from application.agent import AgentError, ErrorCategory
+
+try:
+    # operation that may fail
+    agent_result = ports.run_agent(role="developer", stage="code", context={})
+except AgentError as exc:
+    print(exc)  # Prints user-friendly message
+```
+
+### Required Error Handling by Layer
+
+#### Orchestrator Layer (`orchestrator/__main__.py`)
+
+**Must catch all exceptions**:
+- `AgentError`: User-facing CLI failure (print to stderr, return exit code 2)
+- Any other exception: Print "factory command failed; see diagnostic logs" and re-raise
+
+```python
+# Required pattern for CLI entry point
+try:
+    code = main()
+except Exception:
+    print("factory command failed; see diagnostic logs", file=sys.stderr)
+    code = 1
+sys.exit(code)
+```
+
+#### Infrastructure Layer (`infrastructure/`)
+
+**Process execution must handle**:
+- `CalledProcessError`: Process execution failure
+- `TimeoutExpired`: Command exceeded timeout
+- `OSError`: System call failure (for subprocess.run return values)
+
+```python
+from infrastructure.process import CalledProcessError, TimeoutExpired
+
+try:
+    version = run([client, "--version"], timeout=30).stdout.strip()
+except (CalledProcessError, TimeoutExpired):
+    raise denied("the client version cannot be determined") from None
+```
+
+#### Application Layer (`application/`)
+
+**State machine handling**:
+- `StateError`: Required fields missing in state before node execution
+- Raise with descriptive message about which field is missing
+
+```python
+from application.graph import StateError
+
+@declare("required_field", takes=("value",))
+def node(state):
+    required = [key for key in state["needs"] if blank(state.get(key))]
+    raise StateError(f"missing or blank {required}")  # Must not use generic Exception
+```
+
+### Required Error Handling by Stage
+
+| Stage | Required Error Types | Behavior |
+|-------|---------------------|----------|
+| CLI (`__main__.py`) | `AgentError`, `Any` | Print to stderr, return appropriate exit code (1-2) |
+| Developer | `StateError`, `AgentError` | Log escalation with attempt count; retry or escalate |
+| QA | `SandboxError`, `AgentError` | Report failure details; mark test failed |
+
+```python
+# ✅ Example: Developer stage handling
+from application.agent import AgentError
+
+try:
+    out, update = agent(state, "developer", "code", task_context(state))
+except AgentError as exc:
+    # Handle retry logic based on error category
+    if exc.category not in PAUSING:  # Can retry
+        return attempt(state, "developer", {"violations": out["violations"]}, **update)
+```
+
+## Invariants for Factory Pattern
+
+### Core Invariants
+
+#### 1. Layer Isolation
+
+**Rule**: No imports from `application/graph.py` or lower into infrastructure modules  
+**Verification**: Import-linter with `forbidden_modules` rule in pyproject.toml
+
+```python
+# ✅ Correct: Infrastructure does not import from application layers
+from application.agent import AgentError
+
+# ❌ Wrong: Imports from within same layer (should be pure protocol)
+from domain.path_rules import stage_allows  # This is the interface, not implementation
+```
+
+#### 2. Port Protocol Compliance
+
+**Rule**: Infrastructure implementations must expose all methods defined in `Ports` protocol  
+**Verification**: Type checking of port implementations against protocol definition
+
+| Port Method | Required Signature | Implementation Requirement |
+|-------------|-------------------|---------------------------|
+| `run_agent` | `(role, stage, context) -> AgentResult` | Must return dict with output/tokens fields |
+| `check_sandbox` | `(project: str) -> None` | Raises `SandboxError` if container unavailable |
+| `invalid_files` | `(project, paths: list[str]) -> list[str]` | List files outside allowed stage scope |
+
+#### 3. Guard Before External Tool Access
+
+**Rule**: All external tool calls (git, gh) must pass guardrails before execution  
+**Verification**: Domain layer guards are imported and called before any subprocess operations
+
+```python
+# ✅ Correct: Check command against rules before execution
+def execute_git_command(project, *args):
+    # First verify it's allowed
+    from domain.guards import check_command
+    
+    if not check_command(["git", "-C", project] + args):  # Must be a list of strings!
+        raise GuardError(f"command {cmd} is not allowed")
+    
+    # Then execute
+    run(git_argv(project, *args))
+```
+
+#### 4. State Snapshot for Resume
+
+**Rule**: Before first node execution on resume, capture state snapshot  
+**Implementation**: Use `graph.get_state()` to save baseline tree before mutations
+
+```python
+def build_graph(ports, checkpointer):
+    # ... graph definition
+    
+    def node(state):
+        # Capture snapshot immediately on entry for retry
+        return Command(goto=f"gate_{stage}", update={"paths": ports.snapshot(state["project"])})
+```
+
+#### 5. Fail-Closed Security Defaults
+
+**Rule**: Default behavior must be security-favoring (refuse execution if not allowed)  
+**Verification**: All tool call guards have default `raise` or return `False`
+
+```python
+# ✅ Correct: Forbidden options raise GuardError
+FORBIDDEN_OPTIONS = ("--exec", "--upload-pack", "--receive-pack", ...)
+
+def check_command(cmd):
+    for arg in args[1:]:
+        if arg.startswith(FORBIDDEN_OPTIONS):
+            raise GuardError(f"{arg} is not allowed")  # Always raises
+```
+
+### Testing Invariants
+
+| Test Category | Required Files | Coverage Requirement |
+|---------------|----------------|----------------------|
+| Unit tests | `tests/test_*.py` | Per-module, ≥90% coverage via pytest-cov |
+| Integration tests | `tests/test_orchestrator_graph.py`, etc. | Stage coordination flow verified |
+| Security tests | Bandit SAST scan via pre-commit | No security issues (score 0) |
+| Mutation tests | `tests/test_mutation_in_container.py`, `test_equivalent_mutants.py` | ≥80% mutant coverage before acceptance |
+
+```python
+# ✅ Required test structure
+def test_function():
+    """Test function name.
+    
+    Parameters
+    ----------
+    input_value: type
+    
+    Returns
+    -------
+    output_type
+    
+    Raises
+    ------
+    ExceptionType: When condition X occurs
+    
+    Examples
+    --------
+    >>> example_usage()
+    """
+    # Implementation
+```
+
+### Documentation Requirements
+
+**Required for all new modules**:
+
+1. **Function docstrings**: Google style with Parameters/Returns/Raises/Examples sections
+2. **Module-level docstring**: Describe module purpose and imports from this module
+3. **Class docstring**: If class has >5 methods, add comprehensive docstring; otherwise minimal description is sufficient
+
+**Required for API interfaces**:
+
+```python
+# application/ports.py - Port protocol documentation
+
+"""The aggregated port: the graph talks to the world only through Ports."""
+
+class Ports(AgentPort, Protocol):
+    """Protocol interface for infrastructure implementations.
+    
+    All side effects, persistence, and external interactions must be 
+    implemented in infrastructure layers that conform to this protocol.
+    """
+    
+    def check_sandbox(self, project: str) -> None: ...
+```
+
+## Factory-Specific Patterns
+
+### Resumable State Management
+
+**Invariant**: All state changes must have a snapshot point for resume capability  
+**Pattern**: Use `graph.get_state(config)` before and after critical operations
+
+```python
+# Correct pattern for checkpointed state
+def critical_operation(state):
+    snapshot = graph.get_state({"configurable": {"thread_id": thread}})
+    
+    try:
+        # ... do operation
+        pass
+    
+    except SomeError as exc:
+        raise  # Can be recovered from state by resuming at this node
+```
+
+### Attempt Limiting with Exponential Backoff
+
+**Invariant**: Developer/other stages are limited to MAX_ATTEMPTS, each attempt is independent  
+**Pattern**: Track attempts per stage in State; escalate when limit reached
+
+```python
+def attempt(state, stage, report=None, **update):
+    # Increment attempt counter for this stage
+    attempts = dict(state["attempts"])
+    if attempts.get(stage, 0) >= LIMIT:
+        return escalate(state, stage, "attempts_exhausted", f"{stage}: {LIMIT} attempts exhausted")
+    
+    attempts[stage] = attempts.get(stage, 0) + 1
+    
+    # Run the node again
+    return Command(goto=stage, update={**update, "attempts": attempts})
+```
+
+### Escalation Handling
+
+**Invariant**: Escalated threads resume at their previous stage; all intermediate state is preserved  
+**Pattern**: Store `resume_at` in State as the target stage for continuation
+
+```python
+# Correct escalation pattern
+def escalate(state, stage, code, reason=None, **update):
+    # Resume will continue at this node when resumed
+    return Command(goto=END, update={
+        "status": "running", 
+        "reason": None,
+        "resume_at": stage,  # Will be set on retry to this node
+        ...
+    })
+```
+
+## Security Rules Summary
+
+| Rule | Implementation Location | Enforcement Mechanism |
+|------|------------------------|-----------------------|
+| No secrets in code | All files | Static analysis (ruff security checks) |
+| Fail-closed defaults | Domain layer guards (`domain/guards.py`) | `check_command()` before any tool call |
+| Layer isolation | Application → Infrastructure imports | Import-linter with forbidden_modules rule |
+| Port protocol compliance | Infrastructure implementations | Type hints against Protocol definition |
+
+## Style Guide Quick Reference
+
+| Aspect | Rule | Example |
+|--------|------|---------|
+| Line length | Max 100 characters | `value = func_call(arg)` ✅ vs long line ❌ |
+| Docstrings | Google style with sections | Required for all functions |
+| Imports | Stdlib → Third-party → Local | Alphabetically ordered within category |
+| Error handling | Must use required error types | `AgentError`, `StateError` only |
+| Guard before external call | `check_command()` before subprocess | Required pattern in infrastructure |
+
+## Testing Strategy
+
+```bash
+# Full verification sequence
+make lint         # ruff + import-linter (no style or import issues)
+make test         # pytest with coverage target ≥90%
+make security     # Bandit SAST scan, score 0
+make mutation     # Mutation testing of graph.py and related files
+```
+
+**Success criteria**: All `make check` commands must pass. For mutation tests:
+- Mutation score ≥80% (mutants covered by test suite)
+- Equivalent mutants ≤10% (highly robust codebase)

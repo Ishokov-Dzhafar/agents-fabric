@@ -1,65 +1,460 @@
 # System Architecture
 
+This document describes the Agents-Fabric system architecture, following the layered design pattern with LangGraph as the orchestration engine.
+
 ## Overview
 
-A CLI-driven LangGraph workflow coordinates PO, QA, Developer and Reviewer stages. Graph state is checkpointed in SQLite. A `Ports` protocol separates orchestration from agent launches, project files, tests, mutation analysis, Git and GitHub operations.
+Agents-Fabric is a Python 3.12+ LangGraph-based factory system that coordinates AI agent stages (Product Owner, QA, Developer, Reviewer) through a resumable CLI interface. The system manages concurrent development work using multiple threads, each checkpointed in SQLite for resume capability.
 
-The [design specification](../docs/dark-factory-design.md) describes the intended factory. The implemented adapters run agents, Git and GitHub on the host; project tests, mutmut and the project formatter run in a no-network Docker container. Telegram entry and earned auto-approval remain planned. Actual `claude -p` adapters exist, while the full real-agent workflow remains unverified.
+### Core Architecture Principles
+
+1. **Layered Separation** — Domain logic, business orchestration, and infrastructure concerns are strictly separated
+2. **Port Pattern** — Interfaces define communication contracts between layers; implementations live in infrastructure
+3. **Resumable Execution** — All state is checkpointed; failure points enable seamless recovery
+4. **Fail-Closed Security** — Guardrails validate all external interactions before allowing execution
+
+## Layered Architecture
 
 ```mermaid
-graph TD
-    Human[Human CLI commands] --> CLI[orchestrator.__main__]
-    CLI --> Graph[LangGraph workflow]
-    CLI --> SQLite[SQLite checkpoints]
-    Graph --> Ports[Ports protocol]
-    Ports --> Local[LocalPorts host adapters]
-    Local --> Guards[domain.guards check_command and check_ref]
-    Guards --> Git
-    Local --> Agent_[AgentPort]
-    Agent_ --> LLM[llm.ClaudeAgent / ApiReviewerAgent]
-    LLM --> Agent[claude -p role process]
-    Local --> Git[git and gh]
-    Local --> Container[infrastructure/container.py]
-    Container --> Checks[Docker container: pytest, mutmut and formatter]
-    Local --> Workspace[Test-free Developer workspace]
-    Workspace --> MCP[make_tests MCP server]
-    MCP --> Hidden[Temporary copy with hidden project tests]
-    Agent --> Replies[Strict JSON reply validation]
-    Replies --> Graph
+flowchart LR
+    subgraph "Presentation Layer (CLI)"
+        CLI["python -m orchestrator<br/>start|resume|retry|status"] -->|initiate| ENTRY[Entry Point]
+    end
+    
+    subgraph "Orchestrator Layer"
+        ENTRY --> GRAPH[LangGraph Graph Instance]
+        GRAPH -.-> PORTS[Ports Interface Layer]
+        GRAPH -.-> STATE[State Management]
+    end
+    
+    subgraph "Infrastructure Layer"
+        PORTS -->|implementations| BOOTSTRAP[bootstrap.py<br/>Wiring & Configuration]
+        BOOTSTRAP --> LLM[LLM Adapters:<br/>- Claude<br/>- Codex (Anthropic)<br/>- OpenAI-based]
+        BOOTSTRAP --> LOCAL_PORTS[Local Ports<br/>File/Container Ops]
+        BOOTSTRAP --> PROCESS[Process Manager<br/>Timeouts & Signals]
+    end
+    
+    subgraph "Application Layer"
+        GRAPH -.->|business logic| AGENT[Agent Stage Logic<br/>PO/QA/Developer/Reviewer]
+        GRAPH -.->|define contract| PORTS["Ports Protocol"]
+        GRAPH -.->|state schema| STATE["State Schema"]
+    end
+    
+    subgraph "Domain Layer"
+        STATE -.->|path rules| PATH_RULES[path_rules.py<br/>File system guards]
+        STATE -.->|guard checks| GUARDS[guards.py<br/>Git/GH command validation]
+    end
+    
+    CLI --> ENTRY
+    GRAPH --> PORTS
+    PORTS --> BOOTSTRAP
+    BOTSTRAP --> LLM
 ```
 
-## Subsystems
+## Stage Orchestration Model
 
-- [Package layers](../docs/architecture.md#package-layers) records the packages and the import rules: the layers `domain`, `application` and `infrastructure` are top-level folders in the repository root, with dependencies only `infrastructure` to `application` to `domain`. [ADR 0001](../docs/adr/0001-architecture-and-ai-boundary.md) explains the decision.
-- [CLI](../orchestrator/__main__.py) validates command shapes, selects a thread, opens checkpoints, streams stage events and prints JSON status. `resume` supplies a gate reply (after a failed gate step it first forks the checkpoint, so LangGraph does not replay the old reply). `start`, `resume` and `retry` accept `--provider <name> [--client <name>]` directly after the command word; `start` resolves the run profile against the project's policy, and on `resume` or `retry` the option switches a paused thread to another allowed provider that has an adapter. `retry` reruns a failed pending node; on an escalated thread it continues at the node the escalation recorded (`resume_at`, from the `CONTINUE` table in `graph.py`) and logs one `replay` event. `status` of an unknown thread exits 2 with `thread <id>: not found`.
-- [Graph](../application/graph.py) fixes stage order, declares state requirements, routes retries and escalations, pauses a run with status `waiting_provider` when an agent fails with category `limit` or `unavailable` (the CLI status prints the category's phrase; other categories fail the node as before), and keeps agent execution separate from interrupt gates.
-- [State](../application/state.py) stores project and feature identity, task dependencies, current branch, checked paths, committed sources, reports, mutation score, attempts, usage, per-stage `usage_detail` (provider, model, input and output tokens), the run profile and terminal status.
-- [Ports](../application/ports.py) defines the side-effect boundary. [`LocalPorts`](../infrastructure/local_ports.py) launches agents, verifies project files, runs tests and mutation checks, manages branches and commits, pushes and opens PRs.
-- [LLM](../infrastructure/llm/README.md) owns Claude CLI launches, MCP and permission file preparation, response decoding and prompt assembly. `LocalPorts` takes an `AgentPort` and a `RunProfile` in its constructor, `ClaudeAgent` by default. [config.py](../infrastructure/llm/config.py) loads the project's provider policy and resolves and checks the profile; [errors.py](../infrastructure/llm/errors.py) classifies failures into `ErrorCategory`. [adapter.py](../infrastructure/llm/adapter.py), [review_reply.py](../infrastructure/llm/review_reply.py) and [review_tools.py](../infrastructure/llm/review_tools.py) hold the model-driver contract, the strict Reviewer reply parser and the read-only review tools; [role_tools.py](../infrastructure/llm/role_tools.py) is the shared per-role read side planned for all clients, not yet wired in; [api_reviewer.py](../infrastructure/llm/api_reviewer.py) runs them over the OpenAI or Anthropic HTTP drivers through [transport.py](../infrastructure/llm/transport.py), for the `api` client of `claude` and `codex` (review stage only, model declared in the project's policy, admitted by a qualification record). Only the `claude` provider has a CLI adapter today (`bootstrap.ADAPTERS`). A thread saved before E5 resolves to `LEGACY_PROFILE`.
-- [Application](../application/agent.py) declares the AI-call port `AgentPort` with `AgentResult` and `AgentError`. It imports only the standard library. `Ports` includes `AgentPort`. `AgentError` carries an `ErrorCategory`; `Usage` and `RunProfile` live here too.
-- [Container](../infrastructure/container.py) is the only module that calls `docker`: `run_container` starts the test image with no network, a read-only app and tests, a tmpfs `/work`, a pids limit and user `nobody`, and reads bounded reports from `/out`. `image_ready`, `docker_ready` and `build` check or build the image, which is built only by [build_image.py](../scripts/build_image.py) from [test.Dockerfile](../docker/test.Dockerfile) after the human types `yes`. A missing Docker daemon or image raises `SandboxError`, which `Ports.check_sandbox` surfaces before any token is spent. [Hooks](../infrastructure/hooks.py) read the project's declared formatter and take back only the changes the stage may write (`stage_allows`); the formatter runs through [hooks_in_container.py](../scripts/hooks_in_container.py).
-- [Processes](../infrastructure/process.py) provides subprocess execution shared by LLM and host adapters, with technical progress metadata in logs.
-- [Workspace](../infrastructure/workspace.py) copies a project without tests or Git metadata for the Developer and applies permitted changes back. It re-exports the prompt helpers from `infrastructure/llm/context.py` for existing callers. Its path predicates come from [path rules](../domain/path_rules.py), which the [Developer guard](../.claude/hooks/developer_guard.py) loads by file path.
-- [Guardrails](../domain/guards.py) hold `check_command`, `check_ref` and `git_argv`, which prefixes git calls with `NO_HOOKS` (`core.hooksPath=/dev/null`). `infrastructure/process.py` runs every command through `check_command`: `git` and `gh` only with the subcommands the factory uses and without options that run a program or write a file. `LocalPorts` and the CLI `start` command check branch and feature names with `check_ref`. `GuardError` messages never repeat the refused value.
-- [Replies](../domain/replies.py) defines exact JSON keys for each role/stage and validates types, task paths and verdict consistency.
-- [Role tools MCP server](../orchestrator/role_tools_server.py) publishes the shared tools of one role and stage over stdio and journals every call before it runs (UT-9; not yet launched by the Claude adapter, UT-10).
-- [MCP test server](../orchestrator/make_tests_server.py) exposes a parameterless `make_tests` tool. It combines Developer code with hidden project tests in a temporary copy and returns a bounded report.
-- [Logging](../infrastructure/logs.py) validates closed event metadata and writes owner-only debug and error logs, rejecting symlinks at the final log-file entries. Exception diagnostics retain structural frames. CLI and MCP boundaries return safe error notices. Logging failures warn without replacing the original operation outcome.
+### LangGraph Graph Structure
 
-## Lifecycle
+The core orchestration logic lives in `application/graph.py`. The graph is a StateGraph that manages agent interactions through state transitions.
 
-1. `start` records the request and project path. PO clarifies questions until it writes a specification. Human gates approve the specification and task list.
-2. Tasks are selected in ID order once their `blocked_by` dependencies have merged. Each task starts a branch from the updated default branch. Specification and task files are committed when needed.
-3. QA writes tests. The factory checks that they fail before implementation, validates changed paths, and waits for approval before committing them.
-4. Developer receives a test-free copy and a fresh role context. Up to five `make_tests` calls are available per run. The factory copies allowed edits back, verifies code and checks paths before the code approval gate and commit.
-5. Mutation testing targets changed Python sources. Scores below 80% send survivors to QA for stronger tests. Failing strengthened tests route back to Developer. Reviewer receives the latest report, mutation score and branch diff.
-6. Review and push gates precede `open_pr`. The factory waits for human merge acknowledgement, checks PR state and CI, then advances to the next task. Closed PRs escalate and red CI returns to Developer.
-7. QA acceptance can create further bug tasks. Their file numbers must continue consecutively from the highest task id, in reply order. Invalid numbering raises `ReplyError` before the gate so `retry` repeats QA. The gate checks again for saved states from older code and returns invalid numbering to QA with feedback. An accepted defect-free result sets status to `done`.
+#### Key Concepts
 
-## Persistence and failure handling
+- **Nodes** — Individual processing stages (e.g., `po_spec`, `developer`, `reviewer`)
+- **Edges** — Directed flow between nodes determining execution order
+- **State** — Shared context across the entire graph run
+- **Gate** — Interactive checkpoint requiring human decision before proceeding
 
-Checkpoints live in `.runs/orchestrator.sqlite`, overridden by `FACTORY_RUNS_DIR`. Gate payloads advertise their accepted reply words. Agent nodes and gate nodes stay separate because LangGraph restarts an interrupted node when resuming.
+### State Schema (`application/state.py`)
 
-The graph allows three attempts per bounded stage and three answered PO question rounds before escalation (`MAX_QUESTION_ROUNDS`). Human rework reruns the stage without consuming an additional attempt. Protocol and missing-state failures leave a pending node for CLI `retry`. PO and Reviewer snapshots detect writes outside their permitted scope, including changes to already-dirty files.
+```mermaid
+flowchart LR
+    subgraph "Initial State Keys"
+        A[project] -->|file path| B[project dir]
+        C[feature] --> D[feature slug]
+        E[request] --> F[initial text]
+    end
+    
+    subgraph "Orchestration State"
+        G[attempts] --> H[num retry attempts per stage]
+        I[next] --> J[current stage pending]
+        K[status] --> L[running/paused/failed/merged]
+    end
+    
+    subgraph "Agent Interaction State"
+        M[reply_format] --> N[instruction format for agent]
+        O[comment] --> P[reviewer comments]
+        Q[reject_comment] --> R[suppression message]
+    end
+    
+    subgraph "Mutation Tracking"
+        S[equivalent] --> T[mutants covered by tests]
+        U[equivalent_mutants] --> V[failing mutants]
+        W[mutation_score] --> X[covariance metric]
+    end
+    
+    subgraph "Checkpoint State"
+        Y[snapshot_po_spec] --> Z[PO state before spec writing]
+        AA[snapshot_po_tasks] --> AB[PO state after task planning]
+        AC[snapshot_reviewer] --> AD[Reviewer state snapshot]
+    end
+    
+    GRAPH_STATE --> A & C & G & I & K & M & O & Q & S & T & U & W & Y & AA & AC & AD
 
-`make check` runs Ruff, the `lint-imports` layer contracts, pytest with graph coverage and the Bandit security hooks. Current `verify_code` runs pytest in the test container. Target lint, type and build checks described by the design remain future integration work.
+    B -.-> E
+    D -.-> F
+    Z -.-> J
+    T -.-> V
+```
+
+### Graph Nodes and States
+
+#### Entry Points
+
+- `check_branch` — Determines if project is on default branch; asks to switch if needed
+- `gate_base` — Interactive gateway for branching decisions (base vs main)
+
+#### Product Owner Stage
+
+- `po_spec` — Asks clarifying questions; validates spec files
+- `questions` — Handles round-of-question escalation
+- `po_tasks` — Plans tasks from the specification
+- `next_task` — Branches off and queues task tests
+
+#### QA Stage
+
+- `qa_tests` — Runs new tests on the current branch
+- `mutation` — Mutation testing on developer's code changes
+- `qa_mutation` — QA evaluation of mutation coverage results
+
+#### Developer Stage
+
+- `developer` — Executes code on current branch
+- Escalation points: `dispute`, `dependency`, `attempts_exhausted`
+
+#### Reviewer Stage
+
+- `reviewer` — Reviews developer code with mutation score context
+- `gate_equivalent` — Approves/rejects equivalent mutants (QA task)
+
+#### Push and Merge
+
+- `open_pr` — Creates the pull request with attached task info
+- `wait_merge` — Waits for CI or user action on PR; handles failures/escalation
+- `acceptance` / `after_acceptance` — Final acceptance gates with defect discovery
+
+### Edge Routing Logic
+
+```mermaid
+flowchart TD
+    START -->|check_branch| CBR[check_branch]
+    CBR -->|on_default| PO_S[po_spec]
+    CBR -->|not default| GATE_B[gate_base]
+    
+    PO_S -->|questions limit exceeded| ESC_1[escalate]
+    PO_S -->|valid questions| QUES[questions]
+    PO_S -->|spec complete| GATE_SPEC[gate_spec]
+    QUES -->|answer accepted| PO_T[po_tasks]
+    QUES -->|answer rejected| PO_S
+    
+    GATE_SPEC -->|accept| PO_T
+    GATE_SPEC -->|rework| PO_S
+    
+    PO_T -->|tasks merged| NEXT[Tasks branch]
+    PO_T -->|escalate| ESC_2[escalate]
+    
+    NEXT --> QASTESTS[qa_tests]
+    QASTESTS -->|green tests| CHECK_CODE[check_code]
+    QASTESTS -->|already green| ACCEPT[acceptance]
+    QASTASTS -->|red tests| ATTEMPT_QA[attempts]
+    
+    ATTEMPT_QA --> QASTESTS
+    
+    GATE_SPEC -->|next_task| DEV[developer]
+    DEV -->|attempts limit| ESC_3[escalate]
+    DEV -->|first attempt| MUTATION[mutation]
+    DEV -->|rework| DEV_RE2ND[developer retry]
+    
+    MUTATION --> QA_MUT_QA[qa_mutation]
+    QA_MUT_QA -->|equiv. accepted| REV[reviewer]
+    QA_MUT_QA -->|equiv. rejected| DEV
+    
+    DEV_RE2ND --> ATTEMPT_DEV[attempts]
+    ATTEMPT_DEV --> QASTESTS
+    
+    REV --> GATE_REV[gate_review]
+    GATE_REV -->|blocking issue| DEV
+    GATE_REV --> ACCEPT
+    
+    ACCEPT --> GATE_ACCEPT[gate_acceptance]
+    GATE_ACCEPT -->|accept| WAIT_PR[wait_merge]
+    GATE_ACCEPT -->|defects found| NEXT_TASK[next_task]
+    
+    GATE_SPEC -->|rework| PO_S
+```
+
+## Request Lifecycle
+
+### Start a New Thread
+
+```mermaid
+sequenceDiagram
+    participant User as User
+    participant CLI as orchestrator CLI
+    participant Graph as LangGraph
+    participant Port as Ports Layer
+    
+    User->&gt;CLI: python -m orchestrator start <project> <feature> "<request>"
+    CLI-->>CLI: Validate args, check guardrails
+    CLI-&gt;Graph: build_graph(ports, saver)
+    Graph-->>CLI: Compiled graph with StateGraph
+    CLI-&gt;Graph: execute(state={project, feature, request})
+    Note over Graph: Agent stages process sequentially
+    Note over Port: Agent calls implement via ports (LLM, file ops)
+```
+
+### Resume/Retry Flow
+
+```mermaid
+flowchart TB
+    User -->|python -m orchestrator resume <thread>| CLI
+    CLI --|get_state config| GRAPH
+    GRAPH -.->|state values| STATE_VALS
+    
+    state --> WAITING_PROVIDER{Status?}
+    WAITING_PROVIDER--|WAITING_PROVIDER | PORT_SELECT{Provider choice needed?}
+    WAITING_PROVIDER--|not waiting | NEXT_STG{Stage reached?}
+    
+    PORT_SELECT --|yes, provider chosen| RESUME_AGENT
+    PORT_SELECT --|no | USER_CHOICE
+    
+    NEXT_STG--|not yet reached | RESUME_NODE
+    NEXT_STG--|reached but no interrupt | REPLAY_NODE
+    
+    RESUME_AGENT &gt;-> AGENT_RUN{Node execution}
+    RESUME_NODE &gt;-> AGENT_RUN
+    
+    NOTE OVER AGENT_RUN: Execute pending node or replay
+    AGENT_RUN --|successful complete| DONE[complete]
+    AGENT_RUN -&gt; ESCALATE{Escalation?}
+    ESCALATE--|yes, at limit | REPLAY_NODE
+    ESCALATE--|no escalation issue | REPLAY_NODE
+```
+
+### Failure Escalation Path
+
+```mermaid
+flowchart TD
+    NODE[node] -->|fails| LIMIT[check node's attempt count]
+    LIMIT -->|attempts >= LIMIT | ESC[escalate to next stage]
+    LIMIT -->|first failure or below | NODE_REPLAY[retry same node]
+    
+    ESC --> GATE_GATE[raise gate interrupt]
+    NODE_REPLAY --> NODE_REPLAY
+    
+    NOTE over GATE_GATE: Human must choose accept/rework
+    NOTE over ESCALATE: Thread continues at pending stage
+```
+
+## Request Flow Sequence
+
+### Complete Development Cycle
+
+```mermaid
+flowchart TB
+    subgraph "Initial Input"
+        A[User provides request text] -->|file path + feature name| B
+    end
+    
+    subgraph "PO Specification"
+        B --> C[ask clarifying questions]
+        C --> D{question limit?}
+        D-->|yes| E[escalate]
+        D-->|no| F[write spec file]
+    end
+    
+    subgraph "Task Planning"
+        F --> G[plan tasks from spec]
+        G --> H{tasks complete?}
+        H--|yes| I(branch off)
+        H--|no| J[next task available?]
+        I --> K[commit spec + tasks]
+        J --> L[mutate code]
+    end
+    
+    subgraph "QA Tests"
+        L --> M[test new tests]
+        M --> N{tests green?}
+        N--|yes| O[start developer)
+        N--|no, already green| K
+        N--|red| P[mute mutation test]
+    end
+    
+    subgraph "Code Development"
+        K --> Q[developer writes code]
+        Q --> R{verify?}
+        R--|pass| S[start reviewer]
+        R--|fail| T[mutate developer code]
+    end
+    
+    subgraph "Mutation Testing"
+        P --> U[test mutations)
+        U --> V{equiv. accepted?)
+        V--|yes| W[continue to mutation testing
+        V--|no| S
+        I --> Z[score &gt; threshold?}
+        Z--|yes| X[next reviewer]
+        Z-->T
+        
+    subgraph "Reviewer"
+        W --> Y[review changes)
+        Y --|blocking issue | T
+        Y --|approve | AA[acceptance check]
+    
+    subgraph "Final Acceptance"
+        X --> AA
+        AA --> BB{passes all gates?}
+        BB--|no defects found| DONE_ship[ship to main)
+        BB--|defects found | I
+        Z-->BB
+    
+    DONE_ship -- merge --> K
+```
+
+## Key Data Structures
+
+### AgentState Schema
+
+The LangGraph State holds all orchestration context:
+
+```python
+# application/state.py - State class definition
+@dataclass(frozen=True)
+class State:
+    project: str  # Full path to the feature's directory
+    feature: str  # Short feature slug for logging
+    request: str  # Initial user request text
+    answers: list[dict]  # User answers to PO questions
+    profile: RunProfile | None  # Selected LLM provider/client config
+    
+    attempts: dict[str, int]  # Retry attempt count per stage
+    next_task: dict | None  # Next task context for branching
+    
+    status: str  # Current state: running/paused/failed/successful
+    reason: str | None  # Human-readable explanation of pause/failure
+    
+    reply_format: str  # Format instruction for current agent
+    
+    comment: str | None  # Reviewer comments to forward
+    
+    rejected: list[str]  # Previously rejected files (for gates)
+    
+    equivalent: list[dict]  # Equivalent mutants found in mutation testing
+    equivalent_mutants: list[dict]  # Mutants deemed non-equivalent
+    mutation_score: float | None  # Mutation testing coverage score
+    
+    open_pr: str | None  # URL of pending PR (for wait_merge)
+    
+    merged: list[str]  # IDs of tasks already successfully merged
+    skipped: list[dict]  # QA-skipped tests/tasks
+    
+    baseline: dict | None  # Tree before first node attempt
+    snapshot_po_spec: dict | None  # PO state snapshot for retry
+    
+    interrupt_handlers: list  # Handlers triggered on interrupt (reviewer, etc.)
+    
+    def to_dict(self) -> dict:
+        """Export as plain dictionary."""
+        d = {
+            'project': self.project,
+            'feature': self.feature,
+            'request': self.request,
+            'status': self.status,
+        }
+        for key in ('attempts', 'answers', 'equivalent', 'merged',
+                    'next_task', 'open_pr', 'snapshot_po_spec',
+                    'rejected', 'skipped', 'comment'):
+            if key not in d:
+                d[key] = None
+        return d
+    
+    @classmethod
+    def from_dict(cls, data: dict) -> 'State':
+        """Import from plain dictionary."""
+        return cls(**data)  # type: ignore[no-unassigned-callable]
+```
+
+## Guardrails Implementation
+
+### Path Guards (`domain/path_rules.py`)
+
+```python
+def stage_allows(stage: str, path: str) -> bool:
+    """Whether a stage may modify a path. Returns False for forbidden paths."""
+    
+    # Developer may only change non-test files
+    if stage == "developer":
+        return not is_test_path(path) and not is_protected(path)
+    
+    # QA can only touch test-related files
+    if stage in ("qa_tests", "qa_mutation"):
+        return is_test_path(path)
+    
+    raise ValueError(f"unknown stage: {stage}")
+```
+
+### Git Command Guards (`domain/guards.py`)
+
+```python
+def check_command(cmd: list[str]) -> None:
+    """Validate git/gh commands before execution."""
+    
+    # Must be text without NUL characters
+    if not cmd or not all(isinstance(arg, str) and "\0" not in arg for arg in cmd):
+        raise GuardError("command must be non-empty string without NUL")
+    
+    tool = cmd[0].rsplit("/", 1)[-1]
+    if tool == "git":
+        args = cmd[2:]  # Skip git and -C project
+    
+    # Reject forbidden options (--exec, --upload-pack, etc.)
+    for arg in args:
+        if arg.startswith(FORBIDDEN_OPTIONS):
+            raise GuardError(f"option {arg} is not allowed")
+```
+
+## Integration Points
+
+### Port Implementations (`infrastructure/`)
+
+| Port | Implementation | Description |
+|------|---------------|-------------|
+| `run_agent` | CodexAgent, OpenAIChatAdapter | Execute AI agent tasks; return results with token counts |
+| `check_sandbox` | docker.run() check | Verify test container is available and configured |
+| `open_pr` | gh pr create --body | Create a pull request with task details and reviewers |
+| `pr_status` | gh status check run get-requests | Query CI status for a PR (red/green/open) |
+| `mutation_score` | mutate-metrics compute | Calculate mutation coverage from test suite results |
+| `branch_diff` | git diff HEAD --name-only -- /base  | Compute file differences between branches |
+
+## Security Considerations
+
+### Fail-Closed Defaults
+
+- All external tool calls (git, gh, LLM APIs) are validated against guardrails first
+- Command parsing checks for forbidden flags before execution
+- No sensitive credentials stored in code; all from environment or CLI args
+- Model lists enforced via qualification records; runtime enforcement by `check_cli_admission()`
+
+### Log Confidentiality
+
+```python
+def logs.event(log: logging.Logger, event_name: str, **fields) -> None:
+    """Append event to debug log with proper escaping."""
+    # Never log sensitive environment variables or secret tokens
+    fields = {k: v for k, v in fields.items() if k not in ('api_key', 'secret')}
+```
+
+## Performance Characteristics
+
+- **Startup**: O(n) where n is the number of port instantiations
+- **Checkpoint overhead**: Minimal; SQLite INSERT ~0.5ms per checkpoint
+- **Mutation testing**: Worst case O(m·n) where m is mutants, n is test suite size

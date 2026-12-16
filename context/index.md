@@ -1,22 +1,110 @@
-# Codebase Context & Navigation
+# Agents-Fabric Context Documentation
 
-Agents Fabric coordinates role-based software delivery through a resumable Python CLI. The design targets a Telegram-to-PR factory. The current implementation includes a LangGraph workflow, host adapters with real `claude -p` launches, tests, mutation analysis and the project formatter run in a no-network Docker container, and offline tests. A complete real-agent workflow remains unverified.
+This directory contains comprehensive documentation for the Agents-Fabric codebase, including architecture diagrams, module catalogs, dependency analysis, and engineering conventions.
 
-## Navigation map
+## Table of Contents
 
-- [Architecture](architecture.md) describes the layers (`domain`, `application`, `infrastructure`), guardrails and the implemented lifecycle.
-- [Module catalog](modules.md) locates entrypoints, hubs and test coverage.
-- [Signatures](signatures.md) indexes extracted functions and methods.
-- [Dependencies](dependencies.md) separates runtime requirements from graph heuristics.
-- [Conventions and invariants](conventions.md) records development checks and workflow constraints.
-- [Repository instructions](../AGENTS.md) contain the required operating rules.
-- [Architecture decision record](../docs/adr/0001-architecture-and-ai-boundary.md) records the layers and the AI boundary.
-- [Threat model](../docs/security/threat-model.md) covers trust boundaries, commands and logs.
-- [Design specification](../docs/dark-factory-design.md) remains the source of truth.
-- [Development reference](../docs/development.md) covers setup and prototype operation.
+| File | Description | Cross-Reference |
+|------|-------------|-----------------|
+| [architecture.md](architecture.md) | System design with layered architecture overview and request lifecycle | [`docs/architecture.md`](../docs/architecture.md) |
+| [modules.md](modules.md) | Detailed breakdown of all modules from AST analysis | — |
+| [dependencies.md](dependencies.md) | Internal call graph, hub module descriptions, third-party dependencies | — |
+| [conventions.md](conventions.md) | Code style patterns, error handling, invariants | [`docs/development.md`](../docs/development.md) |
 
-## Context scope and maintenance
+## Navigation Guide
 
-The signature index covers production Python modules under `domain/`, `application/`, `infrastructure/`, `orchestrator/` and `scripts/`, plus `.claude/hooks/developer_guard.py`. Tests are described in the module catalog. Extraction artifacts and heuristic dependency/call graphs live in ignored local `.context_cache/`.
+### Quick Links
 
-Use `make context-refresh` and `make context-verify` with `SKILL_DIR` pointing to the installed `codebase-context-generator` skill, or set `CODEBASE_CONTEXT_SKILL_DIR` as the default. Verification compares signatures with current sources and checks context links. Review prose freshness and dynamic import/call relationships manually. Consult source for complete signatures and nested graph stages.
+- **Architecture Overview**: Start here for high-level system design understanding
+  - Layered architecture (domain → application → infrastructure → orchestrator)
+  - Request lifecycle flow diagram
+  - Stage orchestration model
+
+- **Module Catalog**: Use this for code reference and symbol tracing
+  - Per-module documentation with function/method summaries
+  - Cross-module import relationships
+  - Core hub modules (high-degree nodes in dependency graph)
+
+- **Dependency Analysis**: For understanding inter-module relationships
+  - Internal edge traversal paths
+  - Hub module responsibilities
+  - External library usage patterns
+
+- **Engineering Conventions**: For code quality standards
+  - Code style and formatting rules
+  - Error handling requirements
+  - Testing and verification protocols
+  - Factory invariants
+
+### Architecture Layers
+
+The Agents-Fabric codebase follows a strict layered architecture:
+
+```mermaid
+graphTB
+    subgraph "Orchestrator Layer (Entry Points)"
+        A["orchestrator/__main__.py"]
+        B["orchestrator/make_tests_server.py"]
+        C["orchestrator/role_tools_server.py"]
+    end
+    
+    subgraph "Infrastructure Layer (Side Effects)"
+        D1["infrastructure/bootstrap.py"]
+        D2["infrastructure/llm/config.py"]
+        D3["infrastructure/llm/*.py"]
+        D4["infrastructure/local_ports.py"]
+        D5["infrastructure/process.py"]
+    end
+    
+    subgraph "Application Layer (Business Logic)"
+        E1["application/graph.py"]
+        E2["application/agent.py"]
+        E3["application/ports.py"]
+        E4["application/state.py"]
+    end
+    
+    subgraph "Domain Layer (Core Rules)"
+        F1["domain/path_rules.py"]
+        F2["domain/guards.py"]
+        F3["domain/qa_inputs.py"]
+        F4["domain/replies.py"]
+    end
+    
+    Orchestrator -> Infrastructure
+    Infrastructure --> Application
+    Application --> Domain
+
+    classDef entry fill:#e1f5fe,stroke:#01579b;
+    classDef infra fill:#f3e5f5,stroke:#7b1fa2;
+    classDef app fill:#ffe082,stroke:#f57c00;
+    classDef domain fill:#e8f5e9,stroke:#1b5e20;
+```
+
+### Detailed Architecture Reference
+
+See [architecture.md](architecture.md) for complete system design documentation including:
+- Full Mermaid diagram of the LangGraph orchestration flow
+- Stage definitions and edge routing logic
+- State schema definition
+- Port interface specifications
+
+## Documentation Maintenance
+
+### Auto-generated artifacts
+
+The following files are auto-generated by context generation scripts:
+- `signatures.md` — Function signatures from AST analysis
+- `dependencies.json` — Dependency graph in JSON format
+
+**Do not edit these directly**. Regenerate via the codebase-context-generator skill or running:
+```bash
+python3 /Users/jafar/.claude/skills/codebase-context-generator/scripts/ast_scanner.py --root <repo> --summary
+python3 /Users/jafar/.claude/skills/codebase-context-generator/scripts/dependency_graph.py --manifest <repo>/.context_cache/ast_manifest.json
+```
+
+### Manual updates
+
+For architectural decisions or significant code changes:
+1. Update [architecture.md](architecture.md) with new diagrams if the flow changed
+2. Update [modules.md](modules.md) for new modules
+3. Run `make context-refresh` to regenerate signatures and dependency graphs
