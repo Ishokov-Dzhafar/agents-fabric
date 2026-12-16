@@ -50,6 +50,7 @@ flowchart TD
 ```
 
 - A stage's gate (✋) comes after its automatic DoD checks, so the human reviews only work that already passes the machine checks.
+- Reviewer receives the current QA report when the Developer was skipped, and the verified Developer or mutation-test report after code work. `rework` at a saved review gate reruns Reviewer and returns a new review gate before push.
 - Every arrow back to the Developer starts a new attempt with a clean context plus the previous report. "Rework" from the human doesn't cost an attempt.
 - Only the orchestrator runs code, always in a container with no network.
 
@@ -82,7 +83,7 @@ flowchart LR
 | Event | Goes to | Costs |
 |---|---|---|
 | New tests give an error (collection, import, formatter) instead of failing on behavior | QA | 1 of 3 QA attempts |
-| New tests are already green (QA added test files) | The tests gate (✋) shows an `already_green` text: the behavior seems implemented by earlier tasks. `accept` commits the tests, skips the Developer and goes to mutation, review and a tests-only PR; `rework` asks QA again | nothing |
+| New tests are already green (QA added test files) | The tests gate (✋) shows an `already_green` text: the behavior seems implemented by earlier tasks. `accept` commits the tests, skips the Developer and goes to mutation, review and a tests-only PR; Reviewer gets this task's green QA report; `rework` asks QA again | nothing |
 | New tests are green and QA changed no file at all | Only if the task's branch did not carry the spec/tasks docs commit (the first task of a feature and defect tasks that add docs are never skipped: they spend attempts as before). The task counts as done earlier: no PR, it is marked merged, logged as `task_skipped` (`no_new_tests`) and listed in `status` as `skipped`; the next task starts. No gate | nothing |
 | Not green after 5 runs, or linter/types/build fails | Developer | 1 of 3 attempts |
 | Mutation testing < 80% | QA adds tests | 1 of 3 QA attempts |
@@ -115,6 +116,6 @@ flowchart LR
 | Paid DeepSeek call needed, or free mode can't be proven (E5, planned) | Run stops before any charge. The human picks another provider or approves that one call; a retry, another stage or another provider needs a new approval | nothing |
 | A provider or endpoint the project doesn't allow, or a changed Gemini API project or key without a fresh free-tier confirmation (E5, planned) | Run stops before any context is sent, state saved | nothing |
 
-Provider selection (E5; the workflow above runs on Claude today): `start` takes the provider from the calling chat or an explicit option, the resolved profile is saved with the run, and `resume` and `retry` reuse it until the human explicitly changes it (`resume --provider` or `retry --provider`, only for a run paused by a provider limit or outage).
+Provider selection (E5; the workflow above runs on Claude today): `start` takes the provider from the calling chat or an explicit option, the resolved profile is saved with the run, and `resume` and `retry` reuse it until the human explicitly changes it (`resume --provider` or `retry --provider`, for a run paused by a provider limit or outage; `retry --provider` also accepts an escalated run with a saved `resume_at`, under the same policy, adapter and qualification checks, preserving completed work and attempt counters).
 
 After every escalation or post-merge bug, the human accepts one factory change (prompt, test, check or environment), and past tasks are re-run.

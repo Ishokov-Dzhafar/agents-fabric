@@ -991,7 +991,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `alternatives` | `alternatives(values)` | L169 | 2 |
 | `qualified` | `qualified(values)` | L185 | 1 |
 | `saved_profile` | `saved_profile(thread)` | L198 | 2 |
-| `switch_profile` | `switch_profile(thread, options)` | L212 | 1 |
+| `switch_profile` | `switch_profile(thread, options, retry)` | L212 | 1 |
 | `choose_ports` | `choose_ports(args, options, ports)` | L232 | 1 |
 | `sandbox_missing` | `sandbox_missing(ports, project)` | L249 | 1 |
 | `execute` | `execute(args, thread, graph, ports, profile)` | L260 | 1 |

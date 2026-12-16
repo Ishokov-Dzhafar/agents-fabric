@@ -1039,6 +1039,108 @@ def test_retry_with_a_provider_switches_and_repeats_only_the_unfinished_call(
     assert ports.contexts["developer/code"][1] == ports.contexts["developer/code"][0]
 
 
+def escalated(chosen, tmp_path, capsys):
+    """A Claude run whose QA tests failed all three checks."""
+    project = project_with(tmp_path, ["claude", "codex"])
+    ports = FakePorts(check=[(False, {"error": "collection failed"})] * 3)
+    thread = call(capsys, "start", project, "short", "make it", ports=ports)["thread"]
+    assert to_end(capsys, ports, thread)["status"] == "escalated"
+    return ports, thread
+
+
+def test_retry_switches_an_escalated_run_and_preserves_its_unfinished_work(
+        chosen, tmp_path, capsys):
+    ports, thread = escalated(chosen, tmp_path, capsys)
+    before, calls = saved_values(thread), list(ports.calls)
+
+    out = call(capsys, "retry", "--provider", "codex", thread, ports=ports)
+
+    after = saved_values(thread)
+    assert out["status"] == "running" and out["reason"] is None
+    assert out["interrupt"]["gate"] == "tests"
+    assert after["profile"] == CODEX_PROFILE
+    for key in ("project", "feature", "spec_path", "tasks", "merged", "current", "branch",
+                "committed", "attempts"):
+        assert after[key] == before[key]
+    assert after["resume_at"] is None
+    assert ports.calls[:len(calls)] == calls
+    assert ports.calls[len(calls):][0] == "qa/tests"
+    assert ports.calls.count("po/spec") == 1 and ports.calls.count("po/tasks") == 1
+    assert ports.contexts["qa/tests"][-1] == ports.contexts["qa/tests"][-2]
+
+
+def test_resume_does_not_switch_an_escalated_run(chosen, tmp_path, capsys):
+    ports, thread = escalated(chosen, tmp_path, capsys)
+    rows, calls = checkpoint_rows(tmp_path), list(ports.calls)
+
+    assert main(["resume", "--provider", "codex", thread], ports=ports) == 2
+
+    assert capsys.readouterr().err == (
+        f"thread {thread}: not waiting for a provider choice. Nothing changed.\n")
+    assert checkpoint_rows(tmp_path) == rows and ports.calls == calls
+
+
+@pytest.mark.parametrize("provider, message", [
+    ("claude", "THREAD already runs on provider 'claude'; choose another"),
+    ("deepseek", "provider 'deepseek' is not allowed by the project's policy"),
+])
+def test_an_invalid_switch_of_an_escalated_run_changes_nothing(
+        chosen, tmp_path, capsys, provider, message):
+    ports, thread = escalated(chosen, tmp_path, capsys)
+    rows, calls = checkpoint_rows(tmp_path), list(ports.calls)
+
+    assert main(["retry", "--provider", provider, thread], ports=ports) == 2
+
+    assert capsys.readouterr().err == message.replace("THREAD", f"thread {thread}") + "\n"
+    assert checkpoint_rows(tmp_path) == rows and ports.calls == calls
+
+
+def test_switching_an_escalated_run_requires_qualification(chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = escalated(chosen, tmp_path, capsys)
+    rows, calls = checkpoint_rows(tmp_path), list(ports.calls)
+    checked = []
+
+    def unqualified(policy, profile, env, **kwargs):
+        checked.append(profile)
+        raise AgentError("the provider profile is not qualified", category=ErrorCategory.POLICY)
+
+    monkeypatch.setattr(bootstrap, "check_cli_admission", unqualified)
+
+    assert main(["retry", "--provider", "codex", thread], ports=ports) == 2
+
+    assert capsys.readouterr().err == "the provider profile is not qualified\n"
+    assert checked == [CODEX]
+    assert checkpoint_rows(tmp_path) == rows and ports.calls == calls
+
+
+def test_switching_an_escalated_run_without_the_sandbox_changes_nothing(
+        chosen, tmp_path, monkeypatch, capsys):
+    ports, thread = escalated(chosen, tmp_path, capsys)
+    rows, calls = checkpoint_rows(tmp_path), list(ports.calls)
+
+    def missing(project):
+        raise SandboxError("test image factory-test:project is missing")
+
+    monkeypatch.setattr(ports, "check_sandbox", missing)
+
+    assert main(["retry", "--provider", "codex", thread], ports=ports) == 2
+
+    assert checkpoint_rows(tmp_path) == rows and ports.calls == calls
+
+
+@pytest.mark.parametrize("resume_at", [None, ""])
+def test_switching_an_escalated_run_without_a_resume_node_changes_nothing(
+        chosen, tmp_path, capsys, resume_at):
+    ports, thread = escalated(chosen, tmp_path, capsys)
+    with bootstrap.open_graph(ports) as graph:
+        graph.update_state({"configurable": {"thread_id": thread}}, {"resume_at": resume_at})
+    rows, calls = checkpoint_rows(tmp_path), list(ports.calls)
+
+    assert main(["retry", "--provider", "codex", thread], ports=ports) == 2
+
+    assert checkpoint_rows(tmp_path) == rows and ports.calls == calls
+
+
 def test_resume_with_a_provider_switches_like_retry(chosen, tmp_path, monkeypatch, capsys):
     ports, thread = paused(chosen, tmp_path, monkeypatch, capsys)
 
