@@ -17,6 +17,7 @@ Status: **Partial** = some of it exists in the repository; **Planned** = describ
 | E7 | Git hooks for developed projects | Not started | E1, E4 (for what they run) |
 | E8 | Self-hosted package proxy (Nexus) | Not started | E2 |
 | E9 | Deny dependency installs and version changes | Partial | none (E2, E8 complete it) |
+| E10 | Hybrid retrieval for target-project repositories | Not started (plan drafted) | E1, E2, E5 role-tool restrictions |
 
 ## Suggested order
 
@@ -31,6 +32,7 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 7. **E3**: entry point, matches spec step 5 once the flow underneath is stable.
 8. **E6**: needs real runs to show what is worth remembering.
 9. **E5**: the human has approved it for the current version after E2. Its plan starts by aligning §2 and the other provider-specific rules with that decision.
+10. **E10** adds target-project repository retrieval for Track 3. Offline indexing and search can be built after E1. Role integration requires the E2/E5 visibility restrictions. See [plan](plans/repository-retrieval-plan.md) and [tasks](plans/repository-retrieval-todo.md).
 
 ## E1: Architecture rules and import linting
 
@@ -303,3 +305,28 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 - `pyproject.toml` also holds tool config: block the whole file (as now for the root one) or only dependency sections?
 - After approval, who changes the file: the human or the orchestrator?
 - Only factory agents, or also agents building the factory?
+
+## E10 — Hybrid retrieval for target-project repositories
+
+A factory CLI agent uses a target project's diff or error log to find relevant source modules, README sections, ADRs and architecture rules, then produces an analysis with file, line and chunk references.
+
+**Confirmed scope**
+- The indexed repository is the project developed by the factory.
+- Local SQLite holds FTS5/BM25 and vectors. Hybrid search combines exact identifiers and semantic similarity.
+- Source chunks cover Python and Kotlin functions/classes. Documentation chunks follow Markdown sections.
+- Embeddings use local Ollama with `nomic-embed-text:latest`. The embedding profile records the resolved model identity so an updated tag requires a new compatible index generation.
+- Pure `domain/` contracts define `RetrieverPort`, `SearchQuery`, `RetrievedChunk` and `EmbeddingPort` independently of storage and provider SDKs.
+- This is a separate epic. Its deliverables are repository retrieval and evidence-linked analysis; E6 continues to own memory across runs.
+
+**Acceptance criteria**
+- A diff and an error log each lead to relevant code and an ADR in a fixed acceptance repository, through hybrid retrieval and an analysis linked to the indexed snapshot.
+- Search is scoped to the trusted target project, role and stage. Hidden tests, prohibited production code, secrets and inaccessible historical chunks cannot enter the role's retrieved context.
+- The SQLite index survives reopening, updates consistently after repository changes and passes offline acceptance tests with deterministic embeddings. A selected real embedding provider is separately qualified before enabling semantic retrieval in factory runs.
+
+E1 supplies import checks. Integration depends on E2/E5 role-visible workspaces and shared permission enforcement. Individual dependencies are identified in the plan.
+
+Implementation has not started. The human requested this Track 3 epic on 2026-12-16. The planned exception in §2 and §8 covers target-project repository retrieval. Detailed scope and implementation choices are in [repository-retrieval-plan.md](plans/repository-retrieval-plan.md). Finite tasks and verification are in [repository-retrieval-todo.md](plans/repository-retrieval-todo.md).
+
+**Before implementation**
+- Python and Kotlin, Markdown documentation and local Ollama `nomic-embed-text:latest` are confirmed. RR-01 settles the Kotlin parser, public test seams, limits and remaining storage/integration proposals, including SQLite float BLOBs with cosine.
+- Keep implementation, package/model installation, live calls, Git push and any permission expansion subject to the existing approval rules.
