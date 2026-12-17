@@ -13,6 +13,8 @@
 
 Runtime dependencies include `defusedxml` for parsing untrusted JUnit reports with entity-expansion protections.
 
+The Kotlin parser dependencies are pinned to `tree-sitter-kotlin==1.1.0` and `tree-sitter==0.27.0`. Qualification tests exercise the real parser API and declaration ranges on the approved multiline fixture. The grammar reports errors on the original compact fixture, so Kotlin chunking must preserve the specified whole-file fallback for parse errors. Full qualification output is recorded in [RR-05g](plans/e10/rr-05g.md).
+
 ## Checks
 
 - `make check` runs ruff (it bans `importlib` in `domain` and `application`), the import contracts of the layers (`lint-imports`, `[tool.importlinter]` in `pyproject.toml`), the whole test suite with line and branch coverage of `application/graph.py`, and `make security`. Coverage below 100% fails. It shows only that code ran.
