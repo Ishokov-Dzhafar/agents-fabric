@@ -24,7 +24,9 @@ def make_chunks(source: SourceFile, start_line: int, end_line: int,
 def python_chunks(source: SourceFile) -> list[Chunk]: ...   # по (start_line, part)
 ```
 
-`make_chunks`: берёт строки `source.text.split("\n")[start_line-1:end_line]`. Только пробелы → `[]`. Если текст не длиннее `MAX_TEXT_BYTES` → один чанк. Иначе копит целые строки до лимита; строка длиннее лимита режется по символам (символ UTF-8 не разрывается). `part` = 0, 1, 2…; у каждого куска свои `start_line`/`end_line`; куски без перекрытия.
+Концы строк: и `make_chunks`, и `python_chunks` сначала делают `text = source.text.replace("\r\n", "\n").replace("\r", "\n")` и дальше работают только с `text` (иначе номера строк `ast` и `split` расходятся на одиночном `\r`). `file_sha` не меняется.
+
+`make_chunks`: берёт строки `text.split("\n")[start_line-1:end_line]`. Только пробелы → `[]`. Если текст не длиннее `MAX_TEXT_BYTES` → один чанк. Иначе копит целые строки до лимита; строка длиннее лимита режется по символам (символ UTF-8 не разрывается). `part` = 0, 1, 2…; у каждого куска свои `start_line`/`end_line`; куски без перекрытия.
 
 `python_chunks` (только `ast.parse`, ничего не исполнять):
 
@@ -44,6 +46,7 @@ def python_chunks(source: SourceFile) -> list[Chunk]: ...   # по (start_line, 
 5. `def broken(:` → один чанк `("", "module")`.
 6. Пустой файл → `[]`. Два вызова на одном входе дают равные списки.
 7. Файл с `raise SystemExit` на верхнем уровне разбирается без выхода.
+8. Текст `"x = 1\rdef f():\r\n    pass\n"` → чанки `(1,1,"","module")`, `(2,3,"f","function")`; content второго — `"def f():\n    pass"`.
 
 ## Проверка
 
