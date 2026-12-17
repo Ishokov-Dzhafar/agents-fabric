@@ -27,7 +27,7 @@ This section is the one record of the packages and import rules; other documents
 
 | Package or module | Holds | May import |
 |---|---|---|
-| `domain/` | Reply formats and checks, test and protected path rules | Standard library and `domain` |
+| `domain/` | Reply formats and checks, test and protected path rules, retrieval types and ports | Standard library and `domain` |
 | `application/` | LangGraph workflow, state, `Ports` and `AgentPort` | `domain`; LangGraph |
 | `infrastructure/` | LLM adapter, git, `gh`, tests, processes, logs, SQLite and wiring | `application`, `domain` |
 | `orchestrator/__main__.py`, `orchestrator/make_tests_server.py`, `orchestrator/role_tools_server.py` | Entry points, outside the layers (`python -m orchestrator` is unchanged) | The layers |
@@ -37,6 +37,7 @@ This section is the one record of the packages and import rules; other documents
 - Dependencies go only `infrastructure` → `application` → `domain`.
 - The repository may hold only the layers, `orchestrator` and `scripts` as top-level folders or modules with Python files (`tests/`, `venv/` and `mutants/` and hidden folders are not looked into), and `orchestrator/` only `__init__`, `__main__` and `make_tests_server`; anything else fails the `closed_packages` contract, with or without `__init__.py` and from any working directory. No layer imports an entry point or `scripts`.
 - `domain` has no LangGraph, MCP or LLM SDKs; `application` has no MCP or LLM SDKs. These are lists of packages, so add a new SDK to them.
+- `domain` may not import the database drivers `sqlite3`, `psycopg` or `pgvector`.
 - `domain` and `application` may not import `importlib` (`TID251`): `lint-imports` doesn't see dynamic imports.
 - `scripts/` and `.claude/hooks/` don't follow the layers. The hook loads `domain/path_rules.py` by file path.
 
