@@ -42,6 +42,7 @@
 | [infrastructure/retrieval/sqlite_index.py](../infrastructure/retrieval/sqlite_index.py) | `SqliteIndex` | Persistent SQLite chunks and FTS5 BM25 search, atomic snapshot replacement, literal path and kind filters, and retrieval error translation. |
 | [infrastructure/retrieval/split.py](../infrastructure/retrieval/split.py) | `make_chunks` | Normalizes line endings and splits source ranges into chunks of at most 3000 UTF-8 bytes, preserving whole lines when possible and splitting oversized lines at character boundaries. |
 | [infrastructure/retrieval/chunks_python.py](../infrastructure/retrieval/chunks_python.py) | `python_chunks` | Uses `ast.parse` to separate Python functions, classes and remaining module/class ranges, with decorators, qualified symbols and a whole-file module fallback for parse errors. |
+| [infrastructure/retrieval/files.py](../infrastructure/retrieval/files.py) | `project_files`, `SUFFIXES`, `MAX_FILE_BYTES` | The only way into the retrieval index: the project's `.py`, `.kt`, `.kts` and `.md` files without tests, secrets, links, factory folders, binary or oversized files. Calls no git; `.gitignore` is not read. |
 | [orchestrator/make_tests_server.py](../orchestrator/make_tests_server.py) | `make_tests`, `run_tests`, `runs_left`, `main` | Developer MCP tool, hidden-test assembly and run budget. |
 | [orchestrator/role_tools_server.py](../orchestrator/role_tools_server.py) | `main` | Entry point of the shared role tools MCP server; launch with `python -P -m orchestrator.role_tools_server` and the `FACTORY_TOOLS_*` environment. |
 | [infrastructure/pr_verdict.py](../infrastructure/pr_verdict.py) | `VerdictPorts`, `render`, `redact`, `clean`, `test_material`, `already_posted` | Posts the Reviewer verdicts of a task as a PR comment through a wrapper around `Ports.open_pr`. The reviewer text is untrusted: it is redacted of the project's test material, shown only inside code spans, one line each, cleaned and cut; the text is never logged. |
@@ -92,6 +93,7 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | [tests/test_guardrails.py](../tests/test_guardrails.py) | Command allowlist, forbidden options and hostile branch or feature names refused before any process starts. |
 | [tests/test_hypothesis_settings.py](../tests/test_hypothesis_settings.py) | Shared Hypothesis defaults and inheritance for local overrides. |
 | [tests/test_project_setup.py](../tests/test_project_setup.py) | Install command order, pip upgrade and project/dev-group installation. |
+| [tests/test_retrieval_files.py](../tests/test_retrieval_files.py) | Which project files the retrieval index may see: excluded paths, links, size and text checks. |
 | [tests/test_llm.py](../tests/test_llm.py) | Standalone LLM execution and compatibility of result types and context helpers. |
 | [tests/test_llm_properties.py](../tests/test_llm_properties.py) | Hypothesis properties for JSON responses, prompt assembly, diff fences and launch arguments. |
 | [tests/test_llm_mutation.py](../tests/test_llm_mutation.py) | LLM mutation gate scope, threshold and survivor reporting. |
