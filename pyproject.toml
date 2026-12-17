@@ -90,6 +90,12 @@ forbidden_modules = ["langgraph", "langchain", "langchain_core", "mcp", "anthrop
     "mistralai", "cohere", "ollama"]
 
 [[tool.importlinter.contracts]]
+name = "domain has no database drivers"
+type = "forbidden"
+source_modules = ["domain"]
+forbidden_modules = ["sqlite3", "psycopg", "pgvector"]
+
+[[tool.importlinter.contracts]]
 name = "application has no MCP or LLM SDKs"
 type = "forbidden"
 source_modules = ["application"]

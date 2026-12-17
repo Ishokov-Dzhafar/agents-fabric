@@ -43,7 +43,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `RunProfile.to_dict` | `to_dict(self)` | L40 | 3 |
 | `RunProfile.from_dict` | `from_dict(cls, data)` | L47 | 1 |
-| `AgentError.__init__` | `__init__(self, message, subtype, api_error_status, category)` | L62 | 4 |
+| `AgentError.__init__` | `__init__(self, message, subtype, api_error_status, category)` | L62 | 5 |
 | `AgentPort.run_agent` | `run_agent(self, role: str, stage: str, context: dict) -> AgentResult` | L70 | 3 |
 
 ## [`application/graph.py`](../application/graph.py)
@@ -193,7 +193,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `formats` | `formats(feature)` | L68 | 2 |
 | `instructions` | `instructions(role, stage, feature)` | L125 | 2 |
 | `check` | `check(role, stage, reply, feature, survivors, rejected)` | L132 | 5 |
-| `ReplyError.__init__` | `__init__(self, role, stage, problem, reply)` | L21 | 4 |
+| `ReplyError.__init__` | `__init__(self, role, stage, problem, reply)` | L21 | 5 |
 
 ### Types & Interfaces
 - `type_alias SPEC_PATH` (L9)
@@ -202,6 +202,34 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias MAX_REASON` (L12)
 - `type_alias MAX_CLAIMS` (L13)
 - `type_alias ADDED` (L15)
+
+## [`domain/retrieval.py`](../domain/retrieval.py)
+
+### Classes
+- **`class SearchQuery`** (L13)
+- **`class RetrievalError`** (L33)
+- **`class SourceFile`** (L42)
+- **`class Chunk`** (L49)
+- **`class RetrievedChunk`** (L70)
+- **`class EmbeddingProfile`** (L79)
+- **`class RetrieverPort`** (L87)
+- **`class EmbeddingPort`** (L91)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `SearchQuery.__post_init__` | `__post_init__(self)` | L19 | 0 |
+| `RetrievalError.__init__` | `__init__(self, code: str)` | L34 | 5 |
+| `Chunk.content_sha` | `content_sha(self) -> str` | L60 | 0 |
+| `Chunk.chunk_id` | `chunk_id(self) -> str` | L64 | 0 |
+| `RetrieverPort.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L88 | 6 |
+| `EmbeddingPort.embed_documents` | `embed_documents(self, texts: list[str]) -> list[tuple[float, ...]]` | L94 | 0 |
+| `EmbeddingPort.embed_query` | `embed_query(self, text: str) -> tuple[float, ...]` | L95 | 0 |
+
+### Types & Interfaces
+- `type_alias MAX_TEXT_BYTES` (L7)
+- `type_alias KINDS` (L9)
+- `type_alias ERROR_CODES` (L29)
 
 ## [`infrastructure/bootstrap.py`](../infrastructure/bootstrap.py)
 
@@ -312,7 +340,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `wire_messages` | `wire_messages(messages)` | L13 | 2 |
 | `parse_usage` | `parse_usage(data)` | L43 | 4 |
 | `normalize` | `normalize(data)` | L52 | 4 |
-| `AnthropicMessagesAdapter.__init__` | `__init__(self, model, transport)` | L77 | 5 |
+| `AnthropicMessagesAdapter.__init__` | `__init__(self, model, transport)` | L77 | 6 |
 | `AnthropicMessagesAdapter.complete` | `complete(self, messages, response_schema, tools, timeout)` | L80 | 1 |
 
 ### Types & Interfaces
@@ -329,7 +357,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `_counters` | `_counters(diagnostics)` | L16 | 1 |
-| `ApiReviewerAgent.__init__` | `__init__(self, adapter)` | L31 | 5 |
+| `ApiReviewerAgent.__init__` | `__init__(self, adapter)` | L31 | 6 |
 | `ApiReviewerAgent.run_agent` | `run_agent(self, role, stage, context)` | L35 | 3 |
 
 ## [`infrastructure/llm/api_roles.py`](../infrastructure/llm/api_roles.py)
@@ -463,7 +491,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `check_schema` | `check_schema(node)` | L27 | 1 |
 | `parse_usage` | `parse_usage(data)` | L40 | 4 |
-| `GeminiApiAdapter.__init__` | `__init__(self, model, transport)` | L51 | 5 |
+| `GeminiApiAdapter.__init__` | `__init__(self, model, transport)` | L51 | 6 |
 | `GeminiApiAdapter.wire_contents` | `wire_contents(self, messages)` | L60 | 1 |
 | `GeminiApiAdapter.parse_call` | `parse_call(self, part)` | L97 | 2 |
 | `GeminiApiAdapter.normalize` | `normalize(self, data)` | L112 | 4 |
@@ -491,7 +519,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `choice_message` | `choice_message(data)` | L50 | 1 |
 | `parse_usage` | `parse_usage(data)` | L58 | 4 |
 | `normalize` | `normalize(data)` | L64 | 4 |
-| `OpenAIChatAdapter.__init__` | `__init__(self, model, transport)` | L88 | 5 |
+| `OpenAIChatAdapter.__init__` | `__init__(self, model, transport)` | L88 | 6 |
 | `OpenAIChatAdapter.complete` | `complete(self, messages, response_schema, tools, timeout)` | L91 | 1 |
 
 ### Types & Interfaces
@@ -513,7 +541,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_sum` | `_sum(counts)` | L51 | 1 |
 | `_finish` | `_finish(operation)` | L176 | 1 |
 | `run_operation` | `run_operation(adapter, messages, response_schema, tools)` | L182 | 1 |
-| `_Operation.__init__` | `__init__(self, adapter, schema, dispatch, clock, sleep, jitter)` | L57 | 5 |
+| `_Operation.__init__` | `__init__(self, adapter, schema, dispatch, clock, sleep, jitter)` | L57 | 6 |
 | `_Operation.remaining` | `remaining(self)` | L67 | 2 |
 | `_Operation.request` | `request(self, messages, tools)` | L73 | 2 |
 | `_Operation.backoff` | `backoff(self, error)` | L97 | 1 |
@@ -613,7 +641,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_read_project_file` | `_read_project_file(arguments, root, allowlist)` | L165 | 0 |
 | `dispatch` | `dispatch(name, arguments)` | L207 | 5 |
 | `guarded` | `guarded(handler, arguments)` | L214 | 2 |
-| `_ToolError.__init__` | `__init__(self, code)` | L25 | 4 |
+| `_ToolError.__init__` | `__init__(self, code)` | L25 | 5 |
 
 ### Types & Interfaces
 - `type_alias MAX_TOOL_INPUT_BYTES` (L13)
@@ -664,7 +692,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_write_schemas` | `_write_schemas(deprecating)` | L455 | 1 |
 | `toolset` | `toolset(role, stage, context)` | L475 | 5 |
 | `dispatch` | `dispatch(role, stage, context, name, arguments)` | L496 | 4 |
-| `_Rule.__init__` | `__init__(self, reads)` | L131 | 5 |
+| `_Rule.__init__` | `__init__(self, reads)` | L131 | 6 |
 | `_Rule.__contains__` | `__contains__(self, path)` | L134 | 0 |
 
 ### Types & Interfaces
@@ -727,11 +755,11 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_Appender.open_file` | `open_file(self, name, dir_fd, count)` | L97 | 2 |
 | `_Appender.close` | `close(self)` | L117 | 24 |
 | `_Appender.write_line` | `write_line(self, line)` | L123 | 2 |
-| `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 5 |
+| `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 6 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
 | `DeprecationStore.close` | `close(self)` | L178 | 24 |
 | `DeprecationStore.append` | `append(self, entry)` | L183 | 56 |
-| `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 5 |
+| `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 6 |
 | `RoleToolsServer.close` | `close(self)` | L202 | 24 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
 | `RoleToolsServer._call` | `_call(self, identifier, params)` | L254 | 1 |
@@ -807,7 +835,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `mutmut_found` | `mutmut_found(report, equivalent)` | L179 | 1 |
 | `is_blank` | `is_blank(path)` | L203 | 1 |
 | `mutation_gap` | `mutation_gap(outside, inside)` | L208 | 2 |
-| `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None, profile: RunProfile \| None)` | L219 | 5 |
+| `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None, profile: RunProfile \| None)` | L219 | 6 |
 | `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L223 | 2 |
 | `LocalPorts._write_interfaces` | `_write_interfaces(self, context)` | L229 | 1 |
 | `LocalPorts.check_sandbox` | `check_sandbox(self, project)` | L245 | 2 |
@@ -866,10 +894,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `event` | `event(logger, name)` | L83 | 17 |
 | `metadata` | `metadata(record)` | L89 | 1 |
 | `to_files` | `to_files(thread)` | L178 | 3 |
-| `SafeFormatter.__init__` | `__init__(self, thread)` | L115 | 4 |
+| `SafeFormatter.__init__` | `__init__(self, thread)` | L115 | 5 |
 | `SafeFormatter.format` | `format(self, record)` | L120 | 6 |
 | `SafeFormatter.formatException` | `formatException(self, exc_info)` | L130 | 0 |
-| `LogFile.__init__` | `__init__(self, path, warn)` | L144 | 4 |
+| `LogFile.__init__` | `__init__(self, path, warn)` | L144 | 5 |
 | `LogFile._open` | `_open(self)` | L154 | 1 |
 | `LogFile.emit` | `emit(self, record)` | L167 | 0 |
 | `LogFile.handleError` | `handleError(self, record)` | L173 | 1 |
@@ -910,7 +938,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `render` | `render(task, shown)` | L135 | 1 |
 | `redacted` | `redacted(text, material)` | L157 | 1 |
 | `already_posted` | `already_posted(url, project, body)` | L163 | 1 |
-| `VerdictPorts.__init__` | `__init__(self, inner)` | L177 | 5 |
+| `VerdictPorts.__init__` | `__init__(self, inner)` | L177 | 6 |
 | `VerdictPorts.__getattr__` | `__getattr__(self, name)` | L180 | 0 |
 | `VerdictPorts.open_pr` | `open_pr(self, project, branch, task, base)` | L183 | 1 |
 

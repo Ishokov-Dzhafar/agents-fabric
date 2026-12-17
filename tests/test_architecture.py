@@ -57,6 +57,7 @@ def test_the_current_code_keeps_the_import_contracts(tmp_path):
 
 
 STDLIB = "domain imports only the standard library and itself"
+DOMAIN_DB = "domain has no database drivers"
 DOMAIN_AI = "domain has no LangGraph, MCP or LLM SDKs"
 APPLICATION_AI = "application has no MCP or LLM SDKs"
 ENTRY = "layers do not import the entry points"
@@ -66,6 +67,10 @@ DIRECTION = "infrastructure, then application, then domain"
 
 
 @pytest.mark.parametrize("layer,line,imported,rules", [
+    ("domain", "import sqlite3", "sqlite3", [DOMAIN_DB]),
+    ("domain", "import psycopg", "psycopg", [STDLIB, DOMAIN_DB]),
+    ("domain", "import pgvector", "pgvector", [STDLIB, DOMAIN_DB]),
+    ("domain", "import openai", "openai", [STDLIB, DOMAIN_AI]),
     ("domain", "import pytest", "pytest", [STDLIB]),
     ("domain", "def late():\n    import hypothesis", "hypothesis", [STDLIB]),
     ("domain", "from orchestrator import make_tests_server", "orchestrator.make_tests_server",
