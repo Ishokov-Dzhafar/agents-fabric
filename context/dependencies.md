@@ -42,7 +42,7 @@ graph TD
 
 ## Declared packages
 
-The project requires Python 3.12 or newer. Most dependencies use lower bounds. Bandit and pre-commit are pinned, and the repository has no lockfile.
+The project requires Python 3.12 or newer. Most dependencies use lower bounds. The Kotlin parser libraries, Bandit and pre-commit are pinned, and the repository has no lockfile.
 
 | Package | Declared requirement | Role |
 | --- | --- | --- |
@@ -50,6 +50,8 @@ The project requires Python 3.12 or newer. Most dependencies use lower bounds. B
 | `langgraph-checkpoint-sqlite` | `>=3.1` | SQLite checkpoint persistence. |
 | `mcp` | `>=2` | Parameterless Developer test tool over stdio. |
 | `defusedxml` | `>=0.7.1` | Untrusted JUnit parsing with XML entity-expansion protection. |
+| `tree-sitter-kotlin` | `==1.1.0` | Kotlin grammar qualified with the multiline RR-05g fixture. |
+| `tree-sitter` | `==0.27.0` | Parser runtime qualified with the pinned Kotlin grammar. |
 | `pytest` | `>=9` | Development test suite; target-project tests run in the container. |
 | `ruff` | `>=0.15` | Lint and the `importlib` ban in the inner layers. |
 | `pytest-cov` | `>=7` | Graph line and branch coverage gate. |
