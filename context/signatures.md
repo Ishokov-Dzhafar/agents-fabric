@@ -7,7 +7,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `relative_to` | `relative_to(path, directory)` | L31 | 6 |
+| `relative_to` | `relative_to(path, directory)` | L31 | 7 |
 | `is_make_tests` | `is_make_tests(command, factory_dir)` | L42 | 1 |
 | `check` | `check(tool_name, tool_input, factory_dir, project)` | L50 | 5 |
 | `check_path` | `check_path(tool_name, raw, factory_dir, project)` | L69 | 2 |
@@ -141,7 +141,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `is_test_path` | `is_test_path(path)` | L21 | 18 |
+| `is_test_path` | `is_test_path(path)` | L21 | 19 |
 | `is_protected` | `is_protected(path)` | L29 | 5 |
 | `stage_allows` | `stage_allows(stage, path)` | L35 | 2 |
 
@@ -627,12 +627,12 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `_is_int` | `_is_int(value)` | L30 | 4 |
 | `_check` | `_check(arguments, spec)` | L34 | 7 |
-| `_relative_parts` | `_relative_parts(path)` | L42 | 5 |
+| `_relative_parts` | `_relative_parts(path)` | L42 | 6 |
 | `is_safe_path` | `is_safe_path(path)` | L54 | 1 |
 | `is_secret` | `is_secret(name)` | L63 | 3 |
 | `_open_error` | `_open_error(error)` | L71 | 3 |
 | `_open_dirs` | `_open_dirs(root, parts)` | L75 | 5 |
-| `_open_regular` | `_open_regular(root, parts)` | L92 | 2 |
+| `_open_regular` | `_open_regular(root, parts)` | L92 | 3 |
 | `_envelope` | `_envelope(data, truncated)` | L109 | 9 |
 | `_failure` | `_failure(code)` | L113 | 3 |
 | `_size` | `_size(result)` | L117 | 2 |
@@ -758,7 +758,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 6 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
 | `DeprecationStore.close` | `close(self)` | L178 | 24 |
-| `DeprecationStore.append` | `append(self, entry)` | L183 | 56 |
+| `DeprecationStore.append` | `append(self, entry)` | L183 | 57 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 6 |
 | `RoleToolsServer.close` | `close(self)` | L202 | 24 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
@@ -979,6 +979,20 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Types & Interfaces
 - `type_alias MAX_SOURCE_BYTES` (L12)
 - `type_alias MAX_SOURCE_FILES` (L13)
+
+## [`infrastructure/retrieval/files.py`](../infrastructure/retrieval/files.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `_source_file` | `_source_file(project: Path, path: str) -> SourceFile \| None` | L18 | 1 |
+| `project_files` | `project_files(project: Path) -> list[SourceFile]` | L38 | 0 |
+
+### Types & Interfaces
+- `type_alias SUFFIXES` (L12)
+- `type_alias MAX_FILE_BYTES` (L13)
+- `type_alias EXCLUDED_DIRS` (L14)
+- `type_alias EXCLUDED_PREFIXES` (L15)
 
 ## [`infrastructure/retrieval/sqlite_index.py`](../infrastructure/retrieval/sqlite_index.py)
 
@@ -1343,7 +1357,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_developer` | `check_developer(project, output, ports)` | L135 | 0 |
 | `check_test_changes` | `check_test_changes(changed)` | L154 | 2 |
 | `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L160 | 2 |
-| `read` | `read(project, paths)` | L168 | 11 |
+| `read` | `read(project, paths)` | L168 | 12 |
 | `check_qa_tests` | `check_qa_tests(project, output, ports)` | L173 | 0 |
 | `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L190 | 0 |
 | `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L197 | 0 |
