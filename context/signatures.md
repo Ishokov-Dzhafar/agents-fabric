@@ -753,14 +753,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `serve` | `serve(server, stdin, stdout)` | L314 | 1 |
 | `main` | `main(make_tests_for)` | L335 | 18 |
 | `_Appender.open_file` | `open_file(self, name, dir_fd, count)` | L97 | 2 |
-| `_Appender.close` | `close(self)` | L117 | 24 |
+| `_Appender.close` | `close(self)` | L117 | 25 |
 | `_Appender.write_line` | `write_line(self, line)` | L123 | 2 |
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 6 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
-| `DeprecationStore.close` | `close(self)` | L178 | 24 |
+| `DeprecationStore.close` | `close(self)` | L178 | 25 |
 | `DeprecationStore.append` | `append(self, entry)` | L183 | 57 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 6 |
-| `RoleToolsServer.close` | `close(self)` | L202 | 24 |
+| `RoleToolsServer.close` | `close(self)` | L202 | 25 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
 | `RoleToolsServer._call` | `_call(self, identifier, params)` | L254 | 1 |
 

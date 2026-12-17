@@ -36,6 +36,9 @@ def _source_file(project: Path, path: str) -> SourceFile | None:
 
 
 def project_files(project: Path) -> list[SourceFile]:
+    # os.walk ignores errors, so a root that cannot be listed or entered would look like an empty
+    # project. The "." needs the right to enter; Path would drop it.
+    os.scandir(os.path.join(project, ".")).close()
     found = []
     for folder, dirs, names in os.walk(project, followlinks=False):
         relative = Path(folder).relative_to(project)

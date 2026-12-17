@@ -86,3 +86,48 @@ def test_file_at_the_size_limit_is_returned(project):
 def test_oversized_or_binary_file_is_not_returned(project, data):
     write(project, "bad.py", data)
     assert paths(project) == []
+
+
+@pytest.fixture
+def lock():
+    """chmod for the test, restored afterwards so tmp_path can be removed."""
+    if os.geteuid() == 0:
+        pytest.skip("root reads everything")
+    locked = []
+
+    def apply(directory, mode=0):
+        locked.append(directory)
+        directory.chmod(mode)
+
+    yield apply
+    for directory in locked:
+        directory.chmod(0o755)
+
+
+def test_missing_root_is_an_error(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        project_files(tmp_path / "missing")
+
+
+def test_root_that_is_a_file_is_an_error(tmp_path):
+    with pytest.raises(NotADirectoryError):
+        project_files(write(tmp_path, "a.py"))
+
+
+def test_unreadable_root_is_an_error(project, lock):
+    lock(project)
+    with pytest.raises(PermissionError):
+        project_files(project)
+
+
+def test_root_that_cannot_be_entered_is_an_error(project, lock):
+    write(project, "a.py")
+    lock(project, 0o400)
+    with pytest.raises(PermissionError):
+        project_files(project)
+
+
+def test_unreadable_subdirectory_is_skipped(project, lock):
+    write(project, "keep.py")
+    lock(write(project, "closed/a.py").parent)
+    assert paths(project) == ["keep.py"]
