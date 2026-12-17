@@ -758,7 +758,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 6 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
 | `DeprecationStore.close` | `close(self)` | L178 | 25 |
-| `DeprecationStore.append` | `append(self, entry)` | L183 | 58 |
+| `DeprecationStore.append` | `append(self, entry)` | L183 | 59 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 6 |
 | `RoleToolsServer.close` | `close(self)` | L202 | 25 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
@@ -980,6 +980,13 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias MAX_SOURCE_BYTES` (L12)
 - `type_alias MAX_SOURCE_FILES` (L13)
 
+## [`infrastructure/retrieval/chunks_markdown.py`](../infrastructure/retrieval/chunks_markdown.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `markdown_chunks` | `markdown_chunks(source: SourceFile) -> list[Chunk]` | L9 | 0 |
+
 ## [`infrastructure/retrieval/chunks_python.py`](../infrastructure/retrieval/chunks_python.py)
 
 ### Functions & Methods
@@ -1006,7 +1013,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `make_chunks` | `make_chunks(source: SourceFile, start_line: int, end_line: int, symbol: str, kind: str) -> list[Chunk]` | L6 | 1 |
+| `make_chunks` | `make_chunks(source: SourceFile, start_line: int, end_line: int, symbol: str, kind: str) -> list[Chunk]` | L6 | 2 |
 
 ## [`infrastructure/retrieval/sqlite_index.py`](../infrastructure/retrieval/sqlite_index.py)
 
@@ -1018,7 +1025,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str)` | L13 | 6 |
 | `SqliteIndex._connection` | `_connection(self)` | L31 | 4 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk]) -> str` | L46 | 12 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk]) -> str` | L46 | 13 |
 | `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L78 | 0 |
 | `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L83 | 6 |
 
