@@ -980,6 +980,20 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias MAX_SOURCE_BYTES` (L12)
 - `type_alias MAX_SOURCE_FILES` (L13)
 
+## [`infrastructure/retrieval/sqlite_index.py`](../infrastructure/retrieval/sqlite_index.py)
+
+### Classes
+- **`class SqliteIndex`** (L12)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str)` | L13 | 6 |
+| `SqliteIndex._connection` | `_connection(self)` | L31 | 4 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk]) -> str` | L46 | 10 |
+| `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L78 | 0 |
+| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L83 | 6 |
+
 ## [`infrastructure/run_dirs.py`](../infrastructure/run_dirs.py)
 
 ### Functions & Methods
@@ -1022,7 +1036,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `switch_profile` | `switch_profile(thread, options)` | L212 | 1 |
 | `choose_ports` | `choose_ports(args, options, ports)` | L232 | 1 |
 | `sandbox_missing` | `sandbox_missing(ports, project)` | L249 | 1 |
-| `execute` | `execute(args, thread, graph, ports, profile)` | L260 | 1 |
+| `execute` | `execute(args, thread, graph, ports, profile)` | L260 | 4 |
 
 ### Types & Interfaces
 - `type_alias USAGE` (L23)
