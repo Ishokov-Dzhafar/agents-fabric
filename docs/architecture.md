@@ -60,5 +60,6 @@ The [/factory skill](../.claude/skills/factory/SKILL.md) is deprecated: it only 
 - Tests for both are in `tests/`.
 - The LangGraph workflow is in `application/graph.py`, with CLI entry points in `orchestrator/`. Its LLM adapter and prompt assembly live in [`infrastructure/llm/`](../infrastructure/llm/README.md). `LocalPorts` ([`infrastructure/local_ports.py`](../infrastructure/local_ports.py)) takes an `AgentPort` ([`application/agent.py`](../application/agent.py)) for role launches, `ClaudeAgent` by default. The graph's side-effect interface `Ports` is declared in [`application/ports.py`](../application/ports.py). Tests run the workflow with fake ports, and real-agent verification remains covered by step 0.
 - `scripts/role_evals.py` (`make evals`) checks each role's work on a fixture project through `LocalPorts.run_agent` ([development reference](development.md#role-evals)).
+- `infrastructure/retrieval/sqlite_index.py` combines filtered FTS5 BM25 and cosine candidates using reciprocal rank fusion with k=60 and up to 50 candidates per branch. It orders equal scores by chunk identity and applies `top_k` after fusion. Without an embedder or stored embedding profile, search uses BM25 alone. A profile mismatch raises `profile_mismatch`.
 
 Code paths in this document are relative to the repository root.
