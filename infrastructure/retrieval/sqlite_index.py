@@ -19,6 +19,8 @@ from domain.retrieval import (
     SearchQuery,
 )
 
+RRF_K, BRANCH_LIMIT = 60, 50
+
 
 def _vector(values, dimension: int) -> array.array:
     try:
@@ -132,19 +134,23 @@ class SqliteIndex:
         return _vector(values, dimension)
 
     def nearest(self, query: SearchQuery) -> list[str]:
+        with self._connection() as connection:
+            return [row['chunk_id'] for row in self._nearest(query, connection)]
+
+    def _nearest(self, query: SearchQuery, connection: sqlite3.Connection) -> list[sqlite3.Row]:
         if self.embedder is None:
             return []
         profile = self.embedder.profile
         kinds = sorted(query.kinds)
         kind_parameters = kinds + [None] * (4 - len(kinds))
-        with self._connection() as connection:
-            rows = connection.execute(
-                "SELECT m.value AS profile, c.chunk_id, c.vector "
-                "FROM meta AS m LEFT JOIN chunks AS c ON c.vector IS NOT NULL "
-                "AND substr(c.path, 1, ?) = ? "
-                "AND (? = 0 OR c.kind IN (?, ?, ?, ?)) WHERE m.key = 'profile'",
-                [len(query.path_prefix), query.path_prefix, len(kinds), *kind_parameters],
-            ).fetchall()
+        rows = connection.execute(
+            "SELECT m.value AS profile, c.*, "
+            "(SELECT value FROM meta WHERE key = 'snapshot_id') AS snapshot_id "
+            "FROM meta AS m LEFT JOIN chunks AS c ON c.vector IS NOT NULL "
+            "AND substr(c.path, 1, ?) = ? "
+            "AND (? = 0 OR c.kind IN (?, ?, ?, ?)) WHERE m.key = 'profile'",
+            [len(query.path_prefix), query.path_prefix, len(kinds), *kind_parameters],
+        ).fetchall()
         if not rows:
             return []
         if json.loads(rows[0]['profile']) != asdict(profile):
@@ -158,9 +164,9 @@ class SqliteIndex:
             candidate = self._decode(row['vector'], profile.dimension)
             cosine = math.fsum(a * b for a, b in zip(vector, candidate, strict=True))
             cosine /= magnitude * math.hypot(*candidate)
-            scores.append((cosine, row['chunk_id']))
-        scores.sort(key=lambda item: (-item[0], item[1]))
-        return [chunk_id for _, chunk_id in scores[:50]]
+            scores.append((cosine, row))
+        scores.sort(key=lambda item: (-item[0], item[1]['chunk_id']))
+        return [row for _, row in scores[:BRANCH_LIMIT]]
 
     def snapshot_id(self) -> str | None:
         with self._connection() as connection:
@@ -169,8 +175,6 @@ class SqliteIndex:
 
     def search(self, query: SearchQuery) -> list[RetrievedChunk]:
         tokens = list(dict.fromkeys(re.findall(r'\w+', query.text)))[:64]
-        if not tokens:
-            return []
         expression = ' OR '.join(f'"{token}"' for token in tokens)
         kinds = sorted(query.kinds)
         # SearchQuery restricts kinds to the four domain values.
@@ -183,13 +187,23 @@ class SqliteIndex:
             ORDER BY bm25(chunks_fts) ASC, c.chunk_id ASC LIMIT ?
         """
         parameters = [expression, len(query.path_prefix), query.path_prefix,
-                      len(kinds), *kind_parameters, query.top_k]
+                      len(kinds), *kind_parameters, BRANCH_LIMIT]
         with self._connection() as connection:
-            rows = connection.execute(sql, parameters).fetchall()
+            connection.execute('BEGIN')
+            lexical = connection.execute(sql, parameters).fetchall() if tokens else []
+            semantic = self._nearest(query, connection)
+        scores = {}
+        candidates = {}
+        for branch in (lexical, semantic):
+            for rank, row in enumerate(branch, 1):
+                chunk_id = row['chunk_id']
+                scores[chunk_id] = scores.get(chunk_id, 0) + 1 / (RRF_K + rank)
+                candidates[chunk_id] = row
+        ranked = sorted(candidates, key=lambda chunk_id: (-scores[chunk_id], chunk_id))
         return [RetrievedChunk(
             chunk_id=row['chunk_id'], doc_id=row['path'], content=row['content'],
-            score=1 / (60 + rank),
+            score=scores[row['chunk_id']],
             metadata=dict(project=self.project, **{key: row[key] for key in (
                 'path', 'start_line', 'end_line', 'symbol', 'kind', 'file_sha', 'snapshot_id',
             )}),
-        ) for rank, row in enumerate(rows, 1)]
+        ) for row in (candidates[chunk_id] for chunk_id in ranked[:query.top_k])]
