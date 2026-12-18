@@ -69,8 +69,30 @@ def test_build_query_drops_context_only_diff():
     assert build_query("diff", " context only") is None
 
 
+def test_build_query_error_blank_is_none():
+    assert build_query("error", "  \n ") is None
+
+
+def test_build_query_rejects_unknown_source():
+    with pytest.raises(ValueError):
+        build_query("patch", "+x")
+
+
 def test_diff_without_changes_reports_no_evidence(indexed, tmp_path, capsys):
     assert run_search(indexed, tmp_path, "--diff", " context only\n unchanged line\n") == 0
+    assert json.loads(capsys.readouterr().out) == {"status": "no_evidence", "chunks": []}
+
+
+def test_error_search_without_chunks_reports_no_evidence(tmp_path, monkeypatch, capsys):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    assert commands.main(["index", str(empty)], FakeEmbedder({})) == 0
+    capsys.readouterr()
+    source = tmp_path / "error.txt"
+    source.write_text("OSError: boom")
+    assert commands.main(["search", str(empty), "--error", str(source)],
+                         FakeEmbedder({})) == 0
     assert json.loads(capsys.readouterr().out) == {"status": "no_evidence", "chunks": []}
 
 
@@ -112,6 +134,14 @@ def test_bad_input_file(project, tmp_path, capsys, kind):
     assert commands.main(["search", str(project), "--diff", str(source)],
                          FakeEmbedder({})) == 2
     assert capsys.readouterr() == ("", "bad input file\n")
+
+
+def test_input_file_of_exactly_256_kib_is_accepted(project, tmp_path, capsys):
+    source = tmp_path / "input.txt"
+    source.write_bytes(b"a" * (256 * 1024))
+    assert commands.main(["search", str(project), "--diff", str(source)],
+                         FakeEmbedder({})) == 2
+    assert capsys.readouterr() == ("", "retrieval failed: index_missing\n")
 
 
 def test_missing_index_is_reported_and_nothing_is_created(project, tmp_path, capsys):

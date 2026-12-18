@@ -61,7 +61,7 @@ def _search(args: list[str], embedder) -> int:
         return 2
     try:
         text = source_file.read_text(encoding="utf-8")
-    except UnicodeDecodeError:
+    except (UnicodeDecodeError, OSError):
         print("bad input file", file=sys.stderr)
         return 2
     if not index_path(project).exists():

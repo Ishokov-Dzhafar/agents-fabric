@@ -49,8 +49,10 @@ def build_query(source: str, text: str) -> str | None:
         kept = [line for line in text.splitlines(keepends=True)
                 if line.startswith(("+", "-", "@@", "diff --git"))]
         data = "".join(kept).encode("utf-8")[:MAX_TEXT_BYTES]
-    else:
+    elif source == "error":
         data = text.encode("utf-8")[-MAX_TEXT_BYTES:]
+    else:
+        raise ValueError(source)
     # A truncated boundary may split a character; errors="ignore" drops only it.
     query = data.decode("utf-8", errors="ignore").strip()
     return query or None
