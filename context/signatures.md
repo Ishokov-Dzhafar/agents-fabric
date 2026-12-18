@@ -553,7 +553,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `run_operation` | `run_operation(adapter, messages, response_schema, tools)` | L182 | 1 |
 | `_Operation.__init__` | `__init__(self, adapter, schema, dispatch, clock, sleep, jitter)` | L57 | 6 |
 | `_Operation.remaining` | `remaining(self)` | L67 | 2 |
-| `_Operation.request` | `request(self, messages, tools)` | L73 | 2 |
+| `_Operation.request` | `request(self, messages, tools)` | L73 | 3 |
 | `_Operation.backoff` | `backoff(self, error)` | L97 | 1 |
 | `_Operation.fit` | `fit(self, content)` | L104 | 1 |
 | `_Operation.run_tool` | `run_tool(self, call)` | L114 | 1 |
@@ -763,14 +763,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `serve` | `serve(server, stdin, stdout)` | L314 | 1 |
 | `main` | `main(make_tests_for)` | L335 | 18 |
 | `_Appender.open_file` | `open_file(self, name, dir_fd, count)` | L97 | 2 |
-| `_Appender.close` | `close(self)` | L117 | 25 |
+| `_Appender.close` | `close(self)` | L117 | 26 |
 | `_Appender.write_line` | `write_line(self, line)` | L123 | 2 |
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 6 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
-| `DeprecationStore.close` | `close(self)` | L178 | 25 |
+| `DeprecationStore.close` | `close(self)` | L178 | 26 |
 | `DeprecationStore.append` | `append(self, entry)` | L183 | 61 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 6 |
-| `RoleToolsServer.close` | `close(self)` | L202 | 25 |
+| `RoleToolsServer.close` | `close(self)` | L202 | 26 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
 | `RoleToolsServer._call` | `_call(self, identifier, params)` | L254 | 1 |
 
@@ -1025,6 +1025,28 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias EXCLUDED_DIRS` (L14)
 - `type_alias EXCLUDED_PREFIXES` (L15)
 
+## [`infrastructure/retrieval/ollama.py`](../infrastructure/retrieval/ollama.py)
+
+### Classes
+- **`class OllamaEmbedder`** (L53)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `http_transport` | `http_transport(method: str, path: str, body: bytes \| None) -> tuple[int, bytes]` | L19 | 0 |
+| `_parse_response` | `_parse_response(payload: bytes) -> dict` | L29 | 1 |
+| `_parse_vector` | `_parse_vector(vector: list) -> tuple[float, ...]` | L41 | 1 |
+| `OllamaEmbedder.__init__` | `__init__(self, transport: Transport)` | L54 | 6 |
+| `OllamaEmbedder._request` | `_request(self, method: str, path: str, body: bytes \| None) -> dict` | L58 | 2 |
+| `OllamaEmbedder.profile` | `profile(self) -> EmbeddingProfile` | L73 | 0 |
+| `OllamaEmbedder._embed` | `_embed(self, inputs: list[str]) -> list[tuple[float, ...]]` | L91 | 2 |
+| `OllamaEmbedder.embed_documents` | `embed_documents(self, texts: list[str]) -> list[tuple[float, ...]]` | L98 | 1 |
+| `OllamaEmbedder.embed_query` | `embed_query(self, text: str) -> tuple[float, ...]` | L105 | 1 |
+
+### Types & Interfaces
+- `type_alias PREP` (L13)
+- `type_alias MAX_RESPONSE_BYTES` (L14)
+
 ## [`infrastructure/retrieval/project.py`](../infrastructure/retrieval/project.py)
 
 ### Functions & Methods
@@ -1045,20 +1067,21 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/retrieval/sqlite_index.py`](../infrastructure/retrieval/sqlite_index.py)
 
 ### Classes
-- **`class SqliteIndex`** (L34)
+- **`class SqliteIndex`** (L36)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_vector` | `_vector(values, dimension: int) -> array.array` | L23 | 3 |
-| `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L35 | 6 |
-| `SqliteIndex._connection` | `_connection(self)` | L54 | 6 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L69 | 15 |
-| `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L115 | 1 |
-| `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L126 | 2 |
-| `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L134 | 0 |
-| `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L165 | 0 |
-| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L170 | 6 |
+| `_vector` | `_vector(values, dimension: int) -> array.array` | L25 | 3 |
+| `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L37 | 6 |
+| `SqliteIndex._connection` | `_connection(self)` | L56 | 6 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L71 | 15 |
+| `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L117 | 1 |
+| `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L128 | 2 |
+| `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L136 | 0 |
+| `SqliteIndex._nearest` | `_nearest(self, query: SearchQuery, connection: sqlite3.Connection) -> list[sqlite3.Row]` | L140 | 2 |
+| `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L171 | 0 |
+| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L176 | 6 |
 
 ## [`infrastructure/run_dirs.py`](../infrastructure/run_dirs.py)
 
@@ -1409,7 +1432,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_developer` | `check_developer(project, output, ports)` | L135 | 0 |
 | `check_test_changes` | `check_test_changes(changed)` | L154 | 2 |
 | `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L160 | 2 |
-| `read` | `read(project, paths)` | L168 | 12 |
+| `read` | `read(project, paths)` | L168 | 13 |
 | `check_qa_tests` | `check_qa_tests(project, output, ports)` | L173 | 0 |
 | `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L190 | 0 |
 | `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L197 | 0 |
