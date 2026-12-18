@@ -720,7 +720,7 @@ def test_closed_factory_gaps_are_not_listed_as_limits():
 def test_every_role_and_stage_has_a_case():
     covered = {(case.role, case.stage) for case in evals.CASES.values()}
     assert covered == set(replies.formats("slug"))
-    assert len(evals.CASES) == 9
+    assert len(evals.CASES) == 10
 
 
 def test_eval_context_matches_what_the_graph_passes():
@@ -730,6 +730,8 @@ def test_eval_context_matches_what_the_graph_passes():
         mutation=[0.5, 0.9])
     run(ports, {"questions": [{"answer": "No"}]})
     for case in evals.CASES.values():
+        if (case.role, case.stage) == ("reviewer", "explain"):
+            continue  # the graph does not run explain; its context comes from the CLI (RR-13b)
         real = ports.contexts[f"{case.role}/{case.stage}"][-1]
         ours = evals.context_for(case, "/p")
         assert set(ours) == set(real), case.name
