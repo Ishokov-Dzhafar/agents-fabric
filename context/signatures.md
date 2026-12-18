@@ -119,6 +119,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `index_project` | `index_project(files: list[SourceFile], chunk: Callable[[SourceFile], list[Chunk]], index, embedder: EmbeddingPort \| None) -> IndexReport` | L18 | 1 |
+| `build_query` | `build_query(source: str, text: str) -> str \| None` | L47 | 1 |
 
 ## [`application/state.py`](../application/state.py)
 
@@ -232,7 +233,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `RetrievalError.__init__` | `__init__(self, code: str)` | L34 | 5 |
 | `Chunk.content_sha` | `content_sha(self) -> str` | L60 | 0 |
 | `Chunk.chunk_id` | `chunk_id(self) -> str` | L64 | 0 |
-| `RetrieverPort.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L88 | 6 |
+| `RetrieverPort.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L88 | 7 |
 | `EmbeddingPort.embed_documents` | `embed_documents(self, texts: list[str]) -> list[tuple[float, ...]]` | L94 | 1 |
 | `EmbeddingPort.embed_query` | `embed_query(self, text: str) -> tuple[float, ...]` | L95 | 1 |
 
@@ -686,7 +687,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_page` | `_page(items, key, start, limit)` | L180 | 2 |
 | `_list` | `_list(arguments, root, rule)` | L195 | 0 |
 | `_text` | `_text(root, path)` | L203 | 1 |
-| `_search` | `_search(arguments, root, rule)` | L222 | 0 |
+| `_search` | `_search(arguments, root, rule)` | L222 | 1 |
 | `_text_argument` | `_text_argument(maximum, minimum)` | L243 | 2 |
 | `_target` | `_target(path, rule)` | L255 | 3 |
 | `_open_parent` | `_open_parent(root, parts)` | L263 | 1 |
@@ -1016,10 +1017,13 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(args: list[str], embedder) -> int` | L18 | 19 |
+| `main` | `main(args: list[str], embedder) -> int` | L22 | 19 |
+| `_index` | `_index(args: list[str], embedder) -> int` | L31 | 1 |
+| `_search` | `_search(args: list[str], embedder) -> int` | L52 | 1 |
 
 ### Types & Interfaces
-- `type_alias USAGE` (L14)
+- `type_alias MAX_INPUT_BYTES` (L15)
+- `type_alias USAGE` (L17)
 
 ## [`infrastructure/retrieval/files.py`](../infrastructure/retrieval/files.py)
 
@@ -1062,10 +1066,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `index_path` | `index_path(project: Path) -> Path` | L16 | 1 |
+| `index_path` | `index_path(project: Path) -> Path` | L16 | 2 |
 | `chunk_file` | `chunk_file(source: SourceFile) -> list[Chunk]` | L21 | 0 |
-| `open_index` | `open_index(project: Path, embedder: EmbeddingPort \| None) -> SqliteIndex` | L32 | 1 |
-| `reindex` | `reindex(project: Path, embedder: EmbeddingPort \| None) -> IndexReport` | L36 | 1 |
+| `open_index` | `open_index(project: Path, embedder: EmbeddingPort \| None) -> SqliteIndex` | L32 | 2 |
+| `reindex` | `reindex(project: Path, embedder: EmbeddingPort \| None) -> IndexReport` | L36 | 2 |
 
 ## [`infrastructure/retrieval/split.py`](../infrastructure/retrieval/split.py)
 
@@ -1091,7 +1095,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L136 | 0 |
 | `SqliteIndex._nearest` | `_nearest(self, query: SearchQuery, connection: sqlite3.Connection) -> list[sqlite3.Row]` | L140 | 2 |
 | `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L171 | 0 |
-| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L176 | 6 |
+| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L176 | 7 |
 
 ## [`infrastructure/run_dirs.py`](../infrastructure/run_dirs.py)
 
