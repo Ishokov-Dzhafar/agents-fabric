@@ -110,8 +110,10 @@ def refused_writes(role, stage, root, paths):
 def test_every_pair_is_covered_below():
     assert set(role_tools.READS) == {("po", "spec"), ("po", "tasks"), ("qa", "tests"),
                                      ("qa", "mutation"), ("qa", "acceptance"),
-                                     ("developer", "code"), ("reviewer", "review")}
-    assert set(role_tools.WRITES) == set(role_tools.READS) - {("reviewer", "review")}
+                                     ("developer", "code"), ("reviewer", "review"),
+                                     ("reviewer", "explain")}
+    assert set(role_tools.WRITES) == set(role_tools.READS) - {("reviewer", "review"),
+                                                              ("reviewer", "explain")}
 
 
 @pytest.mark.parametrize("stage", ["tests", "mutation", "acceptance"])
@@ -154,6 +156,13 @@ def test_reviewer_has_no_way_to_write(project):
     assert names and not names & {WRITE, EDIT, DEPRECATE}
     assert can_read("reviewer", "review", project, "src/app.py")
     refused_writes("reviewer", "review", project, ["src/app.py", "tasks/bug.md"])
+
+
+def test_reviewer_explain_has_no_way_to_write(project):
+    names = {tool["name"] for tool in toolset("reviewer", "explain", ToolContext(root=project))}
+    assert names and not names & {WRITE, EDIT, DEPRECATE}
+    assert can_read("reviewer", "explain", project, "src/app.py")
+    refused_writes("reviewer", "explain", project, ["src/app.py", "tasks/bug.md"])
 
 
 # ---- FACTORY_RUN_ID is the thread id for the length of a command ----

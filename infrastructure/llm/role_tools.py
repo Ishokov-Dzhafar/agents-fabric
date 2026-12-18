@@ -92,7 +92,8 @@ def _qa(stage):
 READS = {("po", "spec"): _everything, ("po", "tasks"): _everything,
          ("qa", "tests"): _qa("tests"), ("qa", "mutation"): _qa("mutation"),
          ("qa", "acceptance"): _qa("acceptance"),
-         ("developer", "code"): lambda path: not is_test_path(path), REVIEW: _everything}
+         ("developer", "code"): lambda path: not is_test_path(path), REVIEW: _everything,
+         ("reviewer", "explain"): _everything}
 
 
 # Allow rules compare exactly; deny rules (tests, protected, secrets) ignore case.

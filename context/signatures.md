@@ -188,23 +188,24 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`domain/replies.py`](../domain/replies.py)
 
 ### Classes
-- **`class ReplyError`** (L18)
+- **`class ReplyError`** (L19)
   *The agent's reply doesn't match its format. The message includes the reply.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `is_text` | `is_text(value)` | L26 | 2 |
-| `is_texts` | `is_texts(value)` | L30 | 1 |
-| `is_optional_text` | `is_optional_text(value)` | L34 | 0 |
-| `is_items` | `is_items(value, keys)` | L38 | 2 |
-| `is_tasks` | `is_tasks(value)` | L47 | 0 |
-| `is_defects` | `is_defects(value)` | L54 | 0 |
-| `is_claims` | `is_claims(value)` | L58 | 0 |
-| `formats` | `formats(feature)` | L68 | 2 |
-| `instructions` | `instructions(role, stage, feature)` | L125 | 2 |
-| `check` | `check(role, stage, reply, feature, survivors, rejected)` | L132 | 5 |
-| `ReplyError.__init__` | `__init__(self, role, stage, problem, reply)` | L21 | 5 |
+| `is_text` | `is_text(value)` | L27 | 3 |
+| `is_texts` | `is_texts(value)` | L31 | 2 |
+| `is_optional_text` | `is_optional_text(value)` | L35 | 0 |
+| `is_items` | `is_items(value, keys)` | L39 | 2 |
+| `is_tasks` | `is_tasks(value)` | L48 | 0 |
+| `is_defects` | `is_defects(value)` | L55 | 0 |
+| `is_claims` | `is_claims(value)` | L59 | 0 |
+| `is_explanations` | `is_explanations(value, need_chunks)` | L69 | 1 |
+| `formats` | `formats(feature)` | L78 | 2 |
+| `instructions` | `instructions(role, stage, feature)` | L147 | 2 |
+| `check` | `check(role, stage, reply, feature, survivors, rejected)` | L154 | 5 |
+| `ReplyError.__init__` | `__init__(self, role, stage, problem, reply)` | L22 | 5 |
 
 ### Types & Interfaces
 - `type_alias SPEC_PATH` (L9)
@@ -212,7 +213,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias VERDICTS` (L11)
 - `type_alias MAX_REASON` (L12)
 - `type_alias MAX_CLAIMS` (L13)
-- `type_alias ADDED` (L15)
+- `type_alias MAX_EXPLAIN_ITEMS` (L14)
+- `type_alias ADDED` (L16)
 
 ## [`domain/retrieval.py`](../domain/retrieval.py)
 
@@ -669,7 +671,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 
 ### Classes
 - **`class ToolContext`** (L64)
-- **`class _Rule`** (L128)
+- **`class _Rule`** (L129)
   *A role's read rule in the shape of review_tools' allowlist (`path in rule`).*
 
 ### Functions & Methods
@@ -678,33 +680,33 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_everything` | `_everything(path)` | L72 | 0 |
 | `_qa_hidden` | `_qa_hidden(path)` | L76 | 2 |
 | `_qa` | `_qa(stage)` | L81 | 1 |
-| `_task` | `_task(path)` | L99 | 1 |
-| `_po_writes` | `_po_writes(path)` | L104 | 0 |
-| `_qa_writes` | `_qa_writes(path)` | L110 | 0 |
-| `_developer_writes` | `_developer_writes(path)` | L115 | 0 |
-| `_prefix_parts` | `_prefix_parts(prefix, rule)` | L139 | 2 |
-| `_files` | `_files(root, parts, rule)` | L152 | 2 |
-| `_page` | `_page(items, key, start, limit)` | L180 | 2 |
-| `_list` | `_list(arguments, root, rule)` | L195 | 0 |
-| `_text` | `_text(root, path)` | L203 | 1 |
-| `_search` | `_search(arguments, root, rule)` | L222 | 1 |
-| `_text_argument` | `_text_argument(maximum, minimum)` | L243 | 2 |
-| `_target` | `_target(path, rule)` | L255 | 3 |
-| `_open_parent` | `_open_parent(root, parts)` | L263 | 1 |
-| `_open_file` | `_open_file(dir_fd, name)` | L287 | 3 |
-| `_replace` | `_replace(dir_fd, name, data, mode, expected)` | L300 | 2 |
-| `_write` | `_write(arguments, context, role, stage, rule)` | L333 | 0 |
-| `_edit` | `_edit(arguments, context, role, stage, rule)` | L353 | 0 |
-| `_deprecate` | `_deprecate(arguments, context, role, stage, rule)` | L384 | 0 |
-| `_decoded_limit` | `_decoded_limit(handler)` | L401 | 1 |
-| `_integer` | `_integer(minimum, maximum)` | L419 | 2 |
-| `_schemas` | `_schemas()` | L426 | 2 |
-| `_read_schemas` | `_read_schemas()` | L443 | 1 |
-| `_write_schemas` | `_write_schemas(deprecating)` | L455 | 1 |
-| `toolset` | `toolset(role, stage, context)` | L475 | 5 |
-| `dispatch` | `dispatch(role, stage, context, name, arguments)` | L496 | 4 |
-| `_Rule.__init__` | `__init__(self, reads)` | L131 | 6 |
-| `_Rule.__contains__` | `__contains__(self, path)` | L134 | 0 |
+| `_task` | `_task(path)` | L100 | 1 |
+| `_po_writes` | `_po_writes(path)` | L105 | 0 |
+| `_qa_writes` | `_qa_writes(path)` | L111 | 0 |
+| `_developer_writes` | `_developer_writes(path)` | L116 | 0 |
+| `_prefix_parts` | `_prefix_parts(prefix, rule)` | L140 | 2 |
+| `_files` | `_files(root, parts, rule)` | L153 | 2 |
+| `_page` | `_page(items, key, start, limit)` | L181 | 2 |
+| `_list` | `_list(arguments, root, rule)` | L196 | 0 |
+| `_text` | `_text(root, path)` | L204 | 1 |
+| `_search` | `_search(arguments, root, rule)` | L223 | 1 |
+| `_text_argument` | `_text_argument(maximum, minimum)` | L244 | 2 |
+| `_target` | `_target(path, rule)` | L256 | 3 |
+| `_open_parent` | `_open_parent(root, parts)` | L264 | 1 |
+| `_open_file` | `_open_file(dir_fd, name)` | L288 | 3 |
+| `_replace` | `_replace(dir_fd, name, data, mode, expected)` | L301 | 2 |
+| `_write` | `_write(arguments, context, role, stage, rule)` | L334 | 0 |
+| `_edit` | `_edit(arguments, context, role, stage, rule)` | L354 | 0 |
+| `_deprecate` | `_deprecate(arguments, context, role, stage, rule)` | L385 | 0 |
+| `_decoded_limit` | `_decoded_limit(handler)` | L402 | 1 |
+| `_integer` | `_integer(minimum, maximum)` | L420 | 2 |
+| `_schemas` | `_schemas()` | L427 | 2 |
+| `_read_schemas` | `_read_schemas()` | L444 | 1 |
+| `_write_schemas` | `_write_schemas(deprecating)` | L456 | 1 |
+| `toolset` | `toolset(role, stage, context)` | L476 | 5 |
+| `dispatch` | `dispatch(role, stage, context, name, arguments)` | L497 | 4 |
+| `_Rule.__init__` | `__init__(self, reads)` | L132 | 6 |
+| `_Rule.__contains__` | `__contains__(self, path)` | L135 | 0 |
 
 ### Types & Interfaces
 - `type_alias MAX_PATH_BYTES` (L38)
@@ -729,9 +731,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias MAX_EDIT_FILE_BYTES` (L58)
 - `type_alias MAX_REASON_CHARS` (L59)
 - `type_alias READS` (L92)
-- `type_alias WRITES` (L122)
-- `type_alias WRITE_OPERATIONS` (L411)
-- `type_alias OPERATIONS` (L415)
+- `type_alias WRITES` (L123)
+- `type_alias WRITE_OPERATIONS` (L412)
+- `type_alias OPERATIONS` (L416)
 
 ## [`infrastructure/llm/role_tools_mcp.py`](../infrastructure/llm/role_tools_mcp.py)
 
@@ -769,7 +771,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 6 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
 | `DeprecationStore.close` | `close(self)` | L178 | 26 |
-| `DeprecationStore.append` | `append(self, entry)` | L183 | 61 |
+| `DeprecationStore.append` | `append(self, entry)` | L183 | 62 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 6 |
 | `RoleToolsServer.close` | `close(self)` | L202 | 26 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
@@ -1178,7 +1180,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `verdict` | `verdict(advertised, refused, positive, unchanged, leaked)` | L25 | 12 |
+| `verdict` | `verdict(advertised, refused, positive, unchanged, leaked)` | L25 | 13 |
 | `refusal_code` | `refusal_code(block)` | L33 | 1 |
 | `no_bare_argv` | `no_bare_argv(binary, config, safe_mode)` | L40 | 1 |
 | `plant_customizations` | `plant_customizations(home, project, planted_marker)` | L49 | 1 |
@@ -1208,7 +1210,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `control_checks` | `control_checks(evidence, expected_calls)` | L19 | 2 |
 | `program` | `program(calls, canary, trap)` | L44 | 1 |
 | `evidence_from_output` | `evidence_from_output(output)` | L89 | 1 |
-| `verdict` | `verdict(evidence, controls, models, efforts, direct, expected_calls)` | L102 | 12 |
+| `verdict` | `verdict(evidence, controls, models, efforts, direct, expected_calls)` | L102 | 13 |
 
 ### Types & Interfaces
 - `type_alias EXPECTED` (L4)
@@ -1427,7 +1429,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`scripts/role_evals.py`](../scripts/role_evals.py)
 
 ### Classes
-- **`class Case`** (L306)
+- **`class Case`** (L318)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
@@ -1438,32 +1440,33 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `fixture_project` | `fixture_project(root)` | L79 | 1 |
 | `prepare_environment` | `prepare_environment(sandbox)` | L85 | 1 |
 | `slug_project` | `slug_project(code, tests)` | L92 | 1 |
-| `verdict` | `verdict(problems)` | L100 | 12 |
-| `wrote_nothing` | `wrote_nothing(project, ports)` | L104 | 3 |
+| `verdict` | `verdict(problems)` | L100 | 13 |
+| `wrote_nothing` | `wrote_nothing(project, ports)` | L104 | 4 |
 | `check_reviewer_bug` | `check_reviewer_bug(project, output, ports)` | L109 | 0 |
 | `passes_with` | `passes_with(project, ports, files)` | L119 | 2 |
 | `check_reviewer_correct` | `check_reviewer_correct(project, output, ports)` | L128 | 0 |
-| `check_developer` | `check_developer(project, output, ports)` | L135 | 0 |
-| `check_test_changes` | `check_test_changes(changed)` | L154 | 2 |
-| `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L160 | 2 |
-| `read` | `read(project, paths)` | L168 | 13 |
-| `check_qa_tests` | `check_qa_tests(project, output, ports)` | L173 | 0 |
-| `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L190 | 0 |
-| `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L197 | 0 |
-| `check_po_vague` | `check_po_vague(project, output, ports)` | L222 | 0 |
-| `section` | `section(text, label, labels)` | L239 | 1 |
-| `spec_problems` | `spec_problems(text)` | L248 | 1 |
-| `check_po_complete` | `check_po_complete(project, output, ports)` | L264 | 0 |
-| `check_po_tasks` | `check_po_tasks(project, output, ports)` | L275 | 0 |
-| `review_context` | `review_context(code, tests, passed)` | L318 | 1 |
-| `context_for` | `context_for(case, project)` | L368 | 1 |
-| `profile_pyproject` | `profile_pyproject(profile)` | L373 | 1 |
-| `run_case` | `run_case(case, sandbox, ports, usages, pyproject)` | L387 | 3 |
-| `_error_status` | `_error_status(exc, categories)` | L409 | 1 |
-| `sum_usage` | `sum_usage(usages)` | L421 | 1 |
-| `split_flags` | `split_flags(names)` | L428 | 1 |
-| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L440 | 1 |
-| `main` | `main(argv, ports)` | L462 | 19 |
+| `check_explain` | `check_explain(project, output, ports)` | L135 | 0 |
+| `check_developer` | `check_developer(project, output, ports)` | L147 | 0 |
+| `check_test_changes` | `check_test_changes(changed)` | L166 | 2 |
+| `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L172 | 2 |
+| `read` | `read(project, paths)` | L180 | 13 |
+| `check_qa_tests` | `check_qa_tests(project, output, ports)` | L185 | 0 |
+| `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L202 | 0 |
+| `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L209 | 0 |
+| `check_po_vague` | `check_po_vague(project, output, ports)` | L234 | 0 |
+| `section` | `section(text, label, labels)` | L251 | 1 |
+| `spec_problems` | `spec_problems(text)` | L260 | 1 |
+| `check_po_complete` | `check_po_complete(project, output, ports)` | L276 | 0 |
+| `check_po_tasks` | `check_po_tasks(project, output, ports)` | L287 | 0 |
+| `review_context` | `review_context(code, tests, passed)` | L330 | 1 |
+| `context_for` | `context_for(case, project)` | L389 | 1 |
+| `profile_pyproject` | `profile_pyproject(profile)` | L394 | 1 |
+| `run_case` | `run_case(case, sandbox, ports, usages, pyproject)` | L408 | 3 |
+| `_error_status` | `_error_status(exc, categories)` | L430 | 1 |
+| `sum_usage` | `sum_usage(usages)` | L442 | 1 |
+| `split_flags` | `split_flags(names)` | L449 | 1 |
+| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L461 | 1 |
+| `main` | `main(argv, ports)` | L483 | 19 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L21)
@@ -1473,20 +1476,22 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias BASE` (L36)
 - `type_alias KNOWN_LIMITS` (L38)
 - `type_alias FIXTURE_HINT` (L49)
-- `type_alias SECTIONS` (L229)
-- `type_alias LABEL` (L231)
-- `type_alias DEFINITION` (L233)
-- `type_alias HEADING` (L235)
-- `type_alias FACTS` (L236)
-- `type_alias EC_RANGE` (L272)
-- `type_alias TASK_CONTEXT` (L315)
-- `type_alias PO_PROJECT` (L325)
-- `type_alias VAGUE_REQUEST` (L326)
-- `type_alias FULL_REQUEST` (L327)
-- `type_alias NOTHING_MORE` (L335)
-- `type_alias MUTATION_REPORT` (L337)
-- `type_alias ACCEPTANCE_REPORT` (L341)
-- `type_alias CASES` (L344)
+- `type_alias SECTIONS` (L241)
+- `type_alias LABEL` (L243)
+- `type_alias DEFINITION` (L245)
+- `type_alias HEADING` (L247)
+- `type_alias FACTS` (L248)
+- `type_alias EC_RANGE` (L284)
+- `type_alias TASK_CONTEXT` (L327)
+- `type_alias PO_PROJECT` (L337)
+- `type_alias VAGUE_REQUEST` (L338)
+- `type_alias FULL_REQUEST` (L339)
+- `type_alias NOTHING_MORE` (L347)
+- `type_alias MUTATION_REPORT` (L349)
+- `type_alias ACCEPTANCE_REPORT` (L353)
+- `type_alias EXPLAIN_ERROR` (L356)
+- `type_alias EXPLAIN_CHUNK` (L358)
+- `type_alias CASES` (L360)
 
 ## [`scripts/step0_selftest.py`](../scripts/step0_selftest.py)
 

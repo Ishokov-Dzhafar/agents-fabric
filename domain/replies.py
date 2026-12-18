@@ -11,6 +11,7 @@ TASK_PATH = re.compile(r"tasks/(\d{3})-[a-z0-9]+(?:-[a-z0-9]+)*\.md")
 VERDICTS = ("approve", "changes_requested")
 MAX_REASON = 500
 MAX_CLAIMS = 20
+MAX_EXPLAIN_ITEMS = 20
 # Added to the reply by the orchestrator itself (the Developer's rejected paths).
 ADDED = {("developer", "code"): {"violations"}}
 
@@ -65,6 +66,15 @@ def is_claims(value):
             and len({item["id"] for item in value}) == len(value))
 
 
+def is_explanations(value, need_chunks):
+    """A list of {"text", "chunk_ids"}: what was seen and the chunk_id values from retrieval.chunks
+    it came from; `need_chunks` also asks observations for at least one."""
+    return (isinstance(value, list) and len(value) <= MAX_EXPLAIN_ITEMS
+            and all(isinstance(item, dict) and set(item) == {"text", "chunk_ids"}
+                    and is_text(item["text"]) and is_texts(item["chunk_ids"])
+                    and (item["chunk_ids"] or not need_chunks) for item in value))
+
+
 def formats(feature):
     """{(role, stage): {key: (description for the agent, check)}}"""
     spec = SPEC_PATH.format(feature=feature)
@@ -110,6 +120,18 @@ def formats(feature):
             "dependency": ("null, or a string if you need a new dependency: its name and why",
                            is_optional_text),
         },
+        ("reviewer", "explain"): {
+            "summary": summary,
+            "observations": (f'list with at most {MAX_EXPLAIN_ITEMS} objects: {{"text": "what you '
+                             'saw", "chunk_ids": ["..."]}}; "text" is a non-empty string, '
+                             '"chunk_ids" names the chunk_id values from retrieval.chunks only, '
+                             'at least one each; [] only if you saw nothing',
+                             lambda value: is_explanations(value, True)),
+            "hypotheses": ('list in the same form as "observations", [] if none: what you guess '
+                           'caused it; "chunk_ids" may be [] when nothing backs the guess, '
+                           'otherwise chunk_id values from retrieval.chunks only',
+                           lambda value: is_explanations(value, False)),
+        },
         ("reviewer", "review"): {
             "summary": summary,
             "verdict": ('"approve", or "changes_requested" if there is a blocking remark',
@@ -151,6 +173,7 @@ def check(role, stage, reply, feature, survivors=(), rejected=()):
         if bool(reply["questions"]) == (reply["spec_path"] is not None):
             fail('give either "questions" or "spec_path"')
         return [reply["spec_path"]] if reply["spec_path"] else []
-    if role == "reviewer" and bool(reply["blocking"]) != (reply["verdict"] == VERDICTS[1]):
+    if (role, stage) == ("reviewer", "review") and bool(
+            reply["blocking"]) != (reply["verdict"] == VERDICTS[1]):
         fail('"verdict" and "blocking" contradict each other')
     return [item["path"] for item in reply.get("tasks", reply.get("defects", []))]
