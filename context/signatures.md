@@ -9,7 +9,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `relative_to` | `relative_to(path, directory)` | L31 | 7 |
 | `is_make_tests` | `is_make_tests(command, factory_dir)` | L42 | 1 |
-| `check` | `check(tool_name, tool_input, factory_dir, project)` | L50 | 5 |
+| `check` | `check(tool_name, tool_input, factory_dir, project)` | L50 | 6 |
 | `check_path` | `check_path(tool_name, raw, factory_dir, project)` | L69 | 2 |
 | `check_search` | `check_search(tool_name, tool_input, factory_dir, project)` | L87 | 1 |
 | `active_project` | `active_project(factory_dir)` | L111 | 1 |
@@ -44,7 +44,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `RunProfile.to_dict` | `to_dict(self)` | L40 | 3 |
 | `RunProfile.from_dict` | `from_dict(cls, data)` | L47 | 1 |
 | `AgentError.__init__` | `__init__(self, message, subtype, api_error_status, category)` | L62 | 5 |
-| `AgentPort.run_agent` | `run_agent(self, role: str, stage: str, context: dict) -> AgentResult` | L70 | 3 |
+| `AgentPort.run_agent` | `run_agent(self, role: str, stage: str, context: dict) -> AgentResult` | L70 | 4 |
 
 ## [`application/graph.py`](../application/graph.py)
 
@@ -113,13 +113,15 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`application/retrieval.py`](../application/retrieval.py)
 
 ### Classes
-- **`class IndexReport`** (L11)
+- **`class IndexReport`** (L19)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `index_project` | `index_project(files: list[SourceFile], chunk: Callable[[SourceFile], list[Chunk]], index, embedder: EmbeddingPort \| None) -> IndexReport` | L18 | 1 |
-| `build_query` | `build_query(source: str, text: str) -> str \| None` | L47 | 1 |
+| `index_project` | `index_project(files: list[SourceFile], chunk: Callable[[SourceFile], list[Chunk]], index, embedder: EmbeddingPort \| None) -> IndexReport` | L26 | 1 |
+| `build_query` | `build_query(source: str, text: str) -> str \| None` | L55 | 2 |
+| `explain` | `explain(agent: AgentPort, project: str, source: str, text: str, chunks: list[RetrievedChunk], reply_format: dict) -> dict` | L69 | 1 |
+| `unknown_citations` | `unknown_citations(output: dict, chunks: list[RetrievedChunk]) -> list[str]` | L90 | 1 |
 
 ## [`application/state.py`](../application/state.py)
 
@@ -203,8 +205,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `is_claims` | `is_claims(value)` | L59 | 0 |
 | `is_explanations` | `is_explanations(value, need_chunks)` | L69 | 1 |
 | `formats` | `formats(feature)` | L78 | 2 |
-| `instructions` | `instructions(role, stage, feature)` | L147 | 2 |
-| `check` | `check(role, stage, reply, feature, survivors, rejected)` | L154 | 5 |
+| `instructions` | `instructions(role, stage, feature)` | L147 | 3 |
+| `check` | `check(role, stage, reply, feature, survivors, rejected)` | L154 | 6 |
 | `ReplyError.__init__` | `__init__(self, role, stage, problem, reply)` | L22 | 5 |
 
 ### Types & Interfaces
@@ -257,10 +259,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `is_qualified` | `is_qualified(profile, env, now)` | L68 | 1 |
 | `cli_version` | `cli_version(client, run)` | L77 | 3 |
 | `codex_catalog` | `codex_catalog(run)` | L88 | 0 |
-| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L98 | 3 |
+| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L98 | 4 |
 | `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L130 | 0 |
 | `check_profile` | `check_profile(profile, env, now, admit)` | L159 | 2 |
-| `local_ports` | `local_ports(profile, env, now, admit)` | L174 | 2 |
+| `local_ports` | `local_ports(profile, env, now, admit)` | L174 | 3 |
 
 ### Types & Interfaces
 - `type_alias ADAPTERS` (L23)
@@ -371,7 +373,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `_counters` | `_counters(diagnostics)` | L16 | 1 |
 | `ApiReviewerAgent.__init__` | `__init__(self, adapter)` | L31 | 6 |
-| `ApiReviewerAgent.run_agent` | `run_agent(self, role, stage, context)` | L35 | 3 |
+| `ApiReviewerAgent.run_agent` | `run_agent(self, role, stage, context)` | L35 | 4 |
 
 ## [`infrastructure/llm/api_roles.py`](../infrastructure/llm/api_roles.py)
 
@@ -405,7 +407,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `parse_usage` | `parse_usage(stdout)` | L89 | 4 |
 | `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format)` | L103 | 1 |
 | `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L124 | 4 |
-| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L143 | 3 |
+| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L143 | 4 |
 
 ### Types & Interfaces
 - `type_alias AGENT_TIMEOUT` (L21)
@@ -425,7 +427,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `limit_code` | `limit_code(event)` | L125 | 1 |
 | `parse_reply` | `parse_reply(stdout, returncode)` | L135 | 2 |
 | `CodexAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L61 | 4 |
-| `CodexAgent.run_agent` | `run_agent(self, role, stage, context)` | L88 | 3 |
+| `CodexAgent.run_agent` | `run_agent(self, role, stage, context)` | L88 | 4 |
 
 ### Types & Interfaces
 - `type_alias MAX_PROMPT_BYTES` (L28)
@@ -449,15 +451,15 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `names` | `names(section, key, required)` | L53 | 2 |
 | `declared_models` | `declared_models(section)` | L60 | 1 |
 | `load_factory_models` | `load_factory_models(path)` | L84 | 1 |
-| `load_policy` | `load_policy(project)` | L105 | 9 |
+| `load_policy` | `load_policy(project)` | L105 | 10 |
 | `parse_endpoint` | `parse_endpoint(url)` | L122 | 3 |
 | `check_endpoint` | `check_endpoint(policy, url)` | L140 | 1 |
 | `is_local` | `is_local(url)` | L152 | 1 |
 | `check_ollama` | `check_ollama(profile)` | L162 | 1 |
-| `check_run` | `check_run(policy, profile, env)` | L171 | 7 |
+| `check_run` | `check_run(policy, profile, env)` | L171 | 8 |
 | `check_cli_model` | `check_cli_model(policy, profile, env)` | L199 | 2 |
 | `check_capability` | `check_capability(profile, role, supported)` | L216 | 1 |
-| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L224 | 6 |
+| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L224 | 7 |
 
 ### Types & Interfaces
 - `type_alias OVERRIDES` (L14)
@@ -849,7 +851,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `is_blank` | `is_blank(path)` | L203 | 1 |
 | `mutation_gap` | `mutation_gap(outside, inside)` | L208 | 2 |
 | `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None, profile: RunProfile \| None)` | L219 | 6 |
-| `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L223 | 2 |
+| `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L223 | 3 |
 | `LocalPorts._write_interfaces` | `_write_interfaces(self, context)` | L229 | 1 |
 | `LocalPorts.check_sandbox` | `check_sandbox(self, project)` | L245 | 2 |
 | `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L251 | 2 |
@@ -1019,13 +1021,16 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(args: list[str], embedder) -> int` | L22 | 19 |
-| `_index` | `_index(args: list[str], embedder) -> int` | L31 | 1 |
-| `_search` | `_search(args: list[str], embedder) -> int` | L52 | 1 |
+| `main` | `main(args: list[str], embedder) -> int` | L28 | 19 |
+| `_index` | `_index(args: list[str], embedder) -> int` | L39 | 1 |
+| `_retrieve` | `_retrieve(project: Path, source: str, text: str, embedder)` | L60 | 2 |
+| `_search` | `_search(args: list[str], embedder) -> int` | L70 | 1 |
+| `_explain_options` | `_explain_options(args: list[str])` | L104 | 1 |
+| `_explain` | `_explain(args: list[str], embedder) -> int` | L122 | 1 |
 
 ### Types & Interfaces
-- `type_alias MAX_INPUT_BYTES` (L15)
-- `type_alias USAGE` (L17)
+- `type_alias MAX_INPUT_BYTES` (L19)
+- `type_alias USAGE` (L21)
 
 ## [`infrastructure/retrieval/files.py`](../infrastructure/retrieval/files.py)
 
@@ -1033,7 +1038,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `_source_file` | `_source_file(project: Path, path: str) -> SourceFile \| None` | L18 | 1 |
-| `project_files` | `project_files(project: Path) -> list[SourceFile]` | L38 | 1 |
+| `project_files` | `project_files(project: Path) -> list[SourceFile]` | L38 | 2 |
 
 ### Types & Interfaces
 - `type_alias SUFFIXES` (L12)
@@ -1068,7 +1073,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `index_path` | `index_path(project: Path) -> Path` | L16 | 2 |
+| `index_path` | `index_path(project: Path) -> Path` | L16 | 3 |
 | `chunk_file` | `chunk_file(source: SourceFile) -> list[Chunk]` | L21 | 0 |
 | `open_index` | `open_index(project: Path, embedder: EmbeddingPort \| None) -> SqliteIndex` | L32 | 2 |
 | `reindex` | `reindex(project: Path, embedder: EmbeddingPort \| None) -> IndexReport` | L36 | 2 |
@@ -1362,9 +1367,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L18 | 5 |
+| `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L18 | 6 |
 | `StdlibOnlyContract.render_broken_contract` | `render_broken_contract(self, check)` | L32 | 0 |
-| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L53 | 5 |
+| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L53 | 6 |
 | `ClosedPackagesContract._members` | `_members(folder)` | L64 | 1 |
 | `ClosedPackagesContract._python_folders` | `_python_folders(self, root)` | L69 | 1 |
 | `ClosedPackagesContract.render_broken_contract` | `render_broken_contract(self, check)` | L76 | 0 |
