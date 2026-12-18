@@ -768,7 +768,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 6 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
 | `DeprecationStore.close` | `close(self)` | L178 | 25 |
-| `DeprecationStore.append` | `append(self, entry)` | L183 | 60 |
+| `DeprecationStore.append` | `append(self, entry)` | L183 | 61 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 6 |
 | `RoleToolsServer.close` | `close(self)` | L202 | 25 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
@@ -990,6 +990,13 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias MAX_SOURCE_BYTES` (L12)
 - `type_alias MAX_SOURCE_FILES` (L13)
 
+## [`infrastructure/retrieval/chunks_kotlin.py`](../infrastructure/retrieval/chunks_kotlin.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `kotlin_chunks` | `kotlin_chunks(source: SourceFile) -> list[Chunk]` | L12 | 1 |
+
 ## [`infrastructure/retrieval/chunks_markdown.py`](../infrastructure/retrieval/chunks_markdown.py)
 
 ### Functions & Methods
@@ -1023,17 +1030,17 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `index_path` | `index_path(project: Path) -> Path` | L15 | 1 |
-| `chunk_file` | `chunk_file(source: SourceFile) -> list[Chunk]` | L20 | 0 |
-| `open_index` | `open_index(project: Path, embedder: EmbeddingPort \| None) -> SqliteIndex` | L29 | 1 |
-| `reindex` | `reindex(project: Path, embedder: EmbeddingPort \| None) -> IndexReport` | L33 | 0 |
+| `index_path` | `index_path(project: Path) -> Path` | L16 | 1 |
+| `chunk_file` | `chunk_file(source: SourceFile) -> list[Chunk]` | L21 | 0 |
+| `open_index` | `open_index(project: Path, embedder: EmbeddingPort \| None) -> SqliteIndex` | L32 | 1 |
+| `reindex` | `reindex(project: Path, embedder: EmbeddingPort \| None) -> IndexReport` | L36 | 0 |
 
 ## [`infrastructure/retrieval/split.py`](../infrastructure/retrieval/split.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `make_chunks` | `make_chunks(source: SourceFile, start_line: int, end_line: int, symbol: str, kind: str) -> list[Chunk]` | L6 | 2 |
+| `make_chunks` | `make_chunks(source: SourceFile, start_line: int, end_line: int, symbol: str, kind: str) -> list[Chunk]` | L6 | 3 |
 
 ## [`infrastructure/retrieval/sqlite_index.py`](../infrastructure/retrieval/sqlite_index.py)
 
@@ -1046,7 +1053,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_vector` | `_vector(values, dimension: int) -> array.array` | L23 | 3 |
 | `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L35 | 6 |
 | `SqliteIndex._connection` | `_connection(self)` | L54 | 6 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L69 | 14 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L69 | 15 |
 | `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L115 | 1 |
 | `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L126 | 2 |
 | `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L134 | 0 |
