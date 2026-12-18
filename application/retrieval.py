@@ -4,7 +4,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from domain.retrieval import Chunk, EmbeddingPort, RetrievalError, SourceFile
+from domain.retrieval import MAX_TEXT_BYTES, Chunk, EmbeddingPort, RetrievalError, SourceFile
 
 
 @dataclass(frozen=True)
@@ -42,3 +42,15 @@ def index_project(
     snapshot_id = index.replace(chunks, vectors=vectors, profile=profile)
     return IndexReport(files=len(files), chunks=len(chunks), snapshot_id=snapshot_id,
                        embedded=len(texts))
+
+
+def build_query(source: str, text: str) -> str | None:
+    if source == "diff":
+        kept = [line for line in text.splitlines(keepends=True)
+                if line.startswith(("+", "-", "@@", "diff --git"))]
+        data = "".join(kept).encode("utf-8")[:MAX_TEXT_BYTES]
+    else:
+        data = text.encode("utf-8")[-MAX_TEXT_BYTES:]
+    # A truncated boundary may split a character; errors="ignore" drops only it.
+    query = data.decode("utf-8", errors="ignore").strip()
+    return query or None
