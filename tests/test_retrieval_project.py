@@ -32,6 +32,29 @@ def test_reindex_searches_python_and_markdown(project):
     assert [hit.doc_id for hit in index.search(SearchQuery("durableledger"))] == ["docs/adr.md"]
 
 
+def test_reindex_searches_mixed_python_kotlin_and_scripts(project):
+    (project / "service.py").write_text("def python_total():\n    return 42\n")
+    (project / "Service.kt").write_text(
+        "class Service {\n  fun kotlinTotal(): Int {\n    return 42\n  }\n}\n")
+    (project / "build.kts").write_text('println("scriptmarker")\n')
+
+    report = retrieval.reindex(project)
+    index = retrieval.open_index(project)
+
+    assert report.files == 3
+    for query, path, start, end, symbol, kind in [
+        ("python_total", "service.py", 1, 2, "python_total", "function"),
+        ("kotlinTotal", "Service.kt", 2, 4, "Service.kotlinTotal", "function"),
+        ("scriptmarker", "build.kts", 1, 2, "", "module"),
+    ]:
+        hit, = index.search(SearchQuery(query))
+        assert hit.doc_id == path
+        assert hit.metadata["start_line"] == start
+        assert hit.metadata["end_line"] == end
+        assert hit.metadata["symbol"] == symbol
+        assert hit.metadata["kind"] == kind
+
+
 def test_reindex_replaces_modified_content(project):
     source = project / "service.py"
     source.write_text('def calculate():\n    return "oldword"\n')
@@ -45,6 +68,23 @@ def test_reindex_replaces_modified_content(project):
     assert after.snapshot_id != before.snapshot_id
     assert index.search(SearchQuery("oldword")) == []
     assert index.search(SearchQuery("newword"))
+
+
+def test_reindex_preserves_same_line_kotlin_symbols_and_stable_snapshot(project):
+    (project / "Service.kt").write_text("class C { fun a()=1; fun b()=2; }")
+
+    first = retrieval.reindex(project)
+    index = retrieval.open_index(project)
+    before = index.search(SearchQuery("class"))
+    second = retrieval.reindex(project)
+    after = index.search(SearchQuery("class"))
+
+    assert first == second
+    assert first.chunks == 3
+    assert {hit.metadata["symbol"] for hit in before} == {"C", "C.a", "C.b"}
+    assert len({hit.chunk_id for hit in before}) == 3
+    assert all(hit.metadata["start_line"] == hit.metadata["end_line"] == 1 for hit in before)
+    assert before == after
 
 
 def test_reindex_tracks_rename_and_deletion(project):
@@ -148,6 +188,8 @@ def test_index_path_uses_canonical_project_outside_project(project, monkeypatch)
 @pytest.mark.parametrize("path,text,kind,symbol", [
     ("source.py", "def calculate():\n    return 42\n", "function", "calculate"),
     ("README.md", "# Storage\nDurability.\n", "section", "Storage"),
+    ("source.kt", "fun calculate() = 42\n", "function", "calculate"),
+    ("source.kts", "println(1)\n", "module", ""),
 ])
 def test_chunk_file_dispatches_supported_types(path, text, kind, symbol):
     source = SourceFile(path, text, "file-sha")
@@ -160,7 +202,7 @@ def test_chunk_file_dispatches_supported_types(path, text, kind, symbol):
     assert chunks[0].file_sha == source.file_sha
 
 
-@pytest.mark.parametrize("path", ["source.kt", "source.kts", "README.txt"])
+@pytest.mark.parametrize("path", ["README.txt"])
 def test_chunk_file_skips_unsupported_types(path):
     assert retrieval.chunk_file(SourceFile(path, "literal text", "sha")) == []
 
