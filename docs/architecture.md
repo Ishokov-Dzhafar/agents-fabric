@@ -62,5 +62,6 @@ The [/factory skill](../.claude/skills/factory/SKILL.md) is deprecated: it only 
 - `scripts/role_evals.py` (`make evals`) checks each role's work on a fixture project through `LocalPorts.run_agent` ([development reference](development.md#role-evals)).
 - `infrastructure/retrieval/sqlite_index.py` combines filtered FTS5 BM25 and cosine candidates using reciprocal rank fusion with k=60 and up to 50 candidates per branch. It orders equal scores by chunk identity and applies `top_k` after fusion. Without an embedder or stored embedding profile, search uses BM25 alone. A profile mismatch raises `profile_mismatch`.
 - `infrastructure/retrieval/ollama.py` implements `EmbeddingPort` for local `nomic-embed-text:latest` at `127.0.0.1:11434`. It prefixes document and query inputs, batches up to 16 texts, validates bounded responses and retries transient failures twice. The embedding profile lazily caches the model digest from `/api/tags`. Tests use an injected transport.
+- `infrastructure/retrieval/commands.py` implements `retrieval index <project>`. The CLI entry point delegates retrieval arguments before workflow option parsing. The command loads project policy before indexing, uses Ollama embeddings by default and prints indexing counts and snapshot identity as JSON.
 
 Code paths in this document are relative to the repository root.
