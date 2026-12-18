@@ -209,12 +209,12 @@ def saved_profile(thread):
     return profile
 
 
-def switch_profile(thread, options):
-    """The profile a paused thread is switched to, by the human's explicit choice. Raises, with
-    nothing changed, unless the thread waits for a provider choice and the choice is another
-    provider that the project allows and that has an adapter."""
+def switch_profile(thread, options, retry=False):
+    """The profile a paused thread, or an escalated retry, explicitly switches to. The new
+    provider must differ, be allowed by the project and have a qualified adapter."""
     values = bootstrap.saved_state(thread)
-    if values.get("status") != WAITING_PROVIDER:
+    escalated = retry and values.get("status") == "escalated" and values.get("resume_at")
+    if values.get("status") != WAITING_PROVIDER and not escalated:
         raise AgentError(f"thread {thread}: not waiting for a provider choice. Nothing changed.")
     policy = llm_config.load_policy(values["project"])
     if not options:  # wait: the same call on the saved profile
@@ -240,7 +240,7 @@ def choose_ports(args, options, ports):
         llm_config.check_run(policy, profile)
         bootstrap.check_cli_admission(policy, profile, os.environ, catalog=bootstrap.codex_catalog)
     elif args[0] == "retry" and options or args[0] == "resume" and len(args) == 2:
-        profile = switch_profile(args[1], options)
+        profile = switch_profile(args[1], options, retry=args[0] == "retry")
     elif args[0] in ("resume", "retry"):
         profile = saved_profile(args[1])
     return ports or VerdictPorts(bootstrap.local_ports(profile)), profile

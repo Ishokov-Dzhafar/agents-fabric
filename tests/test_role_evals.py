@@ -875,6 +875,7 @@ def test_explicit_ports_win_over_the_flags(monkeypatch):
 ])
 def test_a_denied_choice_exits_2_with_a_message_on_stderr_and_runs_nothing(
         monkeypatch, capsys, flags):
+    allow(monkeypatch)  # this test explicitly permits only Claude
     profiles = record_ports(monkeypatch, agent := FakeAgent(blocks(REMARK)))
     assert evals.main([*flags, BUG]) == 2
     captured = capsys.readouterr()

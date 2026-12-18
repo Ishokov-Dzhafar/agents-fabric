@@ -1608,6 +1608,35 @@ def test_accepting_already_green_tests_commits_them_and_skips_the_developer():
     assert state["merged"] == ["001"]
 
 
+def test_reviewer_gets_the_already_green_report_instead_of_the_previous_task_report():
+    previous = {"passed": 69, "failed": 0}
+    ports = FakePorts(check=[RED, GREEN], verify=[(True, previous)], agents=TWO)
+
+    state, _ = run(ports)
+
+    reports = [context["report"] for context in ports.contexts["reviewer/review"]]
+    assert reports == [previous, GREEN[1]]
+    assert state["merged"] == ["001", "002"]
+    assert count(ports, "developer/code") == 1
+
+
+@pytest.mark.parametrize("rework", ["blocking-review", "push-rework"])
+def test_developer_after_already_green_tests_replaces_the_reviewer_report(rework):
+    blocked = reply("reviewer", "review", verdict="changes_requested", blocking=["a.py:1 EC-01"])
+    ports = FakePorts(check=[GREEN], verify=[(True, {"passed": 22, "failed": 0})],
+                      agents={("reviewer", "review"): [blocked]} if rework == "blocking-review"
+                      else {})
+    replies = {"push": [{"decision": "rework", "comment": "fix it"}]} if rework == "push-rework" \
+        else None
+
+    state, _ = run(ports, replies)
+
+    reports = [context["report"] for context in ports.contexts["reviewer/review"]]
+    assert reports == [GREEN[1], {"passed": 22, "failed": 0}]
+    assert state["already_green"] is False
+    assert count(ports, "developer/code") == 1
+
+
 def test_the_red_path_sets_already_green_false_and_still_goes_to_the_developer():
     ports = FakePorts()
     state, gates = run(ports)

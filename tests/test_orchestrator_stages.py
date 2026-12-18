@@ -181,3 +181,23 @@ def test_next_task_records_whether_its_branch_carries_the_docs_commit(committed,
     graph.invoke(None, CONFIG, interrupt_after=["next_task"])
     assert graph.get_state(CONFIG).values["docs_on_branch"] is expected
     assert any(c.startswith("commit") for c in ports.calls) is expected
+
+
+def test_rework_of_an_old_review_gate_uses_the_current_already_green_report():
+    current_report = {"passed": 75, "failed": 0}
+    stale_review = reply("reviewer", "review", summary="Reviewed 69 passing tests")
+    ports, graph = saved_stage("gate_review", {
+        **STATE, "already_green": True, "code_report": {"passed": 69, "failed": 0},
+        "report": current_report, "summary": stale_review, "reviews": [stale_review],
+    })
+    graph.invoke(None, CONFIG)
+
+    result = graph.invoke(Command(resume={"decision": "rework", "comment": "Refresh evidence"}),
+                          CONFIG)
+
+    assert ports.contexts["reviewer/review"][0]["report"] == current_report
+    assert result["__interrupt__"][0].value["gate"] == "review"
+    assert result["__interrupt__"][0].value["summary"] != stale_review
+    assert ports.calls.count("reviewer/review") == 1
+    assert "developer/code" not in ports.calls
+    assert not ports.commits and not any(call.startswith("pr ") for call in ports.calls)

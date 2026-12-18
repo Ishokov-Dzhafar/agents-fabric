@@ -310,13 +310,15 @@ def build_graph(ports, checkpointer):
                 f"{report.get('passed', 0)} passed. "
                 "accept commits them and skips the Developer; rework asks QA for tests that fail.")
         return Command(goto="check_tests", update={
-            **update, "summary": {**report, "already_green": text}, "already_green": True})
+            **update, "summary": {**report, "already_green": text},
+            "report": report, "already_green": True})
 
     @declare("project", "feature", "spec_path", "current", "attempts")
     def developer(state):
         out, update = agent(state, "developer", "code", task_context(state))
-        update = {**update, "claims": None, "equivalent": [], "equivalent_mutants": [],
-                  "rejected": [], "reject_comment": None}  # approvals are for the old code
+        update = {**update, "already_green": False, "claims": None, "equivalent": [],
+                  "equivalent_mutants": [], "rejected": [],
+                  "reject_comment": None}  # approvals are for the old code
         for key in ("dispute", "dependency"):
             if out.get(key):
                 return escalate(state, "developer", f"developer_{key}",
@@ -399,7 +401,8 @@ def build_graph(ports, checkpointer):
     @declare("project", "feature", "spec_path", "current", "branch", "attempts")
     def reviewer(state):
         before = tree_before(state)
-        context = {**task_context(state), "report": state.get("code_report"),
+        report = state.get("report") if state.get("already_green") else state.get("code_report")
+        context = {**task_context(state), "report": report,
                    "mutation_score": state.get("mutation_score"),
                    "equivalent_mutants": state.get("equivalent_mutants", []),
                    **ports.branch_diff(state["project"], state["branch"],
