@@ -1,18 +1,41 @@
-"""Persistent lexical retrieval over an atomically replaced source snapshot."""
+"""Persistent lexical and vector retrieval over an atomically replaced source snapshot."""
 
+import array
 import hashlib
+import json
+import math
 import re
 import sqlite3
 from contextlib import closing, contextmanager
+from dataclasses import asdict
 from pathlib import Path
 
-from domain.retrieval import Chunk, RetrievalError, RetrievedChunk, SearchQuery
+from domain.retrieval import (
+    Chunk,
+    EmbeddingPort,
+    EmbeddingProfile,
+    RetrievalError,
+    RetrievedChunk,
+    SearchQuery,
+)
+
+
+def _vector(values, dimension: int) -> array.array:
+    try:
+        vector = array.array('f', values)
+        if (len(vector) != dimension or not all(math.isfinite(value) for value in vector)
+                or not any(vector)):
+            raise RetrievalError('embedding_invalid')
+    except (OverflowError, TypeError, ValueError) as error:
+        raise RetrievalError('embedding_invalid') from error
+    return vector
 
 
 class SqliteIndex:
-    def __init__(self, db_path: Path, project: str):
+    def __init__(self, db_path: Path, project: str, embedder: EmbeddingPort | None = None):
         self.db_path = db_path
         self.project = project
+        self.embedder = embedder
         db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as connection:
             connection.executescript("""
@@ -43,7 +66,15 @@ class SqliteIndex:
                 raise RetrievalError('fts5_unavailable') from error
             raise
 
-    def replace(self, chunks: list[Chunk]) -> str:
+    def replace(
+        self, chunks: list[Chunk], vectors: list[tuple[float, ...]] | None = None,
+        profile: EmbeddingProfile | None = None,
+    ) -> str:
+        blobs = [None] * len(chunks)
+        if vectors is not None:
+            if profile is None or len(vectors) != len(chunks):
+                raise RetrievalError('embedding_invalid')
+            blobs = [_vector(vector, profile.dimension).tobytes() for vector in vectors]
         identity = '\n'.join(sorted(chunk.chunk_id for chunk in chunks))
         snapshot = hashlib.sha256(identity.encode('utf-8')).hexdigest()[:32]
         with self._connection() as connection:
@@ -51,14 +82,14 @@ class SqliteIndex:
             try:
                 connection.execute('DELETE FROM chunks')
                 connection.execute('DELETE FROM chunks_fts')
-                for chunk in chunks:
+                for chunk, blob in zip(chunks, blobs, strict=True):
                     connection.execute(
                         'INSERT INTO chunks (chunk_id, path, start_line, end_line, part, symbol, '
-                        'kind, content, content_sha, file_sha) '
-                        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        'kind, content, content_sha, file_sha, vector) '
+                        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                         (chunk.chunk_id, chunk.path, chunk.start_line, chunk.end_line, chunk.part,
                          chunk.symbol, chunk.kind, chunk.content, chunk.content_sha,
-                         chunk.file_sha),
+                         chunk.file_sha, blob),
                     )
                     connection.execute(
                         'INSERT INTO chunks_fts (chunk_id, content, symbol, path) '
@@ -69,11 +100,67 @@ class SqliteIndex:
                     "INSERT OR REPLACE INTO meta (key, value) VALUES ('snapshot_id', ?)",
                     (snapshot,),
                 )
+                connection.execute("DELETE FROM meta WHERE key = 'profile'")
+                if vectors is not None:
+                    connection.execute(
+                        "INSERT INTO meta (key, value) VALUES ('profile', ?)",
+                        (json.dumps(asdict(profile), sort_keys=True),),
+                    )
                 connection.execute('COMMIT')
             except BaseException:
                 connection.execute('ROLLBACK')
                 raise
         return snapshot
+
+    def vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]:
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT c.content_sha, c.vector FROM meta AS m JOIN chunks AS c "
+                "WHERE m.key = 'profile' AND m.value = ? AND c.vector IS NOT NULL",
+                (json.dumps(asdict(profile), sort_keys=True),),
+            ).fetchall()
+        return {row['content_sha']: tuple(self._decode(row['vector'], profile.dimension))
+                for row in rows}
+
+    @staticmethod
+    def _decode(blob: bytes, dimension: int) -> array.array:
+        values = array.array('f')
+        try:
+            values.frombytes(blob)
+        except ValueError as error:
+            raise RetrievalError('embedding_invalid') from error
+        return _vector(values, dimension)
+
+    def nearest(self, query: SearchQuery) -> list[str]:
+        if self.embedder is None:
+            return []
+        profile = self.embedder.profile
+        kinds = sorted(query.kinds)
+        kind_parameters = kinds + [None] * (4 - len(kinds))
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT m.value AS profile, c.chunk_id, c.vector "
+                "FROM meta AS m LEFT JOIN chunks AS c ON c.vector IS NOT NULL "
+                "AND substr(c.path, 1, ?) = ? "
+                "AND (? = 0 OR c.kind IN (?, ?, ?, ?)) WHERE m.key = 'profile'",
+                [len(query.path_prefix), query.path_prefix, len(kinds), *kind_parameters],
+            ).fetchall()
+        if not rows:
+            return []
+        if json.loads(rows[0]['profile']) != asdict(profile):
+            raise RetrievalError('profile_mismatch')
+        vector = _vector(self.embedder.embed_query(query.text), profile.dimension)
+        magnitude = math.hypot(*vector)
+        scores = []
+        for row in rows:
+            if row['chunk_id'] is None:
+                continue
+            candidate = self._decode(row['vector'], profile.dimension)
+            cosine = math.fsum(a * b for a, b in zip(vector, candidate, strict=True))
+            cosine /= magnitude * math.hypot(*candidate)
+            scores.append((cosine, row['chunk_id']))
+        scores.sort(key=lambda item: (-item[0], item[1]))
+        return [chunk_id for _, chunk_id in scores[:50]]
 
     def snapshot_id(self) -> str | None:
         with self._connection() as connection:

@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 
 from application.retrieval import IndexReport, index_project
-from domain.retrieval import Chunk, SourceFile
+from domain.retrieval import Chunk, EmbeddingPort, SourceFile
 from infrastructure.retrieval.chunks_kotlin import kotlin_chunks
 from infrastructure.retrieval.chunks_markdown import markdown_chunks
 from infrastructure.retrieval.chunks_python import python_chunks
@@ -29,9 +29,11 @@ def chunk_file(source: SourceFile) -> list[Chunk]:
     return []
 
 
-def open_index(project: Path) -> SqliteIndex:
-    return SqliteIndex(index_path(project), str(project.resolve()))
+def open_index(project: Path, embedder: EmbeddingPort | None = None) -> SqliteIndex:
+    return SqliteIndex(index_path(project), str(project.resolve()), embedder)
 
 
-def reindex(project: Path) -> IndexReport:
-    return index_project(project_files(project), chunk_file, open_index(project))
+def reindex(project: Path, embedder: EmbeddingPort | None = None) -> IndexReport:
+    return index_project(
+        project_files(project), chunk_file, open_index(project, embedder), embedder,
+    )
