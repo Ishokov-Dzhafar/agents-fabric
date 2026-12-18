@@ -110,6 +110,16 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Ports.open_pr` | `open_pr(self, project: str, branch: str, task: dict, base: str \| None) -> str` | L32 | 2 |
 | `Ports.pr_status` | `pr_status(self, project: str, branch: str) -> str` | L33 | 1 |
 
+## [`application/retrieval.py`](../application/retrieval.py)
+
+### Classes
+- **`class IndexReport`** (L10)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `index_project` | `index_project(files: list[SourceFile], chunk: Callable[[SourceFile], list[Chunk]], index) -> IndexReport` | L16 | 1 |
+
 ## [`application/state.py`](../application/state.py)
 
 ### Classes
@@ -985,14 +995,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `markdown_chunks` | `markdown_chunks(source: SourceFile) -> list[Chunk]` | L9 | 0 |
+| `markdown_chunks` | `markdown_chunks(source: SourceFile) -> list[Chunk]` | L9 | 1 |
 
 ## [`infrastructure/retrieval/chunks_python.py`](../infrastructure/retrieval/chunks_python.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `python_chunks` | `python_chunks(source: SourceFile) -> list[Chunk]` | L9 | 0 |
+| `python_chunks` | `python_chunks(source: SourceFile) -> list[Chunk]` | L9 | 1 |
 
 ## [`infrastructure/retrieval/files.py`](../infrastructure/retrieval/files.py)
 
@@ -1000,13 +1010,23 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `_source_file` | `_source_file(project: Path, path: str) -> SourceFile \| None` | L18 | 1 |
-| `project_files` | `project_files(project: Path) -> list[SourceFile]` | L38 | 0 |
+| `project_files` | `project_files(project: Path) -> list[SourceFile]` | L38 | 1 |
 
 ### Types & Interfaces
 - `type_alias SUFFIXES` (L12)
 - `type_alias MAX_FILE_BYTES` (L13)
 - `type_alias EXCLUDED_DIRS` (L14)
 - `type_alias EXCLUDED_PREFIXES` (L15)
+
+## [`infrastructure/retrieval/project.py`](../infrastructure/retrieval/project.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `index_path` | `index_path(project: Path) -> Path` | L15 | 1 |
+| `chunk_file` | `chunk_file(source: SourceFile) -> list[Chunk]` | L20 | 0 |
+| `open_index` | `open_index(project: Path) -> SqliteIndex` | L29 | 1 |
+| `reindex` | `reindex(project: Path) -> IndexReport` | L33 | 0 |
 
 ## [`infrastructure/retrieval/split.py`](../infrastructure/retrieval/split.py)
 
@@ -1025,7 +1045,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str)` | L13 | 6 |
 | `SqliteIndex._connection` | `_connection(self)` | L31 | 4 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk]) -> str` | L46 | 13 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk]) -> str` | L46 | 14 |
 | `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L78 | 0 |
 | `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L83 | 6 |
 
@@ -1034,7 +1054,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `runs_dir` | `runs_dir(env: Mapping[str, str] \| None) -> str` | L11 | 4 |
+| `runs_dir` | `runs_dir(env: Mapping[str, str] \| None) -> str` | L11 | 5 |
 
 ### Types & Interfaces
 - `type_alias RUN_ID` (L8)
@@ -1315,7 +1335,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `runs_dir` | `runs_dir()` | L26 | 4 |
+| `runs_dir` | `runs_dir()` | L26 | 5 |
 | `state_file` | `state_file(project)` | L32 | 2 |
 | `load_runs` | `load_runs(project)` | L37 | 1 |
 | `save_runs` | `save_runs(project, runs_left)` | L44 | 2 |
