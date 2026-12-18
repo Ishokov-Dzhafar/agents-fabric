@@ -27,7 +27,8 @@ USAGE = """usage:
   python -m orchestrator resume <thread> accept [<mutant-id> ...]|reject [comment]
   python -m orchestrator resume <thread> answer "<text>"
   python -m orchestrator resume|retry [--provider <name> [--client <name>]] <thread>
-  python -m orchestrator status <thread>"""
+  python -m orchestrator status <thread>
+  python -m orchestrator retrieval <command> ..."""
 
 
 # How each reply word is typed.
@@ -128,7 +129,12 @@ def split_options(args):
 
 
 def main(argv=None, ports=None):
-    args, options = split_options(sys.argv[1:] if argv is None else argv)
+    args = sys.argv[1:] if argv is None else argv
+    if args[:1] == ["retrieval"]:
+        from infrastructure.retrieval import commands
+
+        return commands.main(args[1:])
+    args, options = split_options(args)
     if (options is None or not matches_usage(args)
             or args[0] in ("resume", "retry") and options and "provider" not in options
             or args[0] == "resume" and options and len(args) != 2):
