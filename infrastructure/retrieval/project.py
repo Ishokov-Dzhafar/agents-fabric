@@ -1,10 +1,11 @@
-"""Index a target project's allowed Python and Markdown files."""
+"""Index a target project's allowed Python, Kotlin and Markdown files."""
 
 import hashlib
 from pathlib import Path
 
 from application.retrieval import IndexReport, index_project
 from domain.retrieval import Chunk, SourceFile
+from infrastructure.retrieval.chunks_kotlin import kotlin_chunks
 from infrastructure.retrieval.chunks_markdown import markdown_chunks
 from infrastructure.retrieval.chunks_python import python_chunks
 from infrastructure.retrieval.files import project_files
@@ -23,6 +24,8 @@ def chunk_file(source: SourceFile) -> list[Chunk]:
         return python_chunks(source)
     if suffix == ".md":
         return markdown_chunks(source)
+    if suffix in {".kt", ".kts"}:
+        return kotlin_chunks(source)
     return []
 
 
