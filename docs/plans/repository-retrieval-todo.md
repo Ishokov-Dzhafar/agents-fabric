@@ -20,8 +20,8 @@
 | [ ] | [RR-09](e10/rr-09.md) Гибридная выдача | код | RR-08 |
 | [ ] | [RR-10](e10/rr-10.md) Адаптер Ollama | код | RR-08 |
 | [ ] | [RR-11](e10/rr-11.md) CLI index | код | RR-09, RR-10 |
-| [ ] | [RR-12](e10/rr-12.md) CLI search | код | RR-11 |
-| [ ] | [RR-13a](e10/rr-13a.md) Стадия reviewer/explain | код | RR-02b |
+| [x] | [RR-12](e10/rr-12.md) CLI search | код | RR-11 |
+| [x] | [RR-13a](e10/rr-13a.md) Стадия reviewer/explain | код | RR-02b |
 | [ ] | [RR-13b](e10/rr-13b.md) CLI explain | код | RR-12, RR-13a |
 | [ ] | [RR-13c](e10/rr-13c.md) explain по API | код | RR-13b |
 | [ ] | [RR-14](e10/rr-14.md) Контекст Developer | код | RR-13b |

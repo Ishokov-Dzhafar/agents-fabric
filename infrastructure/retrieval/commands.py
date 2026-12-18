@@ -1,14 +1,18 @@
 """Repository retrieval commands, independent of factory role execution."""
 
 import json
+import os
 import sys
 from dataclasses import asdict
 from pathlib import Path
 
 from application.agent import AgentError
-from application.retrieval import build_query
+from application.retrieval import build_query, explain, unknown_citations
+from domain import replies
 from domain.retrieval import RetrievalError, SearchQuery
+from infrastructure import bootstrap
 from infrastructure.llm import config as llm_config
+from infrastructure.retrieval.files import project_files
 from infrastructure.retrieval.ollama import OllamaEmbedder
 from infrastructure.retrieval.project import index_path, open_index, reindex
 
@@ -16,7 +20,9 @@ MAX_INPUT_BYTES = 256 * 1024
 
 USAGE = """usage:
   python -m orchestrator retrieval index <project>
-  python -m orchestrator retrieval search <project> (--diff|--error) <file>"""
+  python -m orchestrator retrieval search <project> (--diff|--error) <file>
+  python -m orchestrator retrieval explain <project> (--diff <file>|--error <file>) \
+[--provider <name>] [--client <name>]"""
 
 
 def main(args: list[str], embedder=None) -> int:
@@ -24,6 +30,8 @@ def main(args: list[str], embedder=None) -> int:
         return _index(args, embedder)
     if args[:1] == ["search"]:
         return _search(args, embedder)
+    if args[:1] == ["explain"]:
+        return _explain(args, embedder)
     print(USAGE, file=sys.stderr)
     return 2
 
@@ -49,6 +57,16 @@ def _index(args: list[str], embedder=None) -> int:
     return 0
 
 
+def _retrieve(project: Path, source: str, text: str, embedder):
+    """The reindex report and the chunks of one search, as `search` and `explain` ask for them."""
+    selected = OllamaEmbedder() if embedder is None else embedder
+    report = reindex(project, selected)
+    query = build_query(source, text)
+    chunks = (open_index(project, selected).search(SearchQuery(query, top_k=8))
+              if query is not None else [])
+    return report, chunks
+
+
 def _search(args: list[str], embedder) -> int:
     if len(args) != 4 or args[2] not in ("--diff", "--error"):
         print(USAGE, file=sys.stderr)
@@ -68,11 +86,7 @@ def _search(args: list[str], embedder) -> int:
         print("retrieval failed: index_missing", file=sys.stderr)
         return 2
     try:
-        selected = OllamaEmbedder() if embedder is None else embedder
-        report = reindex(project, selected)
-        query = build_query(source, text)
-        chunks = (open_index(project, selected).search(SearchQuery(query, top_k=8))
-                  if query is not None else [])
+        report, chunks = _retrieve(project, source, text, embedder)
     except RetrievalError as error:
         print(f"retrieval failed: {error.code}", file=sys.stderr)
         return 2
@@ -84,4 +98,92 @@ def _search(args: list[str], embedder) -> int:
          "start_line": item.metadata["start_line"], "end_line": item.metadata["end_line"],
          "symbol": item.metadata["symbol"], "kind": item.metadata["kind"],
          "score": item.score, "content": item.content} for item in chunks]}))
+    return 0
+
+
+def _explain_options(args: list[str]):
+    """The arguments of `explain`: the project, its `--diff` or `--error` file and the trailing
+    `--provider` and `--client` options, in that order. None when one of them is missing, repeated
+    or unknown, when they are out of order, or when something follows them."""
+    if len(args) < 4 or args[2] not in ("--diff", "--error"):
+        return None
+    options, position, i = {}, {}, 4
+    while args[i:i + 1] in (["--provider"], ["--client"]):
+        name = args[i][2:]
+        if name in options or len(args) < i + 2:
+            return None
+        options[name], position[name], i = args[i + 1], i, i + 2
+    both = "provider" in position and "client" in position
+    if (both and position["client"] < position["provider"]) or i != len(args):
+        return None
+    return args[1], args[2], Path(args[3]), options
+
+
+def _explain(args: list[str], embedder) -> int:
+    parsed = _explain_options(args)
+    if parsed is None:
+        print(USAGE, file=sys.stderr)
+        return 2
+    project_arg, flag, source_file, options = parsed
+    project = Path(project_arg)
+    source = "diff" if flag == "--diff" else "error"
+    if options.get("client") == "api":
+        # the explain stage cannot run over an API yet (RR-13c); before the policy is read, so the
+        # refusal does not depend on the project's policy or on the environment of the process
+        print("explain failed: api_not_supported", file=sys.stderr)
+        return 2
+    try:  # the same path as a `start`; another provider is not chosen on an error
+        policy = llm_config.load_policy(project)
+        profile = llm_config.resolve_profile(policy, **options,
+                                            caller=os.environ.get("FACTORY_CALLER"))
+        llm_config.check_run(policy, profile)
+        bootstrap.check_cli_admission(policy, profile, os.environ,
+                                      catalog=bootstrap.codex_catalog)
+    except AgentError as error:
+        print(error, file=sys.stderr)
+        return 2
+    if not source_file.is_file() or source_file.stat().st_size > MAX_INPUT_BYTES:
+        print("bad input file", file=sys.stderr)
+        return 2
+    try:
+        text = source_file.read_text(encoding="utf-8")
+    except (UnicodeDecodeError, OSError):
+        print("bad input file", file=sys.stderr)
+        return 2
+    if not index_path(project).exists():
+        print("retrieval failed: index_missing", file=sys.stderr)
+        return 2
+    try:
+        report, chunks = _retrieve(project, source, text, embedder)
+    except RetrievalError as error:
+        print(f"retrieval failed: {error.code}", file=sys.stderr)
+        return 2
+    if not chunks:  # nothing to cite: the agent is not paid for
+        print(json.dumps({"status": "no_evidence"}))
+        return 0
+    try:
+        output = explain(bootstrap.local_ports(profile).agent, str(project.resolve()), source,
+                         text, chunks, replies.instructions("reviewer", "explain", ""))
+        replies.check("reviewer", "explain", output, "")
+    except AgentError:
+        print("explain failed: agent", file=sys.stderr)
+        return 2
+    except replies.ReplyError:
+        print("explain failed: bad_reply", file=sys.stderr)
+        return 2
+    if unknown_citations(output, chunks):
+        print("explain failed: unknown_citation", file=sys.stderr)
+        return 2
+    cited = {chunk_id for item in output["observations"] + output["hypotheses"]
+             for chunk_id in item["chunk_ids"]}
+    current = {item.path: item.file_sha for item in project_files(project)}
+    stale = any(item.metadata["file_sha"] != current.get(item.metadata["path"])
+                for item in chunks if item.chunk_id in cited)
+    print(json.dumps({"status": "stale" if stale else "ok", "snapshot_id": report.snapshot_id,
+                      "summary": output["summary"], "observations": output["observations"],
+                      "hypotheses": output["hypotheses"], "sources": [
+                          {"chunk_id": item.chunk_id, "path": item.metadata["path"],
+                           "start_line": item.metadata["start_line"],
+                           "end_line": item.metadata["end_line"]}
+                          for item in chunks if item.chunk_id in cited]}))
     return 0
