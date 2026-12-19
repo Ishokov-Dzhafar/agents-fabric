@@ -18,6 +18,27 @@ REVIEW_REPLY_SCHEMA = {
     "additionalProperties": False,
 }
 
+_EXPLAIN_ITEM = {
+    "type": "object",
+    "properties": {"text": {"type": "string"},
+                   "chunk_ids": {"type": "array", "items": {"type": "string"}}},
+    "required": ["text", "chunk_ids"],
+    "additionalProperties": False,
+}
+
+EXPLAIN_REPLY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "summary": {"type": "string"},
+        "observations": {"type": "array", "items": _EXPLAIN_ITEM,
+                         "maxItems": replies.MAX_EXPLAIN_ITEMS},
+        "hypotheses": {"type": "array", "items": _EXPLAIN_ITEM,
+                       "maxItems": replies.MAX_EXPLAIN_ITEMS},
+    },
+    "required": ["summary", "observations", "hypotheses"],
+    "additionalProperties": False,
+}
+
 
 class ReviewReplyError(ValueError):
     """The reply is not a valid review. The message never includes any part of the reply."""
@@ -51,3 +72,38 @@ def parse_review_reply(raw):
         raise ReviewReplyError("the review reply does not match its format") from None
     return ReviewReply(data["summary"], data["verdict"], tuple(data["blocking"]),
                        tuple(data["non_blocking"]))
+
+
+@dataclass(frozen=True)
+class ExplainReply:
+    summary: str
+    observations: tuple[tuple[str, tuple[str, ...]], ...]
+    hypotheses: tuple[tuple[str, tuple[str, ...]], ...]
+
+    def to_output(self):
+        def items(rows):
+            return [{"text": text, "chunk_ids": list(chunk_ids)} for text, chunk_ids in rows]
+
+        return {"summary": self.summary, "observations": items(self.observations),
+                "hypotheses": items(self.hypotheses)}
+
+
+def parse_explain_reply(raw):
+    """The ExplainReply in `raw`, which must be exactly one JSON object within the size limit."""
+    if len(raw.encode()) > MAX_PAYLOAD_BYTES:
+        raise ReviewReplyError("the explain reply is too large")
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise ReviewReplyError("the explain reply is not valid JSON") from None
+    if not isinstance(data, dict):
+        raise ReviewReplyError("the explain reply is not a JSON object")
+    try:
+        replies.check("reviewer", "explain", data, "")
+    except replies.ReplyError:
+        raise ReviewReplyError("the explain reply does not match its format") from None
+    return ExplainReply(data["summary"],
+                        tuple((item["text"], tuple(item["chunk_ids"]))
+                              for item in data["observations"]),
+                        tuple((item["text"], tuple(item["chunk_ids"]))
+                              for item in data["hypotheses"]))

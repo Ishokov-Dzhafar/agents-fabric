@@ -127,11 +127,6 @@ def _explain(args: list[str], embedder) -> int:
     project_arg, flag, source_file, options = parsed
     project = Path(project_arg)
     source = "diff" if flag == "--diff" else "error"
-    if options.get("client") == "api":
-        # the explain stage cannot run over an API yet (RR-13c); before the policy is read, so the
-        # refusal does not depend on the project's policy or on the environment of the process
-        print("explain failed: api_not_supported", file=sys.stderr)
-        return 2
     try:  # the same path as a `start`; another provider is not chosen on an error
         policy = llm_config.load_policy(project)
         profile = llm_config.resolve_profile(policy, **options,

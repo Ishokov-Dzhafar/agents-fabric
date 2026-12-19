@@ -170,13 +170,16 @@ def test_the_context_carries_no_diff_and_marks_the_retrieved_data_untrusted(
                for item in retrieval["chunks"])
 
 
-def test_an_api_profile_is_refused_until_rr_13c(indexed, tmp_path, monkeypatch, capsys):
+def test_an_api_profile_runs_explain_like_a_cli_profile(indexed, tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)  # a developer machine may set it
     (indexed / "pyproject.toml").write_text(API_POLICY)
-    agent = FakeAgent(output=reply([]))
-    record_ports(monkeypatch, agent)
-    assert run_explain(indexed, tmp_path, "--diff", DIFF, "--client", "api") == 2
-    assert capsys.readouterr() == ("", "explain failed: api_not_supported\n")
-    assert agent.calls == []
+    chunk = cited_chunk(indexed, tmp_path, capsys, "--diff", DIFF)
+    agent = FakeAgent(output=reply([chunk["chunk_id"]]))
+    profiles = record_ports(monkeypatch, agent)
+    assert run_explain(indexed, tmp_path, "--diff", DIFF, "--client", "api") == 0
+    [(role, stage, _)] = agent.calls
+    assert (role, stage) == ("reviewer", "explain")
+    assert [(profile.provider, profile.client) for profile in profiles] == [("claude", "api")]
 
 
 def test_the_trailing_provider_option_selects_the_profile_of_the_call(
