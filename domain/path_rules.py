@@ -19,7 +19,7 @@ RULES_PATHS = re.compile(re.escape(os.path.join("domain", "path_rules"))
 
 
 def is_test_path(path):
-    parts = path.casefold().split(os.sep)
+    parts = path.casefold().replace(os.sep, "/").split("/")
     name = parts[-1]
     return (bool(TEST_DIRS & set(parts)) or name in TEST_FILES
             or (name.startswith("test_") and name.endswith(".py"))
@@ -27,7 +27,7 @@ def is_test_path(path):
 
 
 def is_protected(path):
-    parts = path.casefold().split(os.sep)
+    parts = path.casefold().replace(os.sep, "/").split("/")
     return (parts[-1] in PROTECTED_FILES or bool(PROTECTED_DIRS & set(parts))
             or bool(RULES_PATHS.fullmatch(path.casefold())))
 
