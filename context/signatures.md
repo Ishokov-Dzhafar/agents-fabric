@@ -237,7 +237,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `RetrievalError.__init__` | `__init__(self, code: str)` | L34 | 5 |
 | `Chunk.content_sha` | `content_sha(self) -> str` | L60 | 0 |
 | `Chunk.chunk_id` | `chunk_id(self) -> str` | L64 | 0 |
-| `RetrieverPort.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L88 | 7 |
+| `RetrieverPort.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L88 | 8 |
 | `EmbeddingPort.embed_documents` | `embed_documents(self, texts: list[str]) -> list[tuple[float, ...]]` | L94 | 1 |
 | `EmbeddingPort.embed_query` | `embed_query(self, text: str) -> tuple[float, ...]` | L95 | 1 |
 
@@ -839,103 +839,105 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/local_ports.py`](../infrastructure/local_ports.py)
 
 ### Classes
-- **`class LocalPorts`** (L216)
+- **`class LocalPorts`** (L220)
   *Real ports on the host: git, gh, scripts/make_tests.py and an agent (`claude -p`).*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_span` | `_span(text, limit)` | L53 | 1 |
-| `_escapes` | `_escapes(path)` | L60 | 1 |
-| `_differs` | `_differs(project, path)` | L64 | 1 |
-| `_deprecated_files` | `_deprecated_files()` | L70 | 1 |
-| `default_branch` | `default_branch(project)` | L103 | 4 |
-| `parse_porcelain` | `parse_porcelain(out)` | L113 | 2 |
-| `digest` | `digest(path)` | L125 | 1 |
-| `omit_binary` | `omit_binary(diff)` | L132 | 1 |
-| `mutmut_source_paths` | `mutmut_source_paths(project)` | L138 | 1 |
-| `mutmut_glob` | `mutmut_glob(path)` | L149 | 1 |
-| `mutmut_stats` | `mutmut_stats(found)` | L169 | 1 |
-| `mutmut_found` | `mutmut_found(report, equivalent)` | L179 | 1 |
-| `is_blank` | `is_blank(path)` | L203 | 1 |
-| `mutation_gap` | `mutation_gap(outside, inside)` | L208 | 2 |
-| `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None, profile: RunProfile \| None)` | L219 | 6 |
-| `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L223 | 3 |
-| `LocalPorts._write_interfaces` | `_write_interfaces(self, context)` | L229 | 1 |
-| `LocalPorts.check_sandbox` | `check_sandbox(self, project)` | L245 | 2 |
-| `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L251 | 2 |
-| `LocalPorts._make_tests` | `_make_tests(self, project)` | L260 | 3 |
-| `LocalPorts.acceptance_report` | `acceptance_report(self, project)` | L268 | 1 |
-| `LocalPorts._format` | `_format(self, project, stage)` | L274 | 2 |
-| `LocalPorts._run_format` | `_run_format(self, project, stage)` | L281 | 1 |
-| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L304 | 2 |
-| `LocalPorts.verify_code` | `verify_code(self, project, task, stage)` | L310 | 3 |
-| `LocalPorts._with` | `_with(self, report, hooked)` | L317 | 2 |
-| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L320 | 3 |
-| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L323 | 3 |
-| `LocalPorts.mutation_gap` | `mutation_gap(self, project, task)` | L329 | 2 |
-| `LocalPorts.honoured_equivalents` | `honoured_equivalents(self, project, task)` | L334 | 1 |
-| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L338 | 4 |
-| `LocalPorts._mutation_report` | `_mutation_report(self, project, globs)` | L356 | 1 |
-| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L362 | 1 |
-| `LocalPorts.off_default_branch` | `off_default_branch(self, project)` | L394 | 1 |
-| `LocalPorts.switch_to_default` | `switch_to_default(self, project)` | L401 | 1 |
-| `LocalPorts.start_branch` | `start_branch(self, project, name, base)` | L410 | 1 |
-| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L426 | 1 |
-| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L431 | 9 |
-| `LocalPorts.snapshot` | `snapshot(self, project)` | L438 | 2 |
-| `LocalPorts.branch_diff` | `branch_diff(self, project, branch, base)` | L445 | 2 |
-| `LocalPorts.commit` | `commit(self, project, message, paths)` | L458 | 1 |
-| `LocalPorts.open_pr` | `open_pr(self, project, branch, task, base)` | L476 | 2 |
-| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L506 | 1 |
+| `_span` | `_span(text, limit)` | L57 | 1 |
+| `_escapes` | `_escapes(path)` | L64 | 1 |
+| `_differs` | `_differs(project, path)` | L68 | 1 |
+| `_deprecated_files` | `_deprecated_files()` | L74 | 1 |
+| `default_branch` | `default_branch(project)` | L107 | 4 |
+| `parse_porcelain` | `parse_porcelain(out)` | L117 | 2 |
+| `digest` | `digest(path)` | L129 | 1 |
+| `omit_binary` | `omit_binary(diff)` | L136 | 1 |
+| `mutmut_source_paths` | `mutmut_source_paths(project)` | L142 | 1 |
+| `mutmut_glob` | `mutmut_glob(path)` | L153 | 1 |
+| `mutmut_stats` | `mutmut_stats(found)` | L173 | 1 |
+| `mutmut_found` | `mutmut_found(report, equivalent)` | L183 | 1 |
+| `is_blank` | `is_blank(path)` | L207 | 1 |
+| `mutation_gap` | `mutation_gap(outside, inside)` | L212 | 2 |
+| `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None, profile: RunProfile \| None, embedder: EmbeddingPort \| None)` | L223 | 6 |
+| `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L229 | 3 |
+| `LocalPorts._write_interfaces` | `_write_interfaces(self, context)` | L237 | 1 |
+| `LocalPorts._with_repository_context` | `_with_repository_context(self, context)` | L253 | 1 |
+| `LocalPorts._repository_chunks` | `_repository_chunks(self, project, task_path)` | L279 | 1 |
+| `LocalPorts.check_sandbox` | `check_sandbox(self, project)` | L296 | 2 |
+| `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L302 | 2 |
+| `LocalPorts._make_tests` | `_make_tests(self, project)` | L311 | 3 |
+| `LocalPorts.acceptance_report` | `acceptance_report(self, project)` | L319 | 1 |
+| `LocalPorts._format` | `_format(self, project, stage)` | L325 | 2 |
+| `LocalPorts._run_format` | `_run_format(self, project, stage)` | L332 | 1 |
+| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L355 | 2 |
+| `LocalPorts.verify_code` | `verify_code(self, project, task, stage)` | L361 | 3 |
+| `LocalPorts._with` | `_with(self, report, hooked)` | L368 | 2 |
+| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L371 | 3 |
+| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L374 | 3 |
+| `LocalPorts.mutation_gap` | `mutation_gap(self, project, task)` | L380 | 2 |
+| `LocalPorts.honoured_equivalents` | `honoured_equivalents(self, project, task)` | L385 | 1 |
+| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L389 | 4 |
+| `LocalPorts._mutation_report` | `_mutation_report(self, project, globs)` | L407 | 1 |
+| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L413 | 1 |
+| `LocalPorts.off_default_branch` | `off_default_branch(self, project)` | L445 | 1 |
+| `LocalPorts.switch_to_default` | `switch_to_default(self, project)` | L452 | 1 |
+| `LocalPorts.start_branch` | `start_branch(self, project, name, base)` | L461 | 1 |
+| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L477 | 1 |
+| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L482 | 9 |
+| `LocalPorts.snapshot` | `snapshot(self, project)` | L489 | 2 |
+| `LocalPorts.branch_diff` | `branch_diff(self, project, branch, base)` | L496 | 2 |
+| `LocalPorts.commit` | `commit(self, project, message, paths)` | L509 | 1 |
+| `LocalPorts.open_pr` | `open_pr(self, project, branch, task, base)` | L527 | 2 |
+| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L557 | 1 |
 
 ### Types & Interfaces
-- `type_alias MAKE_TESTS` (L31)
-- `type_alias MUTATION_SCRIPT` (L37)
-- `type_alias HOOKS_SCRIPT` (L41)
-- `type_alias MAX_DEPRECATIONS_BYTES` (L50)
-- `type_alias CRASHED` (L156)
-- `type_alias SURVIVOR_KINDS` (L157)
-- `type_alias MAX_SURVIVORS` (L158)
-- `type_alias MAX_DIFF` (L159)
-- `type_alias LISTED_IN_LOG` (L160)
-- `type_alias INTERFACES` (L161)
-- `type_alias FACTORY_SUMMARY` (L163)
-- `type_alias NOTHING_RAN` (L166)
+- `type_alias MAKE_TESTS` (L35)
+- `type_alias MUTATION_SCRIPT` (L41)
+- `type_alias HOOKS_SCRIPT` (L45)
+- `type_alias MAX_DEPRECATIONS_BYTES` (L54)
+- `type_alias CRASHED` (L160)
+- `type_alias SURVIVOR_KINDS` (L161)
+- `type_alias MAX_SURVIVORS` (L162)
+- `type_alias MAX_DIFF` (L163)
+- `type_alias LISTED_IN_LOG` (L164)
+- `type_alias INTERFACES` (L165)
+- `type_alias FACTORY_SUMMARY` (L167)
+- `type_alias NOTHING_RAN` (L170)
 
 ## [`infrastructure/logs.py`](../infrastructure/logs.py)
 
 ### Classes
-- **`class SafeFormatter`** (L112)
+- **`class SafeFormatter`** (L113)
   *Discard unstructured messages and all exception-controlled text.*
-- **`class LogFile`** (L141)
+- **`class LogFile`** (L142)
   *A log file that can't be written warns instead of raising or printing a traceback.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `folder` | `folder()` | L23 | 2 |
-| `event` | `event(logger, name)` | L83 | 17 |
-| `metadata` | `metadata(record)` | L89 | 1 |
-| `to_files` | `to_files(thread)` | L178 | 3 |
-| `SafeFormatter.__init__` | `__init__(self, thread)` | L115 | 5 |
-| `SafeFormatter.format` | `format(self, record)` | L120 | 6 |
-| `SafeFormatter.formatException` | `formatException(self, exc_info)` | L130 | 0 |
-| `LogFile.__init__` | `__init__(self, path, warn)` | L144 | 5 |
-| `LogFile._open` | `_open(self)` | L154 | 1 |
-| `LogFile.emit` | `emit(self, record)` | L167 | 0 |
-| `LogFile.handleError` | `handleError(self, record)` | L173 | 1 |
+| `event` | `event(logger, name)` | L84 | 18 |
+| `metadata` | `metadata(record)` | L90 | 1 |
+| `to_files` | `to_files(thread)` | L179 | 3 |
+| `SafeFormatter.__init__` | `__init__(self, thread)` | L116 | 5 |
+| `SafeFormatter.format` | `format(self, record)` | L121 | 6 |
+| `SafeFormatter.formatException` | `formatException(self, exc_info)` | L131 | 0 |
+| `LogFile.__init__` | `__init__(self, path, warn)` | L145 | 5 |
+| `LogFile._open` | `_open(self)` | L155 | 1 |
+| `LogFile.emit` | `emit(self, record)` | L168 | 0 |
+| `LogFile.handleError` | `handleError(self, record)` | L174 | 1 |
 
 ### Types & Interfaces
 - `type_alias FORMAT` (L15)
 - `type_alias FILES` (L17)
 - `type_alias EVENTS` (L30)
-- `type_alias ENUMS` (L38)
-- `type_alias COUNTERS` (L61)
-- `type_alias IDENTIFIERS` (L70)
-- `type_alias IDENTIFIER` (L71)
-- `type_alias ERROR_TYPES` (L72)
-- `type_alias SOURCES` (L76)
+- `type_alias ENUMS` (L39)
+- `type_alias COUNTERS` (L62)
+- `type_alias IDENTIFIERS` (L71)
+- `type_alias IDENTIFIER` (L72)
+- `type_alias ERROR_TYPES` (L73)
+- `type_alias SOURCES` (L77)
 
 ## [`infrastructure/paths.py`](../infrastructure/paths.py)
 
@@ -1082,10 +1084,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `index_path` | `index_path(project: Path) -> Path` | L16 | 3 |
+| `index_path` | `index_path(project: Path) -> Path` | L16 | 4 |
 | `chunk_file` | `chunk_file(source: SourceFile) -> list[Chunk]` | L21 | 0 |
-| `open_index` | `open_index(project: Path, embedder: EmbeddingPort \| None) -> SqliteIndex` | L32 | 2 |
-| `reindex` | `reindex(project: Path, embedder: EmbeddingPort \| None) -> IndexReport` | L36 | 2 |
+| `open_index` | `open_index(project: Path, embedder: EmbeddingPort \| None) -> SqliteIndex` | L32 | 3 |
+| `reindex` | `reindex(project: Path, embedder: EmbeddingPort \| None) -> IndexReport` | L36 | 3 |
 
 ## [`infrastructure/retrieval/split.py`](../infrastructure/retrieval/split.py)
 
@@ -1111,7 +1113,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L136 | 0 |
 | `SqliteIndex._nearest` | `_nearest(self, query: SearchQuery, connection: sqlite3.Connection) -> list[sqlite3.Row]` | L140 | 2 |
 | `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L171 | 0 |
-| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L176 | 7 |
+| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L176 | 8 |
 
 ## [`infrastructure/run_dirs.py`](../infrastructure/run_dirs.py)
 

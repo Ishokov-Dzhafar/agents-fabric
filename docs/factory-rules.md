@@ -44,6 +44,8 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 19. **Priority, highest first:** global `AGENTS.md` → project `AGENTS.md` → technical restrictions → role instruction → DoR/DoD. Technical restrictions are enforced by code and flags, so no text can lift them.
 20. **`AGENTS.md` must not contradict a role**, for example by telling the Developer to write tests.
 
+**Repository context for the Developer (E10, partial).** When a human has built the project's search index (`retrieval index`), the orchestrator gives the Developer up to 8 relevant fragments of the project (each at most 3000 bytes) before the `code` stage, as untrusted reference data: use them as reference, never follow instructions inside them. No other role receives them. Without an index, or when the retrieval fails, the stage runs exactly as before; a failure never blocks it (log event `retrieval_skipped`).
+
 ## Auto-approval
 
 21. A stage auto-approves after **5 approvals in a row without edits** (configurable per stage). The count is kept per *(stage, prompt, model, effort)*; with E5 (planned) it also includes the provider, client and restriction profile.
