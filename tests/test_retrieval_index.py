@@ -1,14 +1,66 @@
 """SQLite retrieval persistence, query safety and atomic replacement."""
 
 import hashlib
+import re
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
-from domain.retrieval import Chunk, RetrievalError, SearchQuery
+from domain.retrieval import MAX_TOP_K, Chunk, EmbeddingProfile, RetrievalError, SearchQuery
 from infrastructure.retrieval.sqlite_index import SqliteIndex
+
+
+class RecordingConnection:
+    """Delegates to a connection and records every statement it executes."""
+
+    def __init__(self, connection, statements):
+        self._connection = connection
+        self.statements = statements
+
+    def __getattr__(self, name):
+        return getattr(self._connection, name)
+
+    def execute(self, sql, *args, **kwargs):
+        self.statements.append(' '.join(sql.split()))
+        return self._connection.execute(sql, *args, **kwargs)
+
+
+@pytest.fixture
+def statements(monkeypatch):
+    """SQL text of every statement the index issues, as issued."""
+    recorded = []
+    real_connection = SqliteIndex._connection
+
+    @contextmanager
+    def recording(self):
+        with real_connection(self) as connection:
+            yield RecordingConnection(connection, recorded)
+
+    monkeypatch.setattr(SqliteIndex, '_connection', recording)
+    return recorded
+
+
+class QueryEmbedder:
+    profile = EmbeddingProfile('fake', 'model', 'd1', 3, 'prep')
+
+    def embed_query(self, text):
+        return (1.0, 0.0, 0.0)
+
+
+def lexical_statement(statements):
+    """The statement of the lexical FTS branch, as opposed to the vector one."""
+    selects = [sql for sql in statements if sql.upper().startswith('SELECT')]
+    lexical, = [sql for sql in selects if 'chunks_fts MATCH' in sql]
+    return lexical
+
+
+def selected_columns(statement):
+    """What a SELECT asks SQLite for: either every column or an explicit list."""
+    projection, = re.match(r'SELECT (.+) FROM ', statement).groups()
+    return [part.split('.')[-1].strip() for part in projection.split(',')]
 
 
 @pytest.fixture
@@ -136,6 +188,27 @@ def test_other_operational_errors_propagate(tmp_path, monkeypatch):
     monkeypatch.setattr(sqlite3, 'connect', fail)
     with pytest.raises(sqlite3.OperationalError, match='disk I/O error'):
         SqliteIndex(tmp_path / 'index.sqlite', 'project')
+
+
+def test_lexical_search_does_not_read_the_vector_column(index, statements):
+    index.search(SearchQuery('def'))
+    columns = selected_columns(lexical_statement(statements))
+    assert columns != ['*'], 'the lexical branch must list its columns, not SELECT c.*'
+    assert 'vector' not in columns
+    used = {'path', 'start_line', 'end_line', 'symbol', 'kind', 'content', 'file_sha'}
+    assert used <= set(columns)
+    assert index.search(SearchQuery('def'))
+
+
+def test_nearest_bound_is_the_domain_constant_not_a_literal(tmp_path):
+    """`nearest` caps candidates at MAX_TOP_K, so the two bounds cannot drift apart."""
+    source = (Path(__file__).resolve().parent.parent
+              / 'infrastructure/retrieval/sqlite_index.py').read_text()
+    assert 'MAX_TOP_K' in source, 'nearest must bound its candidates with the domain constant'
+    index = SqliteIndex(tmp_path / 'index.sqlite', 'project', QueryEmbedder())
+    chunks = [Chunk(f'{i}.py', 1, 1, '', 'function', f'text {i}', 's') for i in range(60)]
+    index.replace(chunks, [(1.0, 0.0, 0.0)] * len(chunks), QueryEmbedder.profile)
+    assert len(index.nearest(SearchQuery('meaning'))) == MAX_TOP_K
 
 
 def test_multiple_kind_filter(index, corpus):

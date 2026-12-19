@@ -49,6 +49,12 @@ def test_document_without_headings():
     assert chunks[0].content == text
 
 
+def test_single_line_document_ends_at_its_last_real_line():
+    chunks = markdown_chunks(source("# A\n"))
+    assert ranges(chunks) == [(1, 1, "A", "section")]
+    assert chunks[0].end_line <= len("# A\n".rstrip("\n").split("\n"))
+
+
 def test_repeated_heading_has_distinct_identity():
     chunks = markdown_chunks(source("## Notes\n## Notes"))
     assert ranges(chunks) == [(1, 1, "Notes", "section"), (2, 2, "Notes", "section")]

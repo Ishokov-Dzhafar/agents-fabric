@@ -9,6 +9,8 @@ from infrastructure.retrieval.split import make_chunks
 def markdown_chunks(source: SourceFile) -> list[Chunk]:
     text = source.text.replace("\r\n", "\n").replace("\r", "\n")
     lines = text.split("\n")
+    # A trailing newline makes split() produce a phantom empty last element.
+    end_line = len(lines) - text.endswith("\n")
     chunks = []
     headings = []
     start_line = 1
@@ -30,5 +32,5 @@ def markdown_chunks(source: SourceFile) -> list[Chunk]:
         headings.append((level, heading.group(2)))
         symbol = " > ".join(title for _, title in headings)
         start_line = number
-    chunks.extend(make_chunks(source, start_line, len(lines), symbol, "section"))
+    chunks.extend(make_chunks(source, start_line, end_line, symbol, "section"))
     return chunks

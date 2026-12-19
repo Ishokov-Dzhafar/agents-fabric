@@ -68,6 +68,16 @@ def test_script_top_level_and_mixed_newlines():
         (1, 1, "", "module"), (2, 4, "f", "function")]
 
 
+def test_trailing_module_chunk_ends_at_the_fourth_line():
+    # Four real lines, the last chunk is module-level code after the function.
+    text = 'val a = 1\n\nfun f(): Int = a\nval tail = 2\n'
+    chunks = kotlin_chunks(source(text))
+    assert ranges(chunks) == [(1, 2, "", "module"), (3, 3, "f", "function"),
+                              (4, 4, "", "module")]
+    assert len(text.rstrip("\n").split("\n")) == 4
+    assert all(chunk.end_line <= 4 for chunk in chunks)
+
+
 def test_oversized_function_uses_shared_utf8_split():
     text = 'fun f() {\n  val s = "' + 'я' * 5000 + '"\n}'
     file = source(text)
