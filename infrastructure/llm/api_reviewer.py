@@ -1,4 +1,5 @@
-"""The Reviewer's review stage over an HTTP model API: the AgentPort of the bounded operation."""
+"""The Reviewer's review and explain stages over an HTTP model API: the AgentPort of the bounded
+operation."""
 import logging
 import secrets
 import tempfile
@@ -8,7 +9,12 @@ from application.agent import AgentError, AgentResult
 from infrastructure import logs
 from infrastructure.llm import api_roles, session
 from infrastructure.llm.operation import run_operation
-from infrastructure.llm.review_reply import REVIEW_REPLY_SCHEMA
+from infrastructure.llm.review_reply import (
+    EXPLAIN_REPLY_SCHEMA,
+    REVIEW_REPLY_SCHEMA,
+    parse_explain_reply,
+    parse_review_reply,
+)
 
 log = logging.getLogger("orchestrator.api")
 
@@ -33,16 +39,21 @@ class ApiReviewerAgent:
         self.jitter = jitter or (lambda: secrets.SystemRandom().uniform(0, 0.25))
 
     def run_agent(self, role, stage, context):
-        tools = api_roles.toolset(role, stage, context.get("project"),
-                                  api_roles.review_allowlist(context))
+        if stage == "explain":
+            allowlist, schema, parse = (api_roles.explain_allowlist(context),
+                                        EXPLAIN_REPLY_SCHEMA, parse_explain_reply)
+        else:
+            allowlist, schema, parse = (api_roles.review_allowlist(context),
+                                        REVIEW_REPLY_SCHEMA, parse_review_reply)
+        tools = api_roles.toolset(role, stage, context.get("project"), allowlist)
         with tempfile.TemporaryDirectory() as run_dir:
             prepared = session.prepare(role, stage, context, context["project"], run_dir)
         messages = [{"role": "system", "content": prepared.context_text},
                     {"role": "user", "content": prepared.prompt}]
         try:
-            result = run_operation(self.adapter, messages, REVIEW_REPLY_SCHEMA, tools.tool_schemas,
-                                   dispatch=tools.dispatch, clock=self.clock, sleep=self.sleep,
-                                   jitter=self.jitter)
+            result = run_operation(self.adapter, messages, schema, tools.tool_schemas,
+                                   dispatch=tools.dispatch, parse=parse, clock=self.clock,
+                                   sleep=self.sleep, jitter=self.jitter)
         except AgentError as error:
             category = error.category
             logs.event(log, "api_failed", role=role, stage=stage,

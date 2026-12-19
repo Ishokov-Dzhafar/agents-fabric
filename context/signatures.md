@@ -9,7 +9,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `relative_to` | `relative_to(path, directory)` | L31 | 7 |
 | `is_make_tests` | `is_make_tests(command, factory_dir)` | L42 | 1 |
-| `check` | `check(tool_name, tool_input, factory_dir, project)` | L50 | 6 |
+| `check` | `check(tool_name, tool_input, factory_dir, project)` | L50 | 7 |
 | `check_path` | `check_path(tool_name, raw, factory_dir, project)` | L69 | 2 |
 | `check_search` | `check_search(tool_name, tool_input, factory_dir, project)` | L87 | 1 |
 | `active_project` | `active_project(factory_dir)` | L111 | 1 |
@@ -206,7 +206,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `is_explanations` | `is_explanations(value, need_chunks)` | L69 | 1 |
 | `formats` | `formats(feature)` | L78 | 2 |
 | `instructions` | `instructions(role, stage, feature)` | L147 | 3 |
-| `check` | `check(role, stage, reply, feature, survivors, rejected)` | L154 | 6 |
+| `check` | `check(role, stage, reply, feature, survivors, rejected)` | L154 | 7 |
 | `ReplyError.__init__` | `__init__(self, role, stage, problem, reply)` | L22 | 5 |
 
 ### Types & Interfaces
@@ -366,29 +366,32 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/api_reviewer.py`](../infrastructure/llm/api_reviewer.py)
 
 ### Classes
-- **`class ApiReviewerAgent`** (L30)
+- **`class ApiReviewerAgent`** (L36)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_counters` | `_counters(diagnostics)` | L16 | 1 |
-| `ApiReviewerAgent.__init__` | `__init__(self, adapter)` | L31 | 6 |
-| `ApiReviewerAgent.run_agent` | `run_agent(self, role, stage, context)` | L35 | 4 |
+| `_counters` | `_counters(diagnostics)` | L22 | 1 |
+| `ApiReviewerAgent.__init__` | `__init__(self, adapter)` | L37 | 6 |
+| `ApiReviewerAgent.run_agent` | `run_agent(self, role, stage, context)` | L41 | 4 |
 
 ## [`infrastructure/llm/api_roles.py`](../infrastructure/llm/api_roles.py)
 
 ### Classes
-- **`class Toolset`** (L20)
+- **`class Toolset`** (L22)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `toolset` | `toolset(role, stage, project_root, allowlist)` | L25 | 4 |
-| `review_allowlist` | `review_allowlist(context)` | L33 | 2 |
-| `self_test_client` | `self_test_client(role, workspace, steps)` | L40 | 0 |
+| `toolset` | `toolset(role, stage, project_root, allowlist)` | L27 | 4 |
+| `_safe_paths` | `_safe_paths(paths)` | L35 | 2 |
+| `review_allowlist` | `review_allowlist(context)` | L39 | 2 |
+| `explain_allowlist` | `explain_allowlist(context)` | L46 | 1 |
+| `self_test_client` | `self_test_client(role, workspace, steps)` | L50 | 0 |
 
 ### Types & Interfaces
-- `type_alias REVIEW` (L16)
+- `type_alias REVIEW` (L17)
+- `type_alias EXPLAIN` (L18)
 
 ## [`infrastructure/llm/claude.py`](../infrastructure/llm/claude.py)
 
@@ -556,7 +559,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_sum` | `_sum(counts)` | L51 | 1 |
 | `_finish` | `_finish(operation)` | L176 | 1 |
 | `run_operation` | `run_operation(adapter, messages, response_schema, tools)` | L182 | 1 |
-| `_Operation.__init__` | `__init__(self, adapter, schema, dispatch, clock, sleep, jitter)` | L57 | 6 |
+| `_Operation.__init__` | `__init__(self, adapter, schema, dispatch, clock, sleep, jitter, parse)` | L57 | 6 |
 | `_Operation.remaining` | `remaining(self)` | L67 | 2 |
 | `_Operation.request` | `request(self, messages, tools)` | L73 | 3 |
 | `_Operation.backoff` | `backoff(self, error)` | L97 | 1 |
@@ -618,19 +621,24 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/review_reply.py`](../infrastructure/llm/review_reply.py)
 
 ### Classes
-- **`class ReviewReplyError`** (L22)
+- **`class ReviewReplyError`** (L43)
   *The reply is not a valid review. The message never includes any part of the reply.*
-- **`class ReviewReply`** (L27)
+- **`class ReviewReply`** (L48)
+- **`class ExplainReply`** (L78)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `parse_review_reply` | `parse_review_reply(raw)` | L38 | 1 |
-| `ReviewReply.to_output` | `to_output(self)` | L33 | 1 |
+| `parse_review_reply` | `parse_review_reply(raw)` | L59 | 0 |
+| `parse_explain_reply` | `parse_explain_reply(raw)` | L91 | 0 |
+| `ReviewReply.to_output` | `to_output(self)` | L54 | 1 |
+| `ExplainReply.to_output` | `to_output(self)` | L83 | 1 |
 
 ### Types & Interfaces
 - `type_alias MAX_PAYLOAD_BYTES` (L7)
 - `type_alias REVIEW_REPLY_SCHEMA` (L9)
+- `type_alias _EXPLAIN_ITEM` (L21)
+- `type_alias EXPLAIN_REPLY_SCHEMA` (L29)
 
 ## [`infrastructure/llm/review_tools.py`](../infrastructure/llm/review_tools.py)
 
@@ -672,43 +680,43 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/role_tools.py`](../infrastructure/llm/role_tools.py)
 
 ### Classes
-- **`class ToolContext`** (L64)
-- **`class _Rule`** (L129)
+- **`class ToolContext`** (L65)
+- **`class _Rule`** (L130)
   *A role's read rule in the shape of review_tools' allowlist (`path in rule`).*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_everything` | `_everything(path)` | L72 | 0 |
-| `_qa_hidden` | `_qa_hidden(path)` | L76 | 2 |
-| `_qa` | `_qa(stage)` | L81 | 1 |
-| `_task` | `_task(path)` | L100 | 1 |
-| `_po_writes` | `_po_writes(path)` | L105 | 0 |
-| `_qa_writes` | `_qa_writes(path)` | L111 | 0 |
-| `_developer_writes` | `_developer_writes(path)` | L116 | 0 |
-| `_prefix_parts` | `_prefix_parts(prefix, rule)` | L140 | 2 |
-| `_files` | `_files(root, parts, rule)` | L153 | 2 |
-| `_page` | `_page(items, key, start, limit)` | L181 | 2 |
-| `_list` | `_list(arguments, root, rule)` | L196 | 0 |
-| `_text` | `_text(root, path)` | L204 | 1 |
-| `_search` | `_search(arguments, root, rule)` | L223 | 1 |
-| `_text_argument` | `_text_argument(maximum, minimum)` | L244 | 2 |
-| `_target` | `_target(path, rule)` | L256 | 3 |
-| `_open_parent` | `_open_parent(root, parts)` | L264 | 1 |
-| `_open_file` | `_open_file(dir_fd, name)` | L288 | 3 |
-| `_replace` | `_replace(dir_fd, name, data, mode, expected)` | L301 | 2 |
-| `_write` | `_write(arguments, context, role, stage, rule)` | L334 | 0 |
-| `_edit` | `_edit(arguments, context, role, stage, rule)` | L354 | 0 |
-| `_deprecate` | `_deprecate(arguments, context, role, stage, rule)` | L385 | 0 |
-| `_decoded_limit` | `_decoded_limit(handler)` | L402 | 1 |
-| `_integer` | `_integer(minimum, maximum)` | L420 | 2 |
-| `_schemas` | `_schemas()` | L427 | 2 |
-| `_read_schemas` | `_read_schemas()` | L444 | 1 |
-| `_write_schemas` | `_write_schemas(deprecating)` | L456 | 1 |
-| `toolset` | `toolset(role, stage, context)` | L476 | 5 |
-| `dispatch` | `dispatch(role, stage, context, name, arguments)` | L497 | 4 |
-| `_Rule.__init__` | `__init__(self, reads)` | L132 | 6 |
-| `_Rule.__contains__` | `__contains__(self, path)` | L135 | 0 |
+| `_everything` | `_everything(path)` | L73 | 0 |
+| `_qa_hidden` | `_qa_hidden(path)` | L77 | 2 |
+| `_qa` | `_qa(stage)` | L82 | 1 |
+| `_task` | `_task(path)` | L101 | 1 |
+| `_po_writes` | `_po_writes(path)` | L106 | 0 |
+| `_qa_writes` | `_qa_writes(path)` | L112 | 0 |
+| `_developer_writes` | `_developer_writes(path)` | L117 | 0 |
+| `_prefix_parts` | `_prefix_parts(prefix, rule)` | L141 | 2 |
+| `_files` | `_files(root, parts, rule)` | L154 | 2 |
+| `_page` | `_page(items, key, start, limit)` | L182 | 2 |
+| `_list` | `_list(arguments, root, rule)` | L197 | 0 |
+| `_text` | `_text(root, path)` | L205 | 1 |
+| `_search` | `_search(arguments, root, rule)` | L224 | 1 |
+| `_text_argument` | `_text_argument(maximum, minimum)` | L245 | 2 |
+| `_target` | `_target(path, rule)` | L257 | 3 |
+| `_open_parent` | `_open_parent(root, parts)` | L265 | 1 |
+| `_open_file` | `_open_file(dir_fd, name)` | L289 | 3 |
+| `_replace` | `_replace(dir_fd, name, data, mode, expected)` | L302 | 2 |
+| `_write` | `_write(arguments, context, role, stage, rule)` | L335 | 0 |
+| `_edit` | `_edit(arguments, context, role, stage, rule)` | L355 | 0 |
+| `_deprecate` | `_deprecate(arguments, context, role, stage, rule)` | L386 | 0 |
+| `_decoded_limit` | `_decoded_limit(handler)` | L403 | 1 |
+| `_integer` | `_integer(minimum, maximum)` | L421 | 2 |
+| `_schemas` | `_schemas()` | L428 | 2 |
+| `_read_schemas` | `_read_schemas()` | L445 | 1 |
+| `_write_schemas` | `_write_schemas(deprecating)` | L457 | 1 |
+| `toolset` | `toolset(role, stage, context)` | L477 | 5 |
+| `dispatch` | `dispatch(role, stage, context, name, arguments)` | L498 | 4 |
+| `_Rule.__init__` | `__init__(self, reads)` | L133 | 6 |
+| `_Rule.__contains__` | `__contains__(self, path)` | L136 | 0 |
 
 ### Types & Interfaces
 - `type_alias MAX_PATH_BYTES` (L38)
@@ -721,21 +729,22 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias MAX_SEARCH_FILE_BYTES` (L45)
 - `type_alias QA_TEST_CONFIG` (L46)
 - `type_alias REVIEW` (L47)
-- `type_alias DEVELOPER` (L48)
-- `type_alias MAKE_TESTS` (L49)
-- `type_alias SKIPPED_DIRS` (L50)
-- `type_alias QA_HIDDEN_DIRS` (L52)
-- `type_alias FACTORY_DIRS` (L53)
-- `type_alias KIB` (L54)
-- `type_alias MAX_WRITE_INPUT_BYTES` (L55)
-- `type_alias MAX_CONTENT_BYTES` (L56)
-- `type_alias MAX_EDIT_TEXT_BYTES` (L57)
-- `type_alias MAX_EDIT_FILE_BYTES` (L58)
-- `type_alias MAX_REASON_CHARS` (L59)
-- `type_alias READS` (L92)
-- `type_alias WRITES` (L123)
-- `type_alias WRITE_OPERATIONS` (L412)
-- `type_alias OPERATIONS` (L416)
+- `type_alias EXPLAIN` (L48)
+- `type_alias DEVELOPER` (L49)
+- `type_alias MAKE_TESTS` (L50)
+- `type_alias SKIPPED_DIRS` (L51)
+- `type_alias QA_HIDDEN_DIRS` (L53)
+- `type_alias FACTORY_DIRS` (L54)
+- `type_alias KIB` (L55)
+- `type_alias MAX_WRITE_INPUT_BYTES` (L56)
+- `type_alias MAX_CONTENT_BYTES` (L57)
+- `type_alias MAX_EDIT_TEXT_BYTES` (L58)
+- `type_alias MAX_EDIT_FILE_BYTES` (L59)
+- `type_alias MAX_REASON_CHARS` (L60)
+- `type_alias READS` (L93)
+- `type_alias WRITES` (L124)
+- `type_alias WRITE_OPERATIONS` (L413)
+- `type_alias OPERATIONS` (L417)
 
 ## [`infrastructure/llm/role_tools_mcp.py`](../infrastructure/llm/role_tools_mcp.py)
 
@@ -1367,9 +1376,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L18 | 6 |
+| `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L18 | 7 |
 | `StdlibOnlyContract.render_broken_contract` | `render_broken_contract(self, check)` | L32 | 0 |
-| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L53 | 6 |
+| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L53 | 7 |
 | `ClosedPackagesContract._members` | `_members(folder)` | L64 | 1 |
 | `ClosedPackagesContract._python_folders` | `_python_folders(self, root)` | L69 | 1 |
 | `ClosedPackagesContract.render_broken_contract` | `render_broken_contract(self, check)` | L76 | 0 |
