@@ -45,7 +45,7 @@ def test_reindex_searches_mixed_python_kotlin_and_scripts(project):
     for query, path, start, end, symbol, kind in [
         ("python_total", "service.py", 1, 2, "python_total", "function"),
         ("kotlinTotal", "Service.kt", 2, 4, "Service.kotlinTotal", "function"),
-        ("scriptmarker", "build.kts", 1, 2, "", "module"),
+        ("scriptmarker", "build.kts", 1, 1, "", "module"),
     ]:
         hit, = index.search(SearchQuery(query))
         assert hit.doc_id == path

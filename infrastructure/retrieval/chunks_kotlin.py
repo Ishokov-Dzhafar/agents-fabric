@@ -11,7 +11,8 @@ from infrastructure.retrieval.split import make_chunks
 
 def kotlin_chunks(source: SourceFile) -> list[Chunk]:
     text = source.text.replace("\r\n", "\n").replace("\r", "\n")
-    end_line = len(text.split("\n"))
+    # A trailing newline makes split() produce a phantom empty last element.
+    end_line = len(text.split("\n")) - text.endswith("\n")
     root = Parser(Language(tree_sitter_kotlin.language())).parse(text.encode("utf-8")).root_node
     if root.has_error:
         return make_chunks(source, 1, end_line, "", "module")

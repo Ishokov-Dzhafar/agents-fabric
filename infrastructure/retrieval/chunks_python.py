@@ -8,7 +8,8 @@ from infrastructure.retrieval.split import make_chunks
 
 def python_chunks(source: SourceFile) -> list[Chunk]:
     text = source.text.replace("\r\n", "\n").replace("\r", "\n")
-    end_line = len(text.split("\n"))
+    # A trailing newline makes split() produce a phantom empty last element.
+    end_line = len(text.split("\n")) - text.endswith("\n")
     try:
         module = ast.parse(text)
     except (SyntaxError, ValueError):

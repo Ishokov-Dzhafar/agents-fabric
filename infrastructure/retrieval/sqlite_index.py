@@ -11,6 +11,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from domain.retrieval import (
+    MAX_TOP_K,
     Chunk,
     EmbeddingPort,
     EmbeddingProfile,
@@ -19,7 +20,7 @@ from domain.retrieval import (
     SearchQuery,
 )
 
-RRF_K, BRANCH_LIMIT = 60, 50
+RRF_K, BRANCH_LIMIT = 60, MAX_TOP_K
 
 
 def _vector(values, dimension: int) -> array.array:
@@ -179,8 +180,11 @@ class SqliteIndex:
         kinds = sorted(query.kinds)
         # SearchQuery restricts kinds to the four domain values.
         kind_parameters = kinds + [None] * (4 - len(kinds))
+        # The lexical branch never uses the vector BLOB, so it lists its columns instead of c.*.
         sql = """
-            SELECT c.*, (SELECT value FROM meta WHERE key = 'snapshot_id') AS snapshot_id
+            SELECT c.chunk_id, c.path, c.start_line, c.end_line, c.part, c.symbol, c.kind,
+                   c.content, c.content_sha, c.file_sha,
+                   (SELECT value FROM meta WHERE key = 'snapshot_id') AS snapshot_id
             FROM chunks_fts JOIN chunks AS c ON c.chunk_id = chunks_fts.chunk_id
             WHERE chunks_fts MATCH ? AND substr(c.path, 1, ?) = ?
                 AND (? = 0 OR c.kind IN (?, ?, ?, ?))

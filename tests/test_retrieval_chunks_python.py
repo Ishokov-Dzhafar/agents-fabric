@@ -38,6 +38,15 @@ def test_nested_classes_and_decorators():
                               (5, 6, "A.B.m", "function"), (7, 7, "", "module")]
 
 
+def test_trailing_module_chunk_ends_at_the_fourth_line():
+    # Four real lines, the last chunk is module-level code after the function.
+    text = "def f():\n    return 1\n\ny = 2\n"
+    chunks = python_chunks(source(text))
+    assert ranges(chunks) == [(1, 2, "f", "function"), (3, 4, "", "module")]
+    assert len(text.rstrip("\n").split("\n")) == 4
+    assert all(chunk.end_line <= 4 for chunk in chunks)
+
+
 def test_large_function_splits_whole_lines():
     text = "def f():\n" + "\n".join('    x = "' + "a" * 30 + '"' for _ in range(300))
     chunks = python_chunks(source(text))

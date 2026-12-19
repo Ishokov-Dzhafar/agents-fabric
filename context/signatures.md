@@ -1099,21 +1099,21 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/retrieval/sqlite_index.py`](../infrastructure/retrieval/sqlite_index.py)
 
 ### Classes
-- **`class SqliteIndex`** (L36)
+- **`class SqliteIndex`** (L37)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_vector` | `_vector(values, dimension: int) -> array.array` | L25 | 3 |
-| `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L37 | 6 |
-| `SqliteIndex._connection` | `_connection(self)` | L56 | 6 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L71 | 15 |
-| `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L117 | 1 |
-| `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L128 | 2 |
-| `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L136 | 0 |
-| `SqliteIndex._nearest` | `_nearest(self, query: SearchQuery, connection: sqlite3.Connection) -> list[sqlite3.Row]` | L140 | 2 |
-| `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L171 | 0 |
-| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L176 | 8 |
+| `_vector` | `_vector(values, dimension: int) -> array.array` | L26 | 3 |
+| `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L38 | 6 |
+| `SqliteIndex._connection` | `_connection(self)` | L57 | 6 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L72 | 15 |
+| `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L118 | 1 |
+| `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L129 | 2 |
+| `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L137 | 0 |
+| `SqliteIndex._nearest` | `_nearest(self, query: SearchQuery, connection: sqlite3.Connection) -> list[sqlite3.Row]` | L141 | 2 |
+| `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L172 | 0 |
+| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L177 | 8 |
 
 ## [`infrastructure/run_dirs.py`](../infrastructure/run_dirs.py)
 
