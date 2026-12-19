@@ -23,7 +23,7 @@
 | [x] | [RR-12](e10/rr-12.md) CLI search | код | RR-11 |
 | [x] | [RR-13a](e10/rr-13a.md) Стадия reviewer/explain | код | RR-02b |
 | [x] | [RR-13b](e10/rr-13b.md) CLI explain | код | RR-12, RR-13a |
-| [ ] | [RR-13c](e10/rr-13c.md) explain по API | код | RR-13b |
+| [x] | [RR-13c](e10/rr-13c.md) explain по API | код | RR-13b |
 | [ ] | [RR-14](e10/rr-14.md) Контекст Developer | код | RR-13b |
 | [ ] | [RR-05g](e10/rr-05g.md) Установить parser Kotlin | человек | RR-01 |
 | [ ] | [RR-05b](e10/rr-05b.md) Чанки Kotlin | код | RR-05g, RR-07 |
