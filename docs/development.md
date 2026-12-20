@@ -91,7 +91,7 @@ python -m orchestrator resume <thread> answer "<text>"
 python -m orchestrator resume|retry [--provider <name> [--client <name>]] <thread>
 python -m orchestrator status <thread>
 python -m orchestrator retrieval index <project>
-python -m orchestrator retrieval search <project> (--diff|--error) <file>
+python -m orchestrator retrieval search <project> (--diff|--error) <file> [--doc-type code|doc|adr]... [--component <folder>]
 python -m orchestrator retrieval explain <project> (--diff <file>|--error <file>) [--provider <name>] [--client <name>]
 ```
 

@@ -222,36 +222,36 @@ Quick-reference catalog of function and method signatures, arguments, and return
 
 ### Classes
 - **`class SearchQuery`** (L28)
-- **`class RetrievalError`** (L48)
-- **`class SourceFile`** (L57)
-- **`class Chunk`** (L64)
-- **`class RetrievedChunk`** (L107)
-- **`class EmbeddingProfile`** (L116)
-- **`class RetrieverPort`** (L124)
-- **`class EmbeddingPort`** (L128)
+- **`class RetrievalError`** (L54)
+- **`class SourceFile`** (L63)
+- **`class Chunk`** (L70)
+- **`class RetrievedChunk`** (L113)
+- **`class EmbeddingProfile`** (L122)
+- **`class RetrieverPort`** (L130)
+- **`class EmbeddingPort`** (L134)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `component` | `component(path: str) -> str` | L14 | 1 |
-| `doc_type` | `doc_type(path: str) -> str` | L19 | 0 |
-| `SearchQuery.__post_init__` | `__post_init__(self)` | L34 | 0 |
-| `RetrievalError.__init__` | `__init__(self, code: str)` | L49 | 5 |
-| `Chunk.content_sha` | `content_sha(self) -> str` | L75 | 0 |
-| `Chunk.chunk_id` | `chunk_id(self) -> str` | L79 | 0 |
-| `Chunk.header` | `header(self) -> str` | L84 | 0 |
-| `Chunk.embed_text` | `embed_text(self) -> str` | L98 | 0 |
-| `Chunk.embed_sha` | `embed_sha(self) -> str` | L102 | 0 |
-| `RetrieverPort.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L125 | 8 |
-| `EmbeddingPort.embed_documents` | `embed_documents(self, texts: list[str]) -> list[tuple[float, ...]]` | L131 | 1 |
-| `EmbeddingPort.embed_query` | `embed_query(self, text: str) -> tuple[float, ...]` | L132 | 1 |
+| `component` | `component(path: str) -> str` | L14 | 2 |
+| `doc_type` | `doc_type(path: str) -> str` | L19 | 1 |
+| `SearchQuery.__post_init__` | `__post_init__(self)` | L36 | 0 |
+| `RetrievalError.__init__` | `__init__(self, code: str)` | L55 | 5 |
+| `Chunk.content_sha` | `content_sha(self) -> str` | L81 | 0 |
+| `Chunk.chunk_id` | `chunk_id(self) -> str` | L85 | 0 |
+| `Chunk.header` | `header(self) -> str` | L90 | 0 |
+| `Chunk.embed_text` | `embed_text(self) -> str` | L104 | 0 |
+| `Chunk.embed_sha` | `embed_sha(self) -> str` | L108 | 0 |
+| `RetrieverPort.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L131 | 8 |
+| `EmbeddingPort.embed_documents` | `embed_documents(self, texts: list[str]) -> list[tuple[float, ...]]` | L137 | 1 |
+| `EmbeddingPort.embed_query` | `embed_query(self, text: str) -> tuple[float, ...]` | L138 | 1 |
 
 ### Types & Interfaces
 - `type_alias MAX_TEXT_BYTES` (L7)
 - `type_alias KINDS` (L9)
 - `type_alias DOC_TYPES` (L10)
 - `type_alias MAX_HEADER_BYTES` (L11)
-- `type_alias ERROR_CODES` (L44)
+- `type_alias ERROR_CODES` (L50)
 
 ## [`infrastructure/bootstrap.py`](../infrastructure/bootstrap.py)
 
@@ -789,7 +789,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 6 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
 | `DeprecationStore.close` | `close(self)` | L178 | 26 |
-| `DeprecationStore.append` | `append(self, entry)` | L183 | 63 |
+| `DeprecationStore.append` | `append(self, entry)` | L183 | 64 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 6 |
 | `RoleToolsServer.close` | `close(self)` | L202 | 26 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
@@ -1039,12 +1039,13 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(args: list[str], embedder) -> int` | L28 | 19 |
-| `_index` | `_index(args: list[str], embedder) -> int` | L39 | 1 |
-| `_retrieve` | `_retrieve(project: Path, source: str, text: str, embedder)` | L60 | 2 |
-| `_search` | `_search(args: list[str], embedder) -> int` | L70 | 1 |
-| `_explain_options` | `_explain_options(args: list[str])` | L104 | 1 |
-| `_explain` | `_explain(args: list[str], embedder) -> int` | L122 | 1 |
+| `main` | `main(args: list[str], embedder) -> int` | L29 | 19 |
+| `_index` | `_index(args: list[str], embedder) -> int` | L40 | 1 |
+| `_retrieve` | `_retrieve(project: Path, source: str, text: str, embedder, doc_types, component)` | L61 | 2 |
+| `_search_filters` | `_search_filters(options: list[str])` | L73 | 1 |
+| `_search` | `_search(args: list[str], embedder) -> int` | L89 | 1 |
+| `_explain_options` | `_explain_options(args: list[str])` | L130 | 1 |
+| `_explain` | `_explain(args: list[str], embedder) -> int` | L148 | 1 |
 
 ### Types & Interfaces
 - `type_alias MAX_INPUT_BYTES` (L19)
@@ -1106,25 +1107,25 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/retrieval/sqlite_index.py`](../infrastructure/retrieval/sqlite_index.py)
 
 ### Classes
-- **`class SqliteIndex`** (L38)
+- **`class SqliteIndex`** (L40)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_vector` | `_vector(values, dimension: int) -> array.array` | L27 | 3 |
-| `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L39 | 6 |
-| `SqliteIndex._prepare_schema` | `_prepare_schema(connection: sqlite3.Connection) -> None` | L48 | 1 |
-| `SqliteIndex._connection` | `_connection(self)` | L89 | 6 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L104 | 17 |
-| `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L150 | 1 |
-| `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L161 | 2 |
-| `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L169 | 0 |
-| `SqliteIndex._nearest` | `_nearest(self, query: SearchQuery, connection: sqlite3.Connection) -> list[sqlite3.Row]` | L173 | 2 |
-| `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L204 | 0 |
-| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L209 | 8 |
+| `_vector` | `_vector(values, dimension: int) -> array.array` | L29 | 3 |
+| `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L41 | 6 |
+| `SqliteIndex._prepare_schema` | `_prepare_schema(connection: sqlite3.Connection) -> None` | L50 | 1 |
+| `SqliteIndex._connection` | `_connection(self)` | L91 | 6 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 17 |
+| `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L154 | 1 |
+| `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L165 | 2 |
+| `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L173 | 0 |
+| `SqliteIndex._nearest` | `_nearest(self, query: SearchQuery, connection: sqlite3.Connection) -> list[sqlite3.Row]` | L177 | 2 |
+| `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L213 | 0 |
+| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L218 | 8 |
 
 ### Types & Interfaces
-- `type_alias SCHEMA_VERSION` (L24)
+- `type_alias SCHEMA_VERSION` (L26)
 
 ## [`infrastructure/run_dirs.py`](../infrastructure/run_dirs.py)
 

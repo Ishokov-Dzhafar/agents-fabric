@@ -93,7 +93,7 @@ def test_old_schema_is_recreated(tmp_path):
     assert [result.chunk_id for result in index.search(SearchQuery("x"))] == [item.chunk_id]
     with closing(sqlite3.connect(path)) as connection:
         assert connection.execute(
-            "SELECT value FROM meta WHERE key = 'schema'").fetchone() == ("2",)
+            "SELECT value FROM meta WHERE key = 'schema'").fetchone() == ("3",)
 
 
 def test_current_schema_is_kept_on_reopen(tmp_path):
@@ -172,7 +172,7 @@ def test_other_schema_version_is_recreated(tmp_path):
     assert reopened.search(SearchQuery("x")) == []
     with closing(sqlite3.connect(index.db_path)) as connection:
         assert connection.execute(
-            "SELECT value FROM meta WHERE key = 'schema'").fetchone() == ("2",)
+            "SELECT value FROM meta WHERE key = 'schema'").fetchone() == ("3",)
 
 
 def test_failed_recreation_keeps_the_old_index(tmp_path, monkeypatch):

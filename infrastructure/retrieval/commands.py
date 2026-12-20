@@ -20,7 +20,8 @@ MAX_INPUT_BYTES = 256 * 1024
 
 USAGE = """usage:
   python -m orchestrator retrieval index <project>
-  python -m orchestrator retrieval search <project> (--diff|--error) <file>
+  python -m orchestrator retrieval search <project> (--diff|--error) <file> \
+[--doc-type code|doc|adr]... [--component <folder>]
   python -m orchestrator retrieval explain <project> (--diff <file>|--error <file>) \
 [--provider <name>] [--client <name>]"""
 
@@ -57,19 +58,44 @@ def _index(args: list[str], embedder=None) -> int:
     return 0
 
 
-def _retrieve(project: Path, source: str, text: str, embedder):
+def _retrieve(project: Path, source: str, text: str, embedder,
+              doc_types=frozenset(), component=""):
     """The reindex report and the chunks of one search, as `search` and `explain` ask for them."""
     selected = OllamaEmbedder() if embedder is None else embedder
     report = reindex(project, selected)
     query = build_query(source, text)
-    chunks = (open_index(project, selected).search(SearchQuery(query, top_k=8))
-              if query is not None else [])
+    chunks = (open_index(project, selected).search(
+        SearchQuery(query, top_k=8, doc_types=doc_types, component=component))
+        if query is not None else [])
     return report, chunks
 
 
+def _search_filters(options: list[str]):
+    """The `--doc-type` values and the `--component` of `search`. None when an option is unknown
+    or has no value, or when `--component` is repeated."""
+    if len(options) % 2:
+        return None
+    doc_types, components = set(), []
+    for name, value in zip(options[::2], options[1::2], strict=True):
+        if name == "--doc-type":
+            doc_types.add(value)
+        elif name == "--component" and not components:
+            components.append(value)
+        else:
+            return None
+    return frozenset(doc_types), components[0] if components else ""
+
+
 def _search(args: list[str], embedder) -> int:
-    if len(args) != 4 or args[2] not in ("--diff", "--error"):
+    filters = _search_filters(args[4:])
+    if len(args) < 4 or args[2] not in ("--diff", "--error") or filters is None:
         print(USAGE, file=sys.stderr)
+        return 2
+    doc_types, component = filters
+    try:  # the values are checked by the query itself, before any file or index is touched
+        SearchQuery("x", doc_types=doc_types, component=component)
+    except ValueError:
+        print("bad filter", file=sys.stderr)
         return 2
     source = "diff" if args[2] == "--diff" else "error"
     project = Path(args[1])
@@ -86,7 +112,7 @@ def _search(args: list[str], embedder) -> int:
         print("retrieval failed: index_missing", file=sys.stderr)
         return 2
     try:
-        report, chunks = _retrieve(project, source, text, embedder)
+        report, chunks = _retrieve(project, source, text, embedder, doc_types, component)
     except RetrievalError as error:
         print(f"retrieval failed: {error.code}", file=sys.stderr)
         return 2
