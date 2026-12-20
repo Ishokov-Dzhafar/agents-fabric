@@ -18,7 +18,7 @@ Status: **Partial** = some of it exists in the repository; **Planned** = describ
 | E8 | Self-hosted package proxy (Nexus) | Not started | E2 |
 | E9 | Deny dependency installs and version changes | Partial | none (E2, E8 complete it) |
 | E10 | Hybrid retrieval for target-project repositories | Partial (RR-01..RR-14, RR-16, RR-17 merged, including RR-05b; acceptance of RR-05g, RR-05b and the live RR-15 open) | E1, E2, E5 role-tool restrictions |
-| E11 | Hybrid Search homework on top of E10 (header, metadata pre-filter, grounded citations) | Not started (plan drafted) | E10 (RR-13b, RR-13c; RR-15 for the live log) |
+| E11 | Hybrid Search homework on top of E10 (header, metadata pre-filter, grounded citations) | Partial (HS-00..HS-05 merged; live HS-06 open) | E10 (RR-13b, RR-13c; RR-15 for the live log) |
 
 ## Suggested order
 
@@ -327,7 +327,7 @@ A factory CLI agent uses a target project's diff or error log to find relevant s
 
 E1 supplies import checks. Integration depends on E2/E5 role-visible workspaces and shared permission enforcement. Individual dependencies are identified in the plan.
 
-Implementation has not started. The human requested this Track 3 epic on 2026-12-16. The planned exception in §2 and §8 covers target-project repository retrieval. Detailed scope and implementation choices are in [repository-retrieval-plan.md](plans/repository-retrieval-plan.md). Finite tasks and verification are in [repository-retrieval-todo.md](plans/repository-retrieval-todo.md).
+RR-01..RR-14, RR-16 and RR-17 are merged; acceptance of RR-05g and RR-05b and the live RR-15 are open. The human requested this Track 3 epic on 2026-12-16. The planned exception in §2 and §8 covers target-project repository retrieval. Detailed scope and implementation choices are in [repository-retrieval-plan.md](plans/repository-retrieval-plan.md). Finite tasks and verification are in [repository-retrieval-todo.md](plans/repository-retrieval-todo.md).
 
 **Before implementation**
 - Python and Kotlin, Markdown documentation and local Ollama `nomic-embed-text:latest` are confirmed. RR-01 settles the Kotlin parser, public test seams, limits and remaining storage/integration proposals, including SQLite float BLOBs with cosine.
@@ -350,4 +350,4 @@ E10 already provides `RetrieverPort`, SQLite FTS5/BM25, vectors, RRF, structural
 - `make check` is green offline with deterministic embeddings.
 - The live log is in `docs/plans/e11/live-log.md` and in the PR description.
 
-**Dependencies:** the E10 code on `main`; HS-04 waits for RR-13b, HS-05 for HS-02, HS-04 and RR-13c, HS-06 for HS-05 and RR-15. One branch and one PR per task. Task cards: [plans/e11/](plans/e11/README.md), checklist: [hybrid-search-hw-todo.md](plans/hybrid-search-hw-todo.md). Implementation has not started.
+**Dependencies:** the E10 code on `main`; HS-04 waits for RR-13b, HS-05 for HS-02, HS-04 and RR-13c, HS-06 for HS-05 and RR-15. One branch and one PR per task. Task cards: [plans/e11/](plans/e11/README.md), checklist: [hybrid-search-hw-todo.md](plans/hybrid-search-hw-todo.md). HS-00..HS-05 are merged; the live run HS-06 is open.
