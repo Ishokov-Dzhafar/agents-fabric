@@ -8,7 +8,7 @@
 |---|---|---|---|
 | [x] | HS-00 Этот docs-PR: план, чек-лист, README, запись в `docs/epics.md` (без отдельной карточки; ветка `claude/e11-hybrid-search-plan`, готово после мерджа PR) | документы | — |
 | [x] | [HS-01](e11/hs-01.md) Contextual header | код | HS-00, RR-12 |
-| [ ] | [HS-02](e11/hs-02.md) Pre-filter `doc_type` и `component` | код | HS-01 |
+| [x] | [HS-02](e11/hs-02.md) Pre-filter `doc_type` и `component` | код | HS-01 |
 | [ ] | [HS-03](e11/hs-03.md) Characterization-тесты RRF, FTS, идемпотентность | код (только тесты) | HS-00 |
 | [ ] | [HS-04](e11/hs-04.md) Grounded prompt | код | HS-00, RR-13b |
 | [ ] | [HS-05](e11/hs-05.md) Citations и `insufficient_evidence` | код | HS-02, HS-04, RR-13c |
