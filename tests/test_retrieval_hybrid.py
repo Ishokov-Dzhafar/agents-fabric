@@ -29,7 +29,8 @@ def test_hybrid_scores_combine_both_rankings(corpus):
     assert results[0].content == files[2].text
     assert results[0].metadata == dict(
         project='project', path='a.py', start_line=1, end_line=1,
-        symbol='parse_config', kind='function', file_sha='s', snapshot_id=index.snapshot_id(),
+        symbol='parse_config', kind='function', header='[Doc: a.py | Section: parse_config]',
+        file_sha='s', snapshot_id=index.snapshot_id(),
     )
 
 

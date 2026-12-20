@@ -7,6 +7,21 @@ from typing import Protocol
 MAX_TEXT_BYTES = 3000
 DEFAULT_TOP_K, MAX_TOP_K = 5, 50
 KINDS = frozenset({"function", "class", "module", "section"})
+DOC_TYPES = frozenset({"code", "doc", "adr"})
+MAX_HEADER_BYTES = 256
+
+
+def component(path: str) -> str:
+    """The first folder of a posix path; empty for a file in the root."""
+    return path.split("/")[0] if "/" in path else ""
+
+
+def doc_type(path: str) -> str:
+    """One of DOC_TYPES: Markdown under an `adr` folder, other Markdown, or code."""
+    if not path.casefold().endswith(".md"):
+        return "code"
+    folders = path.split("/")[:-1]
+    return "adr" if any(name.casefold() == "adr" for name in folders) else "doc"
 
 
 @dataclass(frozen=True)
@@ -64,6 +79,28 @@ class Chunk:
     def chunk_id(self) -> str:
         identity = f"{self.path}\0{self.start_line}\0{self.part}\0{self.content_sha}"
         return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
+
+    @property
+    def header(self) -> str:
+        parts = [f"Doc: {self.path}"]
+        if self.symbol:
+            parts.append(f"Section: {self.symbol}")
+        if folder := component(self.path):
+            parts.append(f"Component: {folder}")
+        header = f"[{' | '.join(parts)}]"
+        if len(header.encode("utf-8")) <= MAX_HEADER_BYTES:
+            return header
+        # One byte is left for the closing bracket; errors="ignore" drops a split character.
+        kept = header[:-1].encode("utf-8")[:MAX_HEADER_BYTES - 1]
+        return kept.decode("utf-8", errors="ignore") + "]"
+
+    @property
+    def embed_text(self) -> str:
+        return self.header + "\n" + self.content
+
+    @property
+    def embed_sha(self) -> str:
+        return hashlib.sha256(self.embed_text.encode("utf-8")).hexdigest()
 
 
 @dataclass(frozen=True)

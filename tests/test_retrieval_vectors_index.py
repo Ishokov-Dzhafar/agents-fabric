@@ -33,7 +33,7 @@ def test_candidates_limit_ties_and_float32_storage(vector_index):
     assert index.nearest(SearchQuery('meaning', top_k=1)) == sorted(
         chunk.chunk_id for chunk in chunks)[:50]
     assert index.vectors_by_content(embedder.profile) == {
-        chunk.content_sha: (1.0, 0.0, 0.0) for chunk in chunks}
+        chunk.embed_sha: (1.0, 0.0, 0.0) for chunk in chunks}
     with closing(sqlite3.connect(index.db_path)) as connection:
         vector, = connection.execute('SELECT vector FROM chunks LIMIT 1').fetchone()
     assert vector == array.array('f', [1, 0, 0]).tobytes()

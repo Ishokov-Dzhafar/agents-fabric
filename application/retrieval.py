@@ -34,14 +34,14 @@ def index_project(
 
     profile = embedder.profile
     cached = index.vectors_by_content(profile)
-    new_content = {item.content_sha: item.content for item in chunks
-                   if item.content_sha not in cached}
-    texts = list(new_content.values())
+    new_texts = {item.embed_sha: item.embed_text for item in chunks
+                 if item.embed_sha not in cached}
+    texts = list(new_texts.values())
     fresh = embedder.embed_documents(texts) if texts else []
     if len(fresh) != len(texts):
         raise RetrievalError("embedding_invalid")
-    cached.update(zip(new_content, fresh, strict=True))
-    vectors = [cached[item.content_sha] for item in chunks]
+    cached.update(zip(new_texts, fresh, strict=True))
+    vectors = [cached[item.embed_sha] for item in chunks]
     for vector in vectors:
         if (len(vector) != profile.dimension
                 or not all(math.isfinite(value) for value in vector)

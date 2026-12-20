@@ -41,16 +41,19 @@ def test_semantic_search_persists_and_reuses_unchanged_vectors(corpus):
     assert len(embedder.calls) == 1
     changed = [SourceFile(files[0].path, "Changed SQLite text", "new"), *files[1:]]
     assert index_project(changed, chunk, index, embedder).embedded == 1
-    assert embedder.calls[-1] == ["Changed SQLite text"]
+    assert embedder.calls[-1] == ["[Doc: docs/adr.md | Component: docs]\nChanged SQLite text"]
 
 
-def test_duplicate_content_is_embedded_once(corpus):
+def test_identical_embedded_text_is_embedded_once(corpus):
     files, embedder, index = corpus
     duplicate = SourceFile("copy.md", files[0].text, "copy")
     report = index_project([files[0], duplicate], chunk, index, embedder)
     assert report.chunks == 2
-    assert report.embedded == 1
-    assert embedder.calls == [[files[0].text]]
+    assert report.embedded == 2
+    assert embedder.calls == [[
+        "[Doc: docs/adr.md | Component: docs]\nWe store runs in SQLite",
+        "[Doc: copy.md]\nWe store runs in SQLite",
+    ]]
 
 
 def test_profile_change_reembeds_every_text(corpus):
@@ -61,7 +64,7 @@ def test_profile_change_reembeds_every_text(corpus):
     with pytest.raises(RetrievalError, match="profile_mismatch"):
         reopened.nearest(SearchQuery("persist state"))
     assert index_project(files, chunk, reopened, replacement).embedded == 3
-    assert replacement.calls == [[source.text for source in files]]
+    assert replacement.calls == [[chunk(source)[0].embed_text for source in files]]
     assert reopened.nearest(SearchQuery("persist state"))
 
 
