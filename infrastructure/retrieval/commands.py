@@ -180,7 +180,7 @@ def _explain(args: list[str], embedder) -> int:
         print(f"retrieval failed: {error.code}", file=sys.stderr)
         return 2
     if not chunks:  # nothing to cite: the agent is not paid for
-        print(json.dumps({"status": "no_evidence"}))
+        print(json.dumps({"status": "no_evidence", "insufficient_evidence": True}))
         return 0
     try:
         output = explain(bootstrap.local_ports(profile).agent, str(project.resolve()), source,
@@ -195,13 +195,18 @@ def _explain(args: list[str], embedder) -> int:
     if unknown_citations(output, chunks):
         print("explain failed: unknown_citation", file=sys.stderr)
         return 2
-    cited = {chunk_id for item in output["observations"] + output["hypotheses"]
-             for chunk_id in item["chunk_ids"]}
+    cited = set()  # a refusal has no sources, whatever its hypotheses name
+    if not output["insufficient_evidence"]:
+        cited = {item["chunk_id"] for item in output["citations"]}
+        cited.update(chunk_id for item in output["observations"] + output["hypotheses"]
+                     for chunk_id in item["chunk_ids"])
     current = {item.path: item.file_sha for item in project_files(project)}
     stale = any(item.metadata["file_sha"] != current.get(item.metadata["path"])
                 for item in chunks if item.chunk_id in cited)
     print(json.dumps({"status": "stale" if stale else "ok", "snapshot_id": report.snapshot_id,
-                      "summary": output["summary"], "observations": output["observations"],
+                      "insufficient_evidence": output["insufficient_evidence"],
+                      "summary": output["summary"], "citations": output["citations"],
+                      "observations": output["observations"],
                       "hypotheses": output["hypotheses"], "sources": [
                           {"chunk_id": item.chunk_id, "path": item.metadata["path"],
                            "start_line": item.metadata["start_line"],

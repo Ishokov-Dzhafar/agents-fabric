@@ -12,6 +12,7 @@ VERDICTS = ("approve", "changes_requested")
 MAX_REASON = 500
 MAX_CLAIMS = 20
 MAX_EXPLAIN_ITEMS = 20
+MAX_QUOTE = 300
 # Added to the reply by the orchestrator itself (the Developer's rejected paths).
 ADDED = {("developer", "code"): {"violations"}}
 
@@ -75,6 +76,14 @@ def is_explanations(value, need_chunks):
                     and (item["chunk_ids"] or not need_chunks) for item in value))
 
 
+def is_citations(value):
+    """A list of {"chunk_id", "quote"}: a retrieved chunk and a short quote from it."""
+    return (isinstance(value, list) and len(value) <= MAX_EXPLAIN_ITEMS
+            and all(isinstance(item, dict) and set(item) == {"chunk_id", "quote"}
+                    and is_text(item["chunk_id"]) and is_text(item["quote"])
+                    and len(item["quote"]) <= MAX_QUOTE for item in value))
+
+
 def formats(feature):
     """{(role, stage): {key: (description for the agent, check)}}"""
     spec = SPEC_PATH.format(feature=feature)
@@ -122,6 +131,15 @@ def formats(feature):
         },
         ("reviewer", "explain"): {
             "summary": summary,
+            "insufficient_evidence": (
+                'true if retrieval.chunks do not contain enough to explain the input; then '
+                '"citations" and "observations" must be []',
+                lambda value: isinstance(value, bool)),
+            "citations": (f'list with at most {MAX_EXPLAIN_ITEMS} objects {{"chunk_id": "...", '
+                          '"quote": "..."}: the chunk_id values from retrieval.chunks only and a '
+                          f'short non-empty quote (at most {MAX_QUOTE} characters) from that '
+                          'chunk; at least one when "insufficient_evidence" is false',
+                          is_citations),
             "observations": (f'list with at most {MAX_EXPLAIN_ITEMS} objects: {{"text": "what you '
                              'saw", "chunk_ids": ["..."]}}; "text" is a non-empty string, '
                              '"chunk_ids" names the chunk_id values from retrieval.chunks only, '
@@ -169,6 +187,13 @@ def check(role, stage, reply, feature, survivors=(), rejected=()):
                    if item["id"] not in survivors or item["id"] in rejected]
         if unknown:
             fail(f'"equivalent" names no current survivor: {unknown}')
+    if (role, stage) == ("reviewer", "explain"):
+        if reply["insufficient_evidence"]:
+            if reply["citations"] or reply["observations"]:
+                fail('"insufficient_evidence" is true but "citations" or "observations" is not '
+                     'empty')
+        elif not reply["citations"]:
+            fail('"insufficient_evidence" is false but "citations" is empty')
     if (role, stage) == ("po", "spec"):
         if bool(reply["questions"]) == (reply["spec_path"] is not None):
             fail('give either "questions" or "spec_path"')

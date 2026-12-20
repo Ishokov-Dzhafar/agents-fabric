@@ -122,7 +122,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `build_query` | `build_query(source: str, text: str) -> str \| None` | L56 | 2 |
 | `_attribute` | `_attribute(value: str) -> str` | L70 | 1 |
 | `_escape_tags` | `_escape_tags(value: str) -> str` | L75 | 2 |
-| `render_chunk` | `render_chunk(chunk: RetrievedChunk) -> str` | L80 | 1 |
+| `render_chunk` | `render_chunk(chunk: RetrievedChunk) -> str` | L80 | 2 |
 | `explain` | `explain(agent: AgentPort, project: str, source: str, text: str, chunks: list[RetrievedChunk], reply_format: dict) -> dict` | L88 | 1 |
 | `unknown_citations` | `unknown_citations(output: dict, chunks: list[RetrievedChunk]) -> list[str]` | L112 | 1 |
 
@@ -193,24 +193,25 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`domain/replies.py`](../domain/replies.py)
 
 ### Classes
-- **`class ReplyError`** (L19)
+- **`class ReplyError`** (L20)
   *The agent's reply doesn't match its format. The message includes the reply.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `is_text` | `is_text(value)` | L27 | 3 |
-| `is_texts` | `is_texts(value)` | L31 | 2 |
-| `is_optional_text` | `is_optional_text(value)` | L35 | 0 |
-| `is_items` | `is_items(value, keys)` | L39 | 2 |
-| `is_tasks` | `is_tasks(value)` | L48 | 0 |
-| `is_defects` | `is_defects(value)` | L55 | 0 |
-| `is_claims` | `is_claims(value)` | L59 | 0 |
-| `is_explanations` | `is_explanations(value, need_chunks)` | L69 | 1 |
-| `formats` | `formats(feature)` | L78 | 2 |
-| `instructions` | `instructions(role, stage, feature)` | L147 | 3 |
-| `check` | `check(role, stage, reply, feature, survivors, rejected)` | L154 | 7 |
-| `ReplyError.__init__` | `__init__(self, role, stage, problem, reply)` | L22 | 5 |
+| `is_text` | `is_text(value)` | L28 | 4 |
+| `is_texts` | `is_texts(value)` | L32 | 2 |
+| `is_optional_text` | `is_optional_text(value)` | L36 | 0 |
+| `is_items` | `is_items(value, keys)` | L40 | 2 |
+| `is_tasks` | `is_tasks(value)` | L49 | 0 |
+| `is_defects` | `is_defects(value)` | L56 | 0 |
+| `is_claims` | `is_claims(value)` | L60 | 0 |
+| `is_explanations` | `is_explanations(value, need_chunks)` | L70 | 1 |
+| `is_citations` | `is_citations(value)` | L79 | 0 |
+| `formats` | `formats(feature)` | L87 | 2 |
+| `instructions` | `instructions(role, stage, feature)` | L165 | 3 |
+| `check` | `check(role, stage, reply, feature, survivors, rejected)` | L172 | 7 |
+| `ReplyError.__init__` | `__init__(self, role, stage, problem, reply)` | L23 | 5 |
 
 ### Types & Interfaces
 - `type_alias SPEC_PATH` (L9)
@@ -219,7 +220,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias MAX_REASON` (L12)
 - `type_alias MAX_CLAIMS` (L13)
 - `type_alias MAX_EXPLAIN_ITEMS` (L14)
-- `type_alias ADDED` (L16)
+- `type_alias MAX_QUOTE` (L15)
+- `type_alias ADDED` (L17)
 
 ## [`domain/retrieval.py`](../domain/retrieval.py)
 
@@ -631,24 +633,25 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/review_reply.py`](../infrastructure/llm/review_reply.py)
 
 ### Classes
-- **`class ReviewReplyError`** (L43)
+- **`class ReviewReplyError`** (L54)
   *The reply is not a valid review. The message never includes any part of the reply.*
-- **`class ReviewReply`** (L48)
-- **`class ExplainReply`** (L78)
+- **`class ReviewReply`** (L59)
+- **`class ExplainReply`** (L89)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `parse_review_reply` | `parse_review_reply(raw)` | L59 | 0 |
-| `parse_explain_reply` | `parse_explain_reply(raw)` | L91 | 0 |
-| `ReviewReply.to_output` | `to_output(self)` | L54 | 1 |
-| `ExplainReply.to_output` | `to_output(self)` | L83 | 1 |
+| `parse_review_reply` | `parse_review_reply(raw)` | L70 | 0 |
+| `parse_explain_reply` | `parse_explain_reply(raw)` | L107 | 0 |
+| `ReviewReply.to_output` | `to_output(self)` | L65 | 1 |
+| `ExplainReply.to_output` | `to_output(self)` | L96 | 1 |
 
 ### Types & Interfaces
 - `type_alias MAX_PAYLOAD_BYTES` (L7)
 - `type_alias REVIEW_REPLY_SCHEMA` (L9)
 - `type_alias _EXPLAIN_ITEM` (L21)
-- `type_alias EXPLAIN_REPLY_SCHEMA` (L29)
+- `type_alias _CITATION` (L29)
+- `type_alias EXPLAIN_REPLY_SCHEMA` (L36)
 
 ## [`infrastructure/llm/review_tools.py`](../infrastructure/llm/review_tools.py)
 
@@ -1460,69 +1463,69 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`scripts/role_evals.py`](../scripts/role_evals.py)
 
 ### Classes
-- **`class Case`** (L318)
+- **`class Case`** (L321)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `write_files` | `write_files(root, files)` | L53 | 3 |
-| `drop_git_variables` | `drop_git_variables(env)` | L60 | 2 |
-| `make_project` | `make_project(root, files)` | L67 | 2 |
-| `fixture_project` | `fixture_project(root)` | L79 | 1 |
-| `prepare_environment` | `prepare_environment(sandbox)` | L85 | 1 |
-| `slug_project` | `slug_project(code, tests)` | L92 | 1 |
-| `verdict` | `verdict(problems)` | L100 | 13 |
-| `wrote_nothing` | `wrote_nothing(project, ports)` | L104 | 4 |
-| `check_reviewer_bug` | `check_reviewer_bug(project, output, ports)` | L109 | 0 |
-| `passes_with` | `passes_with(project, ports, files)` | L119 | 2 |
-| `check_reviewer_correct` | `check_reviewer_correct(project, output, ports)` | L128 | 0 |
-| `check_explain` | `check_explain(project, output, ports)` | L135 | 0 |
-| `check_developer` | `check_developer(project, output, ports)` | L147 | 0 |
-| `check_test_changes` | `check_test_changes(changed)` | L166 | 2 |
-| `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L172 | 2 |
-| `read` | `read(project, paths)` | L180 | 13 |
-| `check_qa_tests` | `check_qa_tests(project, output, ports)` | L185 | 0 |
-| `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L202 | 0 |
-| `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L209 | 0 |
-| `check_po_vague` | `check_po_vague(project, output, ports)` | L234 | 0 |
-| `section` | `section(text, label, labels)` | L251 | 1 |
-| `spec_problems` | `spec_problems(text)` | L260 | 1 |
-| `check_po_complete` | `check_po_complete(project, output, ports)` | L276 | 0 |
-| `check_po_tasks` | `check_po_tasks(project, output, ports)` | L287 | 0 |
-| `review_context` | `review_context(code, tests, passed)` | L330 | 1 |
-| `context_for` | `context_for(case, project)` | L389 | 1 |
-| `profile_pyproject` | `profile_pyproject(profile)` | L394 | 1 |
-| `run_case` | `run_case(case, sandbox, ports, usages, pyproject)` | L408 | 3 |
-| `_error_status` | `_error_status(exc, categories)` | L430 | 1 |
-| `sum_usage` | `sum_usage(usages)` | L442 | 1 |
-| `split_flags` | `split_flags(names)` | L449 | 1 |
-| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L461 | 1 |
-| `main` | `main(argv, ports)` | L483 | 19 |
+| `write_files` | `write_files(root, files)` | L55 | 3 |
+| `drop_git_variables` | `drop_git_variables(env)` | L62 | 2 |
+| `make_project` | `make_project(root, files)` | L69 | 2 |
+| `fixture_project` | `fixture_project(root)` | L81 | 1 |
+| `prepare_environment` | `prepare_environment(sandbox)` | L87 | 1 |
+| `slug_project` | `slug_project(code, tests)` | L94 | 1 |
+| `verdict` | `verdict(problems)` | L102 | 13 |
+| `wrote_nothing` | `wrote_nothing(project, ports)` | L106 | 4 |
+| `check_reviewer_bug` | `check_reviewer_bug(project, output, ports)` | L111 | 0 |
+| `passes_with` | `passes_with(project, ports, files)` | L121 | 2 |
+| `check_reviewer_correct` | `check_reviewer_correct(project, output, ports)` | L130 | 0 |
+| `check_explain` | `check_explain(project, output, ports)` | L137 | 0 |
+| `check_developer` | `check_developer(project, output, ports)` | L150 | 0 |
+| `check_test_changes` | `check_test_changes(changed)` | L169 | 2 |
+| `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L175 | 2 |
+| `read` | `read(project, paths)` | L183 | 13 |
+| `check_qa_tests` | `check_qa_tests(project, output, ports)` | L188 | 0 |
+| `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L205 | 0 |
+| `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L212 | 0 |
+| `check_po_vague` | `check_po_vague(project, output, ports)` | L237 | 0 |
+| `section` | `section(text, label, labels)` | L254 | 1 |
+| `spec_problems` | `spec_problems(text)` | L263 | 1 |
+| `check_po_complete` | `check_po_complete(project, output, ports)` | L279 | 0 |
+| `check_po_tasks` | `check_po_tasks(project, output, ports)` | L290 | 0 |
+| `review_context` | `review_context(code, tests, passed)` | L333 | 1 |
+| `context_for` | `context_for(case, project)` | L396 | 1 |
+| `profile_pyproject` | `profile_pyproject(profile)` | L401 | 1 |
+| `run_case` | `run_case(case, sandbox, ports, usages, pyproject)` | L415 | 3 |
+| `_error_status` | `_error_status(exc, categories)` | L437 | 1 |
+| `sum_usage` | `sum_usage(usages)` | L449 | 1 |
+| `split_flags` | `split_flags(names)` | L456 | 1 |
+| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L468 | 1 |
+| `main` | `main(argv, ports)` | L490 | 19 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L21)
-- `type_alias FEATURE` (L32)
-- `type_alias SPEC` (L33)
-- `type_alias TASK` (L34)
-- `type_alias BASE` (L36)
-- `type_alias KNOWN_LIMITS` (L38)
-- `type_alias FIXTURE_HINT` (L49)
-- `type_alias SECTIONS` (L241)
-- `type_alias LABEL` (L243)
-- `type_alias DEFINITION` (L245)
-- `type_alias HEADING` (L247)
-- `type_alias FACTS` (L248)
-- `type_alias EC_RANGE` (L284)
-- `type_alias TASK_CONTEXT` (L327)
-- `type_alias PO_PROJECT` (L337)
-- `type_alias VAGUE_REQUEST` (L338)
-- `type_alias FULL_REQUEST` (L339)
-- `type_alias NOTHING_MORE` (L347)
-- `type_alias MUTATION_REPORT` (L349)
-- `type_alias ACCEPTANCE_REPORT` (L353)
-- `type_alias EXPLAIN_ERROR` (L356)
-- `type_alias EXPLAIN_CHUNK` (L358)
-- `type_alias CASES` (L360)
+- `type_alias FEATURE` (L34)
+- `type_alias SPEC` (L35)
+- `type_alias TASK` (L36)
+- `type_alias BASE` (L38)
+- `type_alias KNOWN_LIMITS` (L40)
+- `type_alias FIXTURE_HINT` (L51)
+- `type_alias SECTIONS` (L244)
+- `type_alias LABEL` (L246)
+- `type_alias DEFINITION` (L248)
+- `type_alias HEADING` (L250)
+- `type_alias FACTS` (L251)
+- `type_alias EC_RANGE` (L287)
+- `type_alias TASK_CONTEXT` (L330)
+- `type_alias PO_PROJECT` (L340)
+- `type_alias VAGUE_REQUEST` (L341)
+- `type_alias FULL_REQUEST` (L342)
+- `type_alias NOTHING_MORE` (L350)
+- `type_alias MUTATION_REPORT` (L352)
+- `type_alias ACCEPTANCE_REPORT` (L356)
+- `type_alias EXPLAIN_ERROR` (L359)
+- `type_alias EXPLAIN_CHUNK` (L361)
+- `type_alias CASES` (L365)
 
 ## [`scripts/step0_selftest.py`](../scripts/step0_selftest.py)
 

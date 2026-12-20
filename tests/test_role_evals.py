@@ -12,7 +12,9 @@ from test_orchestrator_graph import FakePorts, asks, reply, run
 
 from application.agent import AgentResult, ErrorCategory, Usage
 from application.ports import SandboxError
+from application.retrieval import explain, render_chunk
 from domain import replies
+from domain.retrieval import RetrievedChunk
 from infrastructure import container
 from infrastructure.llm.config import load_policy as real_load_policy  # before any patch
 from infrastructure.local_ports import AgentError, LocalPorts
@@ -1460,3 +1462,28 @@ def test_qa_mutation_case_rejects_a_claim_of_a_mutant_it_was_not_given(tmp_path)
                                                   "reason": "same result"}])
     status, detail = judge(tmp_path, "qa-mutation", output, {TESTS: fx.FULL_TESTS})
     assert status == "FAIL" and "nothing__mutmut_9" in detail
+
+
+def test_reviewer_explain_case_rejects_an_unknown_chunk_cited_only_in_citations(tmp_path):
+    project = evals.make_project(tmp_path / "case",
+                                 evals.slug_project(fx.BUG2, fx.NO_EC02_TESTS))
+    known = evals.EXPLAIN_CHUNK["chunk_id"]
+    output = {"summary": "s", "insufficient_evidence": False,
+              "citations": [{"chunk_id": "999999", "quote": "q"}],
+              "observations": [{"text": "t", "chunk_ids": [known]}], "hypotheses": []}
+    passed, detail = evals.check_explain(project, output, LocalPorts())
+    assert not passed and "999999" in detail
+
+
+def test_reviewer_explain_context_is_the_one_the_cli_builds():
+    lines = len(fx.BUG2.splitlines())
+    chunk = RetrievedChunk("000001", APP, fx.BUG2, 0.0,
+                           dict(path=APP, start_line=1, end_line=lines, symbol="slugify"))
+    agent = FakeAgent(output={})
+    explain(agent, "/p", "error", evals.EXPLAIN_ERROR, [chunk], {})
+    real = agent.calls[0][2]["retrieval"]
+    ours = evals.CASES["reviewer-explain"].context["retrieval"]
+    item, = ours["chunks"]
+    assert "content" not in item
+    assert item["text"] == render_chunk(chunk)
+    assert ours == real

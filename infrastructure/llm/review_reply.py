@@ -26,16 +26,27 @@ _EXPLAIN_ITEM = {
     "additionalProperties": False,
 }
 
+_CITATION = {
+    "type": "object",
+    "properties": {"chunk_id": {"type": "string"}, "quote": {"type": "string"}},
+    "required": ["chunk_id", "quote"],
+    "additionalProperties": False,
+}
+
 EXPLAIN_REPLY_SCHEMA = {
     "type": "object",
     "properties": {
         "summary": {"type": "string"},
+        "insufficient_evidence": {"type": "boolean"},
+        "citations": {"type": "array", "items": _CITATION,
+                      "maxItems": replies.MAX_EXPLAIN_ITEMS},
         "observations": {"type": "array", "items": _EXPLAIN_ITEM,
                          "maxItems": replies.MAX_EXPLAIN_ITEMS},
         "hypotheses": {"type": "array", "items": _EXPLAIN_ITEM,
                        "maxItems": replies.MAX_EXPLAIN_ITEMS},
     },
-    "required": ["summary", "observations", "hypotheses"],
+    "required": ["summary", "insufficient_evidence", "citations", "observations",
+                 "hypotheses"],
     "additionalProperties": False,
 }
 
@@ -77,6 +88,8 @@ def parse_review_reply(raw):
 @dataclass(frozen=True)
 class ExplainReply:
     summary: str
+    insufficient_evidence: bool
+    citations: tuple[tuple[str, str], ...]
     observations: tuple[tuple[str, tuple[str, ...]], ...]
     hypotheses: tuple[tuple[str, tuple[str, ...]], ...]
 
@@ -84,7 +97,10 @@ class ExplainReply:
         def items(rows):
             return [{"text": text, "chunk_ids": list(chunk_ids)} for text, chunk_ids in rows]
 
-        return {"summary": self.summary, "observations": items(self.observations),
+        citations = [{"chunk_id": chunk_id, "quote": quote}
+                     for chunk_id, quote in self.citations]
+        return {"summary": self.summary, "insufficient_evidence": self.insufficient_evidence,
+                "citations": citations, "observations": items(self.observations),
                 "hypotheses": items(self.hypotheses)}
 
 
@@ -102,7 +118,8 @@ def parse_explain_reply(raw):
         replies.check("reviewer", "explain", data, "")
     except replies.ReplyError:
         raise ReviewReplyError("the explain reply does not match its format") from None
-    return ExplainReply(data["summary"],
+    return ExplainReply(data["summary"], data["insufficient_evidence"],
+                        tuple((item["chunk_id"], item["quote"]) for item in data["citations"]),
                         tuple((item["text"], tuple(item["chunk_ids"]))
                               for item in data["observations"]),
                         tuple((item["text"], tuple(item["chunk_ids"]))
