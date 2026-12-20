@@ -18,10 +18,12 @@ from domain.retrieval import (
     RetrievalError,
     RetrievedChunk,
     SearchQuery,
+    component,
+    doc_type,
 )
 
 RRF_K, BRANCH_LIMIT = 60, MAX_TOP_K
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 
 
 def _vector(values, dimension: int) -> array.array:
@@ -71,7 +73,7 @@ class SqliteIndex:
                         part INTEGER NOT NULL, symbol TEXT NOT NULL, kind TEXT NOT NULL,
                         content TEXT NOT NULL, content_sha TEXT NOT NULL,
                         file_sha TEXT NOT NULL, header TEXT NOT NULL, embed_sha TEXT NOT NULL,
-                        vector BLOB)
+                        doc_type TEXT NOT NULL, component TEXT NOT NULL, vector BLOB)
                 """)
                 connection.execute("""
                     CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
@@ -120,11 +122,13 @@ class SqliteIndex:
                 for chunk, blob in zip(chunks, blobs, strict=True):
                     connection.execute(
                         'INSERT INTO chunks (chunk_id, path, start_line, end_line, part, symbol, '
-                        'kind, content, content_sha, file_sha, header, embed_sha, vector) '
-                        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        'kind, content, content_sha, file_sha, header, embed_sha, doc_type, '
+                        'component, vector) '
+                        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                         (chunk.chunk_id, chunk.path, chunk.start_line, chunk.end_line, chunk.part,
                          chunk.symbol, chunk.kind, chunk.content, chunk.content_sha,
-                         chunk.file_sha, chunk.header, chunk.embed_sha, blob),
+                         chunk.file_sha, chunk.header, chunk.embed_sha, doc_type(chunk.path),
+                         component(chunk.path), blob),
                     )
                     connection.execute(
                         'INSERT INTO chunks_fts (chunk_id, content, symbol, path) '
@@ -176,13 +180,18 @@ class SqliteIndex:
         profile = self.embedder.profile
         kinds = sorted(query.kinds)
         kind_parameters = kinds + [None] * (4 - len(kinds))
+        doc_types = sorted(query.doc_types)
+        doc_parameters = doc_types + [None] * (3 - len(doc_types))
         rows = connection.execute(
             "SELECT m.value AS profile, c.*, "
             "(SELECT value FROM meta WHERE key = 'snapshot_id') AS snapshot_id "
             "FROM meta AS m LEFT JOIN chunks AS c ON c.vector IS NOT NULL "
             "AND substr(c.path, 1, ?) = ? "
-            "AND (? = 0 OR c.kind IN (?, ?, ?, ?)) WHERE m.key = 'profile'",
-            [len(query.path_prefix), query.path_prefix, len(kinds), *kind_parameters],
+            "AND (? = 0 OR c.kind IN (?, ?, ?, ?)) "
+            "AND (? = 0 OR c.doc_type IN (?, ?, ?)) AND (? = '' OR c.component = ?) "
+            "WHERE m.key = 'profile'",
+            [len(query.path_prefix), query.path_prefix, len(kinds), *kind_parameters,
+             len(doc_types), *doc_parameters, query.component, query.component],
         ).fetchall()
         if not rows:
             return []
@@ -212,6 +221,8 @@ class SqliteIndex:
         kinds = sorted(query.kinds)
         # SearchQuery restricts kinds to the four domain values.
         kind_parameters = kinds + [None] * (4 - len(kinds))
+        doc_types = sorted(query.doc_types)
+        doc_parameters = doc_types + [None] * (3 - len(doc_types))
         # The lexical branch never uses the vector BLOB, so it lists its columns instead of c.*.
         sql = """
             SELECT c.chunk_id, c.path, c.start_line, c.end_line, c.part, c.symbol, c.kind,
@@ -220,10 +231,13 @@ class SqliteIndex:
             FROM chunks_fts JOIN chunks AS c ON c.chunk_id = chunks_fts.chunk_id
             WHERE chunks_fts MATCH ? AND substr(c.path, 1, ?) = ?
                 AND (? = 0 OR c.kind IN (?, ?, ?, ?))
+                AND (? = 0 OR c.doc_type IN (?, ?, ?)) AND (? = '' OR c.component = ?)
             ORDER BY bm25(chunks_fts) ASC, c.chunk_id ASC LIMIT ?
         """
         parameters = [expression, len(query.path_prefix), query.path_prefix,
-                      len(kinds), *kind_parameters, BRANCH_LIMIT]
+                      len(kinds), *kind_parameters,
+                      len(doc_types), *doc_parameters, query.component, query.component,
+                      BRANCH_LIMIT]
         with self._connection() as connection:
             connection.execute('BEGIN')
             lexical = connection.execute(sql, parameters).fetchall() if tokens else []

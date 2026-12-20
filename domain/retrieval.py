@@ -30,6 +30,8 @@ class SearchQuery:
     top_k: int = DEFAULT_TOP_K
     path_prefix: str = ""
     kinds: frozenset[str] = frozenset()
+    doc_types: frozenset[str] = frozenset()
+    component: str = ""
 
     def __post_init__(self):
         if not self.text.strip() or len(self.text.encode("utf-8")) > MAX_TEXT_BYTES:
@@ -39,6 +41,10 @@ class SearchQuery:
             raise ValueError("top_k must be an integer from 1 to 50")
         if not self.kinds <= KINDS:
             raise ValueError("unknown chunk kind")
+        if not self.doc_types <= DOC_TYPES:
+            raise ValueError("unknown doc type")
+        if not isinstance(self.component, str) or "/" in self.component:
+            raise ValueError("component must be one folder name")
 
 
 ERROR_CODES = frozenset({"index_missing", "fts5_unavailable", "index_busy",
