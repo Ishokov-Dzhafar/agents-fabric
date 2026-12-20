@@ -158,6 +158,40 @@ def test_codex_events_without_a_final_message_have_no_result_text():
     assert step0.final(step0.codex_events(text)).get("result", "") == ""
 
 
+RECONNECT = line(type="error", message="Reconnecting... 1/5 (Selected model is at capacity. "
+                                       "Please try a different model.)")
+
+
+def with_lines(*added, at):
+    """A good stream with `added` lines inserted before line `at` (negative counts from the end)."""
+    lines = stream([read("a")]).splitlines()
+    lines[at:at] = added
+    return "\n".join(lines) + "\n"
+
+
+@pytest.mark.parametrize("at", [2, -1])
+def test_codex_events_ignore_reconnect_notices_before_a_completed_turn(at):
+    second = line(type="error", message="Reconnecting... 2/5")
+    assert step0.codex_events(with_lines(RECONNECT, second, at=at)) == step0.codex_events(
+        stream([read("a")]))
+
+
+@pytest.mark.parametrize("text", [
+    stream(turn=False) + RECONNECT + "\n",
+    with_lines(RECONNECT, line(type="turn.failed"), at=-1),
+    with_lines(RECONNECT, line(type="error", message="stream disconnected"), at=2),
+    with_lines(line(type="error", message="Reconnecting... 1/5 and gave up"), at=2),
+    with_lines(line(type="error", message=5), at=2),
+    with_lines(line(type="error"), at=2),
+    with_lines(line(type="error", message="Reconnecting... 1/5", code="rate_limit_exceeded"),
+               at=2),
+    stream() + RECONNECT + "\n",
+])
+def test_codex_events_still_reject_a_failed_stream_with_a_notice(text):
+    with pytest.raises(ValueError):
+        step0.codex_events(text)
+
+
 # ---- (2) the shared checks on converted Codex events ----
 
 def events_of(*calls, **kw):

@@ -68,15 +68,19 @@ def final(events):
 def codex_events(stdout):
     """Codex JSONL as the events of the Claude checks: box calls as tool_use/tool_result blocks
     named mcp__box__<tool>, other items as codex_item, then one result with text and usage."""
-    from infrastructure.llm.codex import reject_constant, unique_object
+    from infrastructure.llm.codex import reconnect_notice, reject_constant, unique_object
 
     events, seen, text, usage = [], set(), "", {}
+    reconnecting = False  # a retry notice that no turn.completed has followed yet
     for line in stdout.splitlines():
         event = json.loads(line, parse_constant=reject_constant, object_pairs_hook=unique_object)
         if not isinstance(event, dict):
             raise ValueError("not a JSON object")
         kind = event.get("type")
-        if kind == "turn.completed":
+        if reconnect_notice(event):
+            reconnecting = True
+        elif kind == "turn.completed":
+            reconnecting = False
             usage = event.get("usage") or {}
         elif kind in ("item.started", "item.updated", "item.completed"):
             item = event.get("item")
@@ -100,6 +104,8 @@ def codex_events(stdout):
                 events.append({"type": "codex_item", "item": item})
         elif kind not in ("thread.started", "turn.started"):
             raise ValueError("unknown event")
+    if reconnecting:
+        raise ValueError("no completed turn after a reconnect")
     return [*events, {"type": "result", "result": text, "usage": usage}]
 
 
