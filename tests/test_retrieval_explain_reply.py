@@ -11,6 +11,8 @@ from infrastructure.llm import role_tools
 
 READ_TOOLS = {"list_project_files", "read_project_file", "search_project_files"}
 BASE = {"summary": "s",
+        "insufficient_evidence": False,
+        "citations": [{"chunk_id": "a", "quote": "q"}],
         "observations": [{"text": "t", "chunk_ids": ["a"]}],
         "hypotheses": [{"text": "h", "chunk_ids": []}]}
 

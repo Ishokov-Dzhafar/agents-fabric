@@ -110,8 +110,9 @@ def explain(agent: AgentPort, project: str, source: str, text: str,
 
 
 def unknown_citations(output: dict, chunks: list[RetrievedChunk]) -> list[str]:
-    """The chunk_id values the reply cites that no retrieved chunk has, in the order they appear."""
+    """The chunk_id values the reply cites that no retrieved chunk has, sorted and unique."""
     known = {item.chunk_id for item in chunks}
-    cited = [chunk_id for item in output["observations"] + output["hypotheses"]
-             for chunk_id in item["chunk_ids"]]
-    return [chunk_id for chunk_id in dict.fromkeys(cited) if chunk_id not in known]
+    cited = {item["chunk_id"] for item in output["citations"]}
+    cited.update(chunk_id for item in output["observations"] + output["hypotheses"]
+                 for chunk_id in item["chunk_ids"])
+    return sorted(cited - known)

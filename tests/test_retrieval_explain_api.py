@@ -34,6 +34,8 @@ SENTINEL = "SENTINEL-REPLY-TEXT-/etc/secret"
 
 EXPLAIN_REPLY = {
     "summary": "The change swaps os.path.exists for os.path.isfile.",
+    "insufficient_evidence": False,
+    "citations": [{"chunk_id": CHUNK_ID, "quote": "def f():"}],
     "observations": [{"text": "parse_config now uses isfile.", "chunk_ids": [CHUNK_ID]}],
     "hypotheses": [{"text": "The author wanted a stricter check.", "chunk_ids": []}],
 }
@@ -182,6 +184,8 @@ def test_run_operation_parses_the_final_with_the_injected_parser():
 def test_an_oversized_explain_reply_is_refused_without_its_text():
     module = review_reply()
     oversized = json.dumps({"summary": SENTINEL * 4000,
+                            "insufficient_evidence": False,
+                            "citations": [{"chunk_id": CHUNK_ID, "quote": "q"}],
                             "observations": [{"text": "t", "chunk_ids": [CHUNK_ID]}],
                             "hypotheses": []})
 
@@ -194,9 +198,11 @@ def test_an_oversized_explain_reply_is_refused_without_its_text():
 @pytest.mark.parametrize("raw", [
     "not json " + SENTINEL,
     json.dumps({"summary": SENTINEL}),
-    json.dumps({"summary": "s", "observations": [], "hypotheses": [], "extra": SENTINEL}),
-    json.dumps({"summary": "s", "observations": [{"text": SENTINEL, "chunk_ids": []}],
-                "hypotheses": []}),
+    json.dumps({"summary": "s", "insufficient_evidence": True, "citations": [],
+                "observations": [], "hypotheses": [], "extra": SENTINEL}),
+    json.dumps({"summary": "s", "insufficient_evidence": False,
+                "citations": [{"chunk_id": "c", "quote": "q"}],
+                "observations": [{"text": SENTINEL, "chunk_ids": []}], "hypotheses": []}),
 ])
 def test_a_format_error_never_carries_the_reply_text(raw):
     module = review_reply()
