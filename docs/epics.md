@@ -17,7 +17,8 @@ Status: **Partial** = some of it exists in the repository; **Planned** = describ
 | E7 | Git hooks for developed projects | Not started | E1, E4 (for what they run) |
 | E8 | Self-hosted package proxy (Nexus) | Not started | E2 |
 | E9 | Deny dependency installs and version changes | Partial | none (E2, E8 complete it) |
-| E10 | Hybrid retrieval for target-project repositories | Not started (plan drafted) | E1, E2, E5 role-tool restrictions |
+| E10 | Hybrid retrieval for target-project repositories | Partial (RR-01..RR-14, RR-16, RR-17 merged, including RR-05b; acceptance of RR-05g, RR-05b and the live RR-15 open) | E1, E2, E5 role-tool restrictions |
+| E11 | Hybrid Search homework on top of E10 (header, metadata pre-filter, grounded citations) | Not started (plan drafted) | E10 (RR-13b, RR-13c; RR-15 for the live log) |
 
 ## Suggested order
 
@@ -33,6 +34,7 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 8. **E6**: needs real runs to show what is worth remembering.
 9. **E5**: the human has approved it for the current version after E2. Its plan starts by aligning §2 and the other provider-specific rules with that decision.
 10. **E10** adds target-project repository retrieval for Track 3. Offline indexing and search can be built after E1. Role integration requires the E2/E5 visibility restrictions. See [plan](plans/repository-retrieval-plan.md) and [tasks](plans/repository-retrieval-todo.md).
+11. **E11** closes the gaps between E10 and the Hybrid Search homework: contextual header, `doc_type`/`component` pre-filtering, grounded prompt, citations with `insufficient_evidence`, named contract tests and a live log. It builds on E10 code and starts after RR-13b/RR-13c for the explain-format tasks. See [plan](plans/hybrid-search-hw-plan.md) and [tasks](plans/hybrid-search-hw-todo.md).
 
 ## E1: Architecture rules and import linting
 
@@ -330,3 +332,22 @@ Implementation has not started. The human requested this Track 3 epic on 2026-12
 **Before implementation**
 - Python and Kotlin, Markdown documentation and local Ollama `nomic-embed-text:latest` are confirmed. RR-01 settles the Kotlin parser, public test seams, limits and remaining storage/integration proposals, including SQLite float BLOBs with cosine.
 - Keep implementation, package/model installation, live calls, Git push and any permission expansion subject to the existing approval rules.
+
+## E11 — Hybrid Search homework on top of E10
+
+E10 already provides `RetrieverPort`, SQLite FTS5/BM25, vectors, RRF, structural chunking and the `reviewer/explain` stage. E11 adds only what the homework requires beyond that, as a separate epic.
+
+**Scope**
+- Contextual header `[Doc: … | Section: … | Component: …]` in its own column and in the embedded text; `chunk_id` and `content_sha` stay unchanged.
+- Metadata pre-filtering by `doc_type` and `component` inside the SQL of both channels, before `LIMIT`.
+- Named characterization tests for the RRF formula, FTS escaping and indexing idempotency.
+- Grounded prompt: chunks in `<retrieved_chunk>` delimiters, treated as untrusted data.
+- The explain reply is extended (not replaced) with `citations[{chunk_id, quote}]` and `insufficient_evidence`; the code verifies every `chunk_id`.
+- Live log of a run on Ollama, shared with the E10 acceptance (RR-15).
+
+**Acceptance criteria**
+- Each of the seven homework Definition-of-Done items has a named test or command in the matrix of [hybrid-search-hw-plan.md](plans/hybrid-search-hw-plan.md).
+- `make check` is green offline with deterministic embeddings.
+- The live log is in `docs/plans/e11/live-log.md` and in the PR description.
+
+**Dependencies:** the E10 code on `main`; HS-04 waits for RR-13b, HS-05 for HS-02, HS-04 and RR-13c, HS-06 for HS-05 and RR-15. One branch and one PR per task. Task cards: [plans/e11/](plans/e11/README.md), checklist: [hybrid-search-hw-todo.md](plans/hybrid-search-hw-todo.md). Implementation has not started.
