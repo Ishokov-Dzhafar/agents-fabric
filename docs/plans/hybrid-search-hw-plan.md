@@ -1,6 +1,6 @@
 # E11. Hybrid Search (ДЗ) поверх E10. План эпика
 
-Статус — план. Код E11 не начат. Задачи и порядок — в [чек-листе](hybrid-search-hw-todo.md), карточки — в [e11/](e11/README.md). Основа — код E10 в `main` (`fc8ca17`, смержены RR-01…RR-14, RR-16, RR-17), см. [план E10](repository-retrieval-plan.md).
+Статус — HS-00…HS-05 смержены, открыта живая приёмка HS-06. Задачи и порядок — в [чек-листе](hybrid-search-hw-todo.md), карточки — в [e11/](e11/README.md). Основа — код E10 в `main` (`fc8ca17`, смержены RR-01…RR-14, RR-16, RR-17), см. [план E10](repository-retrieval-plan.md).
 
 ## Цель
 
