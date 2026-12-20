@@ -1,7 +1,9 @@
 """The chunk header is embedded, stored and returned as metadata."""
 
+import re
 import sqlite3
-from contextlib import closing
+import threading
+from contextlib import closing, contextmanager
 
 import pytest
 from fake_embedding import FakeEmbedder
@@ -64,8 +66,7 @@ def test_vectors_are_cached_by_embedded_text(corpus):
         chunk(source)[0].embed_sha for source in files}
 
 
-def test_old_schema_is_recreated(tmp_path):
-    path = tmp_path / "index.sqlite"
+def make_old_database(path):
     with closing(sqlite3.connect(path)) as connection:
         connection.executescript("""
             CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -79,6 +80,11 @@ def test_old_schema_is_recreated(tmp_path):
                 tokenize="unicode61 tokenchars '_'");
             INSERT INTO meta (key, value) VALUES ('snapshot_id', 'old');
         """)
+
+
+def test_old_schema_is_recreated(tmp_path):
+    path = tmp_path / "index.sqlite"
+    make_old_database(path)
     index = SqliteIndex(path, "project")
     assert index.snapshot_id() is None
     assert index.search(SearchQuery("x")) == []
@@ -94,3 +100,97 @@ def test_current_schema_is_kept_on_reopen(tmp_path):
     index = SqliteIndex(tmp_path / "index.sqlite", "project")
     snapshot = index.replace([Chunk("a.py", 1, 1, "", "function", "x", "s")])
     assert SqliteIndex(index.db_path, "project").snapshot_id() == snapshot
+
+
+class HookedConnection:
+    """Delegates to a connection and calls `hook` around every statement."""
+
+    def __init__(self, connection, hook):
+        self._connection = connection
+        self._hook = hook
+
+    def __getattr__(self, name):
+        return getattr(self._connection, name)
+
+    def execute(self, sql, *args):
+        statement = " ".join(sql.split())
+        self._hook(statement, before=True)
+        cursor = self._connection.execute(sql, *args)
+        self._hook(statement, before=False)
+        return cursor
+
+
+def hook_statements(monkeypatch, hook):
+    real_connection = SqliteIndex._connection
+
+    @contextmanager
+    def hooked(self):
+        with real_connection(self) as connection:
+            yield HookedConnection(connection, hook)
+
+    monkeypatch.setattr(SqliteIndex, "_connection", hooked)
+
+
+@pytest.mark.parametrize(("old", "drops"), [(False, 0), (True, 1)])
+def test_second_opener_does_not_drop_tables_being_created(tmp_path, monkeypatch, old, drops):
+    path = tmp_path / "index.sqlite"
+    if old:
+        make_old_database(path)
+    statements, errors, threads = [], [], []
+
+    def open_second():
+        try:
+            SqliteIndex(path, "project")
+        except Exception as error:
+            errors.append(error)
+
+    def hook(statement, before):
+        if before:
+            statements.append(statement)
+        elif not threads and re.match(r"CREATE TABLE (IF NOT EXISTS )?chunks \(", statement):
+            threads.append(threading.Thread(target=open_second))
+            threads[0].start()
+            # A correct second opener waits for the first one, so do not join without a limit.
+            threads[0].join(timeout=1)
+
+    hook_statements(monkeypatch, hook)
+    SqliteIndex(path, "project")
+    threads[0].join(timeout=10)
+    assert not threads[0].is_alive()
+    assert errors == []
+    assert sum(sql == "DROP TABLE IF EXISTS chunks" for sql in statements) == drops
+
+
+def test_other_schema_version_is_recreated(tmp_path):
+    index = SqliteIndex(tmp_path / "index.sqlite", "project")
+    index.replace([Chunk("a.py", 1, 1, "", "function", "x", "s")])
+    with closing(sqlite3.connect(index.db_path)) as connection:
+        connection.execute("UPDATE meta SET value = '1' WHERE key = 'schema'")
+        connection.commit()
+    reopened = SqliteIndex(index.db_path, "project")
+    assert reopened.snapshot_id() is None
+    assert reopened.search(SearchQuery("x")) == []
+    with closing(sqlite3.connect(index.db_path)) as connection:
+        assert connection.execute(
+            "SELECT value FROM meta WHERE key = 'schema'").fetchone() == ("2",)
+
+
+def test_failed_recreation_keeps_the_old_index(tmp_path, monkeypatch):
+    path = tmp_path / "index.sqlite"
+    make_old_database(path)
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute("INSERT INTO chunks VALUES "
+                           "('id', 'a.py', 1, 1, 0, '', 'function', 'x', 'c', 'f', NULL)")
+        connection.commit()
+
+    def hook(statement, before):
+        if before and statement.startswith("CREATE VIRTUAL TABLE"):
+            raise RuntimeError("recreation failed")
+
+    hook_statements(monkeypatch, hook)
+    with pytest.raises(RuntimeError, match="recreation failed"):
+        SqliteIndex(path, "project")
+    with closing(sqlite3.connect(path)) as connection:
+        assert connection.execute("SELECT chunk_id FROM chunks").fetchall() == [("id",)]
+        assert connection.execute(
+            "SELECT key, value FROM meta").fetchall() == [("snapshot_id", "old")]

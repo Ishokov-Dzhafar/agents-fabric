@@ -1114,14 +1114,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_vector` | `_vector(values, dimension: int) -> array.array` | L27 | 3 |
 | `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L39 | 6 |
 | `SqliteIndex._prepare_schema` | `_prepare_schema(connection: sqlite3.Connection) -> None` | L48 | 1 |
-| `SqliteIndex._connection` | `_connection(self)` | L87 | 6 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L102 | 17 |
-| `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L148 | 1 |
-| `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L159 | 2 |
-| `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L167 | 0 |
-| `SqliteIndex._nearest` | `_nearest(self, query: SearchQuery, connection: sqlite3.Connection) -> list[sqlite3.Row]` | L171 | 2 |
-| `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L202 | 0 |
-| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L207 | 8 |
+| `SqliteIndex._connection` | `_connection(self)` | L89 | 6 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L104 | 17 |
+| `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L150 | 1 |
+| `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L161 | 2 |
+| `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L169 | 0 |
+| `SqliteIndex._nearest` | `_nearest(self, query: SearchQuery, connection: sqlite3.Connection) -> list[sqlite3.Row]` | L173 | 2 |
+| `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L204 | 0 |
+| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L209 | 8 |
 
 ### Types & Interfaces
 - `type_alias SCHEMA_VERSION` (L24)

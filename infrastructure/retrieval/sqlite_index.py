@@ -50,38 +50,40 @@ class SqliteIndex:
             'CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
         version_sql = 'SELECT value FROM meta WHERE key = ?'
         row = connection.execute(version_sql, ('schema',)).fetchone()
-        has_chunks = connection.execute(
-            'SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?', ('table', 'chunks'),
-        ).fetchone()
-        if has_chunks and (row is None or row['value'] != SCHEMA_VERSION):
-            # The index is derived data: drop an old one and let the next reindex refill it.
-            connection.execute('BEGIN IMMEDIATE')
-            try:
-                # Read again under the write lock: another process may have rebuilt it.
-                row = connection.execute(version_sql, ('schema',)).fetchone()
-                if row is None or row['value'] != SCHEMA_VERSION:
+        if row is not None and row['value'] == SCHEMA_VERSION:
+            return
+        connection.execute('BEGIN IMMEDIATE')
+        try:
+            # Read again under the write lock: another process may have built the schema.
+            row = connection.execute(version_sql, ('schema',)).fetchone()
+            if row is None or row['value'] != SCHEMA_VERSION:
+                # The index is derived data: drop an old one and let the next reindex refill it.
+                if connection.execute(
+                    'SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?', ('table', 'chunks'),
+                ).fetchone():
                     connection.execute('DROP TABLE IF EXISTS chunks_fts')
                     connection.execute('DROP TABLE IF EXISTS chunks')
-                    connection.execute('DELETE FROM meta')
-                connection.execute('COMMIT')
-            except BaseException:
-                connection.execute('ROLLBACK')
-                raise
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS chunks (
-                chunk_id TEXT PRIMARY KEY, path TEXT NOT NULL, start_line INTEGER NOT NULL,
-                end_line INTEGER NOT NULL, part INTEGER NOT NULL, symbol TEXT NOT NULL,
-                kind TEXT NOT NULL, content TEXT NOT NULL, content_sha TEXT NOT NULL,
-                file_sha TEXT NOT NULL, header TEXT NOT NULL, embed_sha TEXT NOT NULL,
-                vector BLOB)
-        """)
-        connection.execute("""
-            CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
-                chunk_id UNINDEXED, content, symbol, path,
-                tokenize="unicode61 tokenchars '_'")
-        """)
-        connection.execute(
-            'INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)', ('schema', SCHEMA_VERSION))
+                connection.execute('DELETE FROM meta')
+                connection.execute("""
+                    CREATE TABLE IF NOT EXISTS chunks (
+                        chunk_id TEXT PRIMARY KEY, path TEXT NOT NULL,
+                        start_line INTEGER NOT NULL, end_line INTEGER NOT NULL,
+                        part INTEGER NOT NULL, symbol TEXT NOT NULL, kind TEXT NOT NULL,
+                        content TEXT NOT NULL, content_sha TEXT NOT NULL,
+                        file_sha TEXT NOT NULL, header TEXT NOT NULL, embed_sha TEXT NOT NULL,
+                        vector BLOB)
+                """)
+                connection.execute("""
+                    CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
+                        chunk_id UNINDEXED, content, symbol, path,
+                        tokenize="unicode61 tokenchars '_'")
+                """)
+                connection.execute(
+                    'INSERT INTO meta (key, value) VALUES (?, ?)', ('schema', SCHEMA_VERSION))
+            connection.execute('COMMIT')
+        except BaseException:
+            connection.execute('ROLLBACK')
+            raise
 
     @contextmanager
     def _connection(self):
