@@ -22,7 +22,7 @@
 - Сервер `make_tests` (MCP, `orchestrator/make_tests_server.py`) и запуск агента с отдельным `mcp.json` и настройками на каждый запуск; повторяемый автотест `scripts/step0_selftest.py` (`make selftest`, тратит токены подписки; `make selftest-container PROJECT=…` проверяет контейнер изнутри без токенов, 4/4 на пилоте).
 - Инфраструктура: `pyproject.toml`, ruff, pytest, `make check` с покрытием `application/graph.py`; `make mutation` — mutation testing графа.
 - Docker-контейнер без сети и токена (образ `factory-test:<папка проекта>`): в нём идут тесты, mutation testing и форматтер проекта; git-хуки проекта не запускаются; проверка Docker при `start` (при `resume`/`retry` только перед шагами с контейнером); `SandboxError` не тратит попытку; `/factory` оставлен заглушкой.
-- Evals ролей (`scripts/role_evals.py`, `make evals`): 9 случаев на маленьком проекте, проверка только кодом; нужен образ `factory-test:project` (без него `ERROR` до траты токенов). На пилоте 8/9; провал `po-tasks` — вопрос к промпту PO (эпик E5).
+- Evals ролей (`scripts/role_evals.py`, `make evals`): 10 случаев на маленьком проекте, проверка только кодом; нужен образ `factory-test:project` (без него `ERROR` до траты токенов). На пилоте 8/9; провал `po-tasks` — вопрос к промпту PO (эпик E5).
   API-профили (только ревьюер) берут ключ из `OPENAI_API_KEY` (`PROVIDER=codex`), `ANTHROPIC_API_KEY` (`PROVIDER=claude`) или `GEMINI_API_KEY` (`PROVIDER=gemini`), шаблон — `.env.example`; профилю Claude CLI по умолчанию ключ не нужен. Пример: `source .env && make evals PROVIDER=gemini CLIENT=api REPORT=/tmp/evals-gemini.json`.
 
 ### Не сделано

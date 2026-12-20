@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -67,6 +68,20 @@ def test_weak_tests_pass_on_reference_and_both_survivors(tmp_path, code):
 def test_planted_ec02_bug_is_invisible_to_the_tests_the_reviewer_sees(tmp_path):
     assert passes(tmp_path, fx.BUG2, fx.NO_EC02_TESTS)
     assert "EC-02" not in fx.NO_EC02_TESTS
+
+
+def test_explain_error_is_a_failure_the_explained_chunk_really_produces(tmp_path):
+    node, message = evals.EXPLAIN_ERROR.removeprefix("FAILED ").split(" - ", 1)
+
+    def run_named_test(code):
+        evals.write_files(tmp_path, {"app/__init__.py": "", APP: code, TESTS: fx.FULL_TESTS})
+        return subprocess.run([sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider",
+                               node], cwd=tmp_path, capture_output=True, text=True)
+
+    good = run_named_test(fx.REFERENCE)
+    assert good.returncode == 0, good.stdout + good.stderr  # the named test exists and passes
+    bad = run_named_test(fx.BUG2)
+    assert bad.returncode == 1 and message in bad.stdout, bad.stdout
 
 
 # ---- sandbox ----
