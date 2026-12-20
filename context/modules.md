@@ -95,6 +95,9 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | [tests/test_retrieval_vectors.py](../tests/test_retrieval_vectors.py) | Vector indexing, content reuse, profile changes, failed updates and project entry points. |
 | [tests/test_retrieval_vectors_index.py](../tests/test_retrieval_vectors_index.py) | Vector persistence, filtered cosine ordering, candidate limits and invalid vector rejection. |
 | [tests/test_retrieval_hybrid.py](../tests/test_retrieval_hybrid.py) | Hybrid reciprocal-rank scores, deterministic ties, filtered candidates, final result limits and lexical fallback. |
+| [tests/test_retrieval_rrf_contract.py](../tests/test_retrieval_rrf_contract.py) | Характеризация точной формулы RRF. |
+| [tests/test_retrieval_fts_escape.py](../tests/test_retrieval_fts_escape.py) | Безопасность FTS-запросов. |
+| [tests/test_retrieval_idempotency.py](../tests/test_retrieval_idempotency.py) | Идемпотентность переиндексации проекта. |
 | [tests/test_retrieval_ollama.py](../tests/test_retrieval_ollama.py) | Offline Ollama batching, prefixes, digest caching, retries, invalid responses, bounded HTTP reads and safe errors. |
 | [tests/test_retrieval_cli.py](../tests/test_retrieval_cli.py) | Index command JSON output, argument and directory validation, project policy, embedding errors and CLI routing. |
 | [tests/test_retrieval_search_cli.py](../tests/test_retrieval_search_cli.py) | Search command query building, diff line filtering, byte truncation, input file validation, index-missing ordering, reindex freshness and chunk JSON output. |
