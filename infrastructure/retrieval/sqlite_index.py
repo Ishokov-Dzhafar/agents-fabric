@@ -21,6 +21,7 @@ from domain.retrieval import (
 )
 
 RRF_K, BRANCH_LIMIT = 60, MAX_TOP_K
+SCHEMA_VERSION = "2"
 
 
 def _vector(values, dimension: int) -> array.array:
@@ -41,17 +42,48 @@ class SqliteIndex:
         self.embedder = embedder
         db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connection() as connection:
-            connection.executescript("""
-                CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS chunks (
-                    chunk_id TEXT PRIMARY KEY, path TEXT NOT NULL, start_line INTEGER NOT NULL,
-                    end_line INTEGER NOT NULL, part INTEGER NOT NULL, symbol TEXT NOT NULL,
-                    kind TEXT NOT NULL, content TEXT NOT NULL, content_sha TEXT NOT NULL,
-                    file_sha TEXT NOT NULL, vector BLOB);
-                CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
-                    chunk_id UNINDEXED, content, symbol, path,
-                    tokenize="unicode61 tokenchars '_'");
-            """)
+            self._prepare_schema(connection)
+
+    @staticmethod
+    def _prepare_schema(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            'CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+        version_sql = 'SELECT value FROM meta WHERE key = ?'
+        row = connection.execute(version_sql, ('schema',)).fetchone()
+        if row is not None and row['value'] == SCHEMA_VERSION:
+            return
+        connection.execute('BEGIN IMMEDIATE')
+        try:
+            # Read again under the write lock: another process may have built the schema.
+            row = connection.execute(version_sql, ('schema',)).fetchone()
+            if row is None or row['value'] != SCHEMA_VERSION:
+                # The index is derived data: drop an old one and let the next reindex refill it.
+                if connection.execute(
+                    'SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?', ('table', 'chunks'),
+                ).fetchone():
+                    connection.execute('DROP TABLE IF EXISTS chunks_fts')
+                    connection.execute('DROP TABLE IF EXISTS chunks')
+                connection.execute('DELETE FROM meta')
+                connection.execute("""
+                    CREATE TABLE IF NOT EXISTS chunks (
+                        chunk_id TEXT PRIMARY KEY, path TEXT NOT NULL,
+                        start_line INTEGER NOT NULL, end_line INTEGER NOT NULL,
+                        part INTEGER NOT NULL, symbol TEXT NOT NULL, kind TEXT NOT NULL,
+                        content TEXT NOT NULL, content_sha TEXT NOT NULL,
+                        file_sha TEXT NOT NULL, header TEXT NOT NULL, embed_sha TEXT NOT NULL,
+                        vector BLOB)
+                """)
+                connection.execute("""
+                    CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
+                        chunk_id UNINDEXED, content, symbol, path,
+                        tokenize="unicode61 tokenchars '_'")
+                """)
+                connection.execute(
+                    'INSERT INTO meta (key, value) VALUES (?, ?)', ('schema', SCHEMA_VERSION))
+            connection.execute('COMMIT')
+        except BaseException:
+            connection.execute('ROLLBACK')
+            raise
 
     @contextmanager
     def _connection(self):
@@ -88,11 +120,11 @@ class SqliteIndex:
                 for chunk, blob in zip(chunks, blobs, strict=True):
                     connection.execute(
                         'INSERT INTO chunks (chunk_id, path, start_line, end_line, part, symbol, '
-                        'kind, content, content_sha, file_sha, vector) '
-                        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                        'kind, content, content_sha, file_sha, header, embed_sha, vector) '
+                        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                         (chunk.chunk_id, chunk.path, chunk.start_line, chunk.end_line, chunk.part,
                          chunk.symbol, chunk.kind, chunk.content, chunk.content_sha,
-                         chunk.file_sha, blob),
+                         chunk.file_sha, chunk.header, chunk.embed_sha, blob),
                     )
                     connection.execute(
                         'INSERT INTO chunks_fts (chunk_id, content, symbol, path) '
@@ -118,11 +150,11 @@ class SqliteIndex:
     def vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]:
         with self._connection() as connection:
             rows = connection.execute(
-                "SELECT c.content_sha, c.vector FROM meta AS m JOIN chunks AS c "
+                "SELECT c.embed_sha, c.vector FROM meta AS m JOIN chunks AS c "
                 "WHERE m.key = 'profile' AND m.value = ? AND c.vector IS NOT NULL",
                 (json.dumps(asdict(profile), sort_keys=True),),
             ).fetchall()
-        return {row['content_sha']: tuple(self._decode(row['vector'], profile.dimension))
+        return {row['embed_sha']: tuple(self._decode(row['vector'], profile.dimension))
                 for row in rows}
 
     @staticmethod
@@ -183,7 +215,7 @@ class SqliteIndex:
         # The lexical branch never uses the vector BLOB, so it lists its columns instead of c.*.
         sql = """
             SELECT c.chunk_id, c.path, c.start_line, c.end_line, c.part, c.symbol, c.kind,
-                   c.content, c.content_sha, c.file_sha,
+                   c.content, c.content_sha, c.file_sha, c.header,
                    (SELECT value FROM meta WHERE key = 'snapshot_id') AS snapshot_id
             FROM chunks_fts JOIN chunks AS c ON c.chunk_id = chunks_fts.chunk_id
             WHERE chunks_fts MATCH ? AND substr(c.path, 1, ?) = ?
@@ -208,6 +240,7 @@ class SqliteIndex:
             chunk_id=row['chunk_id'], doc_id=row['path'], content=row['content'],
             score=scores[row['chunk_id']],
             metadata=dict(project=self.project, **{key: row[key] for key in (
-                'path', 'start_line', 'end_line', 'symbol', 'kind', 'file_sha', 'snapshot_id',
+                'path', 'start_line', 'end_line', 'symbol', 'kind', 'header', 'file_sha',
+                'snapshot_id',
             )}),
         ) for row in (candidates[chunk_id] for chunk_id in ranked[:query.top_k])]

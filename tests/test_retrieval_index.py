@@ -88,7 +88,8 @@ def test_search_metadata_and_score(index, corpus):
     assert result.content == corpus[0].content
     assert result.score == pytest.approx(1 / 61)
     assert result.metadata == dict(project='project', path='a.py', start_line=1, end_line=2,
-                                   symbol='parse_config', kind='function', file_sha='a',
+                                   symbol='parse_config', kind='function',
+                                   header='[Doc: a.py | Section: parse_config]', file_sha='a',
                                    snapshot_id=index.snapshot_id())
 
 
