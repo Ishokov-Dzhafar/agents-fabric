@@ -37,6 +37,7 @@ def answer(citations=(), observations=(), hypotheses=(), insufficient=False):
 
 VALID = answer([citation("a")], [note("a")], [note()])
 REFUSAL = answer(insufficient=True)
+UNSAFE = ["\x7f", "\x9b", "\x85", "\u2028", "\u2029", "\u202e", "\u2066"]
 
 
 # ---- the format ----
@@ -152,7 +153,7 @@ def test_no_evidence_is_reported_without_calling_the_agent(
     assert code == 0
     assert agent.calls == []
     assert capsys.readouterr().out == (
-        '{"status": "no_evidence", "insufficient_evidence": true}\n')
+        '{\n  "status": "no_evidence",\n  "insufficient_evidence": true\n}\n')
 
 
 def test_a_refusal_with_citations_is_a_bad_reply(project, found, tmp_path, monkeypatch, capsys):
@@ -230,3 +231,47 @@ def test_the_api_profile_rejects_a_bad_reply_as_a_format_error(api_project, repl
     with pytest.raises(AgentError) as raised:
         call()
     assert raised.value.category is ErrorCategory.FORMAT
+
+
+def test_explain_json_is_indented_and_keeps_cyrillic_readable(
+        project, tmp_path, monkeypatch, capsys):
+    (project / "заметки.md").write_text("# Заметки\nПривет, мир\n")
+    assert commands.main(["index", str(project)], FakeEmbedder({})) == 0
+    capsys.readouterr()
+    source = tmp_path / "query.txt"
+    source.write_text("Привет, мир")
+    assert commands.main(["search", str(project), "--error", str(source)],
+                         FakeEmbedder({})) == 0
+    chunk = next(chunk for chunk in json.loads(capsys.readouterr().out)["chunks"]
+                 if chunk["path"] == "заметки.md")
+    output = answer([citation(chunk["chunk_id"], "Привет")])
+    output["summary"] = "Проверил заметки"
+    record_ports(monkeypatch, FakeAgent(output=output))
+    assert run_explain(project, tmp_path, "--error", "Привет, мир") == 0
+    out = capsys.readouterr().out
+    payload = json.loads(out)
+    assert payload["status"] == "ok" and payload["summary"] == "Проверил заметки"
+    assert out == json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    assert "Проверил заметки" in out and "заметки.md" in out and "\\u" not in out
+
+
+def test_a_lone_surrogate_in_the_summary_is_printed_as_an_escape(
+        project, found, tmp_path, monkeypatch, capsys):
+    output = answer([citation(found[0]["chunk_id"])])
+    output["summary"] = "Проверил \ud800"
+    assert run(project, tmp_path, monkeypatch, output)[0] == 0
+    out = capsys.readouterr().out
+    assert "Проверил \\ud800" in out
+    assert json.loads(out)["summary"] == "Проверил \ud800"
+
+
+def test_unsafe_characters_in_a_quote_are_printed_as_escapes(
+        project, found, tmp_path, monkeypatch, capsys):
+    quote = "Привет " + " ".join(UNSAFE) + " мир"
+    output = answer([citation(found[0]["chunk_id"], quote)])
+    assert run(project, tmp_path, monkeypatch, output)[0] == 0
+    out = capsys.readouterr().out
+    assert [char for char in UNSAFE if char in out] == []
+    assert all(f"\\u{ord(char):04x}" in out for char in UNSAFE)
+    assert "Привет" in out and "мир" in out
+    assert json.loads(out)["citations"][0]["quote"] == quote

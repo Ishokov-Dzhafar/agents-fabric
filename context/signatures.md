@@ -1047,17 +1047,18 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(args: list[str], embedder) -> int` | L29 | 19 |
-| `_index` | `_index(args: list[str], embedder) -> int` | L40 | 1 |
-| `_retrieve` | `_retrieve(project: Path, source: str, text: str, embedder, doc_types, component)` | L61 | 2 |
-| `_search_filters` | `_search_filters(options: list[str])` | L73 | 1 |
-| `_search` | `_search(args: list[str], embedder) -> int` | L89 | 1 |
-| `_explain_options` | `_explain_options(args: list[str])` | L130 | 1 |
-| `_explain` | `_explain(args: list[str], embedder) -> int` | L148 | 1 |
+| `_print_json` | `_print_json(payload: dict) -> None` | L30 | 3 |
+| `main` | `main(args: list[str], embedder) -> int` | L43 | 19 |
+| `_index` | `_index(args: list[str], embedder) -> int` | L54 | 1 |
+| `_retrieve` | `_retrieve(project: Path, source: str, text: str, embedder, doc_types, component)` | L75 | 2 |
+| `_search_filters` | `_search_filters(options: list[str])` | L87 | 1 |
+| `_search` | `_search(args: list[str], embedder) -> int` | L103 | 1 |
+| `_explain_options` | `_explain_options(args: list[str])` | L144 | 1 |
+| `_explain` | `_explain(args: list[str], embedder) -> int` | L162 | 1 |
 
 ### Types & Interfaces
-- `type_alias MAX_INPUT_BYTES` (L19)
-- `type_alias USAGE` (L21)
+- `type_alias MAX_INPUT_BYTES` (L20)
+- `type_alias USAGE` (L22)
 
 ## [`infrastructure/retrieval/files.py`](../infrastructure/retrieval/files.py)
 

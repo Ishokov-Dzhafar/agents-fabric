@@ -109,3 +109,12 @@ def test_system_argv_dispatch(monkeypatch):
     monkeypatch.setattr(cli.sys, "argv", ["orchestrator", "retrieval", "index", "project"])
     assert cli.main() == 7
     dispatch.assert_called_once_with(["index", "project"])
+
+
+def test_index_json_is_indented(project, capsys):
+    assert commands.main(["index", str(project)], FakeEmbedder({})) == 0
+    out = capsys.readouterr().out
+    report = json.loads(out)
+    assert report["status"] == "indexed" and report["files"] == 1
+    assert out == json.dumps(report, indent=2) + "\n"
+    assert out.startswith('{\n  "status": "indexed",\n')
