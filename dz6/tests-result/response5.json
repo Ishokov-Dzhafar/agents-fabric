@@ -1,0 +1,10 @@
+{
+  "status": "ok",
+  "snapshot_id": "60c5fd5517d1202f9de5ba3ed34eb45a",
+  "insufficient_evidence": true,
+  "summary": "Проверил предоставленные фрагменты: они описывают OAuth 2.0 и изменения API Python и Kotlin, но не содержат документации API tasks. Предполагаю, что tasks — название API из вопроса; определить его методы по этим данным невозможно. Нужна документация соответствующего API.",
+  "citations": [],
+  "observations": [],
+  "hypotheses": [],
+  "sources": []
+}
