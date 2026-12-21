@@ -1,6 +1,8 @@
 """Retrieval search answers from a diff or a traceback file."""
 
+import io
 import json
+import sys
 
 import pytest
 from fake_embedding import FakeEmbedder
@@ -180,3 +182,58 @@ def test_search_returns_at_most_eight_chunks(indexed, tmp_path, capsys):
 def test_invalid_search_arguments(args, capsys):
     assert commands.main(args, FakeEmbedder({})) == 2
     assert capsys.readouterr() == ("", commands.USAGE + "\n")
+
+
+def cyrillic_project(project):
+    (project / "заметки.md").write_text("# Заметки\nПривет, мир\n")
+    assert commands.main(["index", str(project)], FakeEmbedder({})) == 0
+
+
+def test_search_json_is_indented_and_keeps_cyrillic_readable(project, tmp_path, capsys):
+    cyrillic_project(project)
+    capsys.readouterr()
+    assert run_search(project, tmp_path, "--error", "Привет, мир") == 0
+    out = capsys.readouterr().out
+    payload = json.loads(out)
+    assert any(chunk["path"] == "заметки.md" and "Привет" in chunk["content"]
+               for chunk in payload["chunks"])
+    assert out == json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+    assert "заметки.md" in out and "Привет, мир" in out and "\\u" not in out
+
+
+def test_search_no_evidence_json_is_indented(indexed, tmp_path, capsys):
+    assert run_search(indexed, tmp_path, "--diff", " context only\n unchanged line\n") == 0
+    assert capsys.readouterr().out == '{\n  "status": "no_evidence",\n  "chunks": []\n}\n'
+
+
+def test_search_escapes_unsafe_characters_in_chunk_content(project, tmp_path, capsys):
+    unsafe = ["\x7f", "\x9b", "\x85", "\u2028", "\u2029", "\u202e", "\u2066"]
+    line = "Привет " + " ".join(unsafe) + " мир"
+    (project / "заметки.md").write_text(f"# Заметки\n{line}\n", encoding="utf-8")
+    assert commands.main(["index", str(project)], FakeEmbedder({})) == 0
+    capsys.readouterr()
+    assert run_search(project, tmp_path, "--error", "Привет мир") == 0
+    out = capsys.readouterr().out
+    assert [char for char in unsafe if char in out] == []
+    assert all(f"\\u{ord(char):04x}" in out for char in unsafe)
+    assert "Привет" in out and "заметки.md" in out
+    content, = [chunk["content"] for chunk in json.loads(out)["chunks"]
+                if chunk["path"] == "заметки.md"]
+    assert line in content
+
+
+def test_search_prints_ascii_json_when_stdout_cannot_encode_cyrillic(
+        project, tmp_path, monkeypatch):
+    cyrillic_project(project)
+    buffer = io.BytesIO()
+    stdout = io.TextIOWrapper(buffer, encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", stdout)
+    assert commands.main(["index", str(project)], FakeEmbedder({})) == 0
+    stdout.flush()
+    buffer.seek(0)
+    buffer.truncate()
+    assert run_search(project, tmp_path, "--error", "Привет, мир") == 0
+    stdout.flush()
+    out = buffer.getvalue().decode("ascii")
+    assert any(chunk["path"] == "заметки.md" and "Привет" in chunk["content"]
+               for chunk in json.loads(out)["chunks"])

@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -29,6 +30,8 @@ MAX_PROMPT_BYTES = 120_000
 TOOLS_NOTE = ("Files change only through the box tools; "
               "the read-only sandbox note does not apply to them.")
 LIMIT_CODES = ("rate_limit_exceeded", "rate_limit_reached")
+# The client reports its own stream retry as an `error` event and may still complete the turn.
+RECONNECT = re.compile(r"Reconnecting\.\.\. \d+/\d+( \(.*\))?", re.DOTALL)
 CATALOG_DIR = REPO_ROOT / "config" / "codex"
 CATALOGS = {"gpt-6.1-sol": "da0ea2d43f98e8ad0469dbabdd1aaa4e818728a11f0e484b972d8b675d4b08a2"}
 KEPT_ENV = ("PATH", "HOME", "CODEX_HOME", "TMPDIR")
@@ -132,18 +135,28 @@ def limit_code(event):
     return None
 
 
+def reconnect_notice(event):
+    """True for the client's retry notice without a rate-limit code; only turn.completed
+    after it makes the stream good."""
+    message = event.get("message")
+    return (event.get("type") == "error" and isinstance(message, str)
+            and RECONNECT.fullmatch(message) is not None and limit_code(event) is None)
+
+
 def parse_reply(stdout, returncode):
     """Decode one successful turn into AgentResult, with closed diagnostics on any failure.
 
     Cached input and reasoning output are subsets of their respective totals, counted once.
     Missing counters remain unknown. A completed assistant message requires turn.completed
-    and a zero process exit before its output can be accepted.
+    and a zero process exit before its output can be accepted. A reconnect notice is skipped
+    only when turn.completed follows it.
     """
     if returncode != 0:
         raise failure("codex", None, None)
     if not isinstance(stdout, str) or len(stdout) > MAX_WIRE:
         raise malformed("codex stream is not bounded text")
     started, finished, final_text, usage = False, False, None, Usage()
+    reconnecting = False
     try:
         for line in stdout.splitlines():
             event = json.loads(line, parse_constant=reject_constant,
@@ -151,6 +164,9 @@ def parse_reply(stdout, returncode):
             if not isinstance(event, dict) or finished:
                 raise ValueError("invalid event")
             kind = event.get("type")
+            if reconnect_notice(event):
+                reconnecting = True
+                continue
             if kind in ("error", "turn.failed"):
                 code = limit_code(event)
                 if code:
@@ -189,6 +205,8 @@ def parse_reply(stdout, returncode):
             else:
                 raise ValueError("unknown event")
         if not finished:
+            if reconnecting:
+                raise failure("codex", None, None)
             raise ValueError("missing completed turn")
     except (ValueError, TypeError):
         raise malformed("codex stream is not one completed JSON turn") from None

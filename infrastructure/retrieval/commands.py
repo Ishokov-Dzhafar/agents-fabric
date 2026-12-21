@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+import unicodedata
 from dataclasses import asdict
 from pathlib import Path
 
@@ -24,6 +25,19 @@ USAGE = """usage:
 [--doc-type code|doc|adr]... [--component <folder>]
   python -m orchestrator retrieval explain <project> (--diff <file>|--error <file>) \
 [--provider <name>] [--client <name>]"""
+
+
+def _print_json(payload: dict) -> None:
+    """Readable JSON that cannot drive the terminal or fail to print."""
+    text = "".join(
+        json.dumps(char)[1:-1]
+        if char != "\n" and unicodedata.category(char) in {"Cc", "Cf", "Cs", "Zl", "Zp"}
+        else char for char in json.dumps(payload, ensure_ascii=False, indent=2))
+    try:
+        text.encode(sys.stdout.encoding or "utf-8")
+    except UnicodeEncodeError:
+        text = json.dumps(payload, indent=2)
+    print(text)
 
 
 def main(args: list[str], embedder=None) -> int:
@@ -54,7 +68,7 @@ def _index(args: list[str], embedder=None) -> int:
     except RetrievalError as error:
         print(f"retrieval failed: {error.code}", file=sys.stderr)
         return 2
-    print(json.dumps({"status": "indexed", **asdict(report)}))
+    _print_json({"status": "indexed", **asdict(report)})
     return 0
 
 
@@ -117,13 +131,13 @@ def _search(args: list[str], embedder) -> int:
         print(f"retrieval failed: {error.code}", file=sys.stderr)
         return 2
     if not chunks:
-        print(json.dumps({"status": "no_evidence", "chunks": []}))
+        _print_json({"status": "no_evidence", "chunks": []})
         return 0
-    print(json.dumps({"status": "ok", "snapshot_id": report.snapshot_id, "chunks": [
+    _print_json({"status": "ok", "snapshot_id": report.snapshot_id, "chunks": [
         {"chunk_id": item.chunk_id, "path": item.metadata["path"],
          "start_line": item.metadata["start_line"], "end_line": item.metadata["end_line"],
          "symbol": item.metadata["symbol"], "kind": item.metadata["kind"],
-         "score": item.score, "content": item.content} for item in chunks]}))
+         "score": item.score, "content": item.content} for item in chunks]})
     return 0
 
 
@@ -180,7 +194,7 @@ def _explain(args: list[str], embedder) -> int:
         print(f"retrieval failed: {error.code}", file=sys.stderr)
         return 2
     if not chunks:  # nothing to cite: the agent is not paid for
-        print(json.dumps({"status": "no_evidence", "insufficient_evidence": True}))
+        _print_json({"status": "no_evidence", "insufficient_evidence": True})
         return 0
     try:
         output = explain(bootstrap.local_ports(profile).agent, str(project.resolve()), source,
@@ -203,13 +217,13 @@ def _explain(args: list[str], embedder) -> int:
     current = {item.path: item.file_sha for item in project_files(project)}
     stale = any(item.metadata["file_sha"] != current.get(item.metadata["path"])
                 for item in chunks if item.chunk_id in cited)
-    print(json.dumps({"status": "stale" if stale else "ok", "snapshot_id": report.snapshot_id,
-                      "insufficient_evidence": output["insufficient_evidence"],
-                      "summary": output["summary"], "citations": output["citations"],
-                      "observations": output["observations"],
-                      "hypotheses": output["hypotheses"], "sources": [
-                          {"chunk_id": item.chunk_id, "path": item.metadata["path"],
-                           "start_line": item.metadata["start_line"],
-                           "end_line": item.metadata["end_line"]}
-                          for item in chunks if item.chunk_id in cited]}))
+    _print_json({"status": "stale" if stale else "ok", "snapshot_id": report.snapshot_id,
+                 "insufficient_evidence": output["insufficient_evidence"],
+                 "summary": output["summary"], "citations": output["citations"],
+                 "observations": output["observations"],
+                 "hypotheses": output["hypotheses"], "sources": [
+                     {"chunk_id": item.chunk_id, "path": item.metadata["path"],
+                      "start_line": item.metadata["start_line"],
+                      "end_line": item.metadata["end_line"]}
+                     for item in chunks if item.chunk_id in cited]})
     return 0

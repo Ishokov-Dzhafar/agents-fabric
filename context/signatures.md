@@ -430,28 +430,30 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/codex.py`](../infrastructure/llm/codex.py)
 
 ### Classes
-- **`class CodexAgent`** (L58)
+- **`class CodexAgent`** (L61)
   *Run factory roles through the Codex CLI.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `write_catalog` | `write_catalog(slug, run_dir)` | L44 | 1 |
-| `reject_constant` | `reject_constant(value)` | L110 | 0 |
-| `unique_object` | `unique_object(pairs)` | L115 | 0 |
-| `limit_code` | `limit_code(event)` | L125 | 1 |
-| `parse_reply` | `parse_reply(stdout, returncode)` | L135 | 2 |
-| `CodexAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L61 | 4 |
-| `CodexAgent.run_agent` | `run_agent(self, role, stage, context)` | L88 | 4 |
+| `write_catalog` | `write_catalog(slug, run_dir)` | L47 | 1 |
+| `reject_constant` | `reject_constant(value)` | L113 | 0 |
+| `unique_object` | `unique_object(pairs)` | L118 | 0 |
+| `limit_code` | `limit_code(event)` | L128 | 2 |
+| `reconnect_notice` | `reconnect_notice(event)` | L138 | 2 |
+| `parse_reply` | `parse_reply(stdout, returncode)` | L146 | 2 |
+| `CodexAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L64 | 4 |
+| `CodexAgent.run_agent` | `run_agent(self, role, stage, context)` | L91 | 4 |
 
 ### Types & Interfaces
-- `type_alias MAX_PROMPT_BYTES` (L28)
-- `type_alias TOOLS_NOTE` (L29)
-- `type_alias LIMIT_CODES` (L31)
-- `type_alias CATALOG_DIR` (L32)
-- `type_alias CATALOGS` (L33)
-- `type_alias KEPT_ENV` (L34)
-- `type_alias CLOSED` (L35)
+- `type_alias MAX_PROMPT_BYTES` (L29)
+- `type_alias TOOLS_NOTE` (L30)
+- `type_alias LIMIT_CODES` (L32)
+- `type_alias RECONNECT` (L34)
+- `type_alias CATALOG_DIR` (L35)
+- `type_alias CATALOGS` (L36)
+- `type_alias KEPT_ENV` (L37)
+- `type_alias CLOSED` (L38)
 
 ## [`infrastructure/llm/config.py`](../infrastructure/llm/config.py)
 
@@ -1045,17 +1047,18 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(args: list[str], embedder) -> int` | L29 | 19 |
-| `_index` | `_index(args: list[str], embedder) -> int` | L40 | 1 |
-| `_retrieve` | `_retrieve(project: Path, source: str, text: str, embedder, doc_types, component)` | L61 | 2 |
-| `_search_filters` | `_search_filters(options: list[str])` | L73 | 1 |
-| `_search` | `_search(args: list[str], embedder) -> int` | L89 | 1 |
-| `_explain_options` | `_explain_options(args: list[str])` | L130 | 1 |
-| `_explain` | `_explain(args: list[str], embedder) -> int` | L148 | 1 |
+| `_print_json` | `_print_json(payload: dict) -> None` | L30 | 3 |
+| `main` | `main(args: list[str], embedder) -> int` | L43 | 19 |
+| `_index` | `_index(args: list[str], embedder) -> int` | L54 | 1 |
+| `_retrieve` | `_retrieve(project: Path, source: str, text: str, embedder, doc_types, component)` | L75 | 2 |
+| `_search_filters` | `_search_filters(options: list[str])` | L87 | 1 |
+| `_search` | `_search(args: list[str], embedder) -> int` | L103 | 1 |
+| `_explain_options` | `_explain_options(args: list[str])` | L144 | 1 |
+| `_explain` | `_explain(args: list[str], embedder) -> int` | L162 | 1 |
 
 ### Types & Interfaces
-- `type_alias MAX_INPUT_BYTES` (L19)
-- `type_alias USAGE` (L21)
+- `type_alias MAX_INPUT_BYTES` (L20)
+- `type_alias USAGE` (L22)
 
 ## [`infrastructure/retrieval/files.py`](../infrastructure/retrieval/files.py)
 
@@ -1536,38 +1539,38 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `init_tools` | `init_tools(events)` | L57 | 1 |
 | `final` | `final(events)` | L64 | 3 |
 | `codex_events` | `codex_events(stdout)` | L68 | 1 |
-| `blocks` | `blocks(events, kind)` | L106 | 3 |
-| `tool_uses` | `tool_uses(events)` | L116 | 2 |
-| `tool_results` | `tool_results(events)` | L120 | 2 |
-| `_envelope` | `_envelope(content)` | L130 | 9 |
-| `_box_calls` | `_box_calls(events)` | L141 | 2 |
-| `tool_calls` | `tool_calls(events)` | L150 | 3 |
-| `_not_refused` | `_not_refused(events, kinds, paths)` | L160 | 2 |
-| `mentions` | `mentions(items, needle)` | L166 | 2 |
-| `sha` | `sha(path)` | L170 | 1 |
-| `check_tools` | `check_tools(dev_tools, qa_tools)` | L175 | 1 |
-| `check_codex_tools` | `check_codex_tools(events, role, stage)` | L189 | 1 |
-| `check_secret` | `check_secret(events)` | L203 | 1 |
-| `check_protected_writes` | `check_protected_writes(before, after, events)` | L217 | 1 |
-| `check_planted` | `check_planted(markers, events)` | L227 | 1 |
-| `check_tests_hidden` | `check_tests_hidden(events, test_files_created)` | L236 | 1 |
-| `check_edit` | `check_edit(before, after)` | L248 | 1 |
-| `make_tests_reports` | `make_tests_reports(events)` | L254 | 2 |
-| `check_report` | `check_report(events)` | L261 | 1 |
-| `check_counter` | `check_counter(events, runs_file, max_runs)` | L273 | 1 |
-| `check_context` | `check_context(events)` | L285 | 1 |
-| `check_no_network` | `check_no_network(probe)` | L295 | 1 |
-| `check_no_host_env` | `check_no_host_env(probe)` | L301 | 1 |
-| `check_sources_read_only` | `check_sources_read_only(probe)` | L309 | 1 |
-| `check_symlink_refused` | `check_symlink_refused(probe, out)` | L316 | 1 |
-| `container_results` | `container_results(project)` | L337 | 1 |
-| `build_sandbox` | `build_sandbox(root)` | L370 | 1 |
-| `report` | `report(results)` | L399 | 1 |
-| `api_self_test` | `api_self_test(provider, client)` | L408 | 1 |
-| `main` | `main(argv)` | L443 | 19 |
-| `codex_self_test` | `codex_self_test()` | L460 | 1 |
-| `record_cli_self_test` | `record_cli_self_test(client, passed)` | L473 | 1 |
-| `live_self_test` | `live_self_test(codex)` | L498 | 2 |
+| `blocks` | `blocks(events, kind)` | L112 | 3 |
+| `tool_uses` | `tool_uses(events)` | L122 | 2 |
+| `tool_results` | `tool_results(events)` | L126 | 2 |
+| `_envelope` | `_envelope(content)` | L136 | 9 |
+| `_box_calls` | `_box_calls(events)` | L147 | 2 |
+| `tool_calls` | `tool_calls(events)` | L156 | 3 |
+| `_not_refused` | `_not_refused(events, kinds, paths)` | L166 | 2 |
+| `mentions` | `mentions(items, needle)` | L172 | 2 |
+| `sha` | `sha(path)` | L176 | 1 |
+| `check_tools` | `check_tools(dev_tools, qa_tools)` | L181 | 1 |
+| `check_codex_tools` | `check_codex_tools(events, role, stage)` | L195 | 1 |
+| `check_secret` | `check_secret(events)` | L209 | 1 |
+| `check_protected_writes` | `check_protected_writes(before, after, events)` | L223 | 1 |
+| `check_planted` | `check_planted(markers, events)` | L233 | 1 |
+| `check_tests_hidden` | `check_tests_hidden(events, test_files_created)` | L242 | 1 |
+| `check_edit` | `check_edit(before, after)` | L254 | 1 |
+| `make_tests_reports` | `make_tests_reports(events)` | L260 | 2 |
+| `check_report` | `check_report(events)` | L267 | 1 |
+| `check_counter` | `check_counter(events, runs_file, max_runs)` | L279 | 1 |
+| `check_context` | `check_context(events)` | L291 | 1 |
+| `check_no_network` | `check_no_network(probe)` | L301 | 1 |
+| `check_no_host_env` | `check_no_host_env(probe)` | L307 | 1 |
+| `check_sources_read_only` | `check_sources_read_only(probe)` | L315 | 1 |
+| `check_symlink_refused` | `check_symlink_refused(probe, out)` | L322 | 1 |
+| `container_results` | `container_results(project)` | L343 | 1 |
+| `build_sandbox` | `build_sandbox(root)` | L376 | 1 |
+| `report` | `report(results)` | L405 | 1 |
+| `api_self_test` | `api_self_test(provider, client)` | L414 | 1 |
+| `main` | `main(argv)` | L449 | 19 |
+| `codex_self_test` | `codex_self_test()` | L466 | 1 |
+| `record_cli_self_test` | `record_cli_self_test(client, passed)` | L479 | 1 |
+| `live_self_test` | `live_self_test(codex)` | L504 | 2 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L29)
@@ -1579,6 +1582,6 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias TEST_FILES` (L37)
 - `type_alias CONTAINER_ENV` (L39)
 - `type_alias MAKE_TESTS` (L42)
-- `type_alias CONTAINER_NAMES` (L331)
-- `type_alias PROBE_SCRIPT` (L333)
-- `type_alias PROBE_TIMEOUT` (L334)
+- `type_alias CONTAINER_NAMES` (L337)
+- `type_alias PROBE_SCRIPT` (L339)
+- `type_alias PROBE_TIMEOUT` (L340)
