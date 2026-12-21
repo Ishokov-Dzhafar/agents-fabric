@@ -1,0 +1,83 @@
+{
+  "status": "ok",
+  "snapshot_id": "60c5fd5517d1202f9de5ba3ed34eb45a",
+  "insufficient_evidence": false,
+  "summary": "Assuming the input requests an explanation rather than diagnosis of an error: OAuth 2.0 authorization code flow redirects the user to an authorization server for consent, returns an authorization code to the application's callback, and exchanges that code on the application's server for an access token. The application then uses the token to access authorized resources. I checked this sequence against the supplied excerpts; no implementation, tests, or reports were provided for review. The source discusses a draft-era specification, so its examples should not be treated as a complete current implementation guide.",
+  "citations": [
+    {
+      "chunk_id": "51cae5ef3838f0beb9a77bd3bf20763c",
+      "quote": "В случае согласия пользователя, браузер редиректится на URL, указанный при открытии страницы авторизации, с добавлением в GET-параметры специального ключа — authorization code"
+    },
+    {
+      "chunk_id": "9b441ed87ee0e0f006e861ed0d275b14",
+      "quote": "Сервер приложения выполняет POST-запрос с полученным authorization code в качестве параметра. В результате этого запроса возвращается access token"
+    },
+    {
+      "chunk_id": "b909d70335094196e30018a9417d169d",
+      "quote": "Обратите внимание, что в последнем запросе используется client_secret, который в данном случае хранится на сервере приложения"
+    },
+    {
+      "chunk_id": "06af3c5e395dc60b3069618fa2534914",
+      "quote": "Текущая версия драфта стандарта OAuth 2.0"
+    }
+  ],
+  "observations": [
+    {
+      "text": "The browser visits the authorization page, where the user approves access. On approval, the authorization server redirects the browser to the application's callback with an authorization code.",
+      "chunk_ids": [
+        "51cae5ef3838f0beb9a77bd3bf20763c"
+      ]
+    },
+    {
+      "text": "The application's server exchanges the code through a POST to the token endpoint. The example includes grant_type=authorization_code, client credentials, the code, and redirect_uri, and instructs readers to use HTTPS.",
+      "chunk_ids": [
+        "9b441ed87ee0e0f006e861ed0d275b14"
+      ]
+    },
+    {
+      "text": "The illustrated confidential client keeps its client_secret on the server. The token response includes an access token, token type, expiration information, and a refresh token; the access token enables subsequent resource requests.",
+      "chunk_ids": [
+        "b909d70335094196e30018a9417d169d"
+      ]
+    },
+    {
+      "text": "The excerpt recommends checking a user-specific identifier in the callback to prevent CSRF. It does not describe PKCE or provide a complete current security contract.",
+      "chunk_ids": [
+        "9b441ed87ee0e0f006e861ed0d275b14"
+      ]
+    },
+    {
+      "text": "The article explicitly references a draft specification, limiting its suitability as current implementation guidance.",
+      "chunk_ids": [
+        "06af3c5e395dc60b3069618fa2534914"
+      ]
+    }
+  ],
+  "hypotheses": [],
+  "sources": [
+    {
+      "chunk_id": "9b441ed87ee0e0f006e861ed0d275b14",
+      "path": "oauth2.0.md",
+      "start_line": 47,
+      "end_line": 77
+    },
+    {
+      "chunk_id": "51cae5ef3838f0beb9a77bd3bf20763c",
+      "path": "oauth2.0.md",
+      "start_line": 24,
+      "end_line": 46
+    },
+    {
+      "chunk_id": "b909d70335094196e30018a9417d169d",
+      "path": "oauth2.0.md",
+      "start_line": 78,
+      "end_line": 119
+    },
+    {
+      "chunk_id": "06af3c5e395dc60b3069618fa2534914",
+      "path": "oauth2.0.md",
+      "start_line": 177,
+      "end_line": 195
+    }
+  ]
+}

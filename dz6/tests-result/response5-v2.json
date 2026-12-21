@@ -1,0 +1,10 @@
+{
+  "status": "ok",
+  "snapshot_id": "60c5fd5517d1202f9de5ba3ed34eb45a",
+  "insufficient_evidence": true,
+  "summary": "Проверены все предоставленные фрагменты: они описывают OAuth 2.0 и API Python и Kotlin, но не содержат методов API tasks. Предполагаю, что tasks — название нужного API; конкретный сервис не указан. Для ответа нужна его документация или соответствующие фрагменты.",
+  "citations": [],
+  "observations": [],
+  "hypotheses": [],
+  "sources": []
+}

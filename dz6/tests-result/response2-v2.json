@@ -1,0 +1,51 @@
+{
+  "status": "ok",
+  "snapshot_id": "60c5fd5517d1202f9de5ba3ed34eb45a",
+  "insufficient_evidence": false,
+  "summary": "Согласно предоставленному фрагменту о Kotlin 2.5.0, добавлены экспериментальные функции onTrue, onFalse и ifOrNull для упрощения if. Проверены описания и пример использования; предполагается, что вопрос относится к этой версии. Внешняя проверка не выполнялась.",
+  "citations": [
+    {
+      "chunk_id": "7fd0d19a81f68aa07b8da0d1420b7e2d",
+      "quote": "`onTrue {}` выполняет блок, если Boolean равен `true`, и возвращает исходное значение. `onFalse {}` аналогично работает при `false`. `ifOrNull {}` возвращает результат блока при `true`, иначе `null`."
+    },
+    {
+      "chunk_id": "7fd0d19a81f68aa07b8da0d1420b7e2d",
+      "quote": "Требуется `@OptIn(ExperimentalStdlibApi::class)` либо `-opt-in=kotlin.ExperimentalStdlibApi`."
+    }
+  ],
+  "observations": [
+    {
+      "text": "onTrue { ... } выполняет блок при true и возвращает исходный Boolean.",
+      "chunk_ids": [
+        "7fd0d19a81f68aa07b8da0d1420b7e2d"
+      ]
+    },
+    {
+      "text": "onFalse { ... } выполняет блок при false и возвращает исходный Boolean.",
+      "chunk_ids": [
+        "7fd0d19a81f68aa07b8da0d1420b7e2d"
+      ]
+    },
+    {
+      "text": "ifOrNull(condition) { ... } возвращает результат блока, если условие истинно, иначе null.",
+      "chunk_ids": [
+        "7fd0d19a81f68aa07b8da0d1420b7e2d"
+      ]
+    },
+    {
+      "text": "Для использования нужен opt-in: @OptIn(ExperimentalStdlibApi::class) или флаг -opt-in=kotlin.ExperimentalStdlibApi.",
+      "chunk_ids": [
+        "7fd0d19a81f68aa07b8da0d1420b7e2d"
+      ]
+    }
+  ],
+  "hypotheses": [],
+  "sources": [
+    {
+      "chunk_id": "7fd0d19a81f68aa07b8da0d1420b7e2d",
+      "path": "kotlin2.5.0-что-нового.md",
+      "start_line": 206,
+      "end_line": 239
+    }
+  ]
+}
