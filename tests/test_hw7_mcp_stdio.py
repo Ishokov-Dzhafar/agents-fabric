@@ -23,6 +23,25 @@ from infrastructure.mcp.server import create_server
 
 create_server(Path(sys.argv[1]), FakeEmbedder({TABLE!r})).run("stdio")
 """
+# The same wiring as the entry point's, with the container replaced by the recorder.
+CHECK_LAUNCHER = f"""
+import sys
+from pathlib import Path
+
+sys.path[:0] = [{str(REPO)!r}, {str(REPO / "tests")!r}]
+
+from fake_embedding import FakeEmbedder
+from test_make_tests_container import Recorder
+
+from infrastructure import container
+from infrastructure.mcp.server import create_server
+from orchestrator.make_tests_server import run_tests_result
+
+container.run_container = Recorder()
+container.image_ready = lambda *args: None
+create_server(Path(sys.argv[1]), FakeEmbedder({TABLE!r}),
+              run_tests_result=run_tests_result).run("stdio")
+"""
 
 
 def test_stdio_search_then_read_with_fake_embedding(tmp_path, monkeypatch):
@@ -81,3 +100,34 @@ def test_stdio_search_then_read_with_fake_embedding(tmp_path, monkeypatch):
         **{key: value for key, value in first.items() if key not in ("score", "content")},
         "content": "def parse_config(path):\n    pass",
     }
+
+
+def test_stdio_check_runs_the_injected_container_check(tmp_path):
+    project = tmp_path / "project"
+    (project / "tests").mkdir(parents=True)
+    (project / "tests" / "test_app.py").write_text("def test_one():\n    pass\n")
+    launcher = tmp_path / "launch_server.py"
+    launcher.write_text(CHECK_LAUNCHER, encoding="utf-8")
+    runs = tmp_path / "runs.json"
+    server = StdioServerParameters(
+        command=sys.executable, args=[str(launcher), str(project)], cwd=tmp_path,
+        env={"FACTORY_PROJECT": str(project), "FACTORY_WORKSPACE": str(project),
+             "FACTORY_RUNS_FILE": str(runs)},
+    )
+
+    async def run():
+        with anyio.fail_after(60), open(tmp_path / "stderr.log", "w") as errlog:
+            async with stdio_client(server, errlog=errlog) as (read, write):
+                async with ClientSession(read, write) as client:
+                    await client.initialize()
+                    tools = (await client.list_tools()).tools
+                    return tools, await client.call_tool("run_readonly_check", {})
+
+    tools, result = anyio.run(run)
+    assert [tool.name for tool in tools][-1] == "run_readonly_check"
+    assert result.is_error is False
+    assert result.structured_content == {
+        "ok": True, "error_code": None, "retryable": False, "truncated": False,
+        "data": {"passed": 2, "failed": 0, "failures": [], "runs_left": 4},
+    }
+    assert runs.read_text() == '{"runs_left": 4}'
