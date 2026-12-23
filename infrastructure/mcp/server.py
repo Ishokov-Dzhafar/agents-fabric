@@ -91,7 +91,7 @@ def create_server(
         content_markdown: Annotated[str, Field(strict=True)],
     ) -> CallToolResult:
         """Save a Markdown patch proposal, once per run, for the human. Nothing is applied."""
-        return _call_result(workflows.save_patch_proposal(runs, run_id, content_markdown))
+        return _call_result(workflows.save_patch_proposal(root, runs, run_id, content_markdown))
 
     def architecture_rules() -> str:
         text = workflows.read_architecture_rules(root)

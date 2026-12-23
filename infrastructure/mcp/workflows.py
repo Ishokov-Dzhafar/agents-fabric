@@ -206,23 +206,40 @@ def run_readonly_check(check: Callable[[], ToolResult]) -> ToolResult:
         cap = cap * 3 // 4
 
 
+def _holds(directory: Path, path: Path) -> bool:
+    """Whether `path` or an ancestor of it is `directory`, by identity and not by spelling."""
+    return directory.exists() and any(
+        parent.exists() and parent.samefile(directory) for parent in (path, *path.parents))
+
+
+def _check_apart(project: Path, run_folder: Path) -> None:
+    folder = run_folder.resolve()
+    if _holds(project, folder) or _holds(folder, project):
+        raise ValueError("the run folder and the project must not contain one another")
+
+
 def proposal_runs_dir(project: Path, run_id: str) -> Path:
     """The runs folder for this run's proposal. The run folder and `project` must be apart."""
     if not RUN_ID.fullmatch(run_id):
         raise ValueError("invalid run id")
     runs = Path(runs_dir()).resolve()
-    folder = (runs / run_id).resolve()
-    if folder.is_relative_to(project) or project.is_relative_to(folder):
-        raise ValueError("the run folder and the project must not contain one another")
+    _check_apart(project, runs / run_id)
     return runs
 
 
-def save_patch_proposal(runs: Path, run_id: str, content_markdown: str) -> ToolResult:
+def save_patch_proposal(
+    project: Path, runs: Path, run_id: str, content_markdown: str,
+) -> ToolResult:
     """One new private file in the run folder. Whatever already has its name is left alone."""
-    data = content_markdown.encode("utf-8")
+    try:
+        data = content_markdown.encode("utf-8")
+    except UnicodeEncodeError:  # a lone surrogate
+        return failure("invalid_input")
     if not data or b"\0" in data or len(data) > MAX_PROPOSAL_BYTES:
         return failure("invalid_input")
     try:
+        # Again before anything is made: the runs folder may have been swapped for a link.
+        _check_apart(project, runs / run_id)
         folder = open_run_folder(runs, run_id)
         try:
             try:
@@ -243,7 +260,7 @@ def save_patch_proposal(runs: Path, run_id: str, content_markdown: str) -> ToolR
                 raise
         finally:
             os.close(folder)
-    except OSError:
+    except (OSError, ValueError):
         return failure("internal_error")
     return ToolResult(ok=True, data={
         "artifact_name": PROPOSAL_FILE, "bytes": len(data), "saved": True,

@@ -147,6 +147,7 @@ def test_proposal_bytes_exact_and_content_limits(env, content):
     {"content_markdown": "a" * (LIMIT + 1)},
     {"content_markdown": "д" * (LIMIT // 2) + "a"},  # under the limit in characters, not bytes
     {"content_markdown": f"{SECRET}\0"},
+    {"content_markdown": f"{SECRET}\ud800"},  # a lone surrogate has no UTF-8 bytes
     {"content_markdown": 1},
     {"content_markdown": None},
     {"content_markdown": [SECRET]},
@@ -191,6 +192,57 @@ def test_root_inside_target_is_rejected(env, monkeypatch, layout):
     with pytest.raises(ValueError):
         create_server(project, FakeEmbedder(TABLE), run_id=RUN)
     assert tree(env.tmp) == before
+
+
+def unresolved_alias(monkeypatch, alias, directory):
+    """A second spelling of `directory` that resolving keeps, as case, NFD or /System/Volumes/Data
+    spellings on macOS are kept: here a symlink that realpath is told not to follow."""
+    alias.symlink_to(directory, target_is_directory=True)
+    real = os.path.realpath
+
+    def realpath(path, **kwargs):
+        if Path(path).is_relative_to(alias):
+            return os.path.abspath(path)
+        return real(path, **kwargs)
+
+    monkeypatch.setattr(os.path, "realpath", realpath)
+    assert alias.resolve() == alias and alias.samefile(directory)
+
+
+@pytest.mark.parametrize("layout", ["runs_in_target", "run_id_names_target", "target_in_run"])
+def test_containment_is_by_directory_identity_not_spelling(env, monkeypatch, layout):
+    """Expected: assembly raises ValueError and writes nothing, however a folder is spelled."""
+    project, run_id, alias = env.project, RUN, env.tmp / "alias"
+    if layout == "runs_in_target":  # .runs does not exist yet: an existing ancestor is the target
+        unresolved_alias(monkeypatch, alias, project)
+        runs = alias / ".runs"
+    elif layout == "run_id_names_target":  # the run folder is the target under another case
+        runs, run_id = env.tmp, "Project"
+        unresolved_alias(monkeypatch, env.tmp / run_id, project)
+    else:  # the other direction: an ancestor of the target is the run folder
+        project = env.run / "source"
+        project.mkdir(parents=True)
+        unresolved_alias(monkeypatch, alias, env.runs)
+        runs = alias
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(runs))
+    before = tree(env.tmp)
+    with pytest.raises(ValueError):
+        create_server(project, FakeEmbedder(TABLE), run_id=run_id)
+    assert tree(env.tmp) == before
+
+
+@pytest.mark.parametrize("replaced", ["runs_dir", "runs_parent"])
+def test_runs_dir_redirected_into_target_after_assembly(env, monkeypatch, replaced):
+    """Expected: internal_error, and the save creates and changes nothing in the target."""
+    runs = env.tmp / "outer" / "runs"
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(runs))
+    server = serve(env)
+    link = runs if replaced == "runs_dir" else runs.parent
+    link.parent.mkdir(exist_ok=True)
+    link.symlink_to(env.project, target_is_directory=True)
+    before, project_mode = tree(env.project), mode(env.project)
+    assert_closed(env, *save(server), "internal_error")
+    assert tree(env.project) == before and mode(env.project) == project_mode
 
 
 @pytest.mark.parametrize("kind", ["symlink", "dangling", "hardlink", "fifo", "directory"])
