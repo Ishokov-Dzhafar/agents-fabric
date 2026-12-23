@@ -2,10 +2,11 @@
 
 import codecs
 import json
+import os
 import sqlite3
 import threading
 from collections.abc import Callable
-from contextlib import closing
+from contextlib import closing, suppress
 from dataclasses import asdict, replace
 from pathlib import Path
 
@@ -13,15 +14,19 @@ from domain.agent import ToolResult
 from domain.retrieval import EmbeddingPort, RetrievedChunk, SearchQuery
 from infrastructure.llm.review_tools import _open_regular, _relative_parts, _ToolError
 from infrastructure.llm.role_tools import FACTORY_DIRS
+from infrastructure.llm.role_tools_mcp import _write_all, open_run_folder
 from infrastructure.retrieval.files import EXCLUDED_DIRS, _source_file
 from infrastructure.retrieval.project import index_path, open_index
 from infrastructure.retrieval.sqlite_index import SCHEMA_VERSION
+from infrastructure.run_dirs import RUN_ID, runs_dir
 
 MAX_RESULT_BYTES = 16 * 1024
 MIN_CONTENT_CHARS = 200
 MAX_METADATA_CHARS = 300
 MAX_FAILURES = 5
 TRUNCATED = "[truncated]"
+PROPOSAL_FILE = "patch-proposal.md"
+MAX_PROPOSAL_BYTES = 64 * 1024
 RULES_FILE = "AGENTS.md"
 RULES_HEADER = f"Project rules from {RULES_FILE}:\n\n"
 RULES_UNAVAILABLE = (
@@ -41,6 +46,7 @@ MESSAGES = {
                                 "runs are left.",
     "quota_exhausted": "No check runs are left. Do not call the check again.",
     "sandbox_unavailable": "The test container is unavailable. Ask the human to prepare it.",
+    "conflict": "A proposal is already saved for this run and is kept. Do not save it again.",
 }
 
 
@@ -198,6 +204,67 @@ def run_readonly_check(check: Callable[[], ToolResult]) -> ToolResult:
         if not cap:  # the strings are all cut and the rest alone is too big
             return failure("internal_error")
         cap = cap * 3 // 4
+
+
+def _holds(directory: Path, path: Path) -> bool:
+    """Whether `path` or an ancestor of it is `directory`, by identity and not by spelling."""
+    return directory.exists() and any(
+        parent.exists() and parent.samefile(directory) for parent in (path, *path.parents))
+
+
+def _check_apart(project: Path, run_folder: Path) -> None:
+    folder = run_folder.resolve()
+    if _holds(project, folder) or _holds(folder, project):
+        raise ValueError("the run folder and the project must not contain one another")
+
+
+def proposal_runs_dir(project: Path, run_id: str) -> Path:
+    """The runs folder for this run's proposal. The run folder and `project` must be apart."""
+    if not RUN_ID.fullmatch(run_id):
+        raise ValueError("invalid run id")
+    runs = Path(runs_dir()).resolve()
+    _check_apart(project, runs / run_id)
+    return runs
+
+
+def save_patch_proposal(
+    project: Path, runs: Path, run_id: str, content_markdown: str,
+) -> ToolResult:
+    """One new private file in the run folder. Whatever already has its name is left alone."""
+    try:
+        data = content_markdown.encode("utf-8")
+    except UnicodeEncodeError:  # a lone surrogate
+        return failure("invalid_input")
+    if not data or b"\0" in data or len(data) > MAX_PROPOSAL_BYTES:
+        return failure("invalid_input")
+    try:
+        # Again before anything is made: the runs folder may have been swapped for a link.
+        _check_apart(project, runs / run_id)
+        folder = open_run_folder(runs, run_id)
+        try:
+            try:
+                fd = os.open(PROPOSAL_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                             0o600, dir_fd=folder)
+            except FileExistsError:
+                return failure("conflict")
+            try:
+                try:
+                    os.fchmod(fd, 0o600)
+                    _write_all(fd, data)
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+            except BaseException:
+                with suppress(OSError):
+                    os.unlink(PROPOSAL_FILE, dir_fd=folder)
+                raise
+        finally:
+            os.close(folder)
+    except (OSError, ValueError):
+        return failure("internal_error")
+    return ToolResult(ok=True, data={
+        "artifact_name": PROPOSAL_FILE, "bytes": len(data), "saved": True,
+    })
 
 
 def read_architecture_rules(project: Path) -> str | None:
