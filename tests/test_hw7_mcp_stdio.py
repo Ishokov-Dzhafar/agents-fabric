@@ -34,6 +34,7 @@ def test_stdio_search_then_read_with_fake_embedding(tmp_path, monkeypatch):
     (project / "a.py").write_text("def parse_config(path):\n    pass\n", encoding="utf-8")
     (project / "b.py").write_text("def send_email():\n    pass\n", encoding="utf-8")
     reindex(project, FakeEmbedder(TABLE))
+    (project / "AGENTS.md").write_text("Keep layers apart\n", encoding="utf-8")  # not indexed
     launcher = tmp_path / "launch_server.py"
     launcher.write_text(LAUNCHER, encoding="utf-8")
     server = StdioServerParameters(
@@ -52,9 +53,14 @@ def test_stdio_search_then_read_with_fake_embedding(tmp_path, monkeypatch):
                     hit = result.structured_content["data"]["chunks"][0]
                     context = await client.call_tool(
                         "read_symbol_context", {"chunk_id": hit["chunk_id"]})
-                    return tools, result, context
+                    resources = (await client.list_resources()).resources
+                    rules = await client.read_resource("repo://architecture-rules")
+                    return tools, result, context, resources, rules
 
-    tools, result, context = anyio.run(run)
+    tools, result, context, resources, rules = anyio.run(run)
+    assert [str(resource.uri) for resource in resources] == ["repo://architecture-rules"]
+    [content] = rules.contents
+    assert content.text.endswith("Keep layers apart\n") and "AGENTS.md" in content.text
     assert [tool.name for tool in tools] == ["search_code_and_adr", "read_symbol_context"]
     assert all(tool.annotations.read_only_hint for tool in tools)
     assert result.is_error is False

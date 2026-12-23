@@ -1,4 +1,7 @@
-"""The stdio MCP server of the workflow tools. Every result is a ToolResult envelope."""
+"""The stdio MCP server of the workflow tools and of the project rules resource.
+
+Every tool result is a ToolResult envelope.
+"""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -6,13 +9,17 @@ from typing import Annotated, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+from mcp.server.mcpserver.resources import FunctionResource
 from mcp.server.mcpserver.tools import Tool
-from mcp_types import CallToolResult, TextContent, ToolAnnotations
+from mcp.shared.exceptions import MCPError
+from mcp_types import INTERNAL_ERROR, INVALID_PARAMS, CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field, create_model
 
 from domain.agent import ToolResult
 from domain.retrieval import EmbeddingPort
 from infrastructure.mcp import workflows
+
+RULES_URI = "repo://architecture-rules"
 
 
 def _call_result(result: ToolResult) -> CallToolResult:
@@ -43,6 +50,12 @@ class _WorkflowServer(MCPServer):
         except ToolError:  # arguments that fail the schema, or an unknown tool
             return _call_result(workflows.failure("invalid_input"))
 
+    async def read_resource(self, uri, context=None):
+        # The SDK's own "unknown resource" error repeats the requested URI.
+        if str(uri) != RULES_URI:
+            raise MCPError(INVALID_PARAMS, f"Unknown resource. Only {RULES_URI} can be read.")
+        return await super().read_resource(uri, context)
+
 
 def create_server(
     project: Path, embedder: EmbeddingPort, *, context: workflows.WorkflowContext | None = None,
@@ -68,8 +81,20 @@ def create_server(
         """Read the current lines of a chunk that the latest search_code_and_adr returned."""
         return _call_result(workflows.read_symbol_context(state, root, chunk_id, max_chars))
 
+    def architecture_rules() -> str:
+        text = workflows.read_architecture_rules(root)
+        if text is None:
+            raise MCPError(INTERNAL_ERROR, workflows.RULES_UNAVAILABLE,
+                           {"error_code": "rules_unavailable"})
+        return text
+
+    rules = FunctionResource.from_function(
+        architecture_rules, RULES_URI, name="architecture-rules",
+        description=f"The project's architecture rules, from its {workflows.RULES_FILE}.",
+        mime_type="text/markdown",
+    )
     read_only = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True)
     return _WorkflowServer("factory-workflows", tools=[
         _strict_tool(function, read_only)
         for function in (search_code_and_adr, read_symbol_context)
-    ])
+    ], resources=[rules])

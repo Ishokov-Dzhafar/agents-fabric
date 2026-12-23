@@ -1,5 +1,6 @@
 """Handlers of the workflow tools. The root, the embedder and the index come from the factory."""
 
+import codecs
 import json
 import sqlite3
 import threading
@@ -9,7 +10,7 @@ from pathlib import Path
 
 from domain.agent import ToolResult
 from domain.retrieval import EmbeddingPort, RetrievedChunk, SearchQuery
-from infrastructure.llm.review_tools import _relative_parts, _ToolError
+from infrastructure.llm.review_tools import _open_regular, _relative_parts, _ToolError
 from infrastructure.llm.role_tools import FACTORY_DIRS
 from infrastructure.retrieval.files import EXCLUDED_DIRS, _source_file
 from infrastructure.retrieval.project import index_path, open_index
@@ -19,6 +20,12 @@ MAX_RESULT_BYTES = 16 * 1024
 MIN_CONTENT_CHARS = 200
 MAX_METADATA_CHARS = 300
 TRUNCATED = "[truncated]"
+RULES_FILE = "AGENTS.md"
+RULES_HEADER = f"Project rules from {RULES_FILE}:\n\n"
+RULES_UNAVAILABLE = (
+    f"The project rules are unavailable. Ask the human to provide a UTF-8 {RULES_FILE} "
+    "in the project root."
+)
 # The closed error codes and what the model may do about each. No exception text goes out.
 MESSAGES = {
     "invalid_input": "Invalid arguments. Check them against the tool's input schema.",
@@ -159,3 +166,21 @@ def read_symbol_context(
         if not cap:  # the content is all cut and the rest alone is too big
             return failure("internal_error")
         cap = cap * 3 // 4
+
+
+def read_architecture_rules(project: Path) -> str | None:
+    """The rules file of the trusted root within MAX_RESULT_BYTES, or None. It is never created."""
+    try:
+        with open(_open_regular(project, (RULES_FILE,)), "rb") as file:
+            data = file.read(MAX_RESULT_BYTES + 1)
+        # A read that stopped early may end inside a character, which is not an error.
+        text = codecs.getincrementaldecoder("utf-8")().decode(data, len(data) <= MAX_RESULT_BYTES)
+    except (_ToolError, OSError, UnicodeDecodeError):
+        return None
+    if "\0" in text or not text.strip():
+        return None
+    budget = MAX_RESULT_BYTES - len(RULES_HEADER.encode("utf-8"))
+    if len(data) > budget:
+        # "ignore" only drops the character that the cut split: the text is already validated.
+        text = data[:budget - len(TRUNCATED)].decode("utf-8", "ignore") + TRUNCATED
+    return RULES_HEADER + text
