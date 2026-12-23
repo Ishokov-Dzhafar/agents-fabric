@@ -1,5 +1,6 @@
 """The agent loop: ask the model, run its batch of tools, repeat until it gives a final answer."""
 
+import json
 from dataclasses import asdict
 
 from domain.agent import (
@@ -12,6 +13,8 @@ from domain.agent import (
     ToolExecutorPort,
     ToolResult,
 )
+
+_LOOP_THRESHOLD = 3  # this many identical requests in a row stop the run
 
 
 class AgentRunner:
@@ -35,8 +38,10 @@ class AgentRunner:
 
     def run(self, goal: str) -> AgentRunResult:
         state = AgentState(goal, [{"role": "user", "content": goal}], step_count=0, total_tokens=0)
+        previous_request, repeats = None, 0
         while state.step_count < self._max_steps:
-            response = self._llm.complete(state.messages, self._tools.list_tools())
+            specs = self._tools.list_tools()
+            response = self._llm.complete(state.messages, specs)
             usage = response.usage
             if usage is None:
                 state.total_tokens = None
@@ -53,7 +58,17 @@ class AgentRunner:
             state.messages.append(
                 {"role": "assistant", "tool_calls": [asdict(c) for c in decision.tool_calls]}
             )
+            destructive = {spec.name for spec in specs if spec.is_destructive}
             for call in decision.tool_calls:
+                request = (call.name, json.dumps(
+                    call.arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+                ))
+                repeats = repeats + 1 if request == previous_request else 1
+                previous_request = request
+                if repeats == _LOOP_THRESHOLD:
+                    return AgentRunResult(state, "", StopReason.loop_detected, None)
+                if call.name in destructive:
+                    return AgentRunResult(state, "", StopReason.awaiting_approval, call)
                 result = self._execute(call, state)
                 state.messages.append({
                     "role": "tool",
