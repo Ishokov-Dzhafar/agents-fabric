@@ -25,7 +25,7 @@ create_server(Path(sys.argv[1]), FakeEmbedder({TABLE!r})).run("stdio")
 """
 
 
-def test_stdio_search_lists_and_calls_with_fake_embedding(tmp_path, monkeypatch):
+def test_stdio_search_then_read_with_fake_embedding(tmp_path, monkeypatch):
     runs = str(tmp_path / "runs")
     monkeypatch.setenv("FACTORY_RUNS_DIR", runs)
     project = tmp_path / "project"
@@ -49,11 +49,14 @@ def test_stdio_search_lists_and_calls_with_fake_embedding(tmp_path, monkeypatch)
                     tools = (await client.list_tools()).tools
                     result = await client.call_tool(
                         "search_code_and_adr", {"query": "parse_config persist"})
-                    return tools, result
+                    hit = result.structured_content["data"]["chunks"][0]
+                    context = await client.call_tool(
+                        "read_symbol_context", {"chunk_id": hit["chunk_id"]})
+                    return tools, result, context
 
-    tools, result = anyio.run(run)
-    assert [tool.name for tool in tools] == ["search_code_and_adr"]
-    assert tools[0].annotations.read_only_hint is True
+    tools, result, context = anyio.run(run)
+    assert [tool.name for tool in tools] == ["search_code_and_adr", "read_symbol_context"]
+    assert all(tool.annotations.read_only_hint for tool in tools)
     assert result.is_error is False
     body = result.structured_content
     assert (body["ok"], body["error_code"], body["truncated"]) == (True, None, False)
@@ -65,3 +68,10 @@ def test_stdio_search_lists_and_calls_with_fake_embedding(tmp_path, monkeypatch)
     assert (first["symbol"], first["start_line"], first["end_line"]) == ("parse_config", 1, 2)
     assert first["content"].startswith("def parse_config(path):")
     assert len(first["chunk_id"]) == 32 and first["file_sha"] and first["snapshot_id"]
+    assert context.is_error is False
+    read = context.structured_content
+    assert (read["ok"], read["error_code"], read["truncated"]) == (True, None, False)
+    assert read["data"] == {
+        **{key: value for key, value in first.items() if key not in ("score", "content")},
+        "content": "def parse_config(path):\n    pass",
+    }
