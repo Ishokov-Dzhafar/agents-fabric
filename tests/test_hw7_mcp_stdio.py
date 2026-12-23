@@ -1,0 +1,67 @@
+"""A real SDK stdio session against the server in its own process, offline with FakeEmbedder."""
+
+import sys
+from pathlib import Path
+
+import anyio
+import pytest
+from fake_embedding import FakeEmbedder
+from mcp import ClientSession, StdioServerParameters, stdio_client
+from test_retrieval_vectors import TABLE
+
+from infrastructure.retrieval.project import reindex
+
+REPO = Path(__file__).resolve().parents[1]
+LAUNCHER = f"""
+import sys
+from pathlib import Path
+
+sys.path[:0] = [{str(REPO)!r}, {str(REPO / "tests")!r}]
+
+from fake_embedding import FakeEmbedder
+from infrastructure.mcp.server import create_server
+
+create_server(Path(sys.argv[1]), FakeEmbedder({TABLE!r})).run("stdio")
+"""
+
+
+def test_stdio_search_lists_and_calls_with_fake_embedding(tmp_path, monkeypatch):
+    runs = str(tmp_path / "runs")
+    monkeypatch.setenv("FACTORY_RUNS_DIR", runs)
+    project = tmp_path / "project"
+    (project / "docs").mkdir(parents=True)
+    (project / "docs" / "adr.md").write_text("We store runs in SQLite\n", encoding="utf-8")
+    (project / "a.py").write_text("def parse_config(path):\n    pass\n", encoding="utf-8")
+    (project / "b.py").write_text("def send_email():\n    pass\n", encoding="utf-8")
+    reindex(project, FakeEmbedder(TABLE))
+    launcher = tmp_path / "launch_server.py"
+    launcher.write_text(LAUNCHER, encoding="utf-8")
+    server = StdioServerParameters(
+        command=sys.executable, args=[str(launcher), str(project)],
+        env={"FACTORY_RUNS_DIR": runs}, cwd=tmp_path,
+    )
+
+    async def run():
+        with anyio.fail_after(60), open(tmp_path / "stderr.log", "w") as errlog:
+            async with stdio_client(server, errlog=errlog) as (read, write):
+                async with ClientSession(read, write) as client:
+                    await client.initialize()
+                    tools = (await client.list_tools()).tools
+                    result = await client.call_tool(
+                        "search_code_and_adr", {"query": "parse_config persist"})
+                    return tools, result
+
+    tools, result = anyio.run(run)
+    assert [tool.name for tool in tools] == ["search_code_and_adr"]
+    assert tools[0].annotations.read_only_hint is True
+    assert result.is_error is False
+    body = result.structured_content
+    assert (body["ok"], body["error_code"], body["truncated"]) == (True, None, False)
+    chunks = body["data"]["chunks"]
+    # a.py is in both rankings, docs/adr.md and b.py each in one: reciprocal rank fusion, k=60.
+    assert [c["path"] for c in chunks] == ["a.py", "docs/adr.md", "b.py"]
+    assert [c["score"] for c in chunks] == pytest.approx([1 / 61 + 1 / 62, 1 / 61, 1 / 63])
+    first = chunks[0]
+    assert (first["symbol"], first["start_line"], first["end_line"]) == ("parse_config", 1, 2)
+    assert first["content"].startswith("def parse_config(path):")
+    assert len(first["chunk_id"]) == 32 and first["file_sha"] and first["snapshot_id"]
