@@ -52,7 +52,7 @@
 
 1. Запустить один Claude CLI с structured stream JSON и закрытыми native tools по квалифицированным version/model/flags.
 2. Захватить terminal result даже при CLI error или невалидном action JSON. Извлечь полный проверенный modelUsage, нормализовать cache counters один раз, не суммировать его с aggregate.
-3. Немедленно записать нормализованные числа данного invocation в trusted usage journal до дальнейшего dispatch. Сохранять захваченные terminal metadata для recovery без логирования текста.
+3. Немедленно (до возврата `LLMCallResult`) записать нормализованные числа данного invocation в trusted usage journal до дальнейшего dispatch. Сохранять захваченные terminal metadata для recovery без логирования текста. Если после процесса metadata неполны, адаптер один раз вызывает `UsageJournal.recover(invocation_id)`.
 4. При timeout/cancel отправить SIGINT, дождаться terminal metadata в ограниченный срок, затем kill, если процесс не завершился. Значение grace timeout фиксируется по квалификации без обещания обязательного terminal result.
 5. Восстановить already-captured complete metadata/journal, исключая duplicate events и повреждённую последнюю строку. Новый model call ради usage не выполняется.
 6. Если полный usage не восстановлен, остановить расследование с usage_unavailable. Если известен, суммировать до action validation и проверить общий budget. Последний вызов может превысить доступный остаток.
