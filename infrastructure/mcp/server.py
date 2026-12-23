@@ -56,6 +56,10 @@ class _WorkflowServer(MCPServer):
             raise MCPError(INVALID_PARAMS, f"Unknown resource. Only {RULES_URI} can be read.")
         return await super().read_resource(uri, context)
 
+    async def get_prompt(self, name, arguments=None, context=None):
+        # No prompts are served; the SDK's own error repeats the name and logs a traceback.
+        raise MCPError(INVALID_PARAMS, "Unknown prompt. This server has none.")
+
 
 def create_server(
     project: Path, embedder: EmbeddingPort, *, context: workflows.WorkflowContext | None = None,
@@ -115,4 +119,5 @@ def create_server(
     if run_id is not None:
         write = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False)
         tools.append(_strict_tool(save_patch_proposal, write))
-    return _WorkflowServer("factory-workflows", tools=tools, resources=[rules])
+    return _WorkflowServer(
+        "factory-workflows", tools=tools, resources=[rules], subscriptions=False)

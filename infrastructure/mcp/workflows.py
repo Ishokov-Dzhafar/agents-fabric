@@ -72,6 +72,11 @@ def _cut(text: str, cap: int) -> str:
     return text if len(text) <= cap else text[:cap] + TRUNCATED
 
 
+def _root_moved(project: Path) -> bool:
+    """Whether the root, resolved at assembly, or a parent of it is now a symlink."""
+    return os.path.realpath(project) != str(project)
+
+
 def _has_current_schema(path: Path) -> bool:
     """A read-only look: the index constructor rebuilds any other schema. A lock raises."""
     if not path.is_file():
@@ -118,6 +123,8 @@ def search_code_and_adr(
     except ValueError:
         return failure("invalid_input")
     with context.lock:
+        if _root_moved(project):
+            return failure("internal_error")
         # Opening an index creates or rebuilds it, so look first: a search never writes one.
         if not _has_current_schema(index_path(project)):
             return failure("index_missing")
@@ -140,6 +147,8 @@ def search_code_and_adr(
 
 def _current_source(project: Path, path: str):
     """The source at `path` under the indexing rules, or None. It is opened without links."""
+    if _root_moved(project):
+        return None
     try:
         folders = [part.casefold() for part in _relative_parts(path)[:-1]]
         # project_files prunes these folders while walking; a single path is checked here.
@@ -269,6 +278,8 @@ def save_patch_proposal(
 
 def read_architecture_rules(project: Path) -> str | None:
     """The rules file of the trusted root within MAX_RESULT_BYTES, or None. It is never created."""
+    if _root_moved(project):
+        return None
     try:
         with open(_open_regular(project, (RULES_FILE,)), "rb") as file:
             data = file.read(MAX_RESULT_BYTES + 1)
