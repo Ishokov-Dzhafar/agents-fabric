@@ -156,4 +156,6 @@ def read_symbol_context(
         result = ToolResult(ok=True, data=shown, truncated=shown != full)
         if len(encode(result).encode("utf-8")) <= MAX_RESULT_BYTES:
             return result
+        if not cap:  # the content is all cut and the rest alone is too big
+            return failure("internal_error")
         cap = cap * 3 // 4

@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import threading
 from dataclasses import replace
 
 import anyio
@@ -13,7 +14,7 @@ from mcp import Client
 from test_retrieval_vectors import TABLE
 
 from infrastructure.mcp.server import create_server
-from infrastructure.mcp.workflows import WorkflowContext
+from infrastructure.mcp.workflows import WorkflowContext, read_symbol_context
 
 runs, swap = base.runs, race.swap  # fixtures
 
@@ -141,6 +142,21 @@ def test_huge_symbol_keeps_the_read_bounded(tmp_path):
     assert (body["ok"], body["truncated"]) == (True, True)
 
 
+def test_metadata_that_cannot_fit_is_an_internal_error(tmp_path):
+    project, _, context, found = started(tmp_path)
+    chunk_id = found["a.py"]["chunk_id"]
+    hit = context.catalog[chunk_id]
+    context.catalog[chunk_id] = replace(hit, metadata={**hit.metadata, "snapshot_id": "0" * 20_000})
+    results = []
+    # The handler is called on a daemon thread: an endless loop fails the test, not hangs the run.
+    worker = threading.Thread(daemon=True, target=lambda: results.append(
+        read_symbol_context(context, project, chunk_id, 4000)))
+    worker.start()
+    worker.join(timeout=10)
+    assert not worker.is_alive(), "read_symbol_context did not return"
+    assert (results[0].ok, results[0].error_code) == (False, "internal_error")
+
+
 @pytest.mark.parametrize("arguments", [
     {}, {"chunk_id": 7}, {"chunk_id": ""}, {"chunk_id": "0" * 31}, {"chunk_id": "0" * 33},
     {"chunk_id": "A" * 32}, {"chunk_id": "g" * 32}, {"chunk_id": "0" * 32 + "\n"},
@@ -206,7 +222,7 @@ def test_vanished_or_unreadable_source_is_unavailable(tmp_path, change):
 @pytest.mark.parametrize("path", [
     "../outside.py", "pkg/../a.py", "ABSOLUTE", ".env.local.py", "id_rsa.py",
     "tests/test_hidden.py", "pkg/helper_test.py", "conftest.py", ".github/notes.md",
-    "tasks/notes.md", "notes.txt",
+    "tasks/notes.md", "notes.txt", "logs/run.py", ".runs/notes.md", "Logs/run.py",
 ])
 def test_context_rejects_traversal_secret_hidden_test_symlink_hardlink(tmp_path, path):
     project, server, context, found = started(tmp_path)
