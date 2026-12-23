@@ -9,6 +9,9 @@ from pathlib import Path
 
 from domain.agent import ToolResult
 from domain.retrieval import EmbeddingPort, RetrievedChunk, SearchQuery
+from infrastructure.llm.review_tools import _relative_parts, _ToolError
+from infrastructure.llm.role_tools import FACTORY_DIRS
+from infrastructure.retrieval.files import EXCLUDED_DIRS, _source_file
 from infrastructure.retrieval.project import index_path, open_index
 from infrastructure.retrieval.sqlite_index import SCHEMA_VERSION
 
@@ -21,6 +24,9 @@ MESSAGES = {
     "invalid_input": "Invalid arguments. Check them against the tool's input schema.",
     "index_missing": "The project has no search index. Ask the human to build it.",
     "internal_error": "The tool failed. Continue without it.",
+    "unknown_chunk": "Unknown chunk_id. Call search_code_and_adr and use an id from its result.",
+    "stale_chunk": "The file changed after the search. Run the search again.",
+    "source_unavailable": "The source of this chunk cannot be read. Run the search again.",
 }
 
 
@@ -110,3 +116,44 @@ def search_code_and_adr(
              "path", "start_line", "end_line", "symbol", "file_sha", "snapshot_id")}}
         for hit in hits
     ])
+
+
+def _current_source(project: Path, path: str):
+    """The source at `path` under the indexing rules, or None. It is opened without links."""
+    try:
+        folders = [part.casefold() for part in _relative_parts(path)[:-1]]
+        # project_files prunes these folders while walking; a single path is checked here.
+        if EXCLUDED_DIRS & set(folders) or (folders and folders[0] in FACTORY_DIRS):
+            return None
+        return _source_file(project, path)
+    except (_ToolError, OSError):
+        return None
+
+
+def read_symbol_context(
+    context: WorkflowContext, project: Path, chunk_id: str, max_chars: int,
+) -> ToolResult:
+    with context.lock:
+        hit = context.catalog.get(chunk_id)
+    if hit is None:
+        return failure("unknown_chunk")
+    meta = hit.metadata
+    source = _current_source(project, meta["path"])
+    if source is None:
+        return failure("source_unavailable")
+    # The text and the SHA come from one read, so what is sliced is what was checked.
+    if source.file_sha != meta["file_sha"]:
+        return failure("stale_chunk")
+    lines = source.text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    content = "\n".join(lines[meta["start_line"] - 1:meta["end_line"]])
+    full = {"chunk_id": chunk_id, "content": content,
+            **{key: meta[key] for key in (
+                "path", "start_line", "end_line", "symbol", "file_sha", "snapshot_id")}}
+    cap = max_chars
+    while True:
+        shown = {**full, "content": _cut(content, cap),
+                 **{key: _cut(full[key], MAX_METADATA_CHARS) for key in ("symbol", "path")}}
+        result = ToolResult(ok=True, data=shown, truncated=shown != full)
+        if len(encode(result).encode("utf-8")) <= MAX_RESULT_BYTES:
+            return result
+        cap = cap * 3 // 4

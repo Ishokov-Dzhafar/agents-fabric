@@ -86,7 +86,7 @@ def test_sdk_lists_search_schema_and_annotations(tmp_path):
         async with Client(server) as client:
             return (await client.list_tools()).tools
 
-    [tool] = anyio.run(run)
+    [tool] = [tool for tool in anyio.run(run) if tool.name == TOOL]
     assert tool.name == TOOL and tool.description
     schema = tool.input_schema
     assert set(schema["properties"]) == {"query", "limit", "doc_type", "component"}

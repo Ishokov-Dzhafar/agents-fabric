@@ -61,7 +61,15 @@ def create_server(
         return _call_result(workflows.search_code_and_adr(
             state, root, embedder, query, limit, doc_type, component))
 
-    return _WorkflowServer("factory-workflows", tools=[_strict_tool(
-        search_code_and_adr,
-        ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True),
-    )])
+    def read_symbol_context(
+        chunk_id: Annotated[str, Field(strict=True, pattern=r"^[0-9a-f]{32}$")],
+        max_chars: Annotated[int, Field(strict=True, ge=1, le=8192)] = 4000,
+    ) -> CallToolResult:
+        """Read the current lines of a chunk that the latest search_code_and_adr returned."""
+        return _call_result(workflows.read_symbol_context(state, root, chunk_id, max_chars))
+
+    read_only = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True)
+    return _WorkflowServer("factory-workflows", tools=[
+        _strict_tool(function, read_only)
+        for function in (search_code_and_adr, read_symbol_context)
+    ])
