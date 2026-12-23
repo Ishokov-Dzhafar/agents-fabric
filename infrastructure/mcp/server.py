@@ -1,0 +1,67 @@
+"""The stdio MCP server of the workflow tools. Every result is a ToolResult envelope."""
+
+from collections.abc import Callable
+from pathlib import Path
+from typing import Annotated, Literal
+
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+from mcp.server.mcpserver.tools import Tool
+from mcp_types import CallToolResult, TextContent, ToolAnnotations
+from pydantic import Field, create_model
+
+from domain.agent import ToolResult
+from domain.retrieval import EmbeddingPort
+from infrastructure.mcp import workflows
+
+
+def _call_result(result: ToolResult) -> CallToolResult:
+    text = workflows.encode(result)
+    return CallToolResult(
+        content=[TextContent(type="text", text=text)],
+        structured_content=vars(result), is_error=not result.ok,
+    )
+
+
+def _strict_tool(function: Callable[..., CallToolResult], annotations: ToolAnnotations) -> Tool:
+    """An SDK tool that rejects unknown arguments instead of dropping them."""
+    tool = Tool.from_function(function, annotations=annotations)
+    model = tool.fn_metadata.arg_model
+    strict = create_model(model.__name__, __base__=model, __cls_kwargs__={"extra": "forbid"})
+    tool.fn_metadata.arg_model = strict
+    tool.parameters = strict.model_json_schema(by_alias=True)
+    return tool
+
+
+class _WorkflowServer(MCPServer):
+    async def call_tool(self, name, arguments, context=None):
+        # The SDK's own error results carry exception text; only closed codes may go out.
+        try:
+            return await super().call_tool(name, arguments, context)
+        except UnexpectedToolError:
+            return _call_result(workflows.failure("internal_error"))
+        except ToolError:  # arguments that fail the schema, or an unknown tool
+            return _call_result(workflows.failure("invalid_input"))
+
+
+def create_server(
+    project: Path, embedder: EmbeddingPort, *, context: workflows.WorkflowContext | None = None,
+) -> MCPServer:
+    """A server over the existing index of `project`; the model chooses none of these."""
+    root = Path(project).resolve()
+    state = context or workflows.WorkflowContext()
+
+    def search_code_and_adr(
+        query: str,
+        limit: Annotated[int, Field(strict=True, ge=1, le=10)] = 5,
+        doc_type: Literal["code", "doc", "adr"] | None = None,
+        component: str = "",
+    ) -> CallToolResult:
+        """Search the project's code, documents and ADRs. `component` is a top-level folder."""
+        return _call_result(workflows.search_code_and_adr(
+            state, root, embedder, query, limit, doc_type, component))
+
+    return _WorkflowServer("factory-workflows", tools=[_strict_tool(
+        search_code_and_adr,
+        ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True),
+    )])
