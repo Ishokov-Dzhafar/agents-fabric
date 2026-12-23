@@ -45,7 +45,7 @@
 
 ## Native tools
 
-В `system/init` список tools пуст, MCP servers — 0, режим `dontAsk`. На просьбу создать файл и прочитать системный файл модель не получила ни одного `tool_use`, файл не появился, содержимое системного файла в выводе не обнаружено. Вместо этого модель вернула JSON с именем инструмента вне предложенного списка. Значит, runner обязан проверять имя по `tools/list`.
+В `system/init` список tools пуст, MCP servers — 0, режим `dontAsk`. При этом `system/init` всё равно перечисляет встроенные plugins и типы агентов; список skills и slash commands пуст. На просьбу создать файл и прочитать системный файл модель не получила ни одного `tool_use`, файл не появился, в выводе нет характерной строки системного файла (проверялся только `127.0.0.1`). Вместо этого модель вернула JSON с именем native tool, хотя список инструментов в этом прогоне не передавался. Значит, runner обязан проверять имя по `tools/list`.
 
 ## Terminal result и usage
 
@@ -61,6 +61,17 @@
 Поля `modelUsage` для usage: `inputTokens`, `outputTokens`, `cacheReadInputTokens`, `cacheCreationInputTokens`. Дополнительно присутствуют `cacheCreationEphemeral5mInputTokens`, `cacheCreationEphemeral1hInputTokens` (разбивка cache creation, не прибавлять), `thinkingTokens`, `costUSD`, `contextWindow`, `maxOutputTokens`, `webSearchRequests`, `provider`, `canonicalModel`, `costBasis`.
 
 Нормализация: `input_tokens = inputTokens + cacheReadInputTokens + cacheCreationInputTokens`, `output_tokens = outputTokens`, суммирование по всем моделям из `modelUsage`.
+
+Измеренные значения после нормализации (input / output):
+
+| Случай | вызов | input | output |
+|---|---|---|---|
+| Успех | 1 | 2373 | 30 |
+| Невалидный action JSON | 12 | 2183 | 63 |
+| Ошибка по бюджету | 13 | 2204 | 1372 |
+| SIGINT | 14 | 2198 | 447 |
+
+`thinkingTokens` уже входят в `outputTokens`, прибавлять их нельзя. После SIGINT поле ненадёжно: блок thinking был, а значение 0.
 
 ## Агрегат
 
@@ -83,12 +94,14 @@
 4. После kill полный usage недоступен: `usage_unavailable`, без повторного платного вызова.
 5. Полноту `outputTokens` после SIGINT проверить нечем: независимого источника нет.
 6. `--max-budget-usd` срабатывает после ответа и не ограничивает расход одного вызова.
-7. Alias `sonnet` может указывать на другую модель после обновления CLI. Фиксировать фактическое имя из `modelUsage`.
+7. Квалифицирован только пустой `cwd` на каждый вызов и очищенное от `CLAUDE*` окружение.
+8. Alias `sonnet` может указывать на другую модель после обновления CLI. Фиксировать фактическое имя из `modelUsage`.
 
 ## Не проверено
 
 - Ошибки API (`api_error_status`), сеть, rate limit.
 - `modelUsage` с несколькими моделями.
+- Непустой `cwd` и унаследованные переменные `CLAUDE*`.
 - SIGINT без `--include-partial-messages` и SIGINT во время thinking.
 - Отклонение: при ошибке по бюджету JSON action не проверялся.
 
