@@ -1,16 +1,20 @@
 """Handlers of the workflow tools. The root, the embedder and the index come from the factory."""
 
 import json
+import sqlite3
 import threading
+from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
 
 from domain.agent import ToolResult
 from domain.retrieval import EmbeddingPort, RetrievedChunk, SearchQuery
 from infrastructure.retrieval.project import index_path, open_index
+from infrastructure.retrieval.sqlite_index import SCHEMA_VERSION
 
 MAX_RESULT_BYTES = 16 * 1024
 MIN_CONTENT_CHARS = 200
+MAX_METADATA_CHARS = 300
 TRUNCATED = "[truncated]"
 # The closed error codes and what the model may do about each. No exception text goes out.
 MESSAGES = {
@@ -38,14 +42,35 @@ def failure(code: str) -> ToolResult:
     return ToolResult(ok=False, data={"message": MESSAGES[code]}, error_code=code)
 
 
+def _cut(text: str, cap: int) -> str:
+    return text if len(text) <= cap else text[:cap] + TRUNCATED
+
+
+def _has_current_schema(path: Path) -> bool:
+    """A read-only look: the index constructor rebuilds any other schema. A lock raises."""
+    if not path.is_file():
+        return False
+    uri = f"{path.resolve().as_uri()}?mode=ro"
+    try:
+        with closing(sqlite3.connect(uri, uri=True, timeout=5)) as connection:
+            row = connection.execute("SELECT value FROM meta WHERE key = 'schema'").fetchone()
+    except sqlite3.OperationalError as error:
+        if "no such table" in str(error):
+            return False
+        raise
+    except sqlite3.DatabaseError:
+        return False
+    return row is not None and row[0] == SCHEMA_VERSION
+
+
 def _bounded(chunks: list[dict]) -> ToolResult:
     """The chunks within MAX_RESULT_BYTES: long content is cut first, then the last hits go."""
     cap = max(len(chunk["content"]) for chunk in chunks)
     count = len(chunks)
     while True:
         shown = [
-            chunk if len(chunk["content"]) <= cap
-            else {**chunk, "content": chunk["content"][:cap] + TRUNCATED}
+            {**chunk, "content": _cut(chunk["content"], cap),
+             **{key: _cut(chunk[key], MAX_METADATA_CHARS) for key in ("symbol", "path")}}
             for chunk in chunks[:count]
         ]
         result = ToolResult(ok=True, data={"chunks": shown}, truncated=shown != chunks)
@@ -67,8 +92,8 @@ def search_code_and_adr(
     except ValueError:
         return failure("invalid_input")
     with context.lock:
-        # Opening an index creates it, so look first: a search never builds one.
-        if not index_path(project).is_file():
+        # Opening an index creates or rebuilds it, so look first: a search never writes one.
+        if not _has_current_schema(index_path(project)):
             return failure("index_missing")
         index = open_index(project, embedder)
         if index.snapshot_id() is None:

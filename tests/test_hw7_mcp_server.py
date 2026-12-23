@@ -1,6 +1,8 @@
 """The SDK server exposes bounded, closed-code search_code_and_adr over the hybrid index."""
 
 import json
+import sqlite3
+from contextlib import closing
 
 import anyio
 import pytest
@@ -11,7 +13,7 @@ from test_retrieval_vectors import TABLE
 from domain.retrieval import RetrievalError, SearchQuery
 from infrastructure.mcp.server import create_server
 from infrastructure.mcp.workflows import WorkflowContext
-from infrastructure.retrieval.project import open_index, reindex
+from infrastructure.retrieval.project import index_path, open_index, reindex
 
 TOOL = "search_code_and_adr"
 LIMIT_BYTES = 16 * 1024
@@ -215,3 +217,42 @@ def test_search_replaces_session_catalog(tmp_path):
     assert list(context.catalog) == ids(second)
     search(component="nothing")
     assert list(context.catalog) == [] and list(other.catalog) == []
+
+
+def other_schema_version(path):
+    with closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("UPDATE meta SET value = '2' WHERE key = 'schema'")
+
+
+@pytest.mark.parametrize("damage", [
+    other_schema_version,
+    lambda path: path.write_bytes(b""),
+    lambda path: path.write_bytes(b"this is not a SQLite database\n" * 200),
+], ids=["other_schema_version", "empty_file", "garbage_file"])
+def test_search_never_modifies_an_unusable_index(tmp_path, damage):
+    project, embedder = indexed(tmp_path)
+    damage(index_path(project))
+    before = index_path(project).read_bytes()
+    embedder.failure = RuntimeError("the embedder was called")  # would give internal_error
+    [result] = session(create_server(project, embedder), {"query": "persist"})
+    body = envelope(result)
+    assert (body["ok"], body["error_code"]) == (False, "index_missing")
+    assert index_path(project).read_bytes() == before
+
+
+@pytest.mark.parametrize("key, path, text", [
+    ("symbol", "huge.md", "# " + "h" * 24_000 + "\n\npersist\n"),
+    ("path", f"{'d' * 200}/{'e' * 200}/deep.md", "persist deep\n"),
+], ids=["huge_heading", "huge_path"])
+def test_huge_metadata_is_bounded_and_keeps_every_hit(tmp_path, key, path, text):
+    project, embedder = indexed(tmp_path, {path: text, "small.md": "persist\n"})
+    expected = open_index(project, embedder).search(SearchQuery("persist", top_k=10))
+    [result] = session(create_server(project, embedder), {"query": "persist", "limit": 10})
+    body = envelope(result)
+    assert (body["ok"], body["truncated"]) == (True, True)
+    assert ids(body) == [hit.chunk_id for hit in expected]
+    chunks = body["data"]["chunks"]
+    assert "small.md" in [chunk["path"] for chunk in chunks]
+    assert all(len(chunk[name]) <= 300 + len("[truncated]")
+               for chunk in chunks for name in ("symbol", "path"))
+    assert any(chunk[key].endswith("[truncated]") for chunk in chunks)
