@@ -19,6 +19,7 @@ Status: **Partial** = some of it exists in the repository; **Planned** = describ
 | E9 | Deny dependency installs and version changes | Partial | none (E2, E8 complete it) |
 | E10 | Hybrid retrieval for target-project repositories | Partial (RR-01..RR-14, RR-16, RR-17 merged, including RR-05b; acceptance of RR-05g, RR-05b and the live RR-15 open) | E1, E2, E5 role-tool restrictions |
 | E11 | Hybrid Search homework on top of E10 (header, metadata pre-filter, grounded citations) | Partial (HS-00..HS-05 merged; live HS-06 open) | E10 (RR-13b, RR-13c; RR-15 for the live log) |
+| E12 | AI Agents and MCP homework (AgentRunner, SDK MCP server, usage recovery) | Planned (plan and cards AM-00..AM-21 written; none implemented) | E10, E11 (Hybrid RAG index), E5 (Claude CLI) |
 
 ## Suggested order
 
@@ -35,6 +36,7 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 9. **E5**: the human has approved it for the current version after E2. Its plan starts by aligning §2 and the other provider-specific rules with that decision.
 10. **E10** adds target-project repository retrieval for Track 3. Offline indexing and search can be built after E1. Role integration requires the E2/E5 visibility restrictions. See [plan](plans/repository-retrieval-plan.md) and [tasks](plans/repository-retrieval-todo.md).
 11. **E11** closes the gaps between E10 and the Hybrid Search homework: contextual header, `doc_type`/`component` pre-filtering, grounded prompt, citations with `insufficient_evidence`, named contract tests and a live log. It builds on E10 code and starts after RR-13b/RR-13c for the explain-format tasks. See [plan](plans/hybrid-search-hw-plan.md) and [tasks](plans/hybrid-search-hw-todo.md).
+12. **E12** closes homework 7 (AI Agents and a custom MCP server): an `application.AgentRunner` loop with step, token, doom-loop and per-tool approval guards, a separate stdio MCP server on the official SDK, and a diagnostic CLI command over Hybrid RAG. It builds on E10/E11 retrieval. See [plan](plans/e12/plan.md), [checklist](plans/e12/todo.md) and [cards](plans/e12/README.md).
 
 ## E1: Architecture rules and import linting
 
@@ -351,3 +353,19 @@ E10 already provides `RetrieverPort`, SQLite FTS5/BM25, vectors, RRF, structural
 - The live log is in `docs/plans/e11/live-log.md` and in the PR description.
 
 **Dependencies:** the E10 code on `main`; HS-04 waits for RR-13b, HS-05 for HS-02, HS-04 and RR-13c, HS-06 for HS-05 and RR-15. One branch and one PR per task. Task cards: [plans/e11/](plans/e11/README.md), checklist: [hybrid-search-hw-todo.md](plans/hybrid-search-hw-todo.md). HS-00..HS-05 are merged; the live run HS-06 is open.
+
+## E12 — AI Agents and MCP homework
+
+A diagnostic CLI command investigates a test/CI error or a diff with Hybrid RAG, reads the found context, runs the existing container `make_tests` and stops before saving a Markdown patch proposal. Claude Code CLI plans each step as JSON; `application.AgentRunner` owns the loop and MCP dispatch.
+
+**Scope**
+- Pure agent contracts in `domain/agent.py`; `AgentRunner` in `application/` with `max_steps=50`, `max_total_tokens=300_000`, doom-loop detection and approval before destructive tools.
+- Separate stdio MCP server on the official SDK: four tools, Resource `repo://architecture-rules`, annotations and Pydantic validation.
+- Usage scheme: collect the terminal usage of every Claude call, save it at once to a numeric journal, recover from it after a failure. If full usage cannot be recovered, the investigation stops with `usage_unavailable`; no paid call is repeated to recount.
+
+**Acceptance criteria**
+- Every item of the homework 7 Definition of Done has a named test or a live proof in the matrix of [plan.md](plans/e12/plan.md).
+- `make check` is green offline in the prepared non-root Docker container.
+- MCP evidence and a real runner log are attached to the submission PR.
+
+**Dependencies:** E10/E11 code on `main`. One branch and one PR per card (base: the integration branch `feature/agents-and-mcp`), in the order of [todo.md](plans/e12/todo.md); AM-21 opens the final PR `feature/agents-and-mcp` to `main`. The AM-00 docs PR targets `main`. Self-contained cards: [plans/e12/](plans/e12/README.md). Planned only; model calls, installs and pushes need separate approval.
