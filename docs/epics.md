@@ -368,4 +368,4 @@ A diagnostic CLI command investigates a test/CI error or a diff with Hybrid RAG,
 - `make check` is green offline in the prepared non-root Docker container.
 - MCP evidence and a real runner log are attached to the submission PR.
 
-**Dependencies:** E10/E11 code on `main`. One branch and one PR per card, in the order of [todo.md](plans/e12/todo.md). Self-contained cards: [plans/e12/](plans/e12/README.md). Planned only; model calls, installs and pushes need separate approval.
+**Dependencies:** E10/E11 code on `main`. One branch and one PR per card (base: the integration branch `feature/agents-and-mcp`), in the order of [todo.md](plans/e12/todo.md); AM-21 opens the final PR `feature/agents-and-mcp` to `main`. The AM-00 docs PR targets `main`. Self-contained cards: [plans/e12/](plans/e12/README.md). Planned only; model calls, installs and pushes need separate approval.

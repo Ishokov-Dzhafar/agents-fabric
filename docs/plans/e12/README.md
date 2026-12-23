@@ -8,7 +8,7 @@
 
 Прочитайте эту страницу, одну `am-XX.md` и только перечисленные в ней исходники/разделы документов. Для реализации не требуется история чата или полный план. Карточка задаёт публичные интерфейсы, сценарии тестов, разрешённый diff и условия остановки. Если фактический контракт отличается от карточки, сначала зафиксируйте расхождение, согласуйте затрагиваемые карточки и продолжайте после устранения зависимости.
 
-Перед началом проверьте branch/worktree и актуальный `main`. Зависимость означает merged PR с требуемым поведением на актуальной базе. Наличие файла в соседней ветке или отмеченная автором галочка этого не подтверждает. Создавайте последовательную ветку `codex/e12-am-XX`, работайте test-first и передавайте review человеку. Галочки приёмки и merge отмечает человек после проверки.
+Перед началом проверьте branch/worktree и актуальное состояние `feature/agents-and-mcp` (для AM-00/AM-01 — `main`). Зависимость означает merged PR с требуемым поведением на актуальной базе. Наличие файла в соседней ветке или отмеченная автором галочка этого не подтверждает. Ветвление: интеграционная ветка `feature/agents-and-mcp` (создаётся от актуального `main`). На каждую карточку — одна ветка `codex/e12-am-XX` от неё и один PR с base `feature/agents-and-mcp`. «Merged» в карточках означает merged в `feature/agents-and-mcp`. AM-00 — документационный PR сразу в `main`, финальный курсовой PR `feature/agents-and-mcp` → `main` с кодом готовит AM-21. Работайте test-first и передавайте review человеку. Галочки приёмки и merge отмечает человек после проверки.
 
 ## Подтверждённый объём
 
@@ -39,7 +39,25 @@
 | `AgentRunResult` | Состояние, итоговый текст, `StopReason`, pending call для HITL. Отличается от существующего role `application.agent.AgentResult` |
 | `StopReason` | `completed`, `max_steps_reached`, `budget_exceeded`, `loop_detected`, `awaiting_approval`, `usage_unavailable` |
 | `AgentExecutionError` | Чистая доменная ошибка с безопасным code и состоянием для иных технических сбоев после учёта известного usage. Старые role callers сохраняют прежние ошибки |
-| `application/agent_runner.py` `AgentRunner` | Получает два порта и limits. Сначала учитывает usage ответа CLI, затем проверяет budgets/errors/decision. При `usage=None` останавливается до дальнейших инструментов |
+| `application/agent_runner.py` `AgentRunner` | Получает два порта и limits (`max_steps`, `max_total_tokens`, `max_attempts`, по умолчанию 3). Сначала учитывает usage ответа CLI, затем проверяет budgets/errors/decision. При `usage=None` останавливается до дальнейших инструментов |
+
+Закрытые error codes. Модель и callers получают только эти значения. Код без владельца в таблице не вводится.
+
+| Code | Владелец | Retryable |
+|---|---|---|
+| `invalid_input` | AM-06 (общий для всех tools) | нет |
+| `index_missing` | AM-06 | нет |
+| `unknown_chunk` | AM-07 | нет |
+| `stale_chunk` | AM-07 | нет |
+| `source_unavailable` | AM-07 | нет |
+| `rules_unavailable` | AM-08 | нет |
+| `check_timeout` | AM-09 | да |
+| `check_report_unavailable` | AM-09 | да |
+| `sandbox_unavailable` | AM-09 | нет |
+| `quota_exhausted` | AM-09 | нет |
+| `internal_error` | AM-09 | нет |
+| `conflict` | AM-11 | нет |
+| `tool_metadata_invalid` | AM-15 | нет |
 
 ### Контракты workflow
 
@@ -68,8 +86,8 @@ Recovery использует уже захваченные metadata и дове
 - [ ] Новое поведение сначала воспроизведено падающим тестом в `tests/`, затем реализовано минимально. Для документационных задач проверены ссылки и соответствие источникам.
 - [ ] Дифф соответствует карточке, публичные callers и security boundaries сохранены, зависимости не добавлены без согласования.
 - [ ] Целевые тесты и полный `make check` прошли в подготовленном Docker-контейнере от непривилегированного пользователя.
-- [ ] Для изменений graph/tests выполнен `make mutation`, для `infrastructure/llm/`, `application/agent.py`, `infrastructure/process.py` и их тестов — `make mutation-llm`. Изменение launch flags/config/model/version учитывает обязательные selftest/evals с отдельным разрешением на реальные вызовы.
-- [ ] После кода выполнены context refresh/verify и ручная проверка затронутой прозы. Публичная итоговая документация эпика принадлежит AM-18, документационные дельты конкретной задачи включаются в её отчёт.
+- [ ] Для изменений graph/tests выполнен `make mutation`. `make mutation-llm` применим только если карточка меняет его перечисленные в `scripts/llm_mutation.py` источники (`application/agent.py`, `infrastructure/llm/*`, `infrastructure/process.py`) или их тесты. Новые модули E12 (`application/agent_runner.py`, `infrastructure/agent/*`, `infrastructure/mcp/*`) не входят в mutation-гейты, graph-mutation относится только к изменениям graph. Изменение launch flags/config/model/version учитывает обязательные selftest/evals с отдельным разрешением на реальные вызовы.
+- [ ] Кодовые карточки AM-02..AM-17 не выполняют context refresh/verify (`context/*` не входит в их разрешённые файлы): refresh/verify отложены до AM-18, отчёт карточки отмечает отсрочку. Публичная итоговая документация эпика принадлежит AM-18, документационные дельты конкретной задачи включаются в её отчёт.
 - [ ] Review проведён, человек проверил приёмку и merge. Автор не ставит человеческую галочку за человека.
 
 ## Проверки и окружение
@@ -82,7 +100,7 @@ Context refresh и verify используют установленный `/User
 
 ## Разрешения и остановки
 
-Текущий запрос разрешает документационную ветку E12, её push и draft PR в `main`. Это разрешение не переносится на будущие implementation pushes, model calls, install/build environment changes или merge. Получив отдельную implementation задачу, выполняйте её в пределах карточки. Push, изменение окружения, добавление зависимости, реальные selftest/evals/qualification и merge подчиняются соответствующим отдельным разрешениям. Секреты и `.env` не читаются. `.claude/settings.json` — посторонний untracked файл.
+Текущий запрос разрешает документационную ветку E12, её push и draft PR в `main`. Это разрешение не переносится на будущие implementation pushes, model calls, install/build environment changes или merge. Получив отдельную implementation задачу, выполняйте её в пределах карточки. Push, изменение окружения, добавление зависимости, реальные selftest/evals/qualification и merge подчиняются соответствующим отдельным разрешениям. Секреты и `.env` не читаются. Создание карточечных веток и PR в `feature/agents-and-mcp`, как и финальный PR AM-21 в `main`, требуют отдельного разрешения на push.
 
 Остановитесь при отрицательной CLI feasibility, недостающем approval на расход/окружение, неслитом prerequisite, неизвестной модели, нарушении policy или выходе за список файлов. При расширении diff разделите задачу и согласуйте обновлённую карточку. Shell/native tools модели закрыты, существующие factory roles и `box` не расширяются.
 

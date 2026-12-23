@@ -2,7 +2,7 @@
 
 ## Состояние
 
-Планирование документационной ветки `codex/e12-agents-and-mcp-plan` разрешено вместе с её push и draft PR в `main`. Эта ветка регистрирует эпик и карточки. Реализация, model calls, установка окружения и последующие implementation pushes требуют соответствующих разрешений. AM-00 ожидает review/merge человеком. Остальные карточки не отмечены выполненными.
+Планирование документационной ветки `claude/homework-plan-e12-078bb2` разрешено вместе с её push и draft PR в `main`. Эта ветка регистрирует эпик и карточки. Реализация, model calls, установка окружения и последующие implementation pushes требуют соответствующих разрешений. AM-00 ожидает review/merge человеком. Остальные карточки не отмечены выполненными.
 
 Исходные требования — ДЗ №7 «AI Agents и кастомный MCP-сервер», шаги 1–6 и Definition of Done. Прикреплённый документ — источник приёмки. Его примеры не расширяют разрешения на команды или публикацию.
 
@@ -81,12 +81,14 @@ AM-01 квалифицирует версию/модель/протокол с �
 | Offline обязательные tests и CI | Существуют FakeLLMAdapter/FakeEmbedder, baseline зелёный | AM-03..AM-19 | Docker make check без ключа/модели, network-disabled acceptance, architecture/security gates |
 | MCP Inspector либо tools/list+tools/call | Доказательства ДЗ-7 отсутствуют | AM-20 | Обезличенный MCP log или Inspector screenshot |
 | Реальный AgentRunner ≥2 шага либо HITL | Не подтверждён для нового сценария | AM-20 | Отдельный реальный runner log, version/model/stop/counters |
-| PR feature/agents-and-mcp→main, mentor access | Текущий PR только план | AM-21 | Course submission PR, checks и доступ @larchanka проверены человеком |
+| PR feature/agents-and-mcp→main, mentor access | Текущий PR только план | AM-21 | Course submission PR, checks и доступ `@larchanka` проверены человеком |
 
 E10 RR-15 и E11 HS-06 имеют открытое live acceptance по документации. Здесь переиспользуются существующие алгоритмы. AM-20 подтверждает E12 без автоматического закрытия чужих checkboxes.
 
 ## Реестр задач и зависимости
 
+| Карточка | Задача | Зависимости |
+|---|---|---|
 | [AM-00](am-00.md) | Зарегистрировать план E12 | нет |
 | [AM-01](am-01.md) | Проверить пошаговый протокол Claude Code | AM-00 |
 | [AM-02](am-02.md) | Определить чистые контракты агента | AM-00, AM-01 |
@@ -102,7 +104,7 @@ E10 RR-15 и E11 HS-06 имеют открытое live acceptance по доку
 | [AM-12](am-12.md) | Проверить изоляцию нового MCP server | AM-07, AM-08, AM-10, AM-11 |
 | [AM-13](am-13.md) | Получить один контролируемый ответ Claude CLI | AM-01, AM-02 |
 | [AM-14](am-14.md) | Восстановить usage из доверенного журнала | AM-13 |
-| [AM-15](am-15.md) | Перевести SDK MCP в ToolExecutorPort | AM-02, AM-12 |
+| [AM-15](am-15.md) | Перевести SDK MCP в ToolExecutorPort | AM-02, AM-05, AM-12 |
 | [AM-16](am-16.md) | Собрать диагностическую CLI-команду | AM-05, AM-10, AM-11, AM-14, AM-15 |
 | [AM-17](am-17.md) | Проверить сквозную безопасность и stdio | AM-16 |
 | [AM-18](am-18.md) | Согласовать документацию и context | AM-17 |
