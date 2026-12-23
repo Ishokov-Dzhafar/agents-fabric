@@ -86,7 +86,7 @@ class AgentState:
     messages: list[dict]
     step_count: int
     total_tokens: int | None  # None when the full spend is unknown
-    history: list[dict] = field(default_factory=list)  # every tool attempt and its outcome
+    history: list[dict] = field(default_factory=list)  # tool attempts, outcomes and known usage
 
 
 @dataclass(frozen=True)
