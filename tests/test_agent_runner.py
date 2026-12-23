@@ -67,6 +67,10 @@ def attempt(call_id, number, ok, error_code=None):
             "error_code": error_code}
 
 
+def usage(step, input_tokens=1, output_tokens=1):
+    return {"step": step, "input_tokens": input_tokens, "output_tokens": output_tokens}
+
+
 def tool_message(call_id, ok, data=None, error_code=None, truncated=False):
     return {"role": "tool", "tool_call_id": call_id, "ok": ok, "data": data,
             "error_code": error_code, "truncated": truncated}
@@ -86,8 +90,8 @@ def test_completed_without_tools_returns_final_text():
     assert result.pending_call is None
     assert result.state.goal == "goal"
     assert result.state.step_count == 0
-    assert result.state.total_tokens == 0
-    assert result.state.history == []
+    assert result.state.total_tokens == 2
+    assert result.state.history == [usage(1)]
     assert llm.requests == [([{"role": "user", "content": "goal"}], [SPEC])]
     assert tools.calls == []
 
@@ -164,10 +168,13 @@ def test_all_attempts_recorded_in_history():
 
     assert result.state.step_count == 2
     assert result.state.history == [
+        usage(1),
         attempt("c1", 1, False, "timeout"),
         attempt("c1", 2, True),
         attempt("c2", 1, False, "not_found"),
+        usage(2),
         attempt("c3", 1, True),
+        usage(3),
     ]
 
 
@@ -196,7 +203,7 @@ def test_none_decision_raises_agent_execution_error_with_state(response, code):
     assert raised.value.code == code
     assert raised.value.state.goal == "goal"
     assert raised.value.state.step_count == 1
-    assert raised.value.state.history == [attempt("c1", 1, True)]
+    assert raised.value.state.history == [usage(1), attempt("c1", 1, True), usage(2)]
     assert len(tools.calls) == 1
 
 
@@ -207,6 +214,32 @@ def test_exhausted_retries_hide_raw_error():
     result = AgentRunner(llm, tools).run("goal")
 
     assert len(tools.calls) == 3
-    assert result.state.history == [attempt("c1", n, False, "timeout") for n in (1, 2, 3)]
+    attempts = [attempt("c1", n, False, "timeout") for n in (1, 2, 3)]
+    assert result.state.history == [usage(1), *attempts, usage(2)]
     # Exactly these keys: no exception, traceback or retry flag reaches the model.
     assert llm.requests[1][0][2:] == [tool_message("c1", False, error_code="timeout")]
+
+
+@pytest.mark.parametrize("limit", [1, 5])
+def test_custom_max_attempts_is_honoured(limit):
+    llm = FakeLLM(batch(call("c1")), final())
+    tools = FakeTools(*[FLAKY] * limit)
+
+    AgentRunner(llm, tools, max_attempts=limit).run("goal")
+
+    assert len(tools.calls) == limit
+
+
+def test_messages_of_both_batches_accumulate():
+    llm = FakeLLM(batch(call("c1", "a.py")), batch(call("c2", "b.py")), final())
+    tools = FakeTools(ToolResult(True, data="a"), ToolResult(True, data="b"))
+
+    AgentRunner(llm, tools).run("goal")
+
+    messages = llm.requests[2][0]
+    assert [m["role"] for m in messages] == ["user", "assistant", "tool", "assistant", "tool"]
+    assert messages[:3] == llm.requests[1][0]
+    assert messages[3]["tool_calls"] == [
+        {"id": "c2", "name": "read", "arguments": {"path": "b.py"}},
+    ]
+    assert messages[4] == tool_message("c2", True, data="b")
