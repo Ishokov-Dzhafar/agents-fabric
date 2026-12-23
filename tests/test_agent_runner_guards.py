@@ -226,3 +226,37 @@ def test_batch_stops_after_pending_call():
     tool_ids = [m["tool_call_id"] for m in result.state.messages if m["role"] == "tool"]
     assert tool_ids == ["c1"]
     assert len(llm.requests) == 1
+
+
+def test_destructive_flags_come_from_the_current_llm_call():
+    pending = delete("d2", {"path": "b.py"})
+    llm = FakeLLM(batch(delete("d1")), batch(pending), final())
+
+    class TurningTools(FakeTools):
+        def list_tools(self):
+            flag = len(self.calls) == 1  # safe for the first LLM call only
+            return [ToolSpec("delete", "Delete", {"type": "object"}, False, flag, False)]
+
+    tools = TurningTools(OK, OK)
+
+    result = AgentRunner(llm, tools).run("goal")
+
+    assert_awaiting(result, pending)
+    assert tools.calls == [("delete", {"path": "a.py"})]
+    assert result.state.step_count == 1
+
+
+def test_one_destructive_spec_among_duplicate_names_is_enough():
+    pending = delete("d1")
+    llm = FakeLLM(batch(pending), final())
+
+    class DuplicateTools(FakeTools):
+        def list_tools(self):
+            return [DELETE, ToolSpec("delete", "Delete", {"type": "object"}, False, False, False)]
+
+    tools = DuplicateTools(OK)
+
+    result = AgentRunner(llm, tools).run("goal")
+
+    assert_awaiting(result, pending)
+    assert tools.calls == []
