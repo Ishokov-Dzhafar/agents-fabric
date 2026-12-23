@@ -59,6 +59,7 @@ class _WorkflowServer(MCPServer):
 
 def create_server(
     project: Path, embedder: EmbeddingPort, *, context: workflows.WorkflowContext | None = None,
+    run_tests_result: Callable[[], ToolResult] | None = None,
 ) -> MCPServer:
     """A server over the existing index of `project`; the model chooses none of these."""
     root = Path(project).resolve()
@@ -81,6 +82,10 @@ def create_server(
         """Read the current lines of a chunk that the latest search_code_and_adr returned."""
         return _call_result(workflows.read_symbol_context(state, root, chunk_id, max_chars))
 
+    def run_readonly_check() -> CallToolResult:
+        """Run the project's tests in the container. The project is not changed; a run is spent."""
+        return _call_result(workflows.run_readonly_check(run_tests_result))
+
     def architecture_rules() -> str:
         text = workflows.read_architecture_rules(root)
         if text is None:
@@ -94,7 +99,10 @@ def create_server(
         mime_type="text/markdown",
     )
     read_only = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True)
-    return _WorkflowServer("factory-workflows", tools=[
-        _strict_tool(function, read_only)
-        for function in (search_code_and_adr, read_symbol_context)
-    ], resources=[rules])
+    tools = [_strict_tool(function, read_only)
+             for function in (search_code_and_adr, read_symbol_context)]
+    if run_tests_result is not None:
+        # Read-only for the target tree only: each call spends the run quota.
+        check = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=False)
+        tools.append(_strict_tool(run_readonly_check, check))
+    return _WorkflowServer("factory-workflows", tools=tools, resources=[rules])

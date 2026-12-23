@@ -4,8 +4,9 @@ import codecs
 import json
 import sqlite3
 import threading
+from collections.abc import Callable
 from contextlib import closing
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 
 from domain.agent import ToolResult
@@ -19,6 +20,7 @@ from infrastructure.retrieval.sqlite_index import SCHEMA_VERSION
 MAX_RESULT_BYTES = 16 * 1024
 MIN_CONTENT_CHARS = 200
 MAX_METADATA_CHARS = 300
+MAX_FAILURES = 5
 TRUNCATED = "[truncated]"
 RULES_FILE = "AGENTS.md"
 RULES_HEADER = f"Project rules from {RULES_FILE}:\n\n"
@@ -34,6 +36,11 @@ MESSAGES = {
     "unknown_chunk": "Unknown chunk_id. Call search_code_and_adr and use an id from its result.",
     "stale_chunk": "The file changed after the search. Run the search again.",
     "source_unavailable": "The source of this chunk cannot be read. Run the search again.",
+    "check_timeout": "The check timed out. It may be retried while runs are left.",
+    "check_report_unavailable": "The check gave no usable report. It may be retried while "
+                                "runs are left.",
+    "quota_exhausted": "No check runs are left. Do not call the check again.",
+    "sandbox_unavailable": "The test container is unavailable. Ask the human to prepare it.",
 }
 
 
@@ -164,6 +171,31 @@ def read_symbol_context(
         if len(encode(result).encode("utf-8")) <= MAX_RESULT_BYTES:
             return result
         if not cap:  # the content is all cut and the rest alone is too big
+            return failure("internal_error")
+        cap = cap * 3 // 4
+
+
+def run_readonly_check(check: Callable[[], ToolResult]) -> ToolResult:
+    """One call of the injected check: a closed failure, or its report within MAX_RESULT_BYTES."""
+    outcome = check()
+    if not outcome.ok:
+        closed = failure(outcome.error_code)
+        return replace(closed, data={**closed.data, **(outcome.data or {})},
+                       retryable=outcome.retryable)
+    report = outcome.data
+    cap = MAX_RESULT_BYTES
+
+    def cut(values: dict) -> dict:
+        return {key: _cut(value, cap) if isinstance(value, str) else value
+                for key, value in values.items()}
+
+    while True:
+        shown = {**cut(report),
+                 "failures": [cut(case) for case in report["failures"][:MAX_FAILURES]]}
+        result = ToolResult(ok=True, data=shown, truncated=shown != report)
+        if len(encode(result).encode("utf-8")) <= MAX_RESULT_BYTES:
+            return result
+        if not cap:  # the strings are all cut and the rest alone is too big
             return failure("internal_error")
         cap = cap * 3 // 4
 
