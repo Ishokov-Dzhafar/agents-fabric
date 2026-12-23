@@ -59,11 +59,12 @@ class _WorkflowServer(MCPServer):
 
 def create_server(
     project: Path, embedder: EmbeddingPort, *, context: workflows.WorkflowContext | None = None,
-    run_tests_result: Callable[[], ToolResult] | None = None,
+    run_tests_result: Callable[[], ToolResult] | None = None, run_id: str | None = None,
 ) -> MCPServer:
     """A server over the existing index of `project`; the model chooses none of these."""
     root = Path(project).resolve()
     state = context or workflows.WorkflowContext()
+    runs = None if run_id is None else workflows.proposal_runs_dir(root, run_id)
 
     def search_code_and_adr(
         query: str,
@@ -86,6 +87,12 @@ def create_server(
         """Run the project's tests in the container. The project is not changed; a run is spent."""
         return _call_result(workflows.run_readonly_check(run_tests_result))
 
+    def save_patch_proposal(
+        content_markdown: Annotated[str, Field(strict=True)],
+    ) -> CallToolResult:
+        """Save a Markdown patch proposal, once per run, for the human. Nothing is applied."""
+        return _call_result(workflows.save_patch_proposal(runs, run_id, content_markdown))
+
     def architecture_rules() -> str:
         text = workflows.read_architecture_rules(root)
         if text is None:
@@ -105,4 +112,7 @@ def create_server(
         # Read-only for the target tree only: each call spends the run quota.
         check = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=False)
         tools.append(_strict_tool(run_readonly_check, check))
+    if run_id is not None:
+        write = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False)
+        tools.append(_strict_tool(save_patch_proposal, write))
     return _WorkflowServer("factory-workflows", tools=tools, resources=[rules])

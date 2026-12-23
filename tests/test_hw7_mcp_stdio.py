@@ -42,6 +42,17 @@ container.image_ready = lambda *args: None
 create_server(Path(sys.argv[1]), FakeEmbedder({TABLE!r}),
               run_tests_result=run_tests_result).run("stdio")
 """
+PROPOSAL_LAUNCHER = f"""
+import sys
+from pathlib import Path
+
+sys.path[:0] = [{str(REPO)!r}, {str(REPO / "tests")!r}]
+
+from fake_embedding import FakeEmbedder
+from infrastructure.mcp.server import create_server
+
+create_server(Path(sys.argv[1]), FakeEmbedder({TABLE!r}), run_id=sys.argv[2]).run("stdio")
+"""
 
 
 def test_stdio_search_then_read_with_fake_embedding(tmp_path, monkeypatch):
@@ -131,3 +142,37 @@ def test_stdio_check_runs_the_injected_container_check(tmp_path):
         "data": {"passed": 2, "failed": 0, "failures": [], "runs_left": 4},
     }
     assert runs.read_text() == '{"runs_left": 4}'
+
+
+def test_stdio_saves_the_proposal_into_the_run_folder(tmp_path):
+    project = tmp_path / "project"
+    project.mkdir()
+    launcher = tmp_path / "launch_server.py"
+    launcher.write_text(PROPOSAL_LAUNCHER, encoding="utf-8")
+    server = StdioServerParameters(
+        command=sys.executable, args=[str(launcher), str(project), "diag-1"], cwd=tmp_path,
+        env={"FACTORY_RUNS_DIR": str(tmp_path / "runs")},
+    )
+
+    async def run():
+        with anyio.fail_after(60), open(tmp_path / "stderr.log", "w") as errlog:
+            async with stdio_client(server, errlog=errlog) as (read, write):
+                async with ClientSession(read, write) as client:
+                    await client.initialize()
+                    tools = (await client.list_tools()).tools
+                    arguments = {"content_markdown": "# Предложение\n"}
+                    return tools, [await client.call_tool("save_patch_proposal", arguments)
+                                   for _ in range(2)]
+
+    tools, (first, second) = anyio.run(run)
+    assert [tool.name for tool in tools][-1] == "save_patch_proposal"
+    assert first.structured_content == {
+        "ok": True, "error_code": None, "retryable": False, "truncated": False,
+        "data": {"artifact_name": "patch-proposal.md",
+                 "bytes": len("# Предложение\n".encode()), "saved": True},
+    }
+    assert second.is_error is True
+    assert second.structured_content["error_code"] == "conflict"
+    proposal = tmp_path / "runs" / "diag-1" / "patch-proposal.md"
+    assert proposal.read_text(encoding="utf-8") == "# Предложение\n"
+    assert list(project.iterdir()) == []
