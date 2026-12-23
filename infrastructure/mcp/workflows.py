@@ -190,8 +190,10 @@ def read_symbol_context(
         cap = cap * 3 // 4
 
 
-def run_readonly_check(check: Callable[[], ToolResult]) -> ToolResult:
+def run_readonly_check(project: Path, check: Callable[[], ToolResult]) -> ToolResult:
     """One call of the injected check: a closed failure, or its report within MAX_RESULT_BYTES."""
+    if _root_moved(project):
+        return failure("internal_error")
     outcome = check()
     if not outcome.ok:
         closed = failure(outcome.error_code)

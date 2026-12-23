@@ -230,7 +230,8 @@ def test_root_replaced_by_a_symlink_after_assembly_is_not_followed(tmp_path, rep
     other = make(tmp_path / "elsewhere" / "project", {
         "a.py": SOURCE, "b.py": f"# {CANARY} persist\n", "AGENTS.md": CANARY})
     reindex(other, FakeEmbedder(TABLE))
-    server = serve(root)
+    check = Check()
+    server = serve(root, check)
     [found] = calls(server, (SEARCH, QUERY))
     chunk_id = chunks(found)["a.py"]["chunk_id"]
 
@@ -245,6 +246,9 @@ def test_root_replaced_by_a_symlink_after_assembly_is_not_followed(tmp_path, rep
     refused = refusal(server, "read_resource", URI)
     assert refused.data == {"error_code": "rules_unavailable"}
     assert CANARY not in refused.model_dump_json()
+    [run] = calls(server, (CHECK, {}))
+    assert (run["ok"], run["error_code"], run["retryable"]) == (False, "internal_error", False)
+    assert check.calls == 0  # no run of the quota is spent
     assert tree(other) == before
 
 

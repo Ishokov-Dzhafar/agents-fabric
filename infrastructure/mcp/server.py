@@ -89,7 +89,7 @@ def create_server(
 
     def run_readonly_check() -> CallToolResult:
         """Run the project's tests in the container. The project is not changed; a run is spent."""
-        return _call_result(workflows.run_readonly_check(run_tests_result))
+        return _call_result(workflows.run_readonly_check(root, run_tests_result))
 
     def save_patch_proposal(
         content_markdown: Annotated[str, Field(strict=True)],
