@@ -22,6 +22,7 @@ from infrastructure.paths import REPO_ROOT
 
 MODEL = "sonnet"
 MAX_LINE = 4 * 1024 * 1024  # bytes of one stream line
+MAX_DEPTH = 32  # nested objects and arrays of a tool call's arguments, itself included
 _CHUNK = 64 * 1024
 _KEPT_ENV = ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN")
 _COUNTERS = ("inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens", "outputTokens")
@@ -211,6 +212,10 @@ class ClaudeStepAdapter:
         if call.usage is not None:
             try:
                 self._usage_sink.record(call.usage)
+            except KeyboardInterrupt:
+                with suppress(Exception):  # the cancel must not be lost to a failing retry
+                    self._usage_sink.record(call.usage)  # the sink writes an invocation once
+                raise
             except Exception:
                 call.journal_failed = True
 
@@ -292,11 +297,21 @@ def _decision(text):
         if not isinstance(calls, list) or not calls or not all(
                 call.keys() == {"id", "name", "arguments"} and _filled(call["id"])
                 and _filled(call["name"]) and isinstance(call["arguments"], dict)
+                and _nests_within(call["arguments"], MAX_DEPTH)
                 for call in calls):
             return None
         return AgentDecision("tool_calls", tool_calls=tuple(AgentToolCall(**c) for c in calls))
     except (TypeError, ValueError, AttributeError, RecursionError):
         return None
+
+
+def _nests_within(value, levels):
+    """Whether objects and arrays nest at most `levels` deep; the recursion stops there."""
+    if isinstance(value, dict):
+        value = value.values()
+    elif not isinstance(value, list):
+        return True
+    return levels > 0 and all(_nests_within(item, levels - 1) for item in value)
 
 
 def _filled(value):
