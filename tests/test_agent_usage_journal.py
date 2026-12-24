@@ -13,10 +13,15 @@ After a restart the next id is above every id of a readable line: an id that was
 never recorded leaves no trace in the file, so nothing can be confused with its reuse.
 A symlink at the path is refused with OSError by `reserve()`, so before the CLI is paid for (the
 constructor does not raise for it), and the file is private (0600).
+
+Anything else that is not a private, appendable regular file (a FIFO, a directory, a hard link, a
+read-only file, a missing or read-only run folder) fails closed: OSError from `reserve()` and
+`record()`, None from `recover()`, nothing blocks and nothing foreign is changed.
 """
 
 import json
 import os
+import signal
 import stat
 
 import pytest
@@ -323,6 +328,147 @@ def test_the_journal_is_readable_by_its_owner_only(path, existing):
     finally:
         os.umask(umask)
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+# ---- what is not a private appendable file --------------------------------------------------
+
+@pytest.fixture
+def alarm():
+    """A blocked open or read fails the test instead of hanging the suite."""
+    def expired(number, frame):
+        pytest.fail("the journal blocked")  # a BaseException: no `except Exception` eats it
+
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.setitimer(signal.ITIMER_REAL, 5.0)
+    yield
+    signal.setitimer(signal.ITIMER_REAL, 0)
+    signal.signal(signal.SIGALRM, previous)
+
+
+def reserved_then(path, put):
+    """A journal that reserved an id before `put()` placed something else at the path."""
+    journal = UsageJournal(path)
+    journal.reserve()
+    path.unlink(missing_ok=True)
+    put()
+    return journal
+
+
+def assert_no_call(path):
+    run = Run(path, FakeProcess(result_event(final_text())))
+    result = run.complete()
+    assert (result.decision, result.usage, result.error_code) == (
+        None, None, "usage_journal_failed")
+    assert not run.factory.spawns
+
+
+def make_fifo(path):
+    os.mkfifo(path)
+    path.chmod(0o644)
+
+
+def assert_untouched_fifo(path):
+    mode = path.lstat().st_mode
+    assert stat.S_ISFIFO(mode) and stat.S_IMODE(mode) == 0o644
+
+
+def test_a_fifo_refuses_reserve_without_blocking(path, alarm):
+    make_fifo(path)
+    with pytest.raises(OSError):
+        UsageJournal(path).reserve()
+    assert_untouched_fifo(path)
+
+
+def test_a_fifo_put_after_the_reservation_refuses_record(path, alarm):
+    journal = reserved_then(path, lambda: make_fifo(path))
+    with pytest.raises(OSError):
+        journal.record(DEFAULT_USAGE)
+    assert_untouched_fifo(path)
+
+
+def test_a_fifo_recovers_nothing_without_blocking(path, alarm):
+    make_fifo(path)
+    assert UsageJournal(path).recover(1) is None
+    assert_untouched_fifo(path)
+
+
+def test_a_fifo_stops_the_call_before_it_is_paid_for(path, alarm):
+    make_fifo(path)
+    assert_no_call(path)
+    assert_untouched_fifo(path)
+
+
+@pytest.fixture
+def victim(tmp_path):
+    file = tmp_path / "victim.jsonl"
+    file.write_text(line(1, 3, 2) + "\n", encoding="utf-8")
+    file.chmod(0o644)
+    return file
+
+
+def assert_untouched(victim):
+    assert victim.read_text(encoding="utf-8") == line(1, 3, 2) + "\n"
+    assert stat.S_IMODE(victim.stat().st_mode) == 0o644
+
+
+def test_a_hard_link_at_the_journal_is_refused(path, victim):
+    os.link(victim, path)
+    with pytest.raises(OSError):
+        UsageJournal(path).reserve()
+    assert UsageJournal(path).recover(1) is None
+    assert_no_call(path)
+    assert_untouched(victim)
+
+
+def test_a_hard_link_put_after_the_reservation_refuses_record(path, victim):
+    journal = reserved_then(path, lambda: os.link(victim, path))
+    with pytest.raises(OSError):
+        journal.record(DEFAULT_USAGE)
+    assert_untouched(victim)
+
+
+def open_descriptors():
+    return len(os.listdir("/dev/fd"))
+
+
+def test_a_directory_at_the_journal_leaks_no_descriptor(path):
+    journal = reserved_then(path, path.mkdir)
+    before = open_descriptors()
+    for _ in range(20):
+        with pytest.raises(OSError):
+            journal.reserve()
+        with pytest.raises(OSError):
+            journal.record(DEFAULT_USAGE)
+        assert journal.recover(1) is None
+    assert open_descriptors() == before
+
+
+def test_a_read_only_journal_is_refused_and_not_widened(path):
+    path.write_text(line(1, 3, 2) + "\n", encoding="utf-8")
+    path.chmod(0o400)
+    with pytest.raises(OSError):
+        UsageJournal(path).reserve()
+    assert_no_call(path)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o400
+
+
+def test_a_missing_run_folder_is_refused_before_the_call(tmp_path):
+    path = tmp_path / "no-run" / "usage.jsonl"
+    with pytest.raises(OSError):
+        UsageJournal(path).reserve()
+    assert_no_call(path)
+    assert not path.parent.exists()
+
+
+def test_a_read_only_run_folder_is_refused_before_the_call(path):
+    path.parent.chmod(0o500)  # the tests run as a non-root user
+    try:
+        with pytest.raises(OSError):
+            UsageJournal(path).reserve()
+        assert_no_call(path)
+        assert not path.exists()
+    finally:
+        path.parent.chmod(0o700)
 
 
 # ---- the adapter over a real journal -------------------------------------------------------

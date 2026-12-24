@@ -524,6 +524,35 @@ def test_a_cancel_during_record_keeps_the_usage_and_its_journal_line(process):
     assert_reaped(process)
 
 
+class CancelThenBrokenJournal(FakeJournal):
+    """Ctrl-C during the first `record`, and the repeated one fails."""
+
+    attempts = 0
+
+    def record(self, usage):
+        self.attempts += 1
+        raise KeyboardInterrupt if self.attempts == 1 else OSError(SECRET)
+
+
+@pytest.mark.parametrize("process", [
+    lambda: answered(),
+    lambda: FakeProcess(result_event(final_text()), hang=True),
+], ids=["exits", "hangs"])
+def test_a_cancel_is_not_swallowed_by_a_failing_repeated_record(process):
+    process = process()
+    run = Run(process)
+    journal = CancelThenBrokenJournal(run.log)
+    run.adapter = ClaudeStepAdapter(run.factory, usage_sink=journal, timeout=TIMEOUT,
+                                    grace_timeout=GRACE, clock=run.clock)
+    result = run.complete()
+
+    assert (result.decision, result.error_code) == (None, "cancelled")
+    assert result.usage == DEFAULT_USAGE and journal.attempts == 2
+    assert process.interrupts == 1
+    assert SECRET not in repr(result)
+    assert_reaped(process)
+
+
 # ---- timeout, cancel and broken streams ----------------------------------------------------
 
 def sigint_result():

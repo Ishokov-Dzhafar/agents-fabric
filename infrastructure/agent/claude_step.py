@@ -211,11 +211,11 @@ class ClaudeStepAdapter:
         call.usage = _usage(event)
         if call.usage is not None:
             try:
-                try:
-                    self._usage_sink.record(call.usage)
-                except KeyboardInterrupt:
+                self._usage_sink.record(call.usage)
+            except KeyboardInterrupt:
+                with suppress(Exception):  # the cancel must not be lost to a failing retry
                     self._usage_sink.record(call.usage)  # the sink writes an invocation once
-                    raise
+                raise
             except Exception:
                 call.journal_failed = True
 
