@@ -164,12 +164,9 @@ def diagnose_input(args):
             source = Path(path)
             if not Path(project).is_dir() or not source.is_file():  # a FIFO is never opened
                 return None
-            try:
-                with source.open("rb") as file:
-                    data = file.read(MAX_INPUT_BYTES + 1)
-                text = data.decode("utf-8")
-            except (OSError, UnicodeDecodeError):
-                return None
+            with source.open("rb") as file:
+                data = file.read(MAX_INPUT_BYTES + 1)
+            text = data.decode("utf-8")
             if len(data) <= MAX_INPUT_BYTES and text.strip():
                 return limit, Path(project).resolve(), text
     return None
@@ -180,7 +177,10 @@ def diagnose(args):
     from infrastructure.agent import claude_step
     from infrastructure.mcp import workflows
 
-    parsed = diagnose_input(args)
+    try:
+        parsed = diagnose_input(args)
+    except (ValueError, OSError):  # a huge number, a path the system refuses, not UTF-8
+        parsed = None
     if parsed is None:
         print(USAGE, file=sys.stderr)
         return 2

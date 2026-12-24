@@ -194,6 +194,10 @@ BAD_ARGUMENTS = [
     ["", "--error-file", "F"],
     ["MISSING", "--error-file", "F"],
     ["F", "--error-file", "F"],
+    ["--max-total-tokens", "9" * 5000, "P", "--error-file", "F"],
+    ["p" * 300, "--error-file", "F"],
+    ["P", "--error-file", "f" * 300],
+    ["LOCKED", "--error-file", "F"],  # a project under an unreadable directory
 ]
 
 
@@ -209,8 +213,15 @@ def assert_refused(code, capsys, runs, claude, tools):
 @pytest.mark.parametrize("args", BAD_ARGUMENTS)
 def test_diagnose_usage_errors_exit_2_before_run(
         args, tmp_path, project, error_file, runs, claude, tools, capsys):
-    words = {"P": str(project), "F": str(error_file), "MISSING": str(tmp_path / "missing")}
-    code = cli.main(["diagnose", *[words.get(word, word) for word in args]])
+    locked = tmp_path / "locked"
+    (locked / "project").mkdir(parents=True)
+    words = {"P": str(project), "F": str(error_file), "MISSING": str(tmp_path / "missing"),
+             "LOCKED": str(locked / "project")}
+    locked.chmod(0)
+    try:
+        code = cli.main(["diagnose", *[words.get(word, word) for word in args]])
+    finally:
+        locked.chmod(0o700)
     assert_refused(code, capsys, runs, claude, tools)
 
 
