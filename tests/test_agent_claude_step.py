@@ -20,6 +20,8 @@ bounds an endless line: it returns an oversized chunk (over 256 KiB, at most 8 M
   after "" was read or after `kill()`.
 - `usage_sink.reserve() -> int` once before the launch, then either `record(usage)` (complete
   terminal metadata) or `recover(invocation_id, captured=None) -> TokenUsage | None` (once).
+- AM-14: `record` is repeated when Ctrl-C hit it, so that a known usage gets its journal line
+  (the sink writes an invocation once). Tool-call `arguments` nest at most MAX_DEPTH levels.
 - `timeout` bounds the whole call, `grace_timeout` the wait after SIGINT, both on `clock`.
 - Ctrl-C (KeyboardInterrupt) is a cancel: it is turned into a result, not re-raised.
 
@@ -53,7 +55,14 @@ from fake_claude_process import (
     result_event,
 )
 
-from domain.agent import AgentDecision, AgentToolCall, TokenUsage, ToolSpec
+from application.agent_runner import AgentRunner
+from domain.agent import (
+    AgentDecision,
+    AgentExecutionError,
+    AgentToolCall,
+    TokenUsage,
+    ToolSpec,
+)
 from infrastructure.agent.claude_step import ClaudeStepAdapter, spawn_claude
 from infrastructure.paths import REPO_ROOT
 
@@ -66,6 +75,7 @@ TOOLS = [ToolSpec("search_code_and_adr", "Search the indexed sources",
                    "required": ["query"]}, True, False, True)]
 DEFAULT_USAGE = TokenUsage(10, 4)  # result_event's default modelUsage
 SECRET = "sk-test-SECRET-value"
+MAX_DEPTH = 32  # nested objects and arrays of `arguments`, the arguments object included
 
 
 class Run:
@@ -271,6 +281,48 @@ def test_malformed_action_gives_no_decision_but_keeps_usage(text):
     assert run.journal.records == [DEFAULT_USAGE] and not run.journal.recoveries
 
 
+def nested_calls(depth, opening='{"a": ', closing="}"):
+    """A tool_calls reply whose `arguments` nest `depth` levels. Built as text: json.dumps
+    itself recurses."""
+    inner = opening * (depth - 1) + "1" + closing * (depth - 1)
+    return ('{"kind": "tool_calls", "tool_calls": [{"id": "c1", "name": "read_note", '
+            '"arguments": {"a": ' + inner + "}}]}")
+
+
+@pytest.mark.parametrize("opening,closing", [('{"a": ', "}"), ("[", "]")],
+                         ids=["objects", "arrays"])
+def test_arguments_within_the_depth_cap_are_accepted(opening, closing):
+    _, result = run_one(result_event(nested_calls(MAX_DEPTH, opening, closing)))
+    assert result.error_code is None
+    [tool_call] = result.decision.tool_calls
+    assert tool_call.arguments == json.loads(
+        nested_calls(MAX_DEPTH, opening, closing))["tool_calls"][0]["arguments"]
+
+
+@pytest.mark.parametrize("depth", [MAX_DEPTH + 1, 100, 600, 1000, 3000, 5000])
+@pytest.mark.parametrize("opening,closing", [('{"a": ', "}"), ("[", "]")],
+                         ids=["objects", "arrays"])
+def test_arguments_nested_too_deep_are_an_invalid_action(depth, opening, closing):
+    run, result = run_one(result_event(nested_calls(depth, opening, closing)))
+    assert (result.decision, result.error_code) == (None, "invalid_action")
+    assert result.usage == DEFAULT_USAGE and run.journal.records == [DEFAULT_USAGE]
+
+
+def test_the_runner_gets_a_closed_error_for_deep_arguments():
+    class Tools:
+        def list_tools(self):
+            return TOOLS
+
+        def execute(self, tool_name, arguments):
+            raise AssertionError("no tool may run")
+
+    run = Run(answered(nested_calls(1000)))
+    with pytest.raises(AgentExecutionError) as error:
+        AgentRunner(run.adapter, Tools()).run("goal")
+    assert error.value.code == "invalid_action"
+    assert error.value.state.total_tokens == 14
+
+
 @pytest.mark.parametrize("value", [None, 5, {"kind": "final", "text": "x"}, ["x"]])
 def test_a_result_field_that_is_not_text_is_an_invalid_action(value):
     _, result = run_one(result_event(value))
@@ -437,6 +489,39 @@ def test_a_failing_record_is_a_closed_error_and_keeps_the_known_usage():
     assert (result.decision, result.error_code) == (None, "usage_journal_failed")
     assert result.usage == DEFAULT_USAGE and not run.journal.recoveries
     assert SECRET not in repr(result)
+
+
+class InterruptedJournal(FakeJournal):
+    """Ctrl-C arrives during the first `record`, before anything is written."""
+
+    interrupted = False
+
+    def record(self, usage):
+        if not self.interrupted:
+            self.interrupted = True
+            self.log.append(("record interrupted",))
+            raise KeyboardInterrupt
+        return super().record(usage)
+
+
+@pytest.mark.parametrize("process", [
+    lambda: answered(),
+    lambda: FakeProcess(result_event(final_text()), hang=True),
+    lambda: FakeProcess(result_event(final_text()), KeyboardInterrupt(), hang=True),
+], ids=["exits", "hangs", "second-cancel"])
+def test_a_cancel_during_record_keeps_the_usage_and_its_journal_line(process):
+    process = process()
+    run = Run(process)
+    journal = InterruptedJournal(run.log)
+    run.adapter = ClaudeStepAdapter(run.factory, usage_sink=journal, timeout=TIMEOUT,
+                                    grace_timeout=GRACE, clock=run.clock)
+    result = run.complete()
+
+    assert (result.decision, result.error_code) == (None, "cancelled")
+    assert result.usage == DEFAULT_USAGE
+    assert journal.records == [DEFAULT_USAGE]
+    assert len(journal.reserved) == 1 and len(run.factory.spawns) == 1
+    assert_reaped(process)
 
 
 # ---- timeout, cancel and broken streams ----------------------------------------------------
