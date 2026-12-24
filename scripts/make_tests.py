@@ -45,14 +45,10 @@ def save_runs(project, runs_left):
     state_file(project).write_text(json.dumps({"runs_left": runs_left}))
 
 
-def is_env(name):
-    from infrastructure.llm.review_tools import is_secret
-    return name.casefold().startswith(".env") and is_secret(name)
-
-
 def copy_files(root, dest, wanted):
     """Copy the plain files of `root` that `wanted(path)` accepts; symlinks are not followed or
     copied, nor are .git, environments, caches, run folders and .env files (templates are)."""
+    from infrastructure.llm.review_tools import is_env
     for top, dirs, names in os.walk(root):
         dirs[:] = [name for name in dirs if name not in SKIP and not is_env(name)]
         for name in names:
