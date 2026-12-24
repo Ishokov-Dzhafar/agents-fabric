@@ -30,6 +30,8 @@
  "--model", "sonnet"]
 ```
 
+С AM-20 адаптер вместо `--append-system-prompt-file` передаёт `--system-prompt-file` и добавляет `--json-schema`: без них на втором шаге реальная модель отвечала текстом с `<invoke>`, и прогон заканчивался `invalid_action`. Решение берётся из `structured_output`.
+
 Только для отдельных прогонов добавлялись `--max-budget-usd 0.000001` (ошибочный результат) и `--include-partial-messages` (SIGINT).
 
 ## Next-action

@@ -38,14 +38,24 @@ _DEFAULT = object()
 
 
 def result_event(text="", *, subtype="success", is_error=False, model_usage=_DEFAULT,
-                 usage=_DEFAULT):
-    """The terminal event; pass `None` for `model_usage` or `usage` to leave the field out."""
+                 usage=_DEFAULT, structured_output=_DEFAULT):
+    """The terminal event; pass `None` for `model_usage` or `usage` to leave the field out.
+
+    `structured_output` defaults to `text` itself when that looks like a JSON object, spliced in
+    unparsed (NaN, deep nesting and huge integers reach the adapter as written), and is left out
+    otherwise. An explicit value, `None` included, is sent as it is.
+    """
     event = {"type": "result", "subtype": subtype, "is_error": is_error, "result": text,
              "num_turns": 1,
              "usage": aggregate() if usage is _DEFAULT else usage,
              "modelUsage": {MODEL: model_counts()} if model_usage is _DEFAULT else model_usage}
-    return json.dumps({key: value for key, value in event.items()
+    line = json.dumps({key: value for key, value in event.items()
                        if value is not None or key == "result"})
+    if structured_output is not _DEFAULT:
+        return json.dumps(json.loads(line) | {"structured_output": structured_output})
+    if isinstance(text, str) and text.startswith("{") and text.endswith("}"):
+        return f'{line[:-1]}, "structured_output": {text}}}'
+    return line
 
 
 def final_text(text="done"):
@@ -142,7 +152,7 @@ class FakeFactory:
     because the adapter may delete its temporary files afterwards.
     """
 
-    FILE_FLAGS = ("--mcp-config", "--settings", "--append-system-prompt-file")
+    FILE_FLAGS = ("--mcp-config", "--settings", "--system-prompt-file")
 
     def __init__(self, clock, *processes, error=None):
         self.clock = clock
