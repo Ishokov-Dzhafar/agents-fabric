@@ -167,7 +167,7 @@ Before running it:
 - The project's policy must allow `claude`, and `config/llm-models.toml` must list `sonnet`: the model is fixed and `FACTORY_MODEL` is ignored. Admission of the CLI version and model (self-test, evals) is not checked.
 - Index and image are not checked before the first paid call.
 
-The file must be a regular file, UTF-8, not blank, at most 64 KiB. It is sent to the model as it is. `--max-total-tokens` takes a positive integer (default 300,000) and stands directly after `diagnose`. The runs folder and the project must not contain one another, so to diagnose this repository set `FACTORY_RUNS_DIR` outside it.
+The file must be a regular file, UTF-8, not blank, at most 64 KiB. It is sent to the model as it is. `--max-total-tokens` takes a positive integer (default 300,000) and stands directly after `diagnose`. The run folder `<runs dir>/diag-*` and the project must not contain one another, so to diagnose this repository set `FACTORY_RUNS_DIR` outside it.
 
 The command prints JSON: `stop_reason`, `steps`, `total_tokens` (`unknown` when not fully known), `run` (the run folder) and, at `awaiting_approval`, `pending_call` with the tool name and arguments. The model's final answer text is neither printed nor saved. There is no resume: copy the proposal from `pending_call` yourself.
 
