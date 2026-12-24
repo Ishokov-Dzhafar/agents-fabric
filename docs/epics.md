@@ -19,7 +19,7 @@ Status: **Partial** = some of it exists in the repository; **Planned** = describ
 | E9 | Deny dependency installs and version changes | Partial | none (E2, E8 complete it) |
 | E10 | Hybrid retrieval for target-project repositories | Partial (RR-01..RR-14, RR-16, RR-17 merged, including RR-05b; acceptance of RR-05g, RR-05b and the live RR-15 open) | E1, E2, E5 role-tool restrictions |
 | E11 | Hybrid Search homework on top of E10 (header, metadata pre-filter, grounded citations) | Partial (HS-00..HS-05 merged; live HS-06 open) | E10 (RR-13b, RR-13c; RR-15 for the live log) |
-| E12 | AI Agents and MCP homework (AgentRunner, SDK MCP server, usage recovery) | Partial (AM-01..AM-17 merged into `feature/agents-and-mcp`, not into `main`; documentation, full offline check, live proof and submission AM-18..AM-21 open) | E10, E11 (Hybrid RAG index), E5 (Claude CLI) |
+| E12 | AI Agents and MCP homework (AgentRunner, SDK MCP server, usage recovery) | Partial (AM-01..AM-20 done in `feature/agents-and-mcp`; the submission PR into `main` (AM-21), mentor access and human acceptance open) | E10, E11 (Hybrid RAG index), E5 (Claude CLI) |
 
 ## Suggested order
 
@@ -370,4 +370,4 @@ A diagnostic CLI command investigates a test/CI error or a diff with Hybrid RAG,
 
 **Dependencies:** E10/E11 code on `main`. One branch and one PR per card (base: the integration branch `feature/agents-and-mcp`), in the order of [todo.md](plans/e12/todo.md); AM-21 opens the final PR `feature/agents-and-mcp` to `main`. The AM-00 docs PR targets `main`. Self-contained cards: [plans/e12/](plans/e12/README.md). Model calls, installs and pushes need separate approval.
 
-**Status:** AM-01..AM-17 are merged into `feature/agents-and-mcp` and covered by offline tests; `diagnose` has no live run yet. Open: AM-18..AM-21 and the human acceptance. The open E10 (RR-15) and E11 (HS-06) live runs stay open. Known limits: [threat model](security/threat-model.md#остаточные-ограничения).
+**Status:** AM-01..AM-20 are done in `feature/agents-and-mcp`; `diagnose` had its first live run (AM-20). Open: the submission PR into `main` (AM-21), mentor access and the human acceptance. The open E10 (RR-15) and E11 (HS-06) live runs stay open. Known limits: [threat model](security/threat-model.md#остаточные-ограничения).

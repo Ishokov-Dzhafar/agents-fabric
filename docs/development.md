@@ -179,7 +179,7 @@ The command prints JSON: `stop_reason`, `steps`, `total_tokens` (`unknown` when 
 | 3 | `usage_unavailable`, also when `claude` is missing or cannot start |
 | 4 | technical error |
 
-The prompt, history included, is one argument of `claude`, so a long investigation can fail on Linux (128 KiB). Ctrl-C during a tool call prints a traceback and can leave a test container running. The command has no live run yet; other limits are in the [threat model](security/threat-model.md#остаточные-ограничения).
+The prompt, history included, is one argument of `claude`, so a long investigation can fail on Linux (128 KiB). Ctrl-C during a tool call prints a traceback and can leave a test container running. The first live run is recorded in [PR 94](https://github.com/Ishokov-Dzhafar/agents-fabric/pull/94) (four steps, stopped for approval, 93,951 tokens); other limits are in the [threat model](security/threat-model.md#остаточные-ограничения).
 
 ### Logs
 
