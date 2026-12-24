@@ -64,7 +64,7 @@ The application entrypoint is `python -m orchestrator`, with `start`, `resume`, 
 
 ## Mutation testing
 
-`make mutation` covers `application/graph.py`; `make mutation-llm` covers the LLM modules and takes hours, so don't run either by default. Run the matching one:
+`make mutation` covers `application/graph.py`; `make mutation-llm` covers the LLM modules and `infrastructure/process.py` and can take hours (`make mutation` takes minutes). Don't run either by default. Run the matching one:
 
 - when a change touches the modules it mutates or their tests, and once on the final commit before a final PR (for example an epic's PR into `main`);
 - before a major release, as a quality gate while the release candidate is stabilized;
