@@ -14,6 +14,8 @@ Side effects belong behind `Ports`. The graph uses `Command` updates and routing
 
 `StateError` identifies missing or blank stage state. `ReplyError` records malformed role/stage replies. `AgentError` represents failed agent runs and unusable result payloads and carries an `ErrorCategory` (`limit`, `unavailable`, `auth`, `policy`, `format`, `payment_required`) derived from structured markers, never from client text; its message holds closed facts only. Only `limit` and `unavailable` pause the run as `waiting_provider` for a human provider choice. Failures remain checkpointed so the human can correct their cause and invoke `retry`.
 
+The `diagnose` agent has its own errors: `AgentExecutionError` and `McpToolError` carry closed codes only, tool failures are `ToolResult` values, and nothing is checkpointed or retried after the run ends.
+
 Budget exhaustion, forbidden changes, disputes and dependency requests can produce explicit escalation status. Unknown gate replies keep the gate waiting. Logging errors issue a warning while preserving the operation's behavior.
 
 ## Tests and verification

@@ -94,7 +94,10 @@ python -m orchestrator status <thread>
 python -m orchestrator retrieval index <project>
 python -m orchestrator retrieval search <project> (--diff|--error) <file> [--doc-type code|doc|adr]... [--component <folder>]
 python -m orchestrator retrieval explain <project> (--diff <file>|--error <file>) [--provider <name>] [--client <name>]
+python -m orchestrator diagnose [--max-total-tokens N] <project> (--error-file <file> | --diff-file <file>)
 ```
+
+See [Diagnostic command](#diagnostic-command) for `diagnose`.
 
 The `retrieval` commands maintain and query the target project's local search index (E10). `index <project>` builds or refreshes the index (SQLite: FTS5 BM25 and vectors, Ollama embeddings by default) and prints the indexing report as JSON. `search` and `explain` take a diff or error file (at most 256 KiB, valid UTF-8), require an existing index, refresh it and print the top 8 matching chunks with line numbers, or `no_evidence`, as JSON. `explain` additionally runs one read-only Reviewer explain call over the chunks (the profile resolves and is checked like `start`, `--provider` and `--client` included) and reports the analysis with its `citations` (chunk id and a short quote) and the `sources` of the cited chunks, `stale` when a cited file changed since the retrieval. `insufficient_evidence` is `true`, with no sources, when the agent says the chunks are not enough; with no chunks at all `explain` prints `{"status": "no_evidence", "insufficient_evidence": true}` without calling the agent. The quote is not checked against the chunk text. The output is indented JSON with non-ASCII text unescaped, except control, format, surrogate and line-separator characters, written as `\uXXXX`; when the terminal encoding cannot print the text, all non-ASCII characters are escaped. These commands are standalone and never start or resume a factory run; when an index exists, the Developer's `code` stage receives relevant fragments on its own (see [factory rules](factory-rules.md)).
 
@@ -153,9 +156,34 @@ Before the tests run (for QA's new tests, the Developer's code and QA's mutation
 
 Every stage in `application/graph.py` declares with `@declare(...)` the state keys it needs and, if it waits for a human, the reply words it takes. A stage whose needed key is missing or blank fails before it runs. The state is saved, and the CLI reports a safe failure notice with structural diagnostics in the logs. This indicates a bug or a damaged or old thread. `retry` runs the same stage on the same state and fails again. A thread saved by code older than this check, waiting at a gate, has no `takes` in its payload and must be started again.
 
+### Diagnostic command
+
+`diagnose` runs the agent loop of [E12](architecture.md#diagnostic-agent-e12) over an error text or a diff (both are treated the same) and spends subscription tokens.
+
+Before running it:
+
+- Build the index with `retrieval index <project>`; `diagnose` does not build or refresh it, and without it a search returns `index_missing`. Ollama must be running when the index holds vectors.
+- Build the project's [test image](#test-image), or the check returns `sandbox_unavailable`.
+- The project's policy must allow `claude`, and `config/llm-models.toml` must list `sonnet`: the model is fixed and `FACTORY_MODEL` is ignored. Admission of the CLI version and model (self-test, evals) is not checked.
+- Index and image are not checked before the first paid call.
+
+The file must be a regular file, UTF-8, not blank, at most 64 KiB. It is sent to the model as it is. `--max-total-tokens` takes a positive integer (default 300,000) and stands directly after `diagnose`. The runs folder and the project must not contain one another, so to diagnose this repository set `FACTORY_RUNS_DIR` outside it.
+
+The command prints JSON: `stop_reason`, `steps`, `total_tokens` (`unknown` when not fully known), `run` (the run folder) and, at `awaiting_approval`, `pending_call` with the tool name and arguments. The model's final answer text is neither printed nor saved. There is no resume: copy the proposal from `pending_call` yourself.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | `completed` or `awaiting_approval` |
+| 1 | `max_steps_reached`, `budget_exceeded` or `loop_detected` |
+| 2 | wrong usage or input, refused by policy, or overlapping runs folder |
+| 3 | `usage_unavailable`, also when `claude` is missing or cannot start |
+| 4 | technical error |
+
+The prompt, history included, is one argument of `claude`, so a long investigation can fail on Linux (128 KiB). Ctrl-C during a tool call prints a traceback and can leave a test container running. The command has no live run yet; other limits are in the [threat model](security/threat-model.md#остаточные-ограничения).
+
 ### Logs
 
-`start`, `resume`, `retry`, `status` and the `make_tests` server append to `logs/` (git-ignored). `FACTORY_LOGS_DIR` selects another directory. Log files have owner-only permissions (`0600`). A symlink at `debug.log` or `errors.log` is rejected. The configured parent directory may itself resolve through symlinks. A logging failure produces one safe warning on stderr and preserves the command's outcome.
+`start`, `resume`, `retry`, `status`, `diagnose` with its MCP server and the `make_tests` server append to `logs/` (git-ignored). `FACTORY_LOGS_DIR` selects another directory. Log files have owner-only permissions (`0600`). A symlink at `debug.log` or `errors.log` is rejected. The configured parent directory may itself resolve through symlinks. A logging failure produces one safe warning on stderr and preserves the command's outcome.
 
 | File | Content |
 |---|---|

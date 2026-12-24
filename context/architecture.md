@@ -54,6 +54,10 @@ graph TD
 - [MCP test server](../orchestrator/make_tests_server.py) exposes a parameterless `make_tests` tool. It combines Developer code with hidden project tests in a temporary copy and returns a bounded report.
 - [Logging](../infrastructure/logs.py) validates closed event metadata and writes owner-only debug and error logs, rejecting symlinks at the final log-file entries. Exception diagnostics retain structural frames. CLI and MCP boundaries return safe error notices. Logging failures warn without replacing the original operation outcome.
 
+## Diagnostic agent
+
+`diagnose` in the [CLI](../orchestrator/__main__.py) bypasses the graph: `AgentRunner` asks one tool-less `claude -p` for the next action and runs tools through a stdio MCP server started by the hidden `mcp-server` mode. It stops before the destructive `save_patch_proposal`. See [the architecture page](../docs/architecture.md#diagnostic-agent-e12).
+
 ## Lifecycle
 
 1. `start` records the request and project path. PO clarifies questions until it writes a specification. Human gates approve the specification and task list.

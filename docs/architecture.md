@@ -27,15 +27,15 @@ This section is the one record of the packages and import rules; other documents
 
 | Package or module | Holds | May import |
 |---|---|---|
-| `domain/` | Reply formats and checks, test and protected path rules, retrieval types and ports | Standard library and `domain` |
-| `application/` | LangGraph workflow, state, `Ports` and `AgentPort` | `domain`; LangGraph |
-| `infrastructure/` | LLM adapter, git, `gh`, tests, processes, logs, SQLite and wiring | `application`, `domain` |
+| `domain/` | Reply formats and checks, test and protected path rules, retrieval types and ports, agent values and the `LLMPort` and `ToolExecutorPort` ports (`domain/agent.py`) | Standard library and `domain` |
+| `application/` | LangGraph workflow, state, `Ports`, `AgentPort` and the diagnostic loop `AgentRunner` | `domain`; LangGraph |
+| `infrastructure/` | LLM adapter, git, `gh`, tests, processes, logs, SQLite, wiring, the diagnostic Claude step and usage journal (`agent/`) and the SDK MCP server and client (`mcp/`) | `application`, `domain` |
 | `orchestrator/__main__.py`, `orchestrator/make_tests_server.py`, `orchestrator/role_tools_server.py` | Entry points, outside the layers (`python -m orchestrator` is unchanged) | The layers |
 
 `make check` enforces this with `lint-imports` ([`pyproject.toml`](../pyproject.toml), `[tool.importlinter]`; the stdlib-only contract is [`scripts/import_contracts.py`](../scripts/import_contracts.py)) and Ruff:
 
 - Dependencies go only `infrastructure` → `application` → `domain`.
-- The repository may hold only the layers, `orchestrator` and `scripts` as top-level folders or modules with Python files (`tests/`, `venv/` and `mutants/` and hidden folders are not looked into), and `orchestrator/` only `__init__`, `__main__` and `make_tests_server`; anything else fails the `closed_packages` contract, with or without `__init__.py` and from any working directory. No layer imports an entry point or `scripts`.
+- The repository may hold only the layers, `orchestrator` and `scripts` as top-level folders or modules with Python files (`tests/`, `venv/` and `mutants/` and hidden folders are not looked into), and `orchestrator/` only `__init__`, `__main__`, `make_tests_server` and `role_tools_server`; anything else fails the `closed_packages` contract, with or without `__init__.py` and from any working directory. No layer imports an entry point or `scripts`.
 - `domain` has no LangGraph, MCP or LLM SDKs; `application` has no MCP or LLM SDKs. These are lists of packages, so add a new SDK to them.
 - `domain` may not import the database drivers `sqlite3`, `psycopg` or `pgvector`.
 - `domain` and `application` may not import `importlib` (`TID251`): `lint-imports` doesn't see dynamic imports.
@@ -44,6 +44,27 @@ This section is the one record of the packages and import rules; other documents
 Not caught by these checks: code in a subfolder of a layer without `__init__.py`, and `__import__`. `infrastructure/local_ports.py` loads `scripts/make_tests.py` by file path.
 
 Every Claude role's MCP server `box` (shared role tools; the Developer's also carries `make_tests`, run through `make_tests_server.run_tests`) runs as `python -P -m orchestrator.role_tools_server` with `PYTHONPATH` set to the repository root and the project copy as its working directory. `-P` (Python 3.11+) keeps the working directory off `sys.path`, so a target project's own `domain/`, `application/` or `infrastructure/` folder cannot shadow the factory's; `PYTHONPATH` is still honoured and is how the server finds the factory. The project's pytest runs in the container, so its tests never see the factory's path. Rule: the launch keeps `-P` (`infrastructure/llm/claude.py`, `mcp_config`). Changing the launch flags means re-running `make selftest` (`AGENTS.md`); it has not been re-run since `-P` was added.
+
+## Diagnostic agent (E12)
+
+`python -m orchestrator diagnose` ([usage and flags](development.md#diagnostic-command)) investigates an error text or a diff of a target project. It is not a LangGraph stage and changes neither the factory roles nor `box`.
+
+- `AgentRunner` ([`application/agent_runner.py`](../application/agent_runner.py)) owns the loop and gets two ports, both declared in [`domain/agent.py`](../domain/agent.py): `LLMPort.complete(messages, tools)` and `ToolExecutorPort.list_tools()` / `execute(name, arguments)`. A step is one model decision plus its batch of tool calls. It stops with `completed`, `max_steps_reached`, `budget_exceeded`, `loop_detected`, `awaiting_approval` or `usage_unavailable`.
+- Limits: `max_steps=50`; `max_total_tokens` 300,000 by default (`--max-total-tokens`), checked after each reply, so the last call can exceed it; `max_attempts` 3 per tool call, repeated only for a `retryable` result (`check_timeout`, `check_report_unavailable`) without asking the model again. The third identical request in a row is not executed. A destructive tool is not executed either: the run returns the pending call, and there is no resume after approval.
+- `ClaudeStepAdapter` ([`infrastructure/agent/claude_step.py`](../infrastructure/agent/claude_step.py)) is one `claude -p` per step, model `sonnet`, 300 s, `--tools ""` and an empty MCP configuration; the model only returns the next action as JSON. `UsageJournal` ([`usage_journal.py`](../infrastructure/agent/usage_journal.py)) appends the call's token counts to `usage.jsonl` before the runner acts on the reply. Unknown usage ends the run; no call is repeated to recount.
+- `McpToolExecutorAdapter` ([`infrastructure/mcp/client_adapter.py`](../infrastructure/mcp/client_adapter.py)) starts one server over stdio (hidden command `mcp-server <project> <run id>`), accepts only the four known tool names with boolean annotations (and only a destructive `save_patch_proposal`), and turns failures into closed codes. A call is cut after 360 s.
+- The server ([`server.py`](../infrastructure/mcp/server.py), handlers in [`workflows.py`](../infrastructure/mcp/workflows.py), official MCP SDK) rejects unknown arguments and answers every tool call with a `ToolResult` envelope of at most 16 KiB:
+
+| Tool | Does | Read only / destructive / idempotent |
+|---|---|---|
+| `search_code_and_adr` | Hybrid search over the existing index | yes / no / yes |
+| `read_symbol_context` | Current lines of a chunk from the latest search | yes / no / yes |
+| `run_readonly_check` | The project's tests in the test container; spends one of 5 runs | yes / no / no |
+| `save_patch_proposal` | Writes `patch-proposal.md` (at most 64 KiB, once) in the run folder | no / yes / no |
+
+The server also serves the Resource `repo://architecture-rules` (the target project's `AGENTS.md`, at most 16 KiB). `diagnose` does not read it: the adapter handles tools only. Because `diagnose` stops before `save_patch_proposal`, it never writes the proposal; the content is in the printed `pending_call`.
+
+Each run has its own folder `<runs dir>/diag-<8 hex>` (`runs_dir()`: `FACTORY_RUNS_DIR`, else `.runs`), which must not contain the project or lie inside it. File names in it are fixed: `usage.jsonl`, `quota.json` and, when a client executes the write, `patch-proposal.md`.
 
 ## Agent configuration
 
