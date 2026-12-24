@@ -5,7 +5,9 @@ nothing is retried here.
 """
 
 import json
+import logging
 import os
+import re
 import threading
 from contextlib import contextmanager, suppress
 from pathlib import Path
@@ -23,6 +25,10 @@ _TOOL_NAMES = frozenset({
 _HINTS = ("readOnlyHint", "destructiveHint", "idempotentHint")  # the order of ToolSpec's flags
 _ENVELOPE = frozenset({"ok", "data", "error_code", "retryable", "truncated"})
 _MAX_RESULT_BYTES = 16 * 1024
+_MAX_ARGUMENT_DEPTH = 64  # the real schemas are flat; the SDK fails on very deep values
+_ERROR_CODE = re.compile(r"[a-z_]{1,40}")
+# The SDK loggers that can quote what the server sent, in their messages or tracebacks.
+_SDK_LOGGERS = ("client", "mcp.client.client", "mcp.client.stdio", "mcp.shared.jsonrpc_dispatcher")
 
 
 class McpToolError(RuntimeError):
@@ -44,10 +50,15 @@ class McpToolExecutorAdapter:
         self._session = None  # the open context manager
         self._portal = None
         self._client = None
+        self._entered = False
+        self._specs: list[ToolSpec] = []  # the latest verified listing
         self._names: frozenset[str] = frozenset()  # verified by the latest listing
         self._catalogue_error: str | None = None
 
     def __enter__(self):
+        if self._entered:  # one server process per adapter: nothing carries over to another
+            raise McpToolError("tool_session_failed")
+        self._entered = True
         session = self._open()
         try:
             self._portal, self._client = session.__enter__()
@@ -61,14 +72,18 @@ class McpToolExecutorAdapter:
 
     def list_tools(self) -> list[ToolSpec]:
         with self._lock:
-            self._names, self._catalogue_error = frozenset(), None
+            # The runner lists before every step, also after a timeout has ended the server.
+            if self._session is None and self._specs:
+                return list(self._specs)
+            self._specs, self._names, self._catalogue_error = [], frozenset(), None
             try:
                 specs = self._list()
             except McpToolError as error:
                 self._catalogue_error = error.code
                 raise
+            self._specs = specs
             self._names = frozenset(spec.name for spec in specs)
-            return specs
+            return list(specs)
 
     def execute(self, tool_name: str, arguments: dict) -> ToolResult:
         with self._lock:
@@ -78,6 +93,8 @@ class McpToolExecutorAdapter:
                 return _failed(self._catalogue_error)
             if tool_name not in self._names:
                 return _failed("tool_unknown")
+            if _too_deep(arguments):
+                return _failed("invalid_input")
             try:
                 # A lone surrogate would kill the SDK's writer instead of failing the call.
                 json.dumps(arguments, ensure_ascii=False, allow_nan=False).encode()
@@ -96,7 +113,8 @@ class McpToolExecutorAdapter:
     @contextmanager
     def _open(self):
         # The server's stderr is discarded: it may carry project text or secrets.
-        with start_blocking_portal() as portal, open(os.devnull, "w") as errlog:
+        with start_blocking_portal() as portal, open(os.devnull, "w") as errlog, \
+                _muted_sdk_logs(portal.call(threading.get_ident)):
             client = Client(
                 stdio_client(self._params, errlog), read_timeout_seconds=self._timeout_s)
             # The portal enters and leaves the client in one task, as the SDK requires.
@@ -134,6 +152,8 @@ class McpToolExecutorAdapter:
                 name = tool["name"]
                 hints = [tool["annotations"][key] for key in _HINTS]
                 if (name not in _TOOL_NAMES or name in specs
+                        # The runner asks the human only for a tool listed as destructive.
+                        or (name == "save_patch_proposal" and hints[1] is not True)
                         or any(type(hint) is not bool for hint in hints)):
                     raise McpToolError("tool_metadata_invalid")
                 specs[name] = ToolSpec(
@@ -149,6 +169,34 @@ class McpToolExecutorAdapter:
         return list(specs.values())
 
 
+@contextmanager
+def _muted_sdk_logs(thread_id: int):
+    """Drop what the SDK logs from one session's event loop thread; other users keep theirs."""
+    def other_thread(record: logging.LogRecord) -> bool:
+        return record.thread != thread_id
+
+    loggers = [logging.getLogger(name) for name in _SDK_LOGGERS]
+    for logger in loggers:
+        logger.addFilter(other_thread)
+    try:
+        yield
+    finally:
+        for logger in loggers:
+            logger.removeFilter(other_thread)
+
+
+def _too_deep(value: object) -> bool:
+    level = [value]
+    for _ in range(_MAX_ARGUMENT_DEPTH):
+        level = [
+            child for item in level if isinstance(item, (dict, list, tuple))
+            for child in (item.values() if isinstance(item, dict) else item)
+        ]
+        if not level:
+            return False
+    return True
+
+
 def _failed(code: str) -> ToolResult:
     return ToolResult(ok=False, error_code=code)
 
@@ -161,7 +209,8 @@ def _tool_result(raw: dict) -> ToolResult:
         and body.keys() == _ENVELOPE
         and all(type(body[key]) is bool for key in ("ok", "retryable", "truncated"))
         and (body["error_code"] is None if body["ok"]
-             else isinstance(body["error_code"], str) and body["error_code"] != "")
+             else isinstance(body["error_code"], str)
+             and _ERROR_CODE.fullmatch(body["error_code"]))
         and raw.get("isError", False) is (not body["ok"])
         and len(json.dumps(body, ensure_ascii=False).encode(errors="replace")) <= _MAX_RESULT_BYTES
     ):

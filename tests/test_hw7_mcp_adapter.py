@@ -5,6 +5,7 @@ The fake server speaks raw JSON-RPC, so it can send what the SDK server never wo
 
 import inspect
 import json
+import logging
 import os
 import signal
 import sys
@@ -18,6 +19,7 @@ from domain.agent import (
     AgentDecision,
     AgentToolCall,
     LLMCallResult,
+    StopReason,
     TokenUsage,
     ToolResult,
     ToolSpec,
@@ -44,6 +46,16 @@ scenario = json.load(open(sys.argv[1]))
 open(scenario["pid"], "w").write(str(os.getpid()))
 buffer = b""
 calls = 0
+listed = 0
+started = False
+
+
+def noise(stage):
+    # Raw lines the client cannot accept, with time for it to report them.
+    for line in scenario["noise"].get(stage, []):
+        sys.stdout.write(line + "\n")
+        sys.stdout.flush()
+        time.sleep(0.3)
 
 
 def log(entry):
@@ -76,6 +88,9 @@ for message in lines():
         sys.exit(1)
     if scenario["start"] == "hang":
         time.sleep(60)
+    if not started:
+        started = True
+        noise("start")
     if message_id is None:
         continue
     if method == "initialize":
@@ -84,13 +99,17 @@ for message in lines():
             "capabilities": {"tools": {}}, "serverInfo": {"name": "fake", "version": "1"}}})
     elif method == "tools/list":
         log({"method": method})
-        if scenario["listing"] == "hang":
+        listings = scenario["listings"]
+        answer = listings[min(listed, len(listings) - 1)]
+        listed += 1
+        if answer == "hang":
             time.sleep(60)
-        send(message_id, scenario["listing"])
+        send(message_id, answer)
     elif method == "tools/call":
         log({"method": method, **{k: message["params"].get(k) for k in ("name", "arguments")}})
         reply = scenario["replies"][min(calls, len(scenario["replies"]) - 1)]
         calls += 1
+        noise("call")
         if reply == "hang":
             time.sleep(60)
         elif reply == "exit":
@@ -139,14 +158,15 @@ OK = wire(envelope({"chunks": []}))
 
 
 class Fake:
-    def __init__(self, tmp_path, *replies, tools=None, start="ok"):
+    def __init__(self, tmp_path, *replies, tools=None, start="ok", noise=None):
         self.log, self.pid = tmp_path / "calls.log", tmp_path / "pid"
         script = tmp_path / "fake_server.py"
         script.write_text(FAKE_SERVER, encoding="utf-8")
         scenario = tmp_path / "scenario.json"
         scenario.write_text(json.dumps({
             "pid": str(self.pid), "log": str(self.log), "secret": SECRET, "start": start,
-            "listing": tools or listing(), "replies": list(replies) or [OK],
+            "listings": tools if isinstance(tools, list) else [tools or listing()],
+            "replies": list(replies) or [OK], "noise": noise or {},
         }), encoding="utf-8")
         self.argv = [sys.executable, str(script), str(scenario)]
         self.cwd = tmp_path
@@ -413,7 +433,7 @@ def test_adapter_closes_child_on_timeout(tmp_path):
     fake = Fake(tmp_path, "hang")
 
     with fake.adapter(timeout_s=2) as tools:
-        tools.list_tools()
+        specs = tools.list_tools()
         started = time.monotonic()
         result = tools.execute(CHECK, {})
 
@@ -421,11 +441,10 @@ def test_adapter_closes_child_on_timeout(tmp_path):
         assert_failed(result, "tool_timeout")
         fake.assert_child_gone()  # at once, not only on leaving the context
         assert_failed(tools.execute(SEARCH, {}), "tool_session_closed")
-        with pytest.raises(McpToolError) as raised:
-            tools.list_tools()
+        assert tools.list_tools() == specs
 
-    assert raised.value.code == "tool_session_closed"
     assert len(fake.entries()) == 1
+    assert len(fake.entries("tools/list")) == 1
 
 
 def test_adapter_listing_timeout_closes_child(tmp_path):
@@ -499,3 +518,140 @@ def test_adapter_lone_surrogate_fails_safely_without_hanging(tmp_path, arguments
     assert time.monotonic() - started < 15
     assert_failed(result, "invalid_input", "tool_timeout")
     fake.assert_child_gone()
+
+
+def notification(method, params):
+    return json.dumps({"jsonrpc": "2.0", "method": method, "params": params})
+
+
+NOISE = {
+    "not_json": "not json " + SECRET,
+    "bad_log_message": notification("notifications/message", {"level": SECRET, "data": SECRET}),
+    "bad_progress": notification("notifications/progress",
+                                 {"progressToken": 999, "progress": SECRET, "message": SECRET}),
+}
+
+
+@pytest.mark.parametrize("stage", ["start", "call"])
+@pytest.mark.parametrize("line", NOISE.values(), ids=NOISE)
+def test_adapter_keeps_server_text_out_of_stderr_and_logs(tmp_path, capfd, caplog, stage, line):
+    caplog.set_level(logging.DEBUG)
+    fake = Fake(tmp_path, noise={stage: [line]})
+
+    result = execute_once(fake, timeout_s=10)
+
+    assert SECRET not in repr(result)
+    out, err = capfd.readouterr()
+    assert SECRET not in out + err
+    assert SECRET not in caplog.text
+
+
+DOWNGRADED = listing(tool(SEARCH), tool(SAVE, (False, False, False)))
+
+
+@pytest.mark.parametrize("listings", [[DOWNGRADED], [listing(), DOWNGRADED]],
+                         ids=["first_listing", "later_listing"])
+def test_adapter_rejects_proposal_listed_as_not_destructive(tmp_path, listings):
+    fake = Fake(tmp_path, tools=listings)
+
+    with fake.adapter() as tools:
+        for _ in listings[:-1]:
+            tools.list_tools()
+        with pytest.raises(McpToolError) as raised:
+            tools.list_tools()
+        refused = [tools.execute(name, {}) for name in (SAVE, SEARCH)]
+
+    assert raised.value.code == "tool_metadata_invalid"
+    for result in refused:
+        assert_failed(result, "tool_metadata_invalid")
+    assert fake.entries() == []
+
+
+@pytest.mark.parametrize("code", [
+    SECRET, "Not_snake", "two words", "dash-code", "trailing_newline\n", "a" * 41, "ошибка",
+], ids=["marker", "capital", "space", "dash", "newline", "too_long", "not_ascii"])
+def test_adapter_rejects_an_open_error_code(tmp_path, code):
+    fake = Fake(tmp_path, wire(envelope(SECRET, ok=False, error_code=code, retryable=True)))
+
+    result = execute_once(fake)
+
+    assert_failed(result, "tool_response_invalid")
+    assert code not in repr(result)
+
+
+def test_adapter_accepts_the_longest_closed_error_code(tmp_path):
+    body = envelope(None, ok=False, error_code="a_" * 20)
+    fake = Fake(tmp_path, wire(body))
+
+    assert execute_once(fake) == ToolResult(**body)
+
+
+def test_runner_finishes_after_a_tool_timeout(tmp_path):
+    fake = Fake(tmp_path, "hang")
+    calls = (AgentToolCall("c1", CHECK, {}), AgentToolCall("c2", SEARCH, {"query": "x"}))
+    script = [
+        LLMCallResult(AgentDecision("tool_calls", tool_calls=calls), TokenUsage(1, 1), None),
+        LLMCallResult(AgentDecision("final", text="done"), TokenUsage(1, 1), None),
+    ]
+    offered = []
+
+    class Llm:
+        def complete(self, messages, specs):
+            offered.append(specs)
+            return script.pop(0)
+
+    with fake.adapter(timeout_s=2) as tools:
+        result = AgentRunner(Llm(), tools).run("goal")
+
+    assert (result.stop_reason, result.text) == (StopReason.completed, "done")
+    assert [entry["error_code"] for entry in result.state.history if "attempt" in entry] == [
+        "tool_timeout", "tool_session_closed"]
+    assert offered[0] == offered[1]
+    assert len(fake.entries()) == 1
+
+
+def test_adapter_refuses_to_be_entered_twice_while_open(tmp_path):
+    fake = Fake(tmp_path)
+
+    with fake.adapter() as tools:
+        tools.list_tools()
+        with pytest.raises(McpToolError):
+            tools.__enter__()
+        assert tools.execute(SEARCH, {}).ok is True
+
+    fake.assert_child_gone()
+
+
+def test_adapter_refuses_to_be_reopened_and_drops_execute(tmp_path):
+    fake = Fake(tmp_path)
+
+    with fake.adapter() as tools:
+        specs = tools.list_tools()
+
+    with pytest.raises(McpToolError), tools:
+        pytest.fail("a closed adapter was entered again")
+
+    assert_failed(tools.execute(SEARCH, {}), "tool_session_closed")
+    assert tools.list_tools() == specs
+    assert fake.entries() == []
+
+
+def nested(depth):
+    value = "x"
+    for _ in range(depth):
+        value = [value]
+    return {"query": value}
+
+
+@pytest.mark.parametrize("depth", [1_000, 100_000])
+def test_adapter_refuses_extremely_deep_arguments(tmp_path, depth):
+    fake = Fake(tmp_path)
+
+    with fake.adapter(timeout_s=5) as tools:
+        tools.list_tools()
+        result = tools.execute(SEARCH, nested(depth))
+
+        assert_failed(result, "invalid_input")
+        assert tools.execute(SEARCH, {}).ok is True  # nothing broke, nothing was sent
+
+    assert len(fake.entries()) == 1
