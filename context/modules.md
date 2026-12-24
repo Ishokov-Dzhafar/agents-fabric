@@ -6,6 +6,13 @@
 | --- | --- | --- |
 | [orchestrator/__init__.py](../orchestrator/__init__.py) | Package marker | Defines the orchestrator package. |
 | [orchestrator/__main__.py](../orchestrator/__main__.py) | `main`, `execute`, `refusal` | CLI validation, gate replies and status output. `split_options` reads `--provider` and `--client` directly after `start`, `resume` or `retry`; `choose_ports`, `profile_of`, `saved_profile`, `switch_profile` and `alternatives` pick and switch the run profile. |
+| [domain/agent.py](../domain/agent.py) | `LLMPort`, `ToolExecutorPort`, `AgentState`, `AgentRunResult`, `StopReason`, `ToolResult`, `ToolSpec`, `TokenUsage` | Pure values and ports of the diagnostic agent. |
+| [application/agent_runner.py](../application/agent_runner.py) | `AgentRunner` | Agent loop with step, token, retry, repeated-request and destructive-tool limits. |
+| [infrastructure/agent/claude_step.py](../infrastructure/agent/claude_step.py) | `ClaudeStepAdapter`, `spawn_claude` | One bounded tool-less `claude -p` behind `LLMPort`; strict action parsing, closed error codes. |
+| [infrastructure/agent/usage_journal.py](../infrastructure/agent/usage_journal.py) | `UsageJournal` | Numeric `usage.jsonl` of a run and recovery from it. |
+| [infrastructure/mcp/client_adapter.py](../infrastructure/mcp/client_adapter.py) | `McpToolExecutorAdapter`, `McpToolError` | `ToolExecutorPort` over one stdio server: verified tool list, strict result envelope, timeout. |
+| [infrastructure/mcp/server.py](../infrastructure/mcp/server.py) | `create_server` | SDK server with four workflow tools and the `repo://architecture-rules` Resource. |
+| [infrastructure/mcp/workflows.py](../infrastructure/mcp/workflows.py) | `search_code_and_adr`, `read_symbol_context`, `run_readonly_check`, `save_patch_proposal` | Tool handlers with bounded results over the index, the check callback and the run folder. |
 | [infrastructure/bootstrap.py](../infrastructure/bootstrap.py) | `open_graph`, `checkpoints`, `saved_state`, `check_adapter`, `local_ports`, `check_profile`, `is_qualified`, `qualification_store`, `API_PROVIDERS` | Builds the graph on `LocalPorts`. Manages the SQLite checkpoint connection for the full command and closes it on return or error. `saved_state` reads a thread without ports; `check_adapter` and `local_ports` serve only providers listed in `ADAPTERS` (`claude`) and the `api` clients of `API_PROVIDERS` (`claude`, `codex`), which `local_ports` builds into an `ApiReviewerAgent` only after `check_profile` finds a current qualification record. |
 | [application/graph.py](../application/graph.py) | `build_graph`, `declare`, `attempt`, `add_usage`, `StateError` | Fixed workflow, state contracts, gates, retry budgets and escalation. A `limit` or `unavailable` agent failure pauses the run with status `waiting_provider` (`WAITING_PROVIDER`, `PAUSING`) at the node it recorded. `add_usage` appends per-stage provider, model and token counts. Nested stage functions live inside `build_graph`. |
 | [application/state.py](../application/state.py) | `State` | Optional-key `TypedDict` for persisted workflow state, including the run profile and `usage_detail` (per stage: provider, model, input and output tokens, `None` when unknown). |
@@ -90,6 +97,9 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | File | Coverage focus |
 | --- | --- |
 | [tests/conftest.py](../tests/conftest.py) | Isolated log directories, the container fake and the autouse offline guard. |
+| [tests/test_agent_runner.py](../tests/test_agent_runner.py), [limits](../tests/test_agent_runner_limits.py), [guards](../tests/test_agent_runner_guards.py) | `AgentRunner` steps, retries, budgets, repeated requests and approval stop. |
+| [tests/test_agent_claude_step.py](../tests/test_agent_claude_step.py), [usage journal](../tests/test_agent_usage_journal.py), [diagnostic CLI](../tests/test_agent_diagnostic_cli.py) | Claude step, usage recovery and the `diagnose` command with fakes. |
+| [tests/test_hw7_security.py](../tests/test_hw7_security.py), [stdio](../tests/test_hw7_mcp_stdio.py) | End-to-end safety of `diagnose` and the SDK stdio server. |
 | [tests/fake_agent.py](../tests/fake_agent.py) | `FakeAgent`, an `AgentPort` without `claude` calls. |
 | [tests/fake_embedding.py](../tests/fake_embedding.py) | Deterministic embedding table, profile changes and document-call recording for offline retrieval tests. |
 | [tests/test_retrieval_vectors.py](../tests/test_retrieval_vectors.py) | Vector indexing, content reuse, profile changes, failed updates and project entry points. |
