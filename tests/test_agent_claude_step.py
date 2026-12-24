@@ -34,6 +34,7 @@ import inspect
 import json
 import logging
 import os
+import re
 import signal
 import sys
 import time
@@ -127,7 +128,8 @@ def test_one_process_per_call_with_closed_native_tools():
     argv = spawn["argv"]
     assert isinstance(argv, list) and all(isinstance(part, str) for part in argv)
     path = {flag: argv[argv.index(flag) + 1] for flag in FakeFactory.FILE_FLAGS}
-    assert argv == [
+    at = argv.index("--json-schema")
+    assert argv[:at] + argv[at + 2:] == [
         "claude", "-p", argv[2],
         "--restricted",
         "--tools", "",
@@ -135,7 +137,7 @@ def test_one_process_per_call_with_closed_native_tools():
         "--disable-slash-commands",
         "--permission-mode", "dontAsk",
         "--settings", path["--settings"],
-        "--append-system-prompt-file", path["--append-system-prompt-file"],
+        "--system-prompt-file", path["--system-prompt-file"],
         "--output-format", "stream-json", "--verbose",
         "--no-session-persistence",
         "--model", "sonnet",
@@ -143,8 +145,39 @@ def test_one_process_per_call_with_closed_native_tools():
     files = spawn["files"]
     assert json.loads(files["--mcp-config"]) == {"mcpServers": {}}
     assert files["--settings"] == (REPO_ROOT / "config" / "role-settings.json").read_text()
-    planner = files["--append-system-prompt-file"]
+    planner = files["--system-prompt-file"]
     assert "final" in planner and "tool_calls" in planner and "arguments" in planner
+
+
+def test_the_action_schema_is_passed_to_the_cli_as_one_flat_object():
+    run = Run(answered())
+    run.complete()
+    argv = run.factory.spawns[0]["argv"]
+    assert argv.count("--json-schema") == 1
+    schema = json.loads(argv[argv.index("--json-schema") + 1])
+
+    assert schema["type"] == "object" and not {"oneOf", "anyOf", "allOf"} & schema.keys()
+    assert schema["required"] == ["kind"] and schema["additionalProperties"] is False
+    properties = schema["properties"]
+    assert properties.keys() == {"kind", "text", "tool_calls"}
+    assert sorted(properties["kind"]["enum"]) == ["final", "tool_calls"]
+    assert properties["text"]["type"] == "string"
+    assert properties["tool_calls"]["type"] == "array"
+    item = properties["tool_calls"]["items"]
+    assert item["type"] == "object" and item["additionalProperties"] is False
+    assert item["properties"].keys() == {"id", "name", "arguments"}
+    assert sorted(item["required"]) == ["arguments", "id", "name"]
+    assert [item["properties"][key]["type"] for key in ("id", "name", "arguments")] == [
+        "string", "string", "object"]
+
+
+def test_planner_forbids_tool_call_syntax_and_demands_a_bare_object():
+    run = Run(answered())
+    run.complete()
+    planner = run.factory.spawns[0]["files"]["--system-prompt-file"]
+    assert "<invoke" in planner and "XML" in planner
+    assert re.search(r"\bstarts?\b.*`?\{`?", planner, re.IGNORECASE | re.DOTALL)
+    assert re.search(r"\bends?\b.*`?\}`?", planner, re.IGNORECASE | re.DOTALL)
 
 
 def test_each_call_gets_its_own_process_and_empty_cwd():
@@ -186,7 +219,7 @@ def test_messages_and_tool_specs_travel_only_as_prompt_data():
     for part in ("--dangerously-skip-permissions", "chunk-text", "search_code_and_adr",
                  "Search the indexed sources", "query", "required"):
         assert part in prompt, part
-    planner = spawn["files"]["--append-system-prompt-file"]
+    planner = spawn["files"]["--system-prompt-file"]
     assert "chunk-text" not in planner and "search_code_and_adr" not in planner
 
 
@@ -228,6 +261,8 @@ BAD_ACTIONS = {
     "empty": "",
     "prose": "I will read the file.",
     "prose-then-json": "Sure: " + final_text(),
+    "prose-then-invoke-syntax": 'I will search.\n<invoke name="search_code_and_adr">\n'
+                                '<parameter name="query">build</parameter>\n</invoke>',
     "truncated": '{"kind": "final", "text": "a',
     "array": "[1, 2]",
     "string": '"final"',
@@ -241,7 +276,13 @@ BAD_ACTIONS = {
     "final-without-text": json.dumps({"kind": "final"}),
     "final-empty-text": final_text(""),
     "final-text-not-string": json.dumps({"kind": "final", "text": {"a": 1}}),
-    "final-extra-field": json.dumps({"kind": "final", "text": "x", "tool_calls": []}),
+    "final-extra-field": json.dumps({"kind": "final", "text": "x", "x": 1}),
+    "final-with-calls": json.dumps({"kind": "final", "text": "x", "tool_calls": [
+        {"id": "c1", "name": "read_note", "arguments": {}}]}),
+    "final-with-empty-object-calls": json.dumps({"kind": "final", "text": "x",
+                                                 "tool_calls": {}}),
+    "calls-with-text-not-string": json.dumps({"kind": "tool_calls", "text": 5, "tool_calls": [
+        {"id": "c1", "name": "read_note", "arguments": {}}]}),
     "final-lone-surrogate": '{"kind": "final", "text": "\\ud800"}',
     "calls-missing": json.dumps({"kind": "tool_calls"}),
     "calls-empty": calls_text(),
@@ -266,8 +307,6 @@ BAD_ACTIONS = {
     "surrogate-nested-value": calls_text(call(arguments={"a": [{"b": "\ud800"}]})),
     "not-a-number": calls_text(call(arguments={"n": float("nan")})),
     "infinity": calls_text(call(arguments={"n": float("inf")})),
-    "huge-integer": '{"kind": "tool_calls", "tool_calls": [{"id": "c1", "name": "n", '
-                    '"arguments": {"n": ' + "9" * 5000 + "}}]}",
     "one-bad-call-in-a-batch": calls_text(call(), call(id="c2", name=2)),
 }
 
@@ -279,6 +318,13 @@ def test_malformed_action_gives_no_decision_but_keeps_usage(text):
     assert (result.decision, result.error_code) == (None, "invalid_action")
     assert result.usage == DEFAULT_USAGE
     assert run.journal.records == [DEFAULT_USAGE] and not run.journal.recoveries
+
+
+def test_a_huge_integer_makes_the_whole_line_unreadable():
+    _, result = run_one(result_event(
+        '{"kind": "tool_calls", "tool_calls": [{"id": "c1", "name": "n", '
+        '"arguments": {"n": ' + "9" * 5000 + "}}]}"))
+    assert (result.decision, result.error_code) == (None, "stream_invalid")
 
 
 def nested_calls(depth, opening='{"a": ', closing="}"):
@@ -304,8 +350,12 @@ def test_arguments_within_the_depth_cap_are_accepted(opening, closing):
                          ids=["objects", "arrays"])
 def test_arguments_nested_too_deep_are_an_invalid_action(depth, opening, closing):
     run, result = run_one(result_event(nested_calls(depth, opening, closing)))
-    assert (result.decision, result.error_code) == (None, "invalid_action")
-    assert result.usage == DEFAULT_USAGE and run.journal.records == [DEFAULT_USAGE]
+    assert result.decision is None
+    if depth < 1000:
+        assert result.error_code == "invalid_action"
+        assert result.usage == DEFAULT_USAGE and run.journal.records == [DEFAULT_USAGE]
+    else:  # the parser may give up on the whole line first
+        assert result.error_code in {"invalid_action", "stream_invalid"}
 
 
 def test_the_runner_gets_a_closed_error_for_deep_arguments():
@@ -316,18 +366,54 @@ def test_the_runner_gets_a_closed_error_for_deep_arguments():
         def execute(self, tool_name, arguments):
             raise AssertionError("no tool may run")
 
-    run = Run(answered(nested_calls(1000)))
+    run = Run(answered(nested_calls(100)))
     with pytest.raises(AgentExecutionError) as error:
         AgentRunner(run.adapter, Tools()).run("goal")
     assert error.value.code == "invalid_action"
     assert error.value.state.total_tokens == 14
 
 
-@pytest.mark.parametrize("value", [None, 5, {"kind": "final", "text": "x"}, ["x"]])
-def test_a_result_field_that_is_not_text_is_an_invalid_action(value):
-    _, result = run_one(result_event(value))
+@pytest.mark.parametrize("text", [
+    "I will search.", '<invoke name="search_code_and_adr"></invoke>', final_text("other"), "",
+    None, 5,
+], ids=["prose", "invoke", "another-action", "empty", "null", "number"])
+def test_the_decision_comes_from_structured_output_and_result_is_ignored(text):
+    _, result = run_one(result_event(
+        text, structured_output={"kind": "final", "text": "the cause is X"}))
+    assert result.decision == AgentDecision("final", "the cause is X")
+    assert result.error_code is None
+
+
+ABSENT = json.loads(result_event("not an object"))
+ABSENT["result"] = final_text()
+NOT_AN_ACTION_OBJECT = {
+    "absent": json.dumps(ABSENT),
+    **{name: result_event(final_text(), structured_output=value) for name, value in {
+        "null": None, "empty-list": [], "list": [json.loads(final_text())], "number": 5,
+        "string": "x", "action-as-string": final_text(), "bool": True}.items()},
+}
+
+
+@pytest.mark.parametrize("line", NOT_AN_ACTION_OBJECT.values(), ids=NOT_AN_ACTION_OBJECT.keys())
+def test_without_a_structured_output_object_a_valid_result_text_is_not_used(line):
+    run, result = run_one(line)
     assert (result.decision, result.error_code) == (None, "invalid_action")
-    assert result.usage == DEFAULT_USAGE
+    assert result.usage == DEFAULT_USAGE and run.journal.records == [DEFAULT_USAGE]
+
+
+@pytest.mark.parametrize("text", ["", "I will search."], ids=["empty", "prose"])
+def test_a_text_next_to_tool_calls_is_ignored(text):
+    _, result = run_one(result_event("", structured_output={
+        "kind": "tool_calls", "text": text, "tool_calls": [call()]}))
+    assert result.decision == AgentDecision(
+        "tool_calls", tool_calls=(AgentToolCall("c1", "read_note", {}),))
+    assert result.error_code is None
+
+
+def test_an_empty_tool_calls_list_next_to_a_final_answer_is_ignored():
+    _, result = run_one(result_event("", structured_output={
+        "kind": "final", "text": "x", "tool_calls": []}))
+    assert result.decision == AgentDecision("final", "x") and result.error_code is None
 
 
 GARBAGE_LINES = {
