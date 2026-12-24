@@ -19,7 +19,7 @@ MUTATION_SCRIPT = REPO_ROOT / "scripts" / "mutation_in_container.py"
 # /app, on sys.path.
 PYTEST = ["python", "-m", "pytest", "-q", "-c", "/dev/null", "--rootdir=/tests",
           "--confcutdir=/tests", "-p", "no:cacheprovider", "--junitxml=/out/report.xml", "/tests"]
-SKIP = {".git", "venv", ".venv", "__pycache__", ".pytest_cache", "node_modules"}
+SKIP = {".git", "venv", ".venv", "__pycache__", ".pytest_cache", "node_modules", ".runs"}
 IGNORE = shutil.ignore_patterns(*SKIP)
 
 
@@ -47,13 +47,14 @@ def save_runs(project, runs_left):
 
 def copy_files(root, dest, wanted):
     """Copy the plain files of `root` that `wanted(path)` accepts; symlinks are not followed or
-    copied, nor are .git, environments and caches."""
+    copied, nor are .git, environments, caches, run folders and .env files (templates are)."""
+    from infrastructure.llm.review_tools import is_env
     for top, dirs, names in os.walk(root):
-        dirs[:] = [name for name in dirs if name not in SKIP]
+        dirs[:] = [name for name in dirs if name not in SKIP and not is_env(name)]
         for name in names:
             path = Path(top) / name
             rel = str(path.relative_to(root))
-            if not path.is_symlink() and wanted(rel):
+            if not path.is_symlink() and not is_env(name) and wanted(rel):
                 (Path(dest) / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, Path(dest) / rel)
 

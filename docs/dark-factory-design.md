@@ -261,7 +261,7 @@ docker run --rm --name factory-test-<id> --network none --pull never \
     -p no:cacheprovider --junitxml=/out/report.xml /tests
 ```
 
-- `/app`: копия проекта без `.git` и без тестов, только чтение.
+- `/app`: копия проекта без `.git` и без тестов, только чтение. Ни в `/app`, ни в `/tests` не копируются `venv`, `.venv`, `node_modules`, `.runs`, кэши, а также файлы и папки `.env` / `.env.*` (кроме `.env.example` и `.env.sample`).
 - `/tests`: скрытые тесты, только чтение.
 - `/out`: единственная папка с хоста, доступная для записи. Остальное, что можно писать, это tmpfs `/tmp` и `/work` (1 GiB, для mutmut).
 - Тайм-ауты: 300 с на прогон тестов, 300 с на форматтер проекта, 30 минут на mutation. По тайм-ауту оркестратор выполняет `docker kill <имя>`: остановка процесса `docker run` контейнер не останавливает.
