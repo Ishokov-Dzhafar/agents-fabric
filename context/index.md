@@ -1,6 +1,6 @@
 # Codebase Context & Navigation
 
-Agents Fabric coordinates role-based software delivery through a resumable Python CLI. The design targets a Telegram-to-PR factory. The current implementation includes a LangGraph workflow, host adapters with real `claude -p` launches, tests, mutation analysis and the project formatter run in a no-network Docker container, and offline tests. A complete real-agent workflow remains unverified.
+Agents Fabric coordinates role-based software delivery through a resumable Python CLI. The design targets a Telegram-to-PR factory. The current implementation includes a LangGraph workflow, host adapters with real `claude -p` launches, tests, mutation analysis and the project formatter run in a no-network Docker container, and offline tests. A separate `diagnose` command runs a bounded agent loop over its own MCP server (first live run: AM-20, PR 94). A complete real-agent workflow remains unverified.
 
 ## Navigation map
 

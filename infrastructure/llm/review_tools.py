@@ -68,6 +68,11 @@ def is_secret(name):
             or name.endswith((".pem", ".key")) or name.startswith(PRIVATE_KEYS))
 
 
+def is_env(name):
+    """An `.env` or `.env.*` name that is not a template."""
+    return name.casefold().startswith(".env") and is_secret(name)
+
+
 def _open_error(error):
     return _ToolError("not_found" if error.errno == errno.ENOENT else "forbidden_path")
 

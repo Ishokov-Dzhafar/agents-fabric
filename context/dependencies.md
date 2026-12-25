@@ -36,6 +36,13 @@ graph TD
     Guard[.claude/hooks/developer_guard.py] --> Rules
     Server[make_tests_server.py] --> Ports
     Server --> Workspace
+    CLI --> Runner_[application/agent_runner.py]
+    Runner_ --> Agent_[domain/agent.py]
+    CLI --> Step[infrastructure/agent]
+    CLI --> Mcp[infrastructure/mcp]
+    CLI --> Server
+    Step --> Agent_
+    Mcp --> Agent_
 ```
 
 `Ports` is the graph's side-effect interface. `LocalPorts` implements real operations (agents, Git and GitHub on the host; tests, mutmut and the formatter in the container through `infrastructure/container.py`) and delegates role runs to an `AgentPort`. Tests inject fake ports and controlled subprocesses. Dynamic loading connects `infrastructure/local_ports.py` to `scripts/make_tests.py`, `scripts/mutation_in_container.py` and `scripts/hooks_in_container.py` and the Developer guard to `domain/path_rules.py`.
@@ -48,7 +55,7 @@ The project requires Python 3.12 or newer. Most dependencies use lower bounds. T
 | --- | --- | --- |
 | `langgraph` | `>=1.2` | State graph, commands and interrupts. |
 | `langgraph-checkpoint-sqlite` | `>=3.1` | SQLite checkpoint persistence. |
-| `mcp` | `>=2` | Parameterless Developer test tool over stdio. |
+| `mcp` | `>=2` | Developer test tool and role tools servers; the E12 workflow server and client over stdio. |
 | `defusedxml` | `>=0.7.1` | Untrusted JUnit parsing with XML entity-expansion protection. |
 | `tree-sitter-kotlin` | `==1.1.0` | Kotlin grammar qualified with the multiline RR-05g fixture. |
 | `tree-sitter` | `==0.27.0` | Parser runtime qualified with the pinned Kotlin grammar. |

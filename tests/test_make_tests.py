@@ -4,9 +4,14 @@ import contextlib
 import io
 import json
 import os
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+import container_fake
+import pytest
+
+from infrastructure import container
 from infrastructure.local_ports import make_tests
 
 
@@ -185,3 +190,80 @@ def test_full_names_passing_tests(tmp_path):
     result = run(tmp_path, "--full", str(project))
     assert result.returncode == 0
     assert "PASSED test_one" in result.stdout
+
+
+SECRET_FILES = [".env", ".env.local", ".ENV.local", "config/.env", "a/b/.env.production",
+                "tests/.env", ".env.template"]
+RUN_FILES = [".runs/state.json", "a/b/.runs/log/run.jsonl", "tests/.runs/state.json"]
+ENV_FOLDER_FILES = [".env/value.txt", "a/.env/bin/activate"]
+TEMPLATE_FILES = [".env.example", ".env.sample", "config/.env.example"]
+ORDINARY_FILES = ["env.py", "config/env", "runs/report.py"]
+
+
+def write_fakes(root, names):
+    for name in names:
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text("FAKE_TOKEN=not-a-real-value\n")
+
+
+def copied(tmp_path, names):
+    """The files copy_files takes from a project holding `names`, when every file is wanted."""
+    source, dest = tmp_path / "source", tmp_path / "dest"
+    write_fakes(source, names)
+    dest.mkdir()
+    make_tests.copy_files(source, dest, lambda rel: True)
+    return sorted(path.relative_to(dest).as_posix() for path in dest.rglob("*") if path.is_file())
+
+
+@pytest.mark.parametrize("name", SECRET_FILES)
+def test_copy_leaves_out_env_files(tmp_path, name):
+    assert copied(tmp_path, [name, "app.py"]) == ["app.py"]
+
+
+@pytest.mark.parametrize("name", ENV_FOLDER_FILES)
+def test_copy_leaves_out_env_folders(tmp_path, name):
+    assert copied(tmp_path, [name, "app.py"]) == ["app.py"]
+
+
+@pytest.mark.parametrize("name", RUN_FILES)
+def test_copy_leaves_out_runs_folders(tmp_path, name):
+    assert copied(tmp_path, [name, "app.py"]) == ["app.py"]
+
+
+def test_copy_keeps_env_templates_and_ordinary_files(tmp_path):
+    names = TEMPLATE_FILES + ORDINARY_FILES
+    assert copied(tmp_path, names) == sorted(names)
+
+
+def make_project_with_secrets(tmp_path):
+    project = make_project(tmp_path, PASSING)
+    write_fakes(project, SECRET_FILES + RUN_FILES + [".env.example", "tests/.env.example"])
+    return project
+
+
+def assert_no_secrets(call):
+    taken = [*call.app, *call.tests]
+    assert [name for name in SECRET_FILES + RUN_FILES if Path(name).as_posix() in taken] == []
+    assert ".env.example" in call.app and "tests/.env.example" in call.tests
+
+
+def test_the_test_run_gets_no_env_files_and_no_runs_folders(tmp_path, monkeypatch):
+    seen = container_fake.HooksRun()  # it only notes the files; no report is needed
+    monkeypatch.setattr(container, "run_container", seen)
+    project = make_project_with_secrets(tmp_path)
+    make_tests.run_in_container("img", project, project)
+    assert_no_secrets(seen.calls[0])
+
+
+def test_the_mutation_run_gets_no_env_files_and_no_runs_folders(tmp_path, monkeypatch):
+    seen = container_fake.MutationRun()
+    monkeypatch.setattr(container, "run_container", seen)
+    make_tests.run_mutation_in_container("img", make_project_with_secrets(tmp_path), [])
+    assert_no_secrets(seen.calls[0])
+
+
+def test_the_hooks_run_gets_no_env_files_and_no_runs_folders(tmp_path, monkeypatch):
+    seen = container_fake.HooksRun()
+    monkeypatch.setattr(container, "run_container", seen)
+    make_tests.run_hooks_in_container("img", make_project_with_secrets(tmp_path), ["fmt"], [])
+    assert_no_secrets(seen.calls[0])
