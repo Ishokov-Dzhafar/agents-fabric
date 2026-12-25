@@ -26,6 +26,7 @@ only_mutate = ["application/*.py", "infrastructure/llm/*.py", "infrastructure/pr
     "infrastructure/container.py"]
 also_copy = ["scripts/", ".claude/hooks/", "agents/", "config/", "tasks/", "docker/"]
 pytest_add_cli_args_test_selection = ["tests/test_orchestrator_graph.py",
+    "tests/test_orchestrator_stages.py",
     "tests/test_equivalent_mutants.py", "tests/test_equivalent_cli.py",
     "tests/test_orchestrator_cli.py", "tests/test_orchestrator_replies.py",
     "tests/test_llm.py", "tests/test_llm_properties.py", "tests/test_orchestrator_launch.py",

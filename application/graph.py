@@ -310,13 +310,16 @@ def build_graph(ports, checkpointer):
                 f"{report.get('passed', 0)} passed. "
                 "accept commits them and skips the Developer; rework asks QA for tests that fail.")
         return Command(goto="check_tests", update={
-            **update, "summary": {**report, "already_green": text}, "already_green": True})
+            **update, "summary": {**report, "already_green": text},
+            "already_green": True, "code_report": report,
+            "code_report_task": state["current"]["id"]})
 
     @declare("project", "feature", "spec_path", "current", "attempts")
     def developer(state):
         out, update = agent(state, "developer", "code", task_context(state))
-        update = {**update, "claims": None, "equivalent": [], "equivalent_mutants": [],
-                  "rejected": [], "reject_comment": None}  # approvals are for the old code
+        update = {**update, "already_green": False, "claims": None, "equivalent": [],
+                  "equivalent_mutants": [], "rejected": [],
+                  "reject_comment": None}  # approvals are for the old code
         for key in ("dispute", "dependency"):
             if out.get(key):
                 return escalate(state, "developer", f"developer_{key}",
@@ -327,7 +330,8 @@ def build_graph(ports, checkpointer):
         if not ok:
             return attempt(state, "developer", report, **update)
         return Command(goto="check_code",
-                       update={**update, "summary": report, "code_report": report})
+                       update={**update, "summary": report, "code_report": report,
+                               "code_report_task": state["current"]["id"]})
 
     @declare("project", "current", "attempts")
     def mutation(state):
@@ -360,7 +364,8 @@ def build_graph(ports, checkpointer):
         claims = [{**claim, "fragment": fragments[claim["id"]]} for claim in out["equivalent"]]
         ok, report = ports.verify_code(state["project"], state["current"], "qa_mutation")
         return Command(goto="check_mutation_tests", update={
-            **update, "summary": report, "code_report": report, "claims": claims,
+            **update, "summary": report, "code_report": report,
+            "code_report_task": state["current"]["id"], "claims": claims,
             "reject_comment": None,
             "next": "mutation" if ok else "developer"})
 
@@ -398,8 +403,14 @@ def build_graph(ports, checkpointer):
 
     @declare("project", "feature", "spec_path", "current", "branch", "attempts")
     def reviewer(state):
+        report = state.get("code_report")
+        if state.get("code_report_task") != state["current"]["id"]:
+            # Older checkpoints cannot identify which task produced their saved evidence.
+            report = ports.acceptance_report(state["project"])
+            if report.get("failed") or "error" in report:
+                return attempt(state, "developer", report)
         before = tree_before(state)
-        context = {**task_context(state), "report": state.get("code_report"),
+        context = {**task_context(state), "report": report,
                    "mutation_score": state.get("mutation_score"),
                    "equivalent_mutants": state.get("equivalent_mutants", []),
                    **ports.branch_diff(state["project"], state["branch"],
@@ -408,7 +419,8 @@ def build_graph(ports, checkpointer):
         if bad := stray_paths(state, before):
             return escalate(state, "reviewer", "forbidden_files",
                             f"reviewer changed files: {bad}", **update)
-        update = {**update, "reviews": [*state.get("reviews", []), out]}
+        update = {**update, "code_report": report, "code_report_task": state["current"]["id"],
+                  "reviews": [*state.get("reviews", []), out]}
         if out.get("blocking"):
             return attempt(state, "developer", {"blocking": out["blocking"]}, **update)
         return Command(goto="gate_review", update=update)

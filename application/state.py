@@ -26,6 +26,7 @@ class State(TypedDict, total=False):
     rejected: list[str]  # claimed mutants the human did not approve; not to be claimed again
     reject_comment: str | None  # the human's words with a rejection, for QA's next attempt
     code_report: dict
+    code_report_task: str  # task whose latest test check produced code_report
     mutation_score: float
     baseline: dict[str, str | None]
     attempts: dict[str, int]

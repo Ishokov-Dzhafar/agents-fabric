@@ -303,33 +303,33 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/agent/claude_step.py`](../infrastructure/agent/claude_step.py)
 
 ### Classes
-- **`class _ClaudeProcess`** (L39)
+- **`class _ClaudeProcess`** (L58)
   *A child process with a bounded line reader over its stdout.*
-- **`class _Call`** (L95)
+- **`class _Call`** (L114)
   *What one call has seen so far.*
-- **`class ClaudeStepAdapter`** (L106)
+- **`class ClaudeStepAdapter`** (L125)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `spawn_claude` | `spawn_claude(argv)` | L87 | 0 |
-| `_prompt` | `_prompt(messages, tools)` | L238 | 1 |
-| `_usage` | `_usage(event)` | L246 | 1 |
-| `_outcome` | `_outcome(call)` | L267 | 1 |
-| `_decision` | `_decision(text)` | L285 | 1 |
-| `_nests_within` | `_nests_within(value, levels)` | L308 | 1 |
-| `_filled` | `_filled(value)` | L317 | 1 |
-| `_ClaudeProcess.__init__` | `__init__(self, popen)` | L42 | 8 |
-| `_ClaudeProcess.read_line` | `read_line(self, timeout)` | L47 | 1 |
-| `_ClaudeProcess.interrupt` | `interrupt(self)` | L70 | 2 |
-| `_ClaudeProcess.kill` | `kill(self)` | L73 | 1 |
-| `_ClaudeProcess.wait` | `wait(self, timeout)` | L76 | 1 |
-| `ClaudeStepAdapter.__init__` | `__init__(self, process_factory)` | L107 | 8 |
-| `ClaudeStepAdapter.complete` | `complete(self, messages: list[dict], tools: list[ToolSpec]) -> LLMCallResult` | L115 | 2 |
-| `ClaudeStepAdapter._launch` | `_launch(self, folder, prompt)` | L138 | 1 |
-| `ClaudeStepAdapter._read` | `_read(self, process, call)` | L159 | 1 |
-| `ClaudeStepAdapter._take` | `_take(self, line, call)` | L194 | 1 |
-| `ClaudeStepAdapter._reap` | `_reap(self, process, call)` | L222 | 1 |
+| `spawn_claude` | `spawn_claude(argv)` | L106 | 0 |
+| `_prompt` | `_prompt(messages, tools)` | L258 | 1 |
+| `_usage` | `_usage(event)` | L266 | 1 |
+| `_outcome` | `_outcome(call)` | L287 | 1 |
+| `_decision` | `_decision(action)` | L305 | 1 |
+| `_nests_within` | `_nests_within(value, levels)` | L332 | 1 |
+| `_filled` | `_filled(value)` | L341 | 1 |
+| `_ClaudeProcess.__init__` | `__init__(self, popen)` | L61 | 8 |
+| `_ClaudeProcess.read_line` | `read_line(self, timeout)` | L66 | 1 |
+| `_ClaudeProcess.interrupt` | `interrupt(self)` | L89 | 2 |
+| `_ClaudeProcess.kill` | `kill(self)` | L92 | 1 |
+| `_ClaudeProcess.wait` | `wait(self, timeout)` | L95 | 1 |
+| `ClaudeStepAdapter.__init__` | `__init__(self, process_factory)` | L126 | 8 |
+| `ClaudeStepAdapter.complete` | `complete(self, messages: list[dict], tools: list[ToolSpec]) -> LLMCallResult` | L134 | 2 |
+| `ClaudeStepAdapter._launch` | `_launch(self, folder, prompt)` | L157 | 1 |
+| `ClaudeStepAdapter._read` | `_read(self, process, call)` | L179 | 1 |
+| `ClaudeStepAdapter._take` | `_take(self, line, call)` | L214 | 1 |
+| `ClaudeStepAdapter._reap` | `_reap(self, process, call)` | L242 | 1 |
 
 ### Types & Interfaces
 - `type_alias MODEL` (L23)
@@ -339,6 +339,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias _KEPT_ENV` (L27)
 - `type_alias _COUNTERS` (L28)
 - `type_alias PLANNER` (L29)
+- `type_alias ACTION_SCHEMA` (L40)
 
 ## [`infrastructure/agent/usage_journal.py`](../infrastructure/agent/usage_journal.py)
 
@@ -1373,7 +1374,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `alternatives` | `alternatives(values)` | L316 | 2 |
 | `qualified` | `qualified(values)` | L332 | 1 |
 | `saved_profile` | `saved_profile(thread)` | L345 | 2 |
-| `switch_profile` | `switch_profile(thread, options)` | L359 | 1 |
+| `switch_profile` | `switch_profile(thread, options, retry)` | L359 | 1 |
 | `choose_ports` | `choose_ports(args, options, ports)` | L379 | 1 |
 | `sandbox_missing` | `sandbox_missing(ports, project)` | L396 | 1 |
 | `execute` | `execute(args, thread, graph, ports, profile)` | L407 | 9 |
