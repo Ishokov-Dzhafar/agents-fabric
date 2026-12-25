@@ -5,6 +5,7 @@ from pathlib import Path
 
 from application.ports import SandboxError
 from domain.path_rules import stage_allows
+from infrastructure.llm.review_tools import is_env
 from infrastructure.workspace import ENV_DIRS
 
 MAX_ARGS = 20
@@ -34,14 +35,16 @@ def declared_command(project):
 def split_paths(project, stage, paths):
     """(files, rejected) of the agent's changed `paths`: the formatter may touch and the host may
     take back only an existing plain file inside the project that `stage` may change, reached
-    without a symlink, outside the environment folders, and not named like an option."""
+    without a symlink, outside the environment and run folders, not an .env file (the container gets
+    no copy of runs or .env files), and not named like an option."""
     root = Path(project).resolve()
 
     def plain(path):
         parts = Path(path).parts
         full = root / path
         return (not Path(path).is_absolute() and ".." not in parts and not path.startswith("-")
-                and not ENV_DIRS & set(parts) and full.resolve() == root.joinpath(*parts)
+                and not ENV_DIRS & set(parts) and ".runs" not in parts
+                and not any(map(is_env, parts)) and full.resolve() == root.joinpath(*parts)
                 and full.is_file())
     files = [path for path in paths if plain(path) and stage_allows(stage, path)]
     return files, [path for path in paths if path not in files]

@@ -6,6 +6,7 @@ from langgraph.types import Command
 from test_orchestrator_graph import SPEC, TASK, FakePorts, reply
 
 from application.graph import StateError, build_graph
+from application.ports import SandboxError
 
 STATE = {
     "project": "/p", "feature": "short", "request": "make it", "questions": ["DB?"],
@@ -183,12 +184,13 @@ def test_next_task_records_whether_its_branch_carries_the_docs_commit(committed,
     assert any(c.startswith("commit") for c in ports.calls) is expected
 
 
-def test_rework_of_an_old_review_gate_uses_the_current_already_green_report():
+def test_rework_of_a_saved_review_gate_preserves_the_current_report():
     current_report = {"passed": 75, "failed": 0}
     stale_review = reply("reviewer", "review", summary="Reviewed 69 passing tests")
     ports, graph = saved_stage("gate_review", {
-        **STATE, "already_green": True, "code_report": {"passed": 69, "failed": 0},
-        "report": current_report, "summary": stale_review, "reviews": [stale_review],
+        **STATE, "already_green": True, "code_report": current_report,
+        "code_report_task": TASK["id"], "report": current_report,
+        "summary": stale_review, "reviews": [stale_review],
     })
     graph.invoke(None, CONFIG)
 
@@ -201,3 +203,65 @@ def test_rework_of_an_old_review_gate_uses_the_current_already_green_report():
     assert ports.calls.count("reviewer/review") == 1
     assert "developer/code" not in ports.calls
     assert not ports.commits and not any(call.startswith("pr ") for call in ports.calls)
+
+
+@pytest.mark.parametrize("saved", [
+    {"already_green": True, "report": None, "code_report": {"passed": 69}},
+    {"already_green": True, "report": {"blocking": ["old review"]},
+     "code_report": {"passed": 76}},
+    {"already_green": False, "code_report": {"passed": 76}},
+    {"already_green": True, "code_report": {"passed": 69}, "code_report_task": "000"},
+], ids=["old-green-task", "old-developer-after-green", "old-code-task", "previous-task"])
+def test_a_legacy_review_gate_rechecks_current_tests_before_reviewing(saved):
+    current = {"passed": 77, "failed": 0, "failures": []}
+    ports, graph = saved_stage("gate_review", {**STATE, **saved})
+    reports = []
+
+    def current_tests(project):
+        reports.append(project)
+        return current
+
+    ports.acceptance_report = current_tests
+    graph.invoke(None, CONFIG)
+    for _ in range(2):
+        graph.invoke(Command(resume={"decision": "rework"}), CONFIG)
+
+    assert reports == ["/p"]
+    seen = [context["report"] for context in ports.contexts["reviewer/review"]]
+    assert seen == [current, current]
+    assert graph.get_state(CONFIG).values["code_report"] == current
+    assert "developer/code" not in ports.calls
+    assert not ports.commits and not any(call.startswith("pr ") for call in ports.calls)
+
+
+@pytest.mark.parametrize("report", [
+    {"passed": 76, "failed": 1, "failures": [{"case": "test_current", "message": "failed"}]},
+    {"passed": 0, "failed": 0, "error": "collection failed"},
+], ids=["red", "collection-error"])
+def test_a_legacy_review_with_failing_current_tests_returns_to_the_developer(report):
+    ports, graph = saved_stage("reviewer", {
+        **STATE, "already_green": True, "report": None, "code_report": {"passed": 69},
+    })
+    ports.acceptance_report = lambda project: report
+
+    graph.invoke(None, CONFIG, interrupt_after=["reviewer"])
+
+    assert graph.get_state(CONFIG).next == ("developer",)
+    assert graph.get_state(CONFIG).values["report"] == report
+    assert "reviewer/review" not in ports.calls
+
+
+def test_a_legacy_review_without_a_sandbox_stops_before_the_agent_without_spending_an_attempt():
+    attempts = {"developer": 2}
+    ports, graph = saved_stage("reviewer", {**STATE, "attempts": attempts})
+
+    def unavailable(project):
+        raise SandboxError("test sandbox unavailable")
+
+    ports.acceptance_report = unavailable
+    with pytest.raises(SandboxError, match="test sandbox unavailable"):
+        graph.invoke(None, CONFIG)
+
+    assert graph.get_state(CONFIG).values["attempts"] == attempts
+    assert graph.get_state(CONFIG).next == ("reviewer",)
+    assert "reviewer/review" not in ports.calls

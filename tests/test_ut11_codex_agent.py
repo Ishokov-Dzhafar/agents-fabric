@@ -489,3 +489,62 @@ def test_a_limit_failure_propagates_from_run_agent_and_copies_nothing_back(catal
     assert info.value.category == ErrorCategory.LIMIT
     assert (project / "app.py").read_text() == "old\n"
     assert not (project / "tests/test_injected.py").exists()
+
+
+# ---- reconnect notices of the client ----
+
+def notice(message="Reconnecting... 1/5 (Selected model is at capacity. Please try a different "
+                   "model.)", **extra):
+    return {"type": "error", "message": message, **extra}
+
+
+GENERIC = "codex failed (subtype=unknown, api_error_status=None)"
+NOT_NOTICES = [
+    "stream disconnected", "Reconnecting...", "Reconnecting... 1", "Reconnecting... a/b",
+    "Reconnecting... 1/5 and gave up", "Error: Reconnecting... 1/5", 5, True, None,
+    ["Reconnecting... 1/5"], {"text": "Reconnecting... 1/5"}]
+
+
+@pytest.mark.parametrize("events", [
+    (START, notice(), MESSAGE, DONE),
+    (START, MESSAGE, notice(), DONE),
+    (START, notice("Reconnecting... 1/5"), notice("Reconnecting... 2/5 (busy)"), MESSAGE,
+     notice("Reconnecting... 12/20"), DONE)])
+def test_a_reconnect_notice_before_a_completed_turn_is_ignored(events):
+    assert codex.parse_reply(stream(*events), 0) == codex.parse_reply(GOOD, 0)
+
+
+@pytest.mark.parametrize("events", [
+    (START, notice()),
+    (START, MESSAGE, notice()),
+    (START, notice(), MESSAGE),
+    (START, notice(), {"type": "turn.failed"}),
+    (START, notice(), notice("stream disconnected"), MESSAGE, DONE),
+    (START, notice(), MESSAGE, {"type": "turn.failed"})])
+def test_a_reconnect_notice_does_not_save_a_failed_turn(events):
+    with pytest.raises(AgentError) as info:
+        codex.parse_reply(stream(*events), 0)
+    assert str(info.value) == GENERIC and info.value.category is None
+
+
+@pytest.mark.parametrize("message", NOT_NOTICES)
+def test_any_other_error_event_still_fails_a_completed_turn(message):
+    for event in (notice(message), {"type": "error"}):
+        with pytest.raises(AgentError) as info:
+            codex.parse_reply(stream(START, event, MESSAGE, DONE), 0)
+        assert str(info.value) == GENERIC
+
+
+@pytest.mark.parametrize("extra", [{"code": "rate_limit_exceeded"},
+                                   {"error": {"type": "rate_limit_reached"}}])
+def test_a_reconnect_notice_with_a_limit_code_is_a_limit(extra):
+    for events in ((START, notice(**extra), MESSAGE, DONE),
+                   (START, notice(), notice(**extra), MESSAGE, DONE)):
+        with pytest.raises(AgentError) as info:
+            codex.parse_reply(stream(*events), 0)
+        assert info.value.category == ErrorCategory.LIMIT
+
+
+def test_a_reconnect_notice_after_the_completed_turn_is_rejected():
+    with pytest.raises(AgentError):
+        codex.parse_reply(stream(START, MESSAGE, DONE, notice()), 0)

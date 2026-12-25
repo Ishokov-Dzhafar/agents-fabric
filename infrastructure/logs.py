@@ -34,12 +34,13 @@ EVENTS = {"command", "reply", "refused", "node_start", "node_wait", "node_failed
           "mutants", "equivalent_approved", "equivalent_dishonoured",
           "escalated", "agent_attempt", "mutation_check",
           "changed_paths", "hooks_done", "replay", "unhandled_error", "api_done",
-          "api_failed", "commit_paths_dropped", "task_skipped", "verdict_comment_failed"}
+          "api_failed", "commit_paths_dropped", "task_skipped", "verdict_comment_failed",
+          "retrieval_context", "retrieval_skipped"}
 ENUMS = {
     "command": {"start", "resume", "retry", "status"},
     "reply": {"accept", "rework", "answer", "reject"},
     "role": {"po", "qa", "developer", "reviewer"},
-    "stage": {"spec", "tasks", "tests", "code", "mutation", "review", "acceptance"},
+    "stage": {"spec", "tasks", "tests", "code", "mutation", "review", "explain", "acceptance"},
     "status": {"running", "escalated", "done", "subscription_limit"},
     "gate": {"spec", "tasks", "tests", "code", "mutation_tests", "review", "push",
              "acceptance", "questions", "merge", "base", "equivalent"},

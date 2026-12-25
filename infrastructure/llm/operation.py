@@ -54,9 +54,9 @@ def _sum(counts):
 
 
 class _Operation:
-    def __init__(self, adapter, schema, dispatch, clock, sleep, jitter):
+    def __init__(self, adapter, schema, dispatch, clock, sleep, jitter, parse):
         self.adapter, self.schema, self.dispatch = adapter, schema, dispatch
-        self.clock, self.sleep, self.jitter = clock, sleep, jitter
+        self.clock, self.sleep, self.jitter, self.parse = clock, sleep, jitter, parse
         self.start, self.usages, self.cache = clock(), [], {}
         self.rounds = self.tool_calls = self.result_bytes = 0
         self.diagnostics = {"http_attempts": 0, "retries": 0, "repairs": 0, "rounds": 0,
@@ -160,7 +160,7 @@ class _Operation:
                 self.tool_round(messages, response)
                 continue
             try:
-                output = parse_review_reply(response.text)
+                output = self.parse(response.text)
             except ReviewReplyError as error:
                 if repairing:
                     raise malformed("the review reply is invalid after the correction") from None
@@ -179,9 +179,10 @@ def _finish(operation):
     diagnostics["operation_latency"] = operation.clock() - operation.start
 
 
-def run_operation(adapter, messages, response_schema, tools, *, dispatch, clock, sleep, jitter):
-    """The validated ReviewReply of one operation, with the summed usage and diagnostics."""
-    operation = _Operation(adapter, response_schema, dispatch, clock, sleep, jitter)
+def run_operation(adapter, messages, response_schema, tools, *, dispatch, clock, sleep, jitter,
+                  parse=parse_review_reply):
+    """The validated reply of one operation, with the summed usage and diagnostics."""
+    operation = _Operation(adapter, response_schema, dispatch, clock, sleep, jitter, parse)
     diagnostics = operation.diagnostics
     try:
         output = operation.run(messages, tools)

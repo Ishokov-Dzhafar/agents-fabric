@@ -17,6 +17,9 @@ Status: **Partial** = some of it exists in the repository; **Planned** = describ
 | E7 | Git hooks for developed projects | Not started | E1, E4 (for what they run) |
 | E8 | Self-hosted package proxy (Nexus) | Not started | E2 |
 | E9 | Deny dependency installs and version changes | Partial | none (E2, E8 complete it) |
+| E10 | Hybrid retrieval for target-project repositories | Partial (RR-01..RR-14, RR-16, RR-17 merged, including RR-05b; acceptance of RR-05g, RR-05b and the live RR-15 open) | E1, E2, E5 role-tool restrictions |
+| E11 | Hybrid Search homework on top of E10 (header, metadata pre-filter, grounded citations) | Partial (HS-00..HS-05 merged; live HS-06 open) | E10 (RR-13b, RR-13c; RR-15 for the live log) |
+| E12 | AI Agents and MCP homework (AgentRunner, SDK MCP server, usage recovery) | Partial (AM-01..AM-20 done in `feature/agents-and-mcp`; the submission PR into `main` (AM-21), mentor access and human acceptance open) | E10, E11 (Hybrid RAG index), E5 (Claude CLI) |
 
 ## Suggested order
 
@@ -31,6 +34,9 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 7. **E3**: entry point, matches spec step 5 once the flow underneath is stable.
 8. **E6**: needs real runs to show what is worth remembering.
 9. **E5**: the human has approved it for the current version after E2. Its plan starts by aligning §2 and the other provider-specific rules with that decision.
+10. **E10** adds target-project repository retrieval for Track 3. Offline indexing and search can be built after E1. Role integration requires the E2/E5 visibility restrictions. See [plan](plans/repository-retrieval-plan.md) and [tasks](plans/repository-retrieval-todo.md).
+11. **E11** closes the gaps between E10 and the Hybrid Search homework: contextual header, `doc_type`/`component` pre-filtering, grounded prompt, citations with `insufficient_evidence`, named contract tests and a live log. It builds on E10 code and starts after RR-13b/RR-13c for the explain-format tasks. See [plan](plans/hybrid-search-hw-plan.md) and [tasks](plans/hybrid-search-hw-todo.md).
+12. **E12** closes homework 7 (AI Agents and a custom MCP server): an `application.AgentRunner` loop with step, token, doom-loop and per-tool approval guards, a separate stdio MCP server on the official SDK, and a diagnostic CLI command over Hybrid RAG. It builds on E10/E11 retrieval. See [plan](plans/e12/plan.md), [checklist](plans/e12/todo.md) and [cards](plans/e12/README.md).
 
 ## E1: Architecture rules and import linting
 
@@ -303,3 +309,65 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 - `pyproject.toml` also holds tool config: block the whole file (as now for the root one) or only dependency sections?
 - After approval, who changes the file: the human or the orchestrator?
 - Only factory agents, or also agents building the factory?
+
+## E10 — Hybrid retrieval for target-project repositories
+
+A factory CLI agent uses a target project's diff or error log to find relevant source modules, README sections, ADRs and architecture rules, then produces an analysis with file, line and chunk references.
+
+**Confirmed scope**
+- The indexed repository is the project developed by the factory.
+- Local SQLite holds FTS5/BM25 and vectors. Hybrid search combines exact identifiers and semantic similarity.
+- Source chunks cover Python and Kotlin functions/classes. Documentation chunks follow Markdown sections.
+- Embeddings use local Ollama with `nomic-embed-text:latest`. The embedding profile records the resolved model identity so an updated tag requires a new compatible index generation.
+- Pure `domain/` contracts define `RetrieverPort`, `SearchQuery`, `RetrievedChunk` and `EmbeddingPort` independently of storage and provider SDKs.
+- This is a separate epic. Its deliverables are repository retrieval and evidence-linked analysis; E6 continues to own memory across runs.
+
+**Acceptance criteria**
+- A diff and an error log each lead to relevant code and an ADR in a fixed acceptance repository, through hybrid retrieval and an analysis linked to the indexed snapshot.
+- Search is scoped to the trusted target project, role and stage. Hidden tests, prohibited production code, secrets and inaccessible historical chunks cannot enter the role's retrieved context.
+- The SQLite index survives reopening, updates consistently after repository changes and passes offline acceptance tests with deterministic embeddings. A selected real embedding provider is separately qualified before enabling semantic retrieval in factory runs.
+
+E1 supplies import checks. Integration depends on E2/E5 role-visible workspaces and shared permission enforcement. Individual dependencies are identified in the plan.
+
+RR-01..RR-14, RR-16 and RR-17 are merged; acceptance of RR-05g and RR-05b and the live RR-15 are open. The human requested this Track 3 epic on 2026-12-16. The planned exception in §2 and §8 covers target-project repository retrieval. Detailed scope and implementation choices are in [repository-retrieval-plan.md](plans/repository-retrieval-plan.md). Finite tasks and verification are in [repository-retrieval-todo.md](plans/repository-retrieval-todo.md).
+
+**Before implementation**
+- Python and Kotlin, Markdown documentation and local Ollama `nomic-embed-text:latest` are confirmed. RR-01 settles the Kotlin parser, public test seams, limits and remaining storage/integration proposals, including SQLite float BLOBs with cosine.
+- Keep implementation, package/model installation, live calls, Git push and any permission expansion subject to the existing approval rules.
+
+## E11 — Hybrid Search homework on top of E10
+
+E10 already provides `RetrieverPort`, SQLite FTS5/BM25, vectors, RRF, structural chunking and the `reviewer/explain` stage. E11 adds only what the homework requires beyond that, as a separate epic.
+
+**Scope**
+- Contextual header `[Doc: … | Section: … | Component: …]` in its own column and in the embedded text; `chunk_id` and `content_sha` stay unchanged.
+- Metadata pre-filtering by `doc_type` and `component` inside the SQL of both channels, before `LIMIT`.
+- Named characterization tests for the RRF formula, FTS escaping and indexing idempotency.
+- Grounded prompt: chunks in `<retrieved_chunk>` delimiters, treated as untrusted data.
+- The explain reply is extended (not replaced) with `citations[{chunk_id, quote}]` and `insufficient_evidence`; the code verifies every `chunk_id`.
+- Live log of a run on Ollama, shared with the E10 acceptance (RR-15).
+
+**Acceptance criteria**
+- Each of the seven homework Definition-of-Done items has a named test or command in the matrix of [hybrid-search-hw-plan.md](plans/hybrid-search-hw-plan.md).
+- `make check` is green offline with deterministic embeddings.
+- The live log is in `docs/plans/e11/live-log.md` and in the PR description.
+
+**Dependencies:** the E10 code on `main`; HS-04 waits for RR-13b, HS-05 for HS-02, HS-04 and RR-13c, HS-06 for HS-05 and RR-15. One branch and one PR per task. Task cards: [plans/e11/](plans/e11/README.md), checklist: [hybrid-search-hw-todo.md](plans/hybrid-search-hw-todo.md). HS-00..HS-05 are merged; the live run HS-06 is open.
+
+## E12 — AI Agents and MCP homework
+
+A diagnostic CLI command investigates a test/CI error or a diff with Hybrid RAG, reads the found context, runs the existing container `make_tests` and stops before saving a Markdown patch proposal. Claude Code CLI plans each step as JSON; `application.AgentRunner` owns the loop and MCP dispatch.
+
+**Scope**
+- Pure agent contracts in `domain/agent.py`; `AgentRunner` in `application/` with `max_steps=50`, `max_total_tokens=300_000`, doom-loop detection and approval before destructive tools.
+- Separate stdio MCP server on the official SDK: four tools, Resource `repo://architecture-rules`, annotations and Pydantic validation.
+- Usage scheme: collect the terminal usage of every Claude call, save it at once to a numeric journal, recover from it after a failure. If full usage cannot be recovered, the investigation stops with `usage_unavailable`; no paid call is repeated to recount.
+
+**Acceptance criteria**
+- Every item of the homework 7 Definition of Done has a named test or a live proof in the matrix of [plan.md](plans/e12/plan.md).
+- `make check` is green offline in the prepared non-root Docker container.
+- MCP evidence and a real runner log are attached to the submission PR.
+
+**Dependencies:** E10/E11 code on `main`. One branch and one PR per card (base: the integration branch `feature/agents-and-mcp`), in the order of [todo.md](plans/e12/todo.md); AM-21 opens the final PR `feature/agents-and-mcp` to `main`. The AM-00 docs PR targets `main`. Self-contained cards: [plans/e12/](plans/e12/README.md). Model calls, installs and pushes need separate approval.
+
+**Status:** AM-01..AM-20 are done in `feature/agents-and-mcp`; `diagnose` had its first live run (AM-20). Open: the submission PR into `main` (AM-21), mentor access and the human acceptance. The open E10 (RR-15) and E11 (HS-06) live runs stay open. Known limits: [threat model](security/threat-model.md#остаточные-ограничения).

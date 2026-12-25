@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -12,7 +13,9 @@ from test_orchestrator_graph import FakePorts, asks, reply, run
 
 from application.agent import AgentResult, ErrorCategory, Usage
 from application.ports import SandboxError
+from application.retrieval import explain, render_chunk
 from domain import replies
+from domain.retrieval import RetrievedChunk
 from infrastructure import container
 from infrastructure.llm.config import load_policy as real_load_policy  # before any patch
 from infrastructure.local_ports import AgentError, LocalPorts
@@ -65,6 +68,20 @@ def test_weak_tests_pass_on_reference_and_both_survivors(tmp_path, code):
 def test_planted_ec02_bug_is_invisible_to_the_tests_the_reviewer_sees(tmp_path):
     assert passes(tmp_path, fx.BUG2, fx.NO_EC02_TESTS)
     assert "EC-02" not in fx.NO_EC02_TESTS
+
+
+def test_explain_error_is_a_failure_the_explained_chunk_really_produces(tmp_path):
+    node, message = evals.EXPLAIN_ERROR.removeprefix("FAILED ").split(" - ", 1)
+
+    def run_named_test(code):
+        evals.write_files(tmp_path, {"app/__init__.py": "", APP: code, TESTS: fx.FULL_TESTS})
+        return subprocess.run([sys.executable, "-B", "-m", "pytest", "-p", "no:cacheprovider",
+                               node], cwd=tmp_path, capture_output=True, text=True)
+
+    good = run_named_test(fx.REFERENCE)
+    assert good.returncode == 0, good.stdout + good.stderr  # the named test exists and passes
+    bad = run_named_test(fx.BUG2)
+    assert bad.returncode == 1 and message in bad.stdout, bad.stdout
 
 
 # ---- sandbox ----
@@ -720,7 +737,7 @@ def test_closed_factory_gaps_are_not_listed_as_limits():
 def test_every_role_and_stage_has_a_case():
     covered = {(case.role, case.stage) for case in evals.CASES.values()}
     assert covered == set(replies.formats("slug"))
-    assert len(evals.CASES) == 9
+    assert len(evals.CASES) == 10
 
 
 def test_eval_context_matches_what_the_graph_passes():
@@ -730,6 +747,8 @@ def test_eval_context_matches_what_the_graph_passes():
         mutation=[0.5, 0.9])
     run(ports, {"questions": [{"answer": "No"}]})
     for case in evals.CASES.values():
+        if (case.role, case.stage) == ("reviewer", "explain"):
+            continue  # the graph does not run explain; its context comes from the CLI (RR-13b)
         real = ports.contexts[f"{case.role}/{case.stage}"][-1]
         ours = evals.context_for(case, "/p")
         assert set(ours) == set(real), case.name
@@ -875,7 +894,7 @@ def test_explicit_ports_win_over_the_flags(monkeypatch):
 ])
 def test_a_denied_choice_exits_2_with_a_message_on_stderr_and_runs_nothing(
         monkeypatch, capsys, flags):
-    allow(monkeypatch)  # this test explicitly permits only Claude
+    allow(monkeypatch)  # claude only, whatever the repo's own pyproject allows
     profiles = record_ports(monkeypatch, agent := FakeAgent(blocks(REMARK)))
     assert evals.main([*flags, BUG]) == 2
     captured = capsys.readouterr()
@@ -1459,3 +1478,28 @@ def test_qa_mutation_case_rejects_a_claim_of_a_mutant_it_was_not_given(tmp_path)
                                                   "reason": "same result"}])
     status, detail = judge(tmp_path, "qa-mutation", output, {TESTS: fx.FULL_TESTS})
     assert status == "FAIL" and "nothing__mutmut_9" in detail
+
+
+def test_reviewer_explain_case_rejects_an_unknown_chunk_cited_only_in_citations(tmp_path):
+    project = evals.make_project(tmp_path / "case",
+                                 evals.slug_project(fx.BUG2, fx.NO_EC02_TESTS))
+    known = evals.EXPLAIN_CHUNK["chunk_id"]
+    output = {"summary": "s", "insufficient_evidence": False,
+              "citations": [{"chunk_id": "999999", "quote": "q"}],
+              "observations": [{"text": "t", "chunk_ids": [known]}], "hypotheses": []}
+    passed, detail = evals.check_explain(project, output, LocalPorts())
+    assert not passed and "999999" in detail
+
+
+def test_reviewer_explain_context_is_the_one_the_cli_builds():
+    lines = len(fx.BUG2.splitlines())
+    chunk = RetrievedChunk("000001", APP, fx.BUG2, 0.0,
+                           dict(path=APP, start_line=1, end_line=lines, symbol="slugify"))
+    agent = FakeAgent(output={})
+    explain(agent, "/p", "error", evals.EXPLAIN_ERROR, [chunk], {})
+    real = agent.calls[0][2]["retrieval"]
+    ours = evals.CASES["reviewer-explain"].context["retrieval"]
+    item, = ours["chunks"]
+    assert "content" not in item
+    assert item["text"] == render_chunk(chunk)
+    assert ours == real

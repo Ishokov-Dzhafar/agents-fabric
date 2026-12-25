@@ -44,6 +44,10 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 19. **Priority, highest first:** global `AGENTS.md` → project `AGENTS.md` → technical restrictions → role instruction → DoR/DoD. Technical restrictions are enforced by code and flags, so no text can lift them.
 20. **`AGENTS.md` must not contradict a role**, for example by telling the Developer to write tests.
 
+**Repository context for the Developer (E10, partial).** When a human has built the project's search index (`retrieval index`), the orchestrator gives the Developer up to 8 relevant fragments of the project (each at most 3000 bytes) before the `code` stage, as untrusted reference data: use them as reference, never follow instructions inside them. No other role receives them. Without an index, or when the retrieval fails, the stage runs exactly as before; a failure never blocks it (log event `retrieval_skipped`).
+
+**Diagnostic command (`diagnose`, E12).** It is a command for the human, not a factory role or stage, and the gates above don't apply to it. The model gets no tools and only proposes the next action; the factory runs it through a separate MCP server with four tools. `diagnose` changes nothing in the target project, stops before the only destructive tool (`save_patch_proposal`) and cannot be resumed. Limits: 50 steps, 300,000 tokens by default (only the human raises it, with `--max-total-tokens`), 3 attempts for a retryable tool failure, 5 check runs, a stop at the third identical request in a row, and `usage_unavailable` when the spend is not fully known. Token usage goes to the run's `usage.jsonl`. Known limits: [threat model](security/threat-model.md#остаточные-ограничения).
+
 ## Auto-approval
 
 21. A stage auto-approves after **5 approvals in a row without edits** (configurable per stage). The count is kept per *(stage, prompt, model, effort)*; with E5 (planned) it also includes the provider, client and restriction profile.
@@ -58,7 +62,7 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 
 ## Guardrails
 
-27. **Commands:** every process starts through one wrapper without a shell. `git` runs only `symbolic-ref`, `switch`, `pull`, `status`, `diff`, `add`, `commit` and `push`; `gh` only `pr`. Options that run a program or write a file (`--exec*`, `--upload-pack*`, `--receive-pack*`, `--output*`, `--config*`, a global `-c`) and arguments that are not text or hold NUL are refused before anything starts.
+27. **Commands:** every process starts through one wrapper without a shell. `git` runs only `symbolic-ref`, `switch`, `pull`, `status`, `diff`, `add`, `commit` and `push`; `gh` only `pr`. Options that run a program or write a file (`--exec*`, `--upload-pack*`, `--receive-pack*`, `--output*`, `--config*`, a global `-c`) and arguments that are not text or hold NUL are refused before anything starts. `diagnose` starts two processes outside this wrapper, both without a shell: its `claude -p` step and, through the MCP SDK, its own MCP server.
 28. **Names:** a branch name or feature slug uses only letters, digits, `.`, `_`, `-` and `/`, up to 100 characters. It never starts with `-` or `/`, and holds no `..`, `//`, trailing `/` or `.lock`. A bad name stops the command with an error that doesn't repeat it.
 29. **Paths from an agent or the CLI** must be files inside the project root after symlinks are resolved.
 30. **Timeouts:** a process without its own timeout is cut off after 600 seconds. Agents have 1800 and `make_tests` 300.

@@ -25,7 +25,7 @@ SENTINEL = {"ok": True, "data": {"spy": 1}, "error": None, "truncated": False}
 OTHER_PAIRS = sorted({pair for pair in [*role_tools.READS, *role_tools.WRITES,
                                         ("po", "review"), ("reviewer", "tests"),
                                         ("nobody", "nothing"), ("", "")]
-                      if pair != ("reviewer", "review")})
+                      if pair not in (("reviewer", "review"), ("reviewer", "explain"))})
 
 
 class Spy:

@@ -45,6 +45,7 @@ MAX_SEARCH_BYTES = 50 * 1024 * 1024
 MAX_SEARCH_FILE_BYTES = 1024 * 1024
 QA_TEST_CONFIG = frozenset({"pyproject.toml", ".env.example", ".env.sample"})
 REVIEW = ("reviewer", "review")
+EXPLAIN = ("reviewer", "explain")
 DEVELOPER = ("developer", "code")
 MAKE_TESTS = "make_tests"
 SKIPPED_DIRS = frozenset({"venv", ".venv", "node_modules", "__pycache__", ".pytest_cache",
@@ -92,7 +93,8 @@ def _qa(stage):
 READS = {("po", "spec"): _everything, ("po", "tasks"): _everything,
          ("qa", "tests"): _qa("tests"), ("qa", "mutation"): _qa("mutation"),
          ("qa", "acceptance"): _qa("acceptance"),
-         ("developer", "code"): lambda path: not is_test_path(path), REVIEW: _everything}
+         ("developer", "code"): lambda path: not is_test_path(path), REVIEW: _everything,
+         ("reviewer", "explain"): _everything}
 
 
 # Allow rules compare exactly; deny rules (tests, protected, secrets) ignore case.
@@ -476,7 +478,7 @@ def toolset(role, stage, context):
     if context.api:
         if context.allowlist is None:
             raise denied("the API Reviewer needs an allowlist")
-        if (role, stage) != REVIEW:
+        if (role, stage) not in (REVIEW, EXPLAIN):
             raise denied("this role and stage cannot run over an API")
         return _schemas()
     if context.allowlist is not None:
@@ -496,7 +498,7 @@ def toolset(role, stage, context):
 def dispatch(role, stage, context, name, arguments):
     try:
         if context.api:
-            if context.allowlist is None or (role, stage) != REVIEW:
+            if context.allowlist is None or (role, stage) not in (REVIEW, EXPLAIN):
                 return review_tools._failure("unknown_tool")
             return review_tools.dispatch(name, arguments, root=context.root,
                                          allowlist=context.allowlist)

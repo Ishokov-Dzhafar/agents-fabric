@@ -7,7 +7,8 @@ name = "agents-fabric"
 version = "0.1.0"
 description = "Dark factory: AI agents take a task from a Telegram message to a pull request."
 requires-python = ">=3.12"
-dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1", "mcp>=2", "defusedxml>=0.7.1"]
+dependencies = ["langgraph>=1.2", "langgraph-checkpoint-sqlite>=3.1", "mcp>=2", "defusedxml>=0.7.1",
+    "tree-sitter-kotlin==1.1.0", "tree-sitter==0.27.0"]
 
 [dependency-groups]
 dev = ["pytest>=9", "ruff>=0.15", "pytest-cov>=7", "mutmut>=3.9", "hypothesis>=6",
@@ -88,6 +89,12 @@ source_modules = ["domain"]
 forbidden_modules = ["langgraph", "langchain", "langchain_core", "mcp", "anthropic",
     "claude_agent_sdk", "openai", "litellm", "langchain_anthropic", "langchain_openai", "google",
     "mistralai", "cohere", "ollama"]
+
+[[tool.importlinter.contracts]]
+name = "domain has no database drivers"
+type = "forbidden"
+source_modules = ["domain"]
+forbidden_modules = ["sqlite3", "psycopg", "pgvector"]
 
 [[tool.importlinter.contracts]]
 name = "application has no MCP or LLM SDKs"

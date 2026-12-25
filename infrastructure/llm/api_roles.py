@@ -1,4 +1,5 @@
-"""Which roles may run over an API: only the Reviewer's review stage, with its two read tools.
+"""Which roles may run over an API: only the Reviewer's review and explain stages, with their two
+read tools.
 
 Any other role or stage is refused before a root or an allowlist is looked at. Writing roles need
 a separate filesystem-agent contract.
@@ -14,6 +15,7 @@ from infrastructure.llm.review_tools import MAX_READ_LENGTH, is_safe_path
 from infrastructure.llm.role_tools import ToolContext
 
 REVIEW = ("reviewer", "review")
+EXPLAIN = ("reviewer", "explain")
 
 
 @dataclass(frozen=True)
@@ -23,18 +25,26 @@ class Toolset:
 
 
 def toolset(role, stage, project_root, allowlist):
-    if (role, stage) != REVIEW:
+    if (role, stage) not in (REVIEW, EXPLAIN):
         raise denied("this role and stage cannot run over an API")
     ctx = ToolContext(project_root, allowlist=frozenset(allowlist), api=True)
     return Toolset(role_tools.toolset(role, stage, ctx),
                    lambda name, arguments: role_tools.dispatch(role, stage, ctx, name, arguments))
 
 
+def _safe_paths(paths):
+    return frozenset(path for path in paths if is_safe_path(path))
+
+
 def review_allowlist(context):
     task = context.get("task")
-    paths = [context.get("spec_path"), task.get("path") if isinstance(task, dict) else None,
-             *context.get("changed_files", ())]
-    return frozenset(path for path in paths if is_safe_path(path))
+    return _safe_paths([context.get("spec_path"),
+                        task.get("path") if isinstance(task, dict) else None,
+                        *context.get("changed_files", ())])
+
+
+def explain_allowlist(context):
+    return _safe_paths(chunk["path"] for chunk in context["retrieval"]["chunks"])
 
 
 def self_test_client(role, workspace, steps):

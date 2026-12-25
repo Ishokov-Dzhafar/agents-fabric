@@ -58,9 +58,18 @@ venv/bin/pytest tests/test_orchestrator_graph.py
 make check
 ```
 
-`make check` is the single verification command: `make lint` (ruff and the `lint-imports` layer contracts), the full test suite with coverage, and `make security` (Bandit and the log-confidentiality tests, run through pre-commit; the first run downloads its environments). It requires 100% line and branch coverage of `application/graph.py`. Run `make mutation` after graph or graph-test changes. Setup uses `make install` and remains subject to environment-change approval. There is no separate build or type-check target.
+`make check` is the single verification command: `make lint` (ruff and the `lint-imports` layer contracts), the full test suite with coverage, and `make security` (Bandit and the log-confidentiality tests, run through pre-commit; the first run downloads its environments). It requires 100% line and branch coverage of `application/graph.py`. Mutation runs are not part of `make check`; see [when to run them](#mutation-testing). Setup uses `make install` and remains subject to environment-change approval. There is no separate build or type-check target.
 
 The application entrypoint is `python -m orchestrator`, with `start`, `resume`, `retry` and `status` commands. Consult [development](docs/development.md) before running the prototype.
+
+## Mutation testing
+
+`make mutation` covers `application/graph.py`; `make mutation-llm` covers the LLM modules and `infrastructure/process.py` and can take hours (`make mutation` takes minutes). Don't run either by default. Run the matching one:
+
+- when a change touches the modules it mutates or their tests, and once on the final commit before a final PR (for example an epic's PR into `main`);
+- before a major release, as a quality gate while the release candidate is stabilized;
+- on PRs that change high-risk logic (payment, security, data integrity), for that logic rather than the whole repository;
+- after a major refactoring, once the existing tests pass, to check that the updated tests still catch edge-case regressions.
 
 ## Architecture and generated context
 
