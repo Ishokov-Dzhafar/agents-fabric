@@ -7,4 +7,5 @@
 - [ ] EV-07: прогнать PO-кейсы с `EVAL_KEEP=1` (платно), передать ответы, проставить `human` в 10–15 примерах.
 - [ ] EV-09: в настройках GitHub Actions включить «Require approval for all external contributors» (репозиторий публичный).
 - [ ] EV-09: установить self-hosted runner с меткой `evals`; включать только на время прогона.
+- [ ] EV-09: собрать на runner образ `factory-test:project` (`docs/development.md`, Role evals) и пересобирать после изменения фикстуры.
 - [ ] EV-10: запустить живой прогон, дать доступ ментору, принять PR.
