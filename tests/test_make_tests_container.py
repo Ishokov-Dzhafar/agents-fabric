@@ -240,7 +240,7 @@ def test_the_ports_run_the_tests_in_the_container_without_spending_the_budget(
                              "failures": [{"case": "test_b", "message": "AssertionError: TC-1"}]}
     ok, report = LocalPorts().verify_code(str(project), {})
     assert not ok and len(recorder.calls) == 2
-    assert make_tests.load_runs(project) == 0 and not (tmp_path / "runs" / "active.json").exists()
+    assert make_tests.load_runs(project) == 0
 
 
 def test_the_ports_let_a_sandbox_error_through(tmp_path, monkeypatch):

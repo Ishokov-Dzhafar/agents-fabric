@@ -88,9 +88,9 @@ Self-tests and role evaluations make real `claude -p` calls. Their offline test 
 
 ## Security and prompt configuration
 
-The [Developer guard](../.claude/hooks/developer_guard.py), included in the production signature index, supplies `check_path` and `check_search`. It handles protected paths, case folding, symlinks and bounded search scopes. It loads [path_rules.py](../domain/path_rules.py) by file path and refuses every call (exit 2) if that fails, as it does when checking a call raises; the rules file and what would shadow it on import are protected; `infrastructure/workspace.py` imports the same module, so there is one definition of the rules.
+[Path rules](../domain/path_rules.py) define test and protected paths, including case folding and what would shadow the rules file on import. `infrastructure/workspace.py` imports the same module, so there is one definition of the rules.
 
-[Global rules](../agents/global.md), [PO](../agents/po.md), [QA](../agents/qa.md), [Developer](../agents/developer.md) and [Reviewer](../agents/reviewer.md) prompts define role behavior. The shared [role tools](../infrastructure/llm/role_tools.py) restrict each role and stage; [role settings](../config/role-settings.json) deny the native tools. The [prototype factory skill](../.claude/skills/factory/SKILL.md) coordinates Claude Code subagents. [Task template](../tasks/template.md) is supplied to task-writing stages.
+[Global rules](../agents/global.md), [PO](../agents/po.md), [QA](../agents/qa.md), [Developer](../agents/developer.md) and [Reviewer](../agents/reviewer.md) prompts define role behavior. The shared [role tools](../infrastructure/llm/role_tools.py) restrict each role and stage; [role settings](../config/role-settings.json) deny the native tools. [Task template](../tasks/template.md) is supplied to task-writing stages.
 
 ## Test modules
 
@@ -117,7 +117,7 @@ The [Developer guard](../.claude/hooks/developer_guard.py), included in the prod
 | [tests/test_agent_port.py](../tests/test_agent_port.py) | Agent injection into `LocalPorts`, re-exports and the default agent. |
 | [tests/test_architecture.py](../tests/test_architecture.py) | Import contracts and the `importlib` ban, including deliberate violations. |
 | [tests/test_context.py](../tests/test_context.py) | Portable skill lookup, production scan scope, signature freshness and context verification. |
-| [tests/test_developer_guard.py](../tests/test_developer_guard.py) | Tool restrictions, protected paths, aliases, symlinks and search traversal. |
+| [tests/test_path_rules.py](../tests/test_path_rules.py) | Test and protected path rules, aliases and per-stage write permissions. |
 | [tests/test_graph_mutation.py](../tests/test_graph_mutation.py) | Mutation gate scope and threshold behavior. |
 | [tests/test_guardrails.py](../tests/test_guardrails.py) | Command allowlist, forbidden options and hostile branch or feature names refused before any process starts. |
 | [tests/test_hypothesis_settings.py](../tests/test_hypothesis_settings.py) | Shared Hypothesis defaults and inheritance for local overrides. |

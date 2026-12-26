@@ -25,9 +25,6 @@ def load_skill():
 def scan_sources(root, scanner):
     folders = ("orchestrator", "domain", "application", "infrastructure", "scripts")
     paths = [path for folder in folders for path in root.glob(f"{folder}/**/*.py")]
-    guard = root / ".claude/hooks/developer_guard.py"
-    if guard.is_file():
-        paths.append(guard)
     files = [scanner.scan_file(path, root) for path in sorted(paths)]
     for item in files:
         problem = item.get("error") or item.get("symbols", {}).get("parse_error")

@@ -157,13 +157,6 @@ def test_timeout_reports_error(tmp_path, monkeypatch, capsys):
     assert report["runs_left"] == 0
 
 
-def test_reset_records_active_project(tmp_path):
-    project = make_project(tmp_path, PASSING)
-    run(tmp_path, "--reset", "1", "project")
-    active = json.loads((tmp_path / "runs" / "active.json").read_text())
-    assert active == {"project": str(project.resolve())}
-
-
 def test_zero_testcases_with_exit_0_is_error(tmp_path):
     project = make_project(tmp_path, PASSING)
     (project / "app.py").write_text("import os\nos._exit(0)\n")

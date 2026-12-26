@@ -1,8 +1,4 @@
-"""Which project paths are tests and which are protected.
-
-The Developer's PreToolUse hook loads this file by its path, so it imports the standard
-library only.
-"""
+"""Which project paths are tests and which are protected."""
 import os
 import re
 

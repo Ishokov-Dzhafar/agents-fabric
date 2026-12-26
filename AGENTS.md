@@ -81,7 +81,7 @@ The application entrypoint is `python -m orchestrator`, with `start`, `resume`, 
 - [Dependencies and extraction limitations](context/dependencies.md)
 - [Conventions](context/conventions.md)
 
-The layers are the top-level folders `domain/`, `application/` and `infrastructure/` (rules: [docs/architecture.md](docs/architecture.md#package-layers)); `orchestrator/` holds only the entry points. `orchestrator/__main__.py` is the CLI entrypoint. `application/graph.py` owns stage order. `infrastructure/local_ports.py` owns side effects, and `domain/path_rules.py` holds the path rules shared with `.claude/hooks/developer_guard.py`. Generated graphs are navigation aids with heuristic import/call resolution.
+The layers are the top-level folders `domain/`, `application/` and `infrastructure/` (rules: [docs/architecture.md](docs/architecture.md#package-layers)); `orchestrator/` holds only the entry points. `orchestrator/__main__.py` is the CLI entrypoint. `application/graph.py` owns stage order. `infrastructure/local_ports.py` owns side effects, and `domain/path_rules.py` holds the test and protected path rules. Generated graphs are navigation aids with heuristic import/call resolution.
 
 ## Invariants
 
@@ -96,4 +96,4 @@ make context-refresh SKILL_DIR=/path/to/codebase-context-generator
 make context-verify SKILL_DIR=/path/to/codebase-context-generator
 ```
 
-`.context_cache/` holds ignored local extraction artifacts. Track `context/signatures.md` for production code under `domain/`, `application/`, `infrastructure/`, `orchestrator/`, `scripts/` and `.claude/hooks/developer_guard.py`. `context-verify` checks signatures against current sources and validates context links. Review prose freshness, dynamic imports and heuristic call relationships manually.
+`.context_cache/` holds ignored local extraction artifacts. Track `context/signatures.md` for production code under `domain/`, `application/`, `infrastructure/`, `orchestrator/` and `scripts/`. `context-verify` checks signatures against current sources and validates context links. Review prose freshness, dynamic imports and heuristic call relationships manually.
