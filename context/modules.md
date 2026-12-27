@@ -52,6 +52,7 @@
 | [application/evals/dataset.py](../application/evals/dataset.py) | `load`, `EvalCase`, `Check`, `DatasetError` | Strict loader of the golden eval dataset `evals/golden/*.jsonl`; `scripts/role_evals.py` builds its cases from it. |
 | [application/evals/metrics.py](../application/evals/metrics.py) | `tool_checks`, `recall_at_k`, `mrr` | Level 2 evals: tool and path checks over the tool journal, Recall@K and MRR. |
 | [application/evals/checks.py](../application/evals/checks.py) | `run_level1`, `FEATURE` | Level 1 evals: schema, citations, abstain, bounds and leak invariants of one role reply; `scripts/role_evals.py` fails a case on any of them. |
+| [application/evals/report.py](../application/evals/report.py) | `build`, `compare`, `parse`, `Regression` | The run report of the evals and its regression gate against a baseline report; pure. |
 | [application/evals/judge.py](../application/evals/judge.py) | `LLMJudge`, `JudgeResult`, `JudgeError` | Level 3 evals: a model on `LLMPort` judges an artifact against a case's rubric. |
 | [infrastructure/llm/ollama_judge.py](../infrastructure/llm/ollama_judge.py) | `OllamaJudge` | The judge's `LLMPort`: a local Ollama chat on loopback only, with no tools. |
 | [infrastructure/retrieval/project.py](../infrastructure/retrieval/project.py) | `index_path`, `chunk_file`, `open_index`, `reindex` | Combines permitted project files, Python, Kotlin and Markdown chunking and SQLite snapshot replacement, forwarding an optional embedder. Stores each index under a resolved-project-path hash in the factory runs directory. |
