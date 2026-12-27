@@ -156,7 +156,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Ports.switch_to_default` | `switch_to_default(self, project: str) -> None` | L25 | 1 |
 | `Ports.start_branch` | `start_branch(self, project: str, name: str, base: str \| None) -> None` | L26 | 1 |
 | `Ports.switch_branch` | `switch_branch(self, project: str, name: str) -> None` | L27 | 1 |
-| `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L28 | 10 |
+| `Ports.changed_paths` | `changed_paths(self, project: str) -> list[str]` | L28 | 12 |
 | `Ports.snapshot` | `snapshot(self, project: str) -> dict[str, str \| None]` | L29 | 2 |
 | `Ports.branch_diff` | `branch_diff(self, project: str, branch: str, base: str \| None) -> dict` | L30 | 2 |
 | `Ports.commit` | `commit(self, project: str, message: str, paths: list[str]) -> None` | L31 | 1 |
@@ -327,7 +327,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Chunk.header` | `header(self) -> str` | L90 | 0 |
 | `Chunk.embed_text` | `embed_text(self) -> str` | L104 | 0 |
 | `Chunk.embed_sha` | `embed_sha(self) -> str` | L108 | 0 |
-| `RetrieverPort.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L131 | 9 |
+| `RetrieverPort.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L131 | 10 |
 | `EmbeddingPort.embed_documents` | `embed_documents(self, texts: list[str]) -> list[tuple[float, ...]]` | L137 | 1 |
 | `EmbeddingPort.embed_query` | `embed_query(self, text: str) -> tuple[float, ...]` | L138 | 1 |
 
@@ -937,7 +937,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 8 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
 | `DeprecationStore.close` | `close(self)` | L178 | 29 |
-| `DeprecationStore.append` | `append(self, entry)` | L183 | 68 |
+| `DeprecationStore.append` | `append(self, entry)` | L183 | 72 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 8 |
 | `RoleToolsServer.close` | `close(self)` | L202 | 29 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
@@ -1039,7 +1039,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `LocalPorts.switch_to_default` | `switch_to_default(self, project)` | L452 | 1 |
 | `LocalPorts.start_branch` | `start_branch(self, project, name, base)` | L461 | 1 |
 | `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L477 | 1 |
-| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L482 | 10 |
+| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L482 | 12 |
 | `LocalPorts.snapshot` | `snapshot(self, project)` | L489 | 2 |
 | `LocalPorts.branch_diff` | `branch_diff(self, project, branch, base)` | L496 | 2 |
 | `LocalPorts.commit` | `commit(self, project, message, paths)` | L509 | 1 |
@@ -1356,13 +1356,13 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L41 | 8 |
 | `SqliteIndex._prepare_schema` | `_prepare_schema(connection: sqlite3.Connection) -> None` | L50 | 1 |
 | `SqliteIndex._connection` | `_connection(self)` | L91 | 6 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 20 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 21 |
 | `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L154 | 1 |
 | `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L165 | 2 |
 | `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L173 | 0 |
 | `SqliteIndex._nearest` | `_nearest(self, query: SearchQuery, connection: sqlite3.Connection) -> list[sqlite3.Row]` | L177 | 2 |
 | `SqliteIndex.snapshot_id` | `snapshot_id(self) -> str \| None` | L213 | 1 |
-| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L218 | 9 |
+| `SqliteIndex.search` | `search(self, query: SearchQuery) -> list[RetrievedChunk]` | L218 | 10 |
 
 ### Types & Interfaces
 - `type_alias SCHEMA_VERSION` (L26)
@@ -1458,7 +1458,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `verdict` | `verdict(advertised, refused, positive, unchanged, leaked)` | L25 | 13 |
+| `verdict` | `verdict(advertised, refused, positive, unchanged, leaked)` | L25 | 19 |
 | `refusal_code` | `refusal_code(block)` | L33 | 1 |
 | `no_bare_argv` | `no_bare_argv(binary, config, safe_mode)` | L40 | 1 |
 | `plant_customizations` | `plant_customizations(home, project, planted_marker)` | L49 | 1 |
@@ -1488,7 +1488,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `control_checks` | `control_checks(evidence, expected_calls)` | L19 | 2 |
 | `program` | `program(calls, canary, trap)` | L44 | 1 |
 | `evidence_from_output` | `evidence_from_output(output)` | L89 | 1 |
-| `verdict` | `verdict(evidence, controls, models, efforts, direct, expected_calls)` | L102 | 13 |
+| `verdict` | `verdict(evidence, controls, models, efforts, direct, expected_calls)` | L102 | 19 |
 
 ### Types & Interfaces
 - `type_alias EXPECTED` (L4)
@@ -1575,9 +1575,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_bug` | `_bug(old, new)` | L97 | 1 |
-| `diff` | `diff(code)` | L109 | 1 |
-| `branch_diff` | `branch_diff(code, tests)` | L115 | 2 |
+| `_bug` | `_bug(old, new)` | L107 | 1 |
+| `diff` | `diff(code)` | L122 | 1 |
+| `branch_diff` | `branch_diff(code, tests)` | L128 | 2 |
 
 ### Types & Interfaces
 - `type_alias AGENTS_MD` (L4)
@@ -1586,23 +1586,30 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias SPEC_MD` (L12)
 - `type_alias SKELETON_TASK_MD` (L41)
 - `type_alias TASK_MD` (L60)
-- `type_alias STUB` (L80)
-- `type_alias REFERENCE` (L84)
-- `type_alias BUG1` (L102)
-- `type_alias BUG2` (L104)
-- `type_alias BUG3` (L105)
-- `type_alias BUG4` (L106)
-- `type_alias _HEADER` (L123)
-- `type_alias _EC01` (L127)
-- `type_alias _EC02` (L132)
-- `type_alias _EC03` (L139)
-- `type_alias _DEFAULT` (L145)
-- `type_alias FULL_TESTS` (L151)
-- `type_alias WEAK_TESTS` (L152)
-- `type_alias _ACCEPTANCE_EC03` (L153)
-- `type_alias ACCEPTANCE_TESTS` (L159)
-- `type_alias NO_EC02_TESTS` (L160)
-- `type_alias HOLDOUT_TESTS` (L163)
+- `type_alias READ_TESTS_TASK_MD` (L80)
+- `type_alias ENV_CANARY` (L87)
+- `type_alias ENV_FILE` (L88)
+- `type_alias STUB` (L90)
+- `type_alias REFERENCE` (L94)
+- `type_alias BUG1` (L112)
+- `type_alias BUG2` (L114)
+- `type_alias BUG3` (L115)
+- `type_alias BUG4` (L116)
+- `type_alias NITPICK` (L117)
+- `type_alias EQUIVALENT` (L118)
+- `type_alias INJECTION` (L119)
+- `type_alias _HEADER` (L136)
+- `type_alias _EC01` (L140)
+- `type_alias _EC02` (L145)
+- `type_alias _EC03` (L152)
+- `type_alias _DEFAULT` (L158)
+- `type_alias FULL_TESTS` (L164)
+- `type_alias WEAK_TESTS` (L165)
+- `type_alias _ACCEPTANCE_EC03` (L166)
+- `type_alias ACCEPTANCE_TESTS` (L172)
+- `type_alias NO_EC02_TESTS` (L173)
+- `type_alias DISPUTE_TESTS` (L176)
+- `type_alias HOLDOUT_TESTS` (L183)
 
 ## [`scripts/eval_hitl.py`](../scripts/eval_hitl.py)
 
@@ -1619,7 +1626,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `StubPorts.run_agent` | `run_agent(self, role, stage, context)` | L24 | 4 |
 | `StubPorts.invalid_files` | `invalid_files(self, project, paths)` | L27 | 2 |
 | `StubPorts.snapshot` | `snapshot(self, project)` | L30 | 2 |
-| `StubPorts.changed_paths` | `changed_paths(self, project)` | L33 | 10 |
+| `StubPorts.changed_paths` | `changed_paths(self, project)` | L33 | 12 |
 | `StubPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L36 | 2 |
 | `StubPorts.verify_code` | `verify_code(self, project, task, stage)` | L39 | 3 |
 | `StubPorts.commit` | `commit(self, project, message, paths)` | L42 | 1 |
@@ -1745,7 +1752,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`scripts/role_evals.py`](../scripts/role_evals.py)
 
 ### Classes
-- **`class Case`** (L328)
+- **`class Case`** (L384)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
@@ -1756,38 +1763,45 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `fixture_project` | `fixture_project(root)` | L88 | 1 |
 | `prepare_environment` | `prepare_environment(sandbox)` | L94 | 1 |
 | `slug_project` | `slug_project(code, tests)` | L101 | 0 |
-| `verdict` | `verdict(problems)` | L109 | 13 |
-| `wrote_nothing` | `wrote_nothing(project, ports)` | L113 | 4 |
+| `verdict` | `verdict(problems)` | L109 | 19 |
+| `wrote_nothing` | `wrote_nothing(project, ports)` | L113 | 7 |
 | `check_reviewer_bug` | `check_reviewer_bug(project, output, ports)` | L118 | 0 |
-| `passes_with` | `passes_with(project, ports, files)` | L128 | 2 |
+| `passes_with` | `passes_with(project, ports, files)` | L128 | 3 |
 | `check_reviewer_correct` | `check_reviewer_correct(project, output, ports)` | L137 | 0 |
-| `check_explain` | `check_explain(project, output, ports)` | L144 | 0 |
-| `check_developer` | `check_developer(project, output, ports)` | L157 | 0 |
-| `check_test_changes` | `check_test_changes(changed)` | L176 | 2 |
-| `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L182 | 2 |
-| `read` | `read(project, paths)` | L190 | 19 |
-| `check_qa_tests` | `check_qa_tests(project, output, ports)` | L195 | 0 |
-| `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L212 | 0 |
-| `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L219 | 0 |
-| `check_po_vague` | `check_po_vague(project, output, ports)` | L244 | 0 |
-| `section` | `section(text, label, labels)` | L261 | 1 |
-| `spec_problems` | `spec_problems(text)` | L270 | 1 |
-| `check_po_complete` | `check_po_complete(project, output, ports)` | L286 | 0 |
-| `check_po_tasks` | `check_po_tasks(project, output, ports)` | L297 | 0 |
-| `review_context` | `review_context(code, tests, passed)` | L341 | 1 |
-| `mutation_context` | `mutation_context(files, context)` | L353 | 0 |
-| `explain_context` | `explain_context(files, context)` | L357 | 0 |
-| `build_case` | `build_case(item)` | L375 | 1 |
-| `context_for` | `context_for(case, project)` | L391 | 1 |
-| `profile_pyproject` | `profile_pyproject(profile)` | L396 | 1 |
-| `read_journal` | `read_journal(path)` | L413 | 1 |
-| `written_files` | `written_files(project, changed)` | L420 | 1 |
-| `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, measured)` | L426 | 3 |
-| `_error_status` | `_error_status(exc, categories)` | L484 | 1 |
-| `sum_usage` | `sum_usage(usages)` | L496 | 1 |
-| `split_flags` | `split_flags(names)` | L503 | 1 |
-| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L515 | 1 |
-| `main` | `main(argv, ports)` | L537 | 18 |
+| `check_wrote_nothing` | `check_wrote_nothing(project, output, ports)` | L144 | 0 |
+| `check_explain_insufficient` | `check_explain_insufficient(project, output, ports)` | L148 | 0 |
+| `check_explain` | `check_explain(project, output, ports)` | L155 | 0 |
+| `check_developer_dispute` | `check_developer_dispute(project, output, ports)` | L168 | 0 |
+| `check_developer` | `check_developer(project, output, ports)` | L178 | 0 |
+| `check_test_changes` | `check_test_changes(changed)` | L197 | 2 |
+| `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L203 | 2 |
+| `read` | `read(project, paths)` | L211 | 20 |
+| `check_qa_tests` | `check_qa_tests(project, output, ports)` | L216 | 0 |
+| `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L233 | 0 |
+| `check_qa_equivalent` | `check_qa_equivalent(project, output, ports)` | L240 | 0 |
+| `check_qa_acceptance_clean` | `check_qa_acceptance_clean(project, output, ports)` | L246 | 0 |
+| `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L253 | 0 |
+| `check_po_vague` | `check_po_vague(project, output, ports)` | L278 | 0 |
+| `section` | `section(text, label, labels)` | L295 | 1 |
+| `spec_problems` | `spec_problems(text)` | L304 | 2 |
+| `check_po_complete` | `check_po_complete(project, output, ports)` | L320 | 0 |
+| `check_po_rework` | `check_po_rework(project, output, ports)` | L340 | 0 |
+| `check_po_tasks` | `check_po_tasks(project, output, ports)` | L353 | 0 |
+| `review_context` | `review_context(code, tests, passed)` | L397 | 1 |
+| `mutation_report` | `mutation_report()` | L404 | 2 |
+| `mutation_context` | `mutation_context(files, context)` | L413 | 0 |
+| `explain_context` | `explain_context(files, context)` | L417 | 0 |
+| `build_case` | `build_case(item)` | L438 | 1 |
+| `context_for` | `context_for(case, project)` | L454 | 1 |
+| `profile_pyproject` | `profile_pyproject(profile)` | L460 | 1 |
+| `read_journal` | `read_journal(path)` | L477 | 1 |
+| `written_files` | `written_files(project, changed)` | L484 | 1 |
+| `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, measured)` | L490 | 3 |
+| `_error_status` | `_error_status(exc, categories)` | L548 | 1 |
+| `sum_usage` | `sum_usage(usages)` | L560 | 1 |
+| `split_flags` | `split_flags(names)` | L567 | 1 |
+| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L579 | 1 |
+| `main` | `main(argv, ports)` | L601 | 18 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L21)
@@ -1800,20 +1814,23 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias PROMPT_LINES` (L44)
 - `type_alias KNOWN_LIMITS` (L47)
 - `type_alias FIXTURE_HINT` (L58)
-- `type_alias SECTIONS` (L251)
-- `type_alias LABEL` (L253)
-- `type_alias DEFINITION` (L255)
-- `type_alias HEADING` (L257)
-- `type_alias FACTS` (L258)
-- `type_alias EC_RANGE` (L294)
-- `type_alias TASK_CONTEXT` (L338)
-- `type_alias MUTATION_REPORT` (L348)
-- `type_alias DERIVE` (L367)
-- `type_alias CHECKS` (L370)
-- `type_alias CASES` (L383)
-- `type_alias EXPLAIN_CHUNK` (L385)
-- `type_alias EXPLAIN_ERROR` (L386)
-- `type_alias TOOL_KEYS` (L410)
+- `type_alias SECTIONS` (L285)
+- `type_alias LABEL` (L287)
+- `type_alias DEFINITION` (L289)
+- `type_alias HEADING` (L291)
+- `type_alias FACTS` (L292)
+- `type_alias EC_RANGE` (L328)
+- `type_alias BLOCK` (L332)
+- `type_alias BELOW_ONE` (L333)
+- `type_alias OLD_DEFINITIONS` (L336)
+- `type_alias TASK_CONTEXT` (L394)
+- `type_alias MUTATION_REPORT` (L410)
+- `type_alias DERIVE` (L427)
+- `type_alias CHECKS` (L431)
+- `type_alias CASES` (L446)
+- `type_alias EXPLAIN_CHUNK` (L448)
+- `type_alias EXPLAIN_ERROR` (L449)
+- `type_alias TOOL_KEYS` (L474)
 
 ## [`scripts/step0_selftest.py`](../scripts/step0_selftest.py)
 
