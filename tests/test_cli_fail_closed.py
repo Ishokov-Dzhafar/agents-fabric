@@ -224,3 +224,22 @@ def test_evals_without_factory_model_are_refused_against_a_present_list(
 
     assert code == 2
     assert "FACTORY_MODEL" in capsys.readouterr().err
+
+
+def test_evals_with_a_rubric_case_and_no_judge_model_are_refused_before_any_role_call(
+        tmp_path, monkeypatch, capsys):
+    """The judge has no default model: a full CLI run is refused (spec §5)."""
+    from test_role_evals import evals
+
+    factory(tmp_path, declared(["haiku"]))
+    monkeypatch.setenv("FACTORY_MODEL", "haiku")
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.delenv("FACTORY_JUDGE_MODEL", raising=False)
+    monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)  # refused before the judge check
+    ports = FakePorts()
+
+    code = evals.main(["--provider", "claude", "--client", "claude"], ports)
+
+    assert code == 2
+    assert "FACTORY_JUDGE_MODEL" in capsys.readouterr().err
+    assert ports.calls == []
