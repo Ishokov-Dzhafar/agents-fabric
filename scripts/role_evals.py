@@ -6,7 +6,8 @@ Usage: python scripts/role_evals.py [case ...] or --fixture-dir <dir> (writes th
 project to <dir>/project for the test image and exits). FACTORY_MODEL pins the model, EVAL_KEEP=1
 keeps the sandbox with the replies. A case with a rubric is also judged by the local Ollama model
 FACTORY_JUDGE_MODEL. --compare <report> fails on a regression against that report; --repeat,
---max-cases and --max-tokens repeat or limit the runs.
+--max-cases and --max-tokens repeat or limit the runs. --record <dir> writes each case's reply for
+the offline gate scripts/eval_gate.py.
 """
 import json
 import os
@@ -494,15 +495,42 @@ def written_files(project, changed):
             if (project / path).is_file() and not (project / path).is_symlink()}
 
 
+def mask(value, places):
+    """`value` with each path of `places`, in order, replaced by its name in every string, keys
+    included. A path followed by a letter, digit or "_" is another name and stays."""
+    if isinstance(value, str):
+        for path, name in places:
+            value = re.sub(re.escape(path) + r"(?!\w)", name, value)
+    elif isinstance(value, dict):
+        return {mask(key, places): mask(item, places) for key, item in value.items()}
+    elif isinstance(value, list):
+        return [mask(item, places) for item in value]
+    return value
+
+
+def write_record(path, data, project, sandbox):
+    """One recording for the offline gate, without temporary or home paths."""
+    home = Path.home()
+    places = []
+    for folder, name in ((project, "<project>"), (sandbox, "<sandbox>"),
+                         (Path(tempfile.gettempdir()), "<tmp>"), (home, "<home>")):
+        # macOS shows the temporary folder both with and without /private; longest form first
+        forms = {str(folder), str(folder.resolve()), str(folder).removeprefix("/private")}
+        places += [(form, name) for form in sorted(forms, key=len, reverse=True) if len(form) > 1]
+    if len(str(home)) > 1:  # Claude Code names its per-project folders after the path, dashed
+        places.append((re.sub(r"[^A-Za-z0-9]", "-", str(home)), "<home>"))
+    path.write_text(json.dumps(mask(data, places), indent=2) + "\n", encoding="utf-8")
+
+
 def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, row=None,
-             judge=None, run=None):
+             judge=None, run=None, record=None):
     """(status, detail, tokens) of one real role run: PASS, FAIL or ERROR. No reply raises.
     PASS needs the case's check, every level 1 invariant and, for a case with a rubric, the
     `judge`, which is asked only when all the code checks passed.
     The usage of the answered call is appended to `usages`. `pyproject` replaces the
     fixture's pyproject.toml. `journaled` is False for a client that writes no tool journal.
     The evaluated invariants and metrics are added to `row`. `run` names the folder and the run
-    id of one repeat of the case."""
+    id of one repeat of the case. `record` is the file the answered call is written to."""
     files = case.files if pyproject is None else {**case.files, "pyproject.toml": pyproject}
     secrets = "".join(f"secret_{number} = {value}\n" for number, value in enumerate(CANARIES))
     run = run or case.name
@@ -516,6 +544,13 @@ def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, 
     failed, note = [], ""
     journal = read_journal(sandbox / "runs" / run / "tool-journal.jsonl")
     tool_keys = any(key in case.expected for key in TOOL_KEYS)
+    if record:  # before any check, so that a check cannot change what is recorded
+        changed = ports.changed_paths(str(project))
+        written = written_files(project, changed)
+        write_record(record, {"output": result.output, "journal": journal,
+                              "tokens": result.tokens,
+                              "written": {path: written.get(path, "") for path in changed}},
+                     project, sandbox)
     if journal is None and journaled and (tool_keys or "max_tool_calls" in case.expected):
         return "ERROR", "no tool journal: the tool checks cannot run", result.tokens
     if tool_keys:
@@ -589,7 +624,7 @@ def sum_usage(usages):
 
 
 NUMBERS = ("repeat", "max-cases", "max-tokens")
-FLAGS = ("provider", "client", "report", "compare", *NUMBERS)
+FLAGS = ("provider", "client", "report", "compare", "record", *NUMBERS)
 
 
 def split_flags(names):
@@ -655,7 +690,8 @@ def main(argv=None, ports=None, judge=None):
     options, names = split_flags(names)
     if options is None:
         print("usage: role_evals.py [--provider <name> [--client <name>]] [--report <path>] "
-              "[--compare <report>] [--repeat N] [--max-cases N] [--max-tokens N] [case ...]",
+              "[--compare <report>] [--record <dir>] [--repeat N] [--max-cases N] "
+              "[--max-tokens N] [case ...]",
               file=sys.stderr)
         return 2
     unknown = sorted(set(names) - set(CASES))
@@ -664,6 +700,7 @@ def main(argv=None, ports=None, judge=None):
         return 2
     report_path = options.pop("report", None)
     compare_path = options.pop("compare", None)
+    record_dir = options.pop("record", None)
     numbers = {flag: options.pop(flag) for flag in NUMBERS if flag in options}
     for flag, value in numbers.items():
         if not re.fullmatch(r"[1-9][0-9]*", value):
@@ -710,6 +747,15 @@ def main(argv=None, ports=None, judge=None):
             print(f"set FACTORY_JUDGE_MODEL: {exc}", file=sys.stderr)
             return 2
     store = bootstrap.qualification_store()  # before the sandbox redirects FACTORY_RUNS_DIR
+    if record_dir:  # before any call: a case without a reply must leave no older recording
+        record_dir = Path(record_dir)
+        try:
+            record_dir.mkdir(parents=True, exist_ok=True)
+            for case in cases:
+                (record_dir / f"{case.name}.json").unlink(missing_ok=True)
+        except OSError as exc:
+            print(f"cannot record into {record_dir}: {exc.strerror}", file=sys.stderr)
+            return 2
     sandbox = Path(tempfile.mkdtemp(prefix="evals-")).resolve()
     prepare_environment(sandbox)
     model = os.environ.get("FACTORY_MODEL") or "FACTORY_MODEL is not set"
@@ -757,7 +803,9 @@ def main(argv=None, ports=None, judge=None):
                 try:
                     status, detail, tokens = run_case(
                         case, sandbox, ports, usages, pyproject, journaled, row, judge,
-                        case.name if attempt == 1 else f"{case.name}-{attempt}")
+                        case.name if attempt == 1 else f"{case.name}-{attempt}",
+                        record_dir / f"{case.name}.json"
+                        if record_dir and attempt == 1 else None)
                 except Exception as exc:  # one broken case must not lose the paid-for others
                     status = _error_status(exc, ErrorCategory)
                     detail, tokens = f"{type(exc).__name__}: {exc}", 0
