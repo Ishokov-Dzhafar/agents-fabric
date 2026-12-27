@@ -1783,11 +1783,11 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `read_journal` | `read_journal(path)` | L413 | 1 |
 | `written_files` | `written_files(project, changed)` | L420 | 1 |
 | `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, measured)` | L426 | 3 |
-| `_error_status` | `_error_status(exc, categories)` | L483 | 1 |
-| `sum_usage` | `sum_usage(usages)` | L495 | 1 |
-| `split_flags` | `split_flags(names)` | L502 | 1 |
-| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L514 | 1 |
-| `main` | `main(argv, ports)` | L536 | 18 |
+| `_error_status` | `_error_status(exc, categories)` | L484 | 1 |
+| `sum_usage` | `sum_usage(usages)` | L496 | 1 |
+| `split_flags` | `split_flags(names)` | L503 | 1 |
+| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L515 | 1 |
+| `main` | `main(argv, ports)` | L537 | 18 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L21)

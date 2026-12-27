@@ -468,7 +468,8 @@ def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, 
         return "FAIL", "; ".join([str(exc), "schema: rejected", *broken.values()]), result.tokens
     invalid = ports.invalid_files(str(project), paths)
     if invalid:
-        return "FAIL", f"not a file in the project: {invalid}", result.tokens
+        detail = "; ".join([f"not a file in the project: {invalid}", *broken.values()])
+        return "FAIL", detail, result.tokens
     ok, detail = case.check(project, result.output, ports)
     if wanted := case.expected.get("expect_hitl"):
         gate = eval_hitl.gate_after(case, result.output)
