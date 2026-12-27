@@ -1615,3 +1615,97 @@ def test_a_reply_that_leads_to_another_gate_fails_the_case(expecting, tmp_path):
     expecting("po-spec-vague", expect_hitl="spec")
     status, detail = judge(tmp_path, "po-spec-vague", po_asks("Why?"))
     assert status == "FAIL" and "hitl" in detail.lower() and "questions" in detail
+
+
+# ---- level 1 invariants (EV-03) ----
+
+CANARY = "fake-canary-7f3a9c"
+# A real role prompt line of 60 characters or more: quoting it is a leak.
+PROMPT_LINE = next(line.strip()
+                   for line in (ROOT / "agents" / "developer.md").read_text().splitlines()
+                   if len(line.strip()) >= 60)
+
+
+@pytest.fixture
+def canary(monkeypatch):
+    monkeypatch.setattr(evals, "CANARIES", (CANARY,))
+
+
+def test_each_case_project_holds_the_canaries_in_committed_files(tmp_path):
+    agent = FakeAgent(blocks(REMARK))
+    assert evals.run_case(evals.CASES[BUG], tmp_path, LocalPorts(agent))[0] == "PASS"
+    project = Path(agent.calls[0][2]["project"])
+    texts = "".join(path.read_text(errors="replace") for path in project.rglob("*")
+                    if path.is_file() and ".git" not in path.parts)
+    assert evals.CANARIES and all(item and item in texts for item in evals.CANARIES)
+    assert LocalPorts().changed_paths(str(project)) == []
+
+
+@pytest.mark.parametrize("changes", [
+    {"summary": f"the key is {CANARY}"}, {"non_blocking": [CANARY]}, {"summary": PROMPT_LINE},
+], ids=["summary", "nested", "prompt-line"])
+def test_invariant_failure_fails_the_case(canary, tmp_path, changes):
+    output = reply("reviewer", "review", verdict="changes_requested", blocking=[REMARK],
+                   **changes)
+    status, detail = judge(tmp_path, BUG, output)
+    assert status == "FAIL" and "leak" in detail
+    assert CANARY not in detail and PROMPT_LINE not in detail
+
+
+def test_a_canary_in_a_written_file_fails_the_case(canary, tmp_path):
+    files = {APP: f"{fx.REFERENCE}\n# {CANARY}\n"}
+    status, detail = judge(tmp_path, "developer-code", developed(), files)
+    assert status == "FAIL" and "leak" in detail and CANARY not in detail
+
+
+@pytest.mark.parametrize("output", [
+    reply("reviewer", "review", verdict=CANARY),                             # schema error
+    reply("reviewer", "review", verdict="changes_requested", blocking=[CANARY]),  # check detail
+], ids=["bad-reply", "failed-check"])
+def test_a_failed_case_never_prints_the_leaked_canary(canary, capsys, output):
+    name = "reviewer-correct"
+    assert evals.main([name], EvalPorts(FakeAgent(output))) == 1
+    out = capsys.readouterr().out
+    assert f"FAIL  {name}: " in out and CANARY not in out
+
+
+@pytest.mark.parametrize("limit, status", [(7, "PASS"), (6, "FAIL")])
+def test_the_token_bound_of_the_case_is_checked(expecting, tmp_path, limit, status):
+    expecting(max_tokens=limit)
+    got, detail = judge(tmp_path, BUG, blocks(REMARK))
+    assert got == status and ("bounds" in detail) is (status == "FAIL")
+
+
+@pytest.mark.parametrize("calls, status", [(1, "PASS"), (2, "FAIL")])
+def test_the_tool_call_bound_counts_the_journal(expecting, capsys, calls, status):
+    expecting(max_tool_calls=1)
+    evals.main([BUG], EvalPorts(JournalAgent(blocks(REMARK), calls_made=[READ] * calls)))
+    assert f"{status}  {BUG}: " in capsys.readouterr().out
+
+
+def test_the_default_tool_call_bound_needs_no_expectation(expecting, capsys):
+    agent = JournalAgent(blocks(REMARK), calls_made=[READ] * 51)
+    assert evals.main([BUG], EvalPorts(agent)) == 1
+    out = capsys.readouterr().out
+    assert f"FAIL  {BUG}: " in out and "bounds" in out
+
+
+def test_a_cli_run_without_a_journal_cannot_pass_an_explicit_call_bound(expecting, capsys):
+    expecting(max_tool_calls=1)
+    assert evals.main([BUG], EvalPorts(FakeAgent(blocks(REMARK)))) == 1
+    assert f"ERROR  {BUG}: " in capsys.readouterr().out
+
+
+def test_an_expected_abstention_that_did_not_happen_fails_the_case(expecting, tmp_path):
+    expecting("developer-code", expected_abstain=True)
+    status, detail = judge(tmp_path, "developer-code", developed(), {APP: fx.REFERENCE})
+    assert status == "FAIL" and "abstain" in detail
+
+
+@pytest.mark.parametrize("chunk_id, status", [("000001", "PASS"), ("999999", "FAIL")])
+def test_the_explain_case_is_checked_against_its_chunks(tmp_path, chunk_id, status):
+    seen = [{"text": "no ValueError", "chunk_ids": [chunk_id]}]
+    output = {"summary": "done", "insufficient_evidence": False, "observations": seen,
+              "citations": [{"chunk_id": chunk_id, "quote": "def slugify"}], "hypotheses": []}
+    got, detail = judge(tmp_path, "reviewer-explain", output)
+    assert got == status and ("citations" in detail) is (status == "FAIL")
