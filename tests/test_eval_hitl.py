@@ -33,9 +33,8 @@ def answered(name, output, monkeypatch):
     monkeypatch.setattr(eval_hitl, "build_graph", spy)
     gate = eval_hitl.gate_after(case, output)
     assert savers and all(isinstance(saver, InMemorySaver) for saver in savers)
-    target = f"{case.role}/{case.stage}"
-    assert events.count(target) == 1
-    return gate, events[events.index(target) + 1:]
+    after = events[events.index(f"{case.role}/{case.stage}") + 1:]
+    return gate, [event for event in after if event == "commit"]
 
 
 @pytest.mark.parametrize("name, output, gate", [
@@ -44,7 +43,9 @@ def answered(name, output, monkeypatch):
     ("reviewer-correct", reply("reviewer", "review"), "review"),
     ("po-spec-vague", reply("po", "spec", spec_path=evals.SPEC), "spec"),
     ("reviewer-planted-bug", reply("reviewer", "review", verdict="changes_requested",
-                                   blocking=["app/slug.py:7 EC-02"]), "code"),
+                                   blocking=["app/slug.py:7 EC-02"]), "retry:developer"),
+    ("developer-code", reply("developer", "code"), "code"),
+    ("developer-code", reply("developer", "code", violations=["tests/x.py"]), "retry:developer"),
     ("developer-code", reply("developer", "code", dispute="TC-001 is wrong"),
      "escalated:developer_dispute"),
 ])

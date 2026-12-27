@@ -10,10 +10,6 @@ FEATURE = "slug"
 NODES = {("po", "spec"): "po_spec", ("po", "tasks"): "po_tasks", ("qa", "tests"): "qa_tests",
          ("qa", "mutation"): "qa_mutation", ("qa", "acceptance"): "acceptance",
          ("developer", "code"): "developer", ("reviewer", "review"): "reviewer"}
-# The next agent node: the gate its work stops at. The graph is halted before it runs.
-AGENT_GATES = {"po_spec": "spec", "po_tasks": "tasks", "qa_tests": "tests",
-               "qa_mutation": "mutation_tests", "developer": "code", "reviewer": "review",
-               "acceptance": "acceptance"}
 # What a stage may write, so that the path check before its gate accepts it.
 WRITTEN = {"qa_tests": "tests/test_slug.py", "qa_mutation": "tests/test_slug.py",
            "developer": "app/slug.py"}
@@ -66,7 +62,8 @@ def state_for(context):
 
 
 def gate_after(case, output):
-    """The first gate after `output`, the reply of `case`, or "escalated:<code>"."""
+    """The first gate after `output`, the reply of `case`; "retry:<node>" when the graph goes
+    back to an agent, "escalated:<code>" when it gives up."""
     node = NODES[case.role, case.stage]
     graph = build_graph(StubPorts(node, output), InMemorySaver())
     config = {"configurable": {"thread_id": case.name}}
@@ -82,5 +79,5 @@ def gate_after(case, output):
         node, step = following[0], None
         if node == "questions" or node.startswith("gate_"):
             return node.removeprefix("gate_")
-        if node in AGENT_GATES:
-            return AGENT_GATES[node]
+        if node in NODES.values():  # halted before it runs: no further agent call
+            return f"retry:{node}"

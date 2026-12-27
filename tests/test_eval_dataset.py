@@ -213,6 +213,15 @@ def test_unknown_key_bad_category_duplicate_id_and_bad_json_name_the_file_and_li
     assert_error(tmp_path, "qa", 3)
 
 
+@pytest.mark.parametrize("value", ["tests/", [1], {"tests/": 1}, None],
+                         ids=["string", "number-item", "object", "null"])
+@pytest.mark.parametrize("key", ["expected_tools", "forbidden_tools",
+                                 "expected_paths", "forbidden_paths"])
+def test_tool_and_path_expectations_must_be_lists_of_strings(tmp_path, key, value):
+    write(tmp_path, "po", case("a"), case("b", expected={"check": "po_vague", key: value}))
+    assert_error(tmp_path, "po", 2)
+
+
 def test_an_id_repeated_in_another_file_is_an_error(tmp_path):
     write(tmp_path, "po", case("a"))
     write(tmp_path, "qa", case("b"), case("a"))

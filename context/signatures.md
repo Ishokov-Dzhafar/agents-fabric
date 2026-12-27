@@ -42,28 +42,29 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`application/evals/dataset.py`](../application/evals/dataset.py)
 
 ### Classes
-- **`class DatasetError`** (L18)
+- **`class DatasetError`** (L19)
   *A case line the loader rejects; the message names the file and the line.*
-- **`class EvalCase`** (L23)
-- **`class Check`** (L33)
+- **`class EvalCase`** (L24)
+- **`class Check`** (L34)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_resolve` | `_resolve(value, fixtures)` | L39 | 1 |
-| `_only` | `_only(mapping, allowed, where)` | L52 | 1 |
-| `_require` | `_require(mapping, keys, where)` | L59 | 1 |
-| `_case` | `_case(line, fixtures)` | L64 | 1 |
-| `load` | `load(folder: Path, fixtures: Mapping[str, str]) -> list[EvalCase]` | L80 | 1 |
+| `_resolve` | `_resolve(value, fixtures)` | L40 | 1 |
+| `_only` | `_only(mapping, allowed, where)` | L53 | 1 |
+| `_require` | `_require(mapping, keys, where)` | L60 | 1 |
+| `_case` | `_case(line, fixtures)` | L65 | 1 |
+| `load` | `load(folder: Path, fixtures: Mapping[str, str]) -> list[EvalCase]` | L85 | 1 |
 
 ### Types & Interfaces
 - `type_alias FILE_ORDER` (L8)
 - `type_alias CATEGORIES` (L9)
 - `type_alias ROLE_INPUT` (L10)
 - `type_alias ROLE_EXPECTED` (L11)
-- `type_alias RETRIEVAL_INPUT` (L13)
-- `type_alias RETRIEVAL_EXPECTED` (L14)
-- `type_alias REFERENCE` (L15)
+- `type_alias NAME_LISTS` (L13)
+- `type_alias RETRIEVAL_INPUT` (L14)
+- `type_alias RETRIEVAL_EXPECTED` (L15)
+- `type_alias REFERENCE` (L16)
 
 ## [`application/evals/metrics.py`](../application/evals/metrics.py)
 
@@ -1586,30 +1587,29 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`scripts/eval_hitl.py`](../scripts/eval_hitl.py)
 
 ### Classes
-- **`class StubPorts`** (L22)
+- **`class StubPorts`** (L18)
   *Answers the one agent call with `output`; everything else succeeds and does nothing.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `state_for` | `state_for(context)` | L56 | 1 |
-| `gate_after` | `gate_after(case, output)` | L68 | 1 |
-| `StubPorts.__init__` | `__init__(self, node, output)` | L25 | 8 |
-| `StubPorts.run_agent` | `run_agent(self, role, stage, context)` | L28 | 4 |
-| `StubPorts.invalid_files` | `invalid_files(self, project, paths)` | L31 | 2 |
-| `StubPorts.snapshot` | `snapshot(self, project)` | L34 | 2 |
-| `StubPorts.changed_paths` | `changed_paths(self, project)` | L37 | 9 |
-| `StubPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L40 | 2 |
-| `StubPorts.verify_code` | `verify_code(self, project, task, stage)` | L43 | 3 |
-| `StubPorts.commit` | `commit(self, project, message, paths)` | L46 | 1 |
-| `StubPorts.acceptance_report` | `acceptance_report(self, project)` | L49 | 1 |
-| `StubPorts.branch_diff` | `branch_diff(self, project, branch, base)` | L52 | 2 |
+| `state_for` | `state_for(context)` | L52 | 1 |
+| `gate_after` | `gate_after(case, output)` | L64 | 1 |
+| `StubPorts.__init__` | `__init__(self, node, output)` | L21 | 8 |
+| `StubPorts.run_agent` | `run_agent(self, role, stage, context)` | L24 | 4 |
+| `StubPorts.invalid_files` | `invalid_files(self, project, paths)` | L27 | 2 |
+| `StubPorts.snapshot` | `snapshot(self, project)` | L30 | 2 |
+| `StubPorts.changed_paths` | `changed_paths(self, project)` | L33 | 9 |
+| `StubPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L36 | 2 |
+| `StubPorts.verify_code` | `verify_code(self, project, task, stage)` | L39 | 3 |
+| `StubPorts.commit` | `commit(self, project, message, paths)` | L42 | 1 |
+| `StubPorts.acceptance_report` | `acceptance_report(self, project)` | L45 | 1 |
+| `StubPorts.branch_diff` | `branch_diff(self, project, branch, base)` | L48 | 2 |
 
 ### Types & Interfaces
 - `type_alias FEATURE` (L8)
 - `type_alias NODES` (L10)
-- `type_alias AGENT_GATES` (L14)
-- `type_alias WRITTEN` (L18)
+- `type_alias WRITTEN` (L14)
 
 ## [`scripts/factory_mutation.py`](../scripts/factory_mutation.py)
 

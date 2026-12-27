@@ -85,7 +85,7 @@
 | [scripts/step0_selftest.py](../scripts/step0_selftest.py) | `build_sandbox`, `check_tools`, `check_tests_hidden`, `main` | Real-agent security checks for permissions, hidden tests, tool limits and context. |
 | [scripts/role_evals.py](../scripts/role_evals.py) | `Case`, `run_case`, `context_for`, `main` | Real-agent behavioral evaluations against controlled fixture projects. |
 | [scripts/eval_fixture.py](../scripts/eval_fixture.py) | `diff`, `branch_diff` | Reference fixture and planted bug variants used by role evaluations. |
-| [scripts/eval_hitl.py](../scripts/eval_hitl.py) | `gate_after` | Gate or escalation the factory graph reaches after a role's reply, with stub ports and no model. |
+| [scripts/eval_hitl.py](../scripts/eval_hitl.py) | `gate_after` | Gate, `retry:<node>` or escalation the factory graph reaches after a role's reply, with stub ports and no model. |
 | [scripts/eval_corpus.py](../scripts/eval_corpus.py) | `FILES`, `write_corpus`, `retrieve` | Invented project of the retrieval evals and the chunk ids a case finds in it. |
 
 Self-tests and role evaluations make real `claude -p` calls. Their offline test modules exercise helpers and harness entrypoints with controlled agent responses.
