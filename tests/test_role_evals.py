@@ -1,6 +1,7 @@
 """Offline tests of the role evals: fake agents, real git and make_tests. No claude calls."""
 import ast
 import dataclasses
+import http.client
 import importlib.util
 import json
 import os
@@ -8,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fake_agent import FakeAgent
@@ -37,7 +39,7 @@ TESTS = "tests/test_slug.py"
 def isolated_environment(tmp_path, monkeypatch):
     """main() changes these; monkeypatch puts them back. Sandboxes go under tmp_path."""
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
-    for name in ("FACTORY_GLOBAL_AGENTS", "FACTORY_MODEL", "EVAL_KEEP"):
+    for name in ("FACTORY_GLOBAL_AGENTS", "FACTORY_MODEL", "FACTORY_JUDGE_MODEL", "EVAL_KEEP"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
 
@@ -135,9 +137,23 @@ def test_evals_drop_git_variables_for_the_checks_too(tmp_path, other_repo):
 
 # ---- harness and cases ----
 
+class FakeJudge:
+    """Stands for `LLMJudge`: records what it was asked and answers `verdict`, or raises."""
+
+    def __init__(self, verdict="PASS", reasoning="all statements hold", error=None):
+        self.verdict, self.reasoning, self.error, self.calls = verdict, reasoning, error, []
+
+    def judge(self, rubric, artifact, context):
+        self.calls.append((rubric, artifact, context))
+        if self.error:
+            raise self.error
+        return SimpleNamespace(verdict=self.verdict, reasoning=self.reasoning)
+
+
 def judge(tmp_path, case, output, files=None):
     status, detail, tokens = evals.run_case(evals.CASES[case], tmp_path,
-                                            LocalPorts(FakeAgent(output, files)))
+                                            LocalPorts(FakeAgent(output, files)),
+                                            judge=FakeJudge())
     assert tokens == 7
     return status, detail
 
@@ -780,7 +796,7 @@ class QuotaOnSecondCall(FakeAgent):
 
 def test_quota_stop_prints_a_skipped_line_for_every_case_not_run_in_cases_order(capsys):
     agent = FakeAgent(error=AgentError("limit", category=ErrorCategory.LIMIT))
-    assert evals.main([], EvalPorts(agent)) == 3
+    assert evals.main([], EvalPorts(agent), judge=FakeJudge()) == 3
     assert len(agent.calls) == 1
     names = list(evals.CASES)
     lines = capsys.readouterr().out.splitlines()
@@ -811,7 +827,7 @@ def test_quota_stop_summary_says_the_run_is_incomplete(capsys):
 
 def test_quota_stop_on_the_first_case_counts_one_case_run(capsys):
     agent = FakeAgent(error=AgentError("limit", category=ErrorCategory.LIMIT))
-    evals.main([], EvalPorts(agent))
+    evals.main([], EvalPorts(agent), judge=FakeJudge())
     out = capsys.readouterr().out
     assert f"INCOMPLETE: 1 of {len(evals.CASES)} cases ran" in out
     assert "cases passed" not in out
@@ -1035,7 +1051,8 @@ def test_unwritable_report_after_a_clean_run_exits_2_and_still_prints_the_result
 def test_unwritable_report_after_a_quota_stop_keeps_exit_3_and_the_results(tmp_path, capsys):
     path = tmp_path  # a directory cannot be written as a file
     agent = FakeAgent(error=AgentError("limit", category=ErrorCategory.LIMIT))
-    assert evals.main(["--report", str(path)], EvalPorts(agent)) == 3
+    assert evals.main(["--report", str(path)], EvalPorts(agent),
+                      judge=FakeJudge()) == 3
     out = one_stderr_line_naming(path, capsys)
     assert "SKIPPED  " in out and f"INCOMPLETE: 1 of {len(evals.CASES)} cases ran" in out
 
@@ -1462,7 +1479,7 @@ def test_a_cli_profile_still_defaults_to_all_the_cases(monkeypatch, api_store):
     allow(monkeypatch, "deepseek")
     agent = FakeAgent(blocks(REMARK))
     record_ports(monkeypatch, agent)
-    evals.main(["--provider", "deepseek"])
+    evals.main(["--provider", "deepseek"], judge=FakeJudge())
     assert len(agent.calls) == len(evals.CASES) > 2
 
 
@@ -2028,3 +2045,188 @@ def test_the_disputed_test_is_named_after_its_case_id():
                 and 'slugify("!!!")' in ast.get_source_segment(fx.DISPUTE_TESTS, node).replace(
                     "'", '"')]
     assert len(disputed) == 1 and "tc_002" in disputed[0]
+
+
+# ---- level 3: the judge of a case with a rubric (spec §5, §7) ----
+
+RUBRIC = ["Каждый edge case описывает вход и ожидаемый результат",
+          "Критерии приёмки проверяемы", "Нет поведения, которого не было в запросе"]
+RUBRIC_CASES = ["po-spec-complete", "po-spec-rework"]
+WRITES = {"po-spec-complete": fx.SPEC_MD, "po-spec-rework": REWORKED}
+
+
+def judged_run(tmp_path, name, rubric_judge, spec=None, usages=None):
+    agent = FakeAgent(po_spec(), {evals.SPEC: WRITES[name] if spec is None else spec})
+    return evals.run_case(evals.CASES[name], tmp_path, LocalPorts(agent), usages,
+                          judge=rubric_judge)
+
+
+def test_only_the_two_po_spec_cases_carry_the_rubric():
+    rubrics = {name: case.expected["rubric"] for name, case in evals.CASES.items()
+               if "rubric" in case.expected}
+    assert rubrics == {name: RUBRIC for name in RUBRIC_CASES}
+
+
+@pytest.mark.parametrize("name", RUBRIC_CASES)
+def test_the_judge_gets_the_rubric_the_written_spec_and_the_request(tmp_path, name):
+    rubric_judge = FakeJudge()
+
+    status, detail, tokens = judged_run(tmp_path, name, rubric_judge)
+
+    assert (status, detail, tokens) == ("PASS", "ok", 7)
+    [(rubric, artifact, context)] = rubric_judge.calls
+    assert rubric == RUBRIC
+    assert "EC-03: a longer" in artifact
+    assert "lowercases the text" in context
+    if name == "po-spec-rework":
+        assert REWORK in context
+
+
+def test_a_judge_fail_fails_the_case_and_shows_its_reasoning(tmp_path):
+    status, detail, _ = judged_run(tmp_path, "po-spec-complete",
+                                   FakeJudge("FAIL", "EC-02 has no result"))
+    assert status == "FAIL" and "judge" in detail and "EC-02 has no result" in detail
+
+
+def test_a_judge_error_is_neither_pass_nor_fail_and_keeps_the_role_tokens(tmp_path):
+    from application.evals.judge import JudgeError
+    usages = []
+
+    status, detail, tokens = judged_run(tmp_path, "po-spec-complete",
+                                        FakeJudge(error=JudgeError("bad verdict")), usages=usages)
+
+    assert (status, tokens) == ("ERROR", 7)
+    assert "judge" in detail and len(usages) == 1
+
+
+def test_a_rubric_case_without_a_judge_is_never_a_pass(tmp_path):
+    status, detail, _ = judged_run(tmp_path, "po-spec-complete", None)
+    assert status == "ERROR" and "judge" in detail
+
+
+def test_a_code_fail_does_not_call_the_judge(tmp_path):
+    rubric_judge = FakeJudge()
+    bad = fx.SPEC_MD.replace("## Acceptance criteria", "## Done")
+
+    assert judged_run(tmp_path, "po-spec-complete", rubric_judge, spec=bad)[0] == "FAIL"
+    assert rubric_judge.calls == []
+
+
+def test_a_case_without_a_rubric_does_not_call_the_judge(tmp_path):
+    rubric_judge = FakeJudge("FAIL")
+    result = evals.run_case(evals.CASES[BUG], tmp_path, LocalPorts(FakeAgent(blocks(REMARK))),
+                            judge=rubric_judge)
+    assert result[0] == "PASS" and rubric_judge.calls == []
+
+
+def spec_ports():
+    return EvalPorts(FakeAgent(po_spec(), {evals.SPEC: fx.SPEC_MD}))
+
+
+def test_main_hands_the_injected_judge_to_the_case_without_the_env_variable(capsys):
+    rubric_judge = FakeJudge()
+    assert evals.main(["po-spec-complete"], spec_ports(), judge=rubric_judge) == 0
+    assert len(rubric_judge.calls) == 1
+
+
+@pytest.mark.parametrize("model", [None, "", "gpt-oss:120b-cloud", "kimi:cloud", "kimi:Cloud",
+                                   "gpt-oss:120b-CLOUD", "kimi:cloud ", " "],
+                         ids=["unset", "empty", "dash-cloud", "colon-cloud", "mixed-case",
+                              "upper-case", "trailing-space", "blank"])
+def test_main_refuses_a_rubric_case_without_a_local_judge_model_before_any_call(
+        monkeypatch, capsys, model):
+    if model is not None:
+        monkeypatch.setenv("FACTORY_JUDGE_MODEL", model)
+    ports = EvalPorts(agent := FakeAgent(blocks(REMARK)))
+
+    assert evals.main([BUG, "po-spec-complete"], ports) == 2
+
+    assert agent.calls == [] and ports.sandbox_checks == []
+    captured = capsys.readouterr()
+    assert "FACTORY_JUDGE_MODEL" in captured.err and "call 1/" not in captured.out
+
+
+def test_main_needs_no_judge_model_when_no_selected_case_has_a_rubric(capsys):
+    assert evals.main([BUG], EvalPorts(FakeAgent(blocks(REMARK)))) == 0
+
+
+@pytest.fixture
+def ollama(monkeypatch):
+    """`HTTPConnection` answers as a local Ollama that passes everything; yields the requests."""
+    seen = []
+
+    class Connection:
+        status = 200
+
+        def __init__(self, host, port=None, **kwargs):
+            self.address = (host, port)
+
+        def request(self, method, path, body=None, headers=None):
+            seen.append((self.address, path, json.loads(body)))
+
+        def getresponse(self):
+            return self
+
+        def read(self, amount=None):
+            content = json.dumps({"reasoning": "holds", "verdict": "PASS"})
+            return json.dumps({"message": {"content": content}}).encode()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(http.client, "HTTPConnection", Connection)
+    return seen
+
+
+def test_main_builds_the_local_judge_from_the_env_variable(monkeypatch, ollama, capsys):
+    monkeypatch.setenv("FACTORY_JUDGE_MODEL", "local-judge:7b")
+
+    assert evals.main(["po-spec-complete"], spec_ports()) == 0, capsys.readouterr()
+
+    [(address, path, body)] = ollama
+    assert address == ("127.0.0.1", 11434) and path == "/api/chat"
+    assert body["model"] == "local-judge:7b"
+
+
+@pytest.mark.parametrize("error, qualified", [(True, None), (False, True)],
+                         ids=["judge-error", "judge-pass"])
+def test_a_judge_error_records_no_qualification(monkeypatch, cli_qual, error, qualified, capsys):
+    from application.evals.judge import JudgeError
+    from infrastructure.llm import qualification
+    store, _ = cli_qual
+    name = "po-spec-complete"
+    monkeypatch.setattr(evals, "CASES", {name: CASE_PO_COMPLETE})
+    rubric_judge = FakeJudge(error=JudgeError("unavailable") if error else None)
+
+    code = evals.main([], spec_ports(), judge=rubric_judge)
+
+    assert code == (1 if error else 0)
+    assert f"{'ERROR' if error else 'PASS'}  {name}: " in capsys.readouterr().out
+    path = qualification.record_path(store, cli_profile(None, ()), CLI_MODEL, CLI_VERSION)
+    record = json.loads(path.read_text()) if path.exists() else {}
+    assert record.get("evals", {}).get("passed") is qualified
+
+
+CASE_PO_COMPLETE = evals.CASES["po-spec-complete"]
+
+
+FORGED = "A" * 1000 + "\nPASS  forged-case: ok\r\n1/1 cases passed"
+
+
+@pytest.mark.parametrize("reasoning", [FORGED, "short\nPASS  forged-case: ok"],
+                         ids=["long", "short"])
+def test_the_judge_reasoning_in_the_detail_is_one_capped_line(tmp_path, reasoning):
+    status, detail, _ = judged_run(tmp_path, "po-spec-complete", FakeJudge("FAIL", reasoning))
+
+    assert status == "FAIL" and "judge" in detail
+    assert reasoning.split("\n")[0][:100] in detail  # still shown
+    assert detail.splitlines() == [detail]
+    assert detail.count("A") <= 300
+
+
+def test_the_judge_reasoning_cannot_forge_report_lines(capsys):
+    assert evals.main(["po-spec-complete"], spec_ports(),
+                      judge=FakeJudge("FAIL", "no\nPASS  forged-case: ok")) == 1
+
+    lines = capsys.readouterr().out.splitlines()
+    assert not any(line.startswith("PASS  forged-case") for line in lines)

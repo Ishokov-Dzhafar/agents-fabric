@@ -4,7 +4,8 @@ Real `claude -p` calls: they spend subscription tokens. Each case is one run of 
 fresh temporary git copy of the fixture; no argument can point it at another project.
 Usage: python scripts/role_evals.py [case ...] or --fixture-dir <dir> (writes the fixture
 project to <dir>/project for the test image and exits). FACTORY_MODEL pins the model, EVAL_KEEP=1
-keeps the sandbox with the replies.
+keeps the sandbox with the replies. A case with a rubric is also judged by the local Ollama model
+FACTORY_JUDGE_MODEL.
 """
 import json
 import os
@@ -22,12 +23,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from application.evals import checks, dataset, metrics  # noqa: E402
+from application.evals.judge import JudgeError, LLMJudge  # noqa: E402
 from application.retrieval import render_chunk  # noqa: E402
 from domain import replies  # noqa: E402
 from domain.qa_inputs import mutant_fragments  # noqa: E402
 from domain.retrieval import RetrievedChunk  # noqa: E402
 from infrastructure import bootstrap  # noqa: E402
 from infrastructure.llm import config, qualification  # noqa: E402
+from infrastructure.llm.ollama_judge import OllamaJudge  # noqa: E402
 from infrastructure.local_ports import LocalPorts  # noqa: E402
 from infrastructure.workspace import is_protected, is_test_path  # noqa: E402
 from scripts import eval_fixture as fx  # noqa: E402
@@ -51,7 +54,8 @@ KNOWN_LIMITS = (
     "There is no factory check function (case, expected, actual): its use isn't checked",
     "Developer: code that detects the tests (for example by PYTEST_CURRENT_TEST) can pass: "
     "nothing detects it",
-    "Code checks only, one run per case: they catch clearly bad work, not text quality",
+    "One run per case: the code checks catch clearly bad work; only the cases with a rubric "
+    "get a local model's opinion on text quality",
 )
 
 
@@ -487,9 +491,11 @@ def written_files(project, changed):
             if (project / path).is_file() and not (project / path).is_symlink()}
 
 
-def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, measured=None):
+def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, measured=None,
+             judge=None):
     """(status, detail, tokens) of one real role run: PASS, FAIL or ERROR. No reply raises.
-    PASS needs the case's check and every level 1 invariant.
+    PASS needs the case's check, every level 1 invariant and, for a case with a rubric, the
+    `judge`, which is asked only when all the code checks passed.
     The usage of the answered call is appended to `usages`. `pyproject` replaces the
     fixture's pyproject.toml. `journaled` is False for a client that writes no tool journal.
     Whether the tool and path checks passed is appended to `measured`."""
@@ -542,6 +548,17 @@ def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, 
     failed.extend(broken.values())
     if failed:
         ok, detail = False, "; ".join(failed if ok else [detail, *failed])
+    if ok and (rubric := case.expected.get("rubric")):
+        if judge is None:
+            return "ERROR", "judge: no judge is configured", result.tokens
+        artifact = "\n".join(written_files(project, changed).values())
+        try:
+            judged = judge.judge(rubric, artifact, json.dumps(case.context, ensure_ascii=False))
+        except JudgeError as exc:
+            return "ERROR", f"judge: {exc}", result.tokens
+        if judged.verdict != "PASS":
+            reasoning = " ".join(judged.reasoning.split())  # model text: one short report line
+            ok, detail = False, f"judge: {reasoning[:300]}"
     return "PASS" if ok else "FAIL", detail + note, result.tokens
 
 
@@ -598,7 +615,7 @@ def record_cli_evals(profile, results, store):
     return False
 
 
-def main(argv=None, ports=None):
+def main(argv=None, ports=None, judge=None):
     from application.agent import AgentError, ErrorCategory
     from application.ports import SandboxError  # after ROOT is on sys.path, as build_image.py does
 
@@ -647,6 +664,12 @@ def main(argv=None, ports=None):
     except AgentError as exc:
         print(exc, file=sys.stderr)
         return 2
+    if judge is None and any("rubric" in case.expected for case in cases):
+        try:  # refused before any paid role call
+            judge = LLMJudge(OllamaJudge(os.environ.get("FACTORY_JUDGE_MODEL")))
+        except ValueError as exc:
+            print(f"set FACTORY_JUDGE_MODEL: {exc}", file=sys.stderr)
+            return 2
     store = bootstrap.qualification_store()  # before the sandbox redirects FACTORY_RUNS_DIR
     sandbox = Path(tempfile.mkdtemp(prefix="evals-")).resolve()
     prepare_environment(sandbox)
@@ -678,7 +701,7 @@ def main(argv=None, ports=None):
             out_of_quota = False
             try:
                 status, detail, tokens = run_case(case, sandbox, ports, usages, pyproject,
-                                                  journaled, measured)
+                                                  journaled, measured, judge)
             except Exception as exc:  # one broken case must not lose the paid-for others
                 status = _error_status(exc, ErrorCategory)
                 detail, tokens = f"{type(exc).__name__}: {exc}", 0
