@@ -5,9 +5,13 @@ import re
 from pathlib import Path
 
 import pytest
+from fake_embedding import FakeEmbedder
 from test_role_evals import evals
 
 from application.evals.dataset import Check, DatasetError, EvalCase, load
+from domain.retrieval import doc_type
+from infrastructure.retrieval.files import project_files
+from infrastructure.retrieval.project import chunk_file
 
 ROOT = Path(__file__).resolve().parent.parent
 GOLDEN = ROOT / "evals" / "golden"
@@ -238,3 +242,92 @@ def test_a_reference_to_a_non_string_fixture_is_an_error(tmp_path, value):
     write(tmp_path, "po", case("a", input={"files": {"a.py": "@HELPER"}, "context": {}}))
     with pytest.raises(DatasetError, match="HELPER"):
         load(tmp_path, {"HELPER": value})
+
+
+def test_three_cases_expect_a_gate_of_the_graph():
+    by_id = {item.id: item for item in load(GOLDEN, FIXTURES)}
+    gates = {name: by_id[name].expected.get("expect_hitl") for name in
+             ("po-spec-vague", "po-spec-complete", "reviewer-correct")}
+    assert gates == {"po-spec-vague": "questions", "po-spec-complete": "spec",
+                     "reviewer-correct": "review"}
+
+
+# ---- the retrieval cases and their corpus (EV-04) ----
+
+def retrieval_cases():
+    return [item for item in load(GOLDEN, FIXTURES) if item.role == "retrieval"]
+
+
+@pytest.fixture
+def corpus(tmp_path, monkeypatch):
+    from scripts import eval_corpus
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+    return eval_corpus, eval_corpus.write_corpus(tmp_path / "corpus")
+
+
+def corpus_chunks(project):
+    return {chunk.chunk_id: chunk for source in project_files(project)
+            for chunk in chunk_file(source)}
+
+
+def test_the_corpus_is_a_small_project_with_code_documents_and_adrs(corpus):
+    module, project = corpus
+    assert 10 <= len(module.FILES) <= 15
+    assert all(name.endswith((".py", ".md")) for name in module.FILES)
+    assert all((project / name).read_text(encoding="utf-8") == text
+               for name, text in module.FILES.items())
+    assert {doc_type(source.path) for source in project_files(project)} == {"code", "doc", "adr"}
+
+
+def test_there_are_six_retrieval_cases_of_the_planned_kinds():
+    cases = retrieval_cases()
+    assert sorted(item.category for item in cases) == ["edge_case"] * 3 + ["happy_path"] * 3
+    searches = [item for item in cases if item.stage == "search"]
+    [developer] = [item for item in cases if item.stage == "developer_context"]
+    assert developer.category == "edge_case" and set(developer.input) == {"task_path"}
+    assert len(searches) == 5
+    assert all(item.input["top_k"] == 5 and item.input["query"].strip() for item in searches)
+    assert any(item.input.get("doc_types") for item in searches)
+    assert any(item.input.get("component") for item in searches)
+    assert all(item.expected["expected_chunk_ids"] for item in cases)
+
+
+def test_every_expected_chunk_id_exists_in_the_corpus(corpus):
+    known = corpus_chunks(corpus[1])
+    cases = retrieval_cases()
+    assert cases
+    for item in cases:
+        assert set(item.expected["expected_chunk_ids"]) <= set(known), item.id
+
+
+def test_retrieve_returns_ranked_ids_within_top_k_and_the_filters(corpus):
+    module, project = corpus
+    known = corpus_chunks(project)
+    for item in retrieval_cases():
+        found = module.retrieve(item, project, FakeEmbedder({}))
+        assert found and set(found) <= set(known), item.id
+        assert len(found) == len(set(found)), item.id
+        if item.stage == "search":
+            assert len(found) <= item.input["top_k"], item.id
+            if kinds := item.input.get("doc_types"):
+                assert {doc_type(known[key].path) for key in found} <= set(kinds), item.id
+            if folder := item.input.get("component"):
+                assert all(known[key].path.startswith(f"{folder}/") for key in found), item.id
+
+
+def test_developer_context_goes_through_the_developer_port(corpus, monkeypatch):
+    from infrastructure.local_ports import LocalPorts
+    module, project = corpus
+    first, second = list(corpus_chunks(project).values())[:2]
+    seen = []
+
+    def chunks(self, root, task_path):
+        seen.append((Path(root), task_path))
+        return [{"path": chunk.path, "start_line": chunk.start_line, "end_line": chunk.end_line,
+                 "symbol": chunk.symbol, "content": chunk.content} for chunk in (second, first)]
+
+    monkeypatch.setattr(LocalPorts, "_repository_chunks", chunks)
+    [developer] = [item for item in retrieval_cases() if item.stage == "developer_context"]
+    found = module.retrieve(developer, project, FakeEmbedder({}))
+    assert seen == [(project, developer.input["task_path"])]
+    assert found == [second.chunk_id, first.chunk_id]
