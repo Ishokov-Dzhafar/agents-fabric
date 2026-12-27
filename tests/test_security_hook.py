@@ -51,7 +51,7 @@ def test_bandit_precommit_rejects_unsafe_code(tmp_path, package, pre_commit_home
 def test_precommit_rejects_logging_regression(
         tmp_path, pre_commit_home, original, replacement, failure):
     for name in ("orchestrator", "domain", "application", "infrastructure", "scripts", "agents",
-                 "config", "tests", ".claude/hooks"):
+                 "config", "tests"):
         shutil.copytree(REPO / name, tmp_path / name,
                         ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
     for name in (".pre-commit-config.yaml", "pyproject.toml"):

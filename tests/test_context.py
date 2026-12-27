@@ -18,8 +18,6 @@ def project(tmp_path):
     (root / "domain/rules.py").write_text("def rule(path):\n    return path\n")
     (root / "scripts").mkdir()
     (root / "scripts/tool.py").write_text("def tool():\n    return 1\n")
-    (root / ".claude/hooks").mkdir(parents=True)
-    (root / ".claude/hooks/developer_guard.py").write_text("def guard(path):\n    return path\n")
     (root / "tests").mkdir()
     (root / "tests/test_main.py").write_text("def test_run():\n    pass\n")
     (root / "context").mkdir()
@@ -82,7 +80,6 @@ def test_refresh_generates_portable_production_context(project, skill, tmp_path)
     assert "orchestrator/main.py" in signatures
     assert "domain/rules.py" in signatures
     assert "scripts/tool.py" in signatures
-    assert ".claude/hooks/developer_guard.py" in signatures
     assert "tests/test_main.py" not in signatures
     assert str(project) not in signatures
     assert (project / ".context_cache/ast_manifest.json").exists()

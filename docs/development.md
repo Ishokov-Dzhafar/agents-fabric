@@ -82,8 +82,6 @@ Rebuild it after changing `docker/test.Dockerfile` or the fixture's dependencies
 
 ## Prototype usage
 
-Known projects are listed in [projects-path.md](../.claude/skills/factory/projects-path.md). The `/factory` skill is deprecated; use `python -m orchestrator`.
-
 ```text
 python -m orchestrator start [--provider <name>] [--client <name>] <project> <feature-slug> "<request>"
 python -m orchestrator resume <thread> accept|rework [comment]

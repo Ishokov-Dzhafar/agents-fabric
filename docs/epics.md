@@ -69,7 +69,7 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 - The LangGraph workflow lives in `application`.
 - Adapter creation and the SQLite connection live in `infrastructure`.
 - Code moves layer by layer.
-- `scripts/` and `.claude/hooks/` do not follow the layers.
+- `scripts/` does not follow the layers.
 
 **Open questions**
 - None.
@@ -247,7 +247,7 @@ This is a proposal. Spec §12 sets its own build order (Telegram is step 5, afte
 - Factory commits pass through the same checks, and a failure follows the retry rules.
 - Agents cannot edit or bypass the hooks.
 
-**Depends on:** E1 and E4 for the checks; E2 if hooks run project code. **Status:** Not started. There are no git hooks. `developer_guard.py` is a Claude Code tool hook, and the CI workflow here checks only this repository.
+**Depends on:** E1 and E4 for the checks; E2 if hooks run project code. **Status:** Not started. There are no git hooks, and the CI workflow here checks only this repository.
 
 **Decided:** E2 covers running a project's existing hooks safely, in the container. E7 covers which hooks and checks the factory sets up.
 

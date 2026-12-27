@@ -33,7 +33,6 @@ graph TD
     Workspace --> Context
     Ports --> Runner[scripts/make_tests.py]
     Workspace --> Rules[domain/path_rules.py]
-    Guard[.claude/hooks/developer_guard.py] --> Rules
     Server[make_tests_server.py] --> Ports
     Server --> Workspace
     CLI --> Runner_[application/agent_runner.py]
@@ -45,7 +44,7 @@ graph TD
     Mcp --> Agent_
 ```
 
-`Ports` is the graph's side-effect interface. `LocalPorts` implements real operations (agents, Git and GitHub on the host; tests, mutmut and the formatter in the container through `infrastructure/container.py`) and delegates role runs to an `AgentPort`. Tests inject fake ports and controlled subprocesses. Dynamic loading connects `infrastructure/local_ports.py` to `scripts/make_tests.py`, `scripts/mutation_in_container.py` and `scripts/hooks_in_container.py` and the Developer guard to `domain/path_rules.py`.
+`Ports` is the graph's side-effect interface. `LocalPorts` implements real operations (agents, Git and GitHub on the host; tests, mutmut and the formatter in the container through `infrastructure/container.py`) and delegates role runs to an `AgentPort`. Tests inject fake ports and controlled subprocesses. Dynamic loading connects `infrastructure/local_ports.py` to `scripts/make_tests.py`, `scripts/mutation_in_container.py` and `scripts/hooks_in_container.py`.
 
 ## Declared packages
 
@@ -79,7 +78,7 @@ The project requires Python 3.12 or newer. Most dependencies use lower bounds. T
 
 ## Extraction artifacts and limitations
 
-`make context-refresh` generates local `.context_cache/ast_manifest.json`, `.context_cache/dependency_graph.json` and `.context_cache/symbol_graph.json`. These artifacts are ignored by Git. The tracked `context/signatures.md` covers production modules under `domain/`, `application/`, `infrastructure/`, `orchestrator/` and `scripts/`, plus `.claude/hooks/developer_guard.py`.
+`make context-refresh` generates local `.context_cache/ast_manifest.json`, `.context_cache/dependency_graph.json` and `.context_cache/symbol_graph.json`. These artifacts are ignored by Git. The tracked `context/signatures.md` covers production modules under `domain/`, `application/`, `infrastructure/`, `orchestrator/` and `scripts/`.
 
 Import matching and caller counts are heuristic. Module-name substrings can create false edges, graph degree can label entrypoints incorrectly, and dynamic or function-local imports can be omitted. Review generated relationships against source. The source-verified boundaries above guide interpretation.
 
