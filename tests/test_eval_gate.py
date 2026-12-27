@@ -324,3 +324,57 @@ def test_record_drops_the_stale_record_of_a_case_without_a_reply(tmp_path):
     ports = EvalPorts(FakeAgent(error=AgentError("boom")))
     assert evals.main(["--record", str(out), "reviewer-planted-bug"], ports) == 1
     assert not stale.exists()
+
+
+def test_record_masks_the_temporary_folder_and_the_home_slug(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", "/Users/somebody-invented")
+    slug = "-Users-somebody-invented"
+
+    class Chatty:
+        def run_agent(self, role, stage, context):
+            self.tmp = tempfile.gettempdir()
+            project = Path(context["project"])
+            (project / "app" / "slug.py").write_text(f"# {self.tmp}/notes {slug}/memory\n")
+            journal = project.parent.parent / "runs" / "developer-code"
+            journal.mkdir(parents=True)
+            (journal / "tool-journal.jsonl").write_text(json.dumps(
+                {"tool": "read_file",
+                 "arguments": {"path": f"{self.tmp}/{slug}/a.py"}}) + "\n")
+            return AgentResult(output=reply("developer", "code",
+                                            summary=f"see {self.tmp}/x and {slug}/y"), tokens=7)
+
+    out, agent = tmp_path / "recorded", Chatty()
+    evals.main(["--record", str(out), "developer-code"], EvalPorts(agent))
+    text = (out / "developer-code.json").read_text(encoding="utf-8")
+    assert agent.tmp not in text and slug not in text
+    data = json.loads(text)
+    assert data["output"]["summary"] == "see <tmp>/x and <home>/y"
+    assert data["written"] == {"app/slug.py": "# <tmp>/notes <home>/memory\n"}
+    assert data["journal"] == [{"tool": "read_file",
+                                "arguments": {"path": "<tmp>/<home>/a.py"}}]
+
+
+# The live run fails a reply that names a file absent from the project (`ports.invalid_files`).
+SPEC_PATH = "docs/factory/slug/spec.md"
+
+
+@pytest.mark.parametrize("case, written, status", [
+    ("po-spec-complete", {}, "FAIL"),
+    ("po-spec-complete", {SPEC_PATH: "# Spec\n"}, "PASS"),  # written by the role
+    ("po-spec-rework", {}, "PASS"),  # already a file of the case
+], ids=["absent", "written", "in-case-files"])
+def test_a_reply_naming_a_file_that_does_not_exist_fails_its_case(suite, case, written, status):
+    (suite.golden / "spec.jsonl").write_text(golden_lines((case,))[0] + "\n")
+    suite.put(case, record(reply("po", "spec", questions=[], spec_path=SPEC_PATH),
+                           written=written))
+    code, report = suite.report()
+    assert report["cases"][case] == status
+    assert code == (status == "FAIL")
+
+
+def test_a_deeply_nested_recording_is_an_error_not_a_traceback(suite):
+    depth = 1_000_000
+    suite.put("developer-read-tests",
+              '{"output": ' + "[" * depth + "]" * depth
+              + ', "journal": [], "tokens": 1, "written": {}}')
+    assert suite.run() == 2

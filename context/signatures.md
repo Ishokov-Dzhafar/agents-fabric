@@ -330,7 +330,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `is_citations` | `is_citations(value)` | L79 | 0 |
 | `formats` | `formats(feature)` | L87 | 2 |
 | `instructions` | `instructions(role, stage, feature)` | L165 | 3 |
-| `check` | `check(role, stage, reply, feature, survivors, rejected)` | L172 | 9 |
+| `check` | `check(role, stage, reply, feature, survivors, rejected)` | L172 | 10 |
 | `ReplyError.__init__` | `__init__(self, role, stage, problem, reply)` | L23 | 7 |
 
 ### Types & Interfaces
@@ -996,7 +996,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 8 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
 | `DeprecationStore.close` | `close(self)` | L178 | 30 |
-| `DeprecationStore.append` | `append(self, entry)` | L183 | 76 |
+| `DeprecationStore.append` | `append(self, entry)` | L183 | 77 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 8 |
 | `RoleToolsServer.close` | `close(self)` | L202 | 30 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
@@ -1415,7 +1415,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L41 | 8 |
 | `SqliteIndex._prepare_schema` | `_prepare_schema(connection: sqlite3.Connection) -> None` | L50 | 1 |
 | `SqliteIndex._connection` | `_connection(self)` | L91 | 6 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 22 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 21 |
 | `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L154 | 1 |
 | `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L165 | 2 |
 | `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L173 | 0 |
@@ -1673,39 +1673,40 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`scripts/eval_gate.py`](../scripts/eval_gate.py)
 
 ### Classes
-- **`class GateError`** (L30)
+- **`class GateError`** (L31)
   *The gate cannot judge: exit 2.*
-- **`class RecordedEmbedder`** (L38)
+- **`class RecordedEmbedder`** (L39)
   *Answers with the recorded vector of a text.*
-- **`class RecordingEmbedder`** (L61)
+- **`class RecordingEmbedder`** (L62)
   *Keeps every vector the wrapped embedder gives.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_sha` | `_sha(text)` | L34 | 3 |
-| `_retrieve` | `_retrieve(cases, embedder, top_k)` | L78 | 4 |
-| `_is_record` | `_is_record(data)` | L94 | 1 |
-| `_recordings` | `_recordings(folder, cases)` | L106 | 1 |
-| `_role_row` | `_role_row(case, record)` | L126 | 1 |
-| `_retrieval_row` | `_retrieval_row(case, found)` | L154 | 1 |
-| `_rows` | `_rows(recorded, golden, top_k)` | L162 | 1 |
-| `_record_vectors` | `_record_vectors(recorded, golden, embedder)` | L182 | 1 |
-| `_positive` | `_positive(value)` | L193 | 0 |
-| `_gate` | `_gate(args, recorded, golden)` | L199 | 1 |
-| `main` | `main(argv)` | L223 | 19 |
-| `RecordedEmbedder.__init__` | `__init__(self, path)` | L41 | 8 |
-| `RecordedEmbedder.embed_query` | `embed_query(self, text)` | L52 | 3 |
-| `RecordedEmbedder.embed_documents` | `embed_documents(self, texts)` | L57 | 2 |
-| `RecordingEmbedder.__init__` | `__init__(self, inner)` | L64 | 8 |
-| `RecordingEmbedder.embed_query` | `embed_query(self, text)` | L67 | 2 |
-| `RecordingEmbedder.embed_documents` | `embed_documents(self, texts)` | L71 | 1 |
+| `_sha` | `_sha(text)` | L35 | 3 |
+| `_retrieve` | `_retrieve(cases, embedder, top_k)` | L79 | 4 |
+| `_is_record` | `_is_record(data)` | L95 | 1 |
+| `_recordings` | `_recordings(folder, cases)` | L107 | 1 |
+| `_missing_files` | `_missing_files(case, output, written)` | L127 | 1 |
+| `_role_row` | `_role_row(case, record)` | L136 | 1 |
+| `_retrieval_row` | `_retrieval_row(case, found)` | L167 | 1 |
+| `_rows` | `_rows(recorded, golden, top_k)` | L175 | 1 |
+| `_record_vectors` | `_record_vectors(recorded, golden, embedder)` | L195 | 1 |
+| `_positive` | `_positive(value)` | L206 | 0 |
+| `_gate` | `_gate(args, recorded, golden)` | L212 | 1 |
+| `main` | `main(argv)` | L236 | 19 |
+| `RecordedEmbedder.__init__` | `__init__(self, path)` | L42 | 8 |
+| `RecordedEmbedder.embed_query` | `embed_query(self, text)` | L53 | 3 |
+| `RecordedEmbedder.embed_documents` | `embed_documents(self, texts)` | L58 | 2 |
+| `RecordingEmbedder.__init__` | `__init__(self, inner)` | L65 | 8 |
+| `RecordingEmbedder.embed_query` | `embed_query(self, text)` | L68 | 2 |
+| `RecordingEmbedder.embed_documents` | `embed_documents(self, texts)` | L72 | 1 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L16)
-- `type_alias VECTORS` (L25)
-- `type_alias KEYS` (L26)
-- `type_alias AGAIN` (L27)
+- `type_alias VECTORS` (L26)
+- `type_alias KEYS` (L27)
+- `type_alias AGAIN` (L28)
 
 ## [`scripts/eval_hitl.py`](../scripts/eval_hitl.py)
 
@@ -1781,9 +1782,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L18 | 9 |
+| `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L18 | 10 |
 | `StdlibOnlyContract.render_broken_contract` | `render_broken_contract(self, check)` | L32 | 0 |
-| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L53 | 9 |
+| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L53 | 10 |
 | `ClosedPackagesContract._members` | `_members(folder)` | L64 | 1 |
 | `ClosedPackagesContract._python_folders` | `_python_folders(self, root)` | L69 | 1 |
 | `ClosedPackagesContract.render_broken_contract` | `render_broken_contract(self, check)` | L76 | 0 |
@@ -1893,14 +1894,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `read_journal` | `read_journal(path)` | L485 | 1 |
 | `written_files` | `written_files(project, changed)` | L492 | 1 |
 | `mask` | `mask(value, places)` | L498 | 1 |
-| `write_record` | `write_record(path, data, project, sandbox)` | L510 | 1 |
-| `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, row, judge, run, record)` | L522 | 3 |
-| `_error_status` | `_error_status(exc, categories)` | L604 | 1 |
-| `sum_usage` | `sum_usage(usages)` | L616 | 1 |
-| `split_flags` | `split_flags(names)` | L627 | 1 |
-| `print_comparison` | `print_comparison(current, baseline)` | L639 | 2 |
-| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L653 | 1 |
-| `main` | `main(argv, ports, judge)` | L675 | 19 |
+| `write_record` | `write_record(path, data, project, sandbox)` | L511 | 1 |
+| `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, row, judge, run, record)` | L525 | 3 |
+| `_error_status` | `_error_status(exc, categories)` | L607 | 1 |
+| `sum_usage` | `sum_usage(usages)` | L619 | 1 |
+| `split_flags` | `split_flags(names)` | L630 | 1 |
+| `print_comparison` | `print_comparison(current, baseline)` | L642 | 2 |
+| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L656 | 1 |
+| `main` | `main(argv, ports, judge)` | L678 | 19 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L25)
@@ -1930,8 +1931,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias EXPLAIN_CHUNK` (L456)
 - `type_alias EXPLAIN_ERROR` (L457)
 - `type_alias TOOL_KEYS` (L482)
-- `type_alias NUMBERS` (L623)
-- `type_alias FLAGS` (L624)
+- `type_alias NUMBERS` (L626)
+- `type_alias FLAGS` (L627)
 
 ## [`scripts/step0_selftest.py`](../scripts/step0_selftest.py)
 

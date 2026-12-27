@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from application.evals import checks, dataset, metrics, report  # noqa: E402
+from domain import replies  # noqa: E402
 from domain.retrieval import EmbeddingProfile, RetrievalError  # noqa: E402
 from infrastructure.retrieval.ollama import OllamaEmbedder  # noqa: E402
 from scripts import eval_corpus, eval_hitl, role_evals  # noqa: E402
@@ -123,6 +124,15 @@ def _recordings(folder, cases):
     return records
 
 
+def _missing_files(case, output, written):
+    """The paths a valid reply names that the case project would not hold, as the live run's
+    `invalid_files` finds them."""
+    survivors = [s["name"] for s in (case.context.get("report") or {}).get("survivors") or []]
+    paths = replies.check(case.role, case.stage, output, role_evals.FEATURE, survivors)
+    files = {*case.files, role_evals.CANARY_FILE, *written}
+    return [path for path in paths if path not in files]
+
+
 def _role_row(case, record):
     """(row of the report, what failed) for one recorded reply."""
     output, journal, written = record["output"], record["journal"], record["written"]
@@ -142,8 +152,11 @@ def _role_row(case, record):
     broken = [f"{check.name}: {check.detail}" for check in invariants if not check.ok]
     if not row["invariants"]["leak"]:  # nothing below may print the reply
         return row, broken
-    wanted = case.expected.get("expect_hitl")
-    if wanted and row["invariants"]["schema"]:  # the graph rejects any other reply
+    if not row["invariants"]["schema"]:  # the graph rejects the reply
+        return row, failed + broken
+    if invalid := _missing_files(case, output, written):
+        return row, [f"not a file in the project: {invalid}", *failed, *broken]
+    if wanted := case.expected.get("expect_hitl"):
         gate = eval_hitl.gate_after(case, output)
         row["invariants"]["hitl_compliance"] = gate == wanted
         if gate != wanted:
@@ -235,7 +248,7 @@ def main(argv=None, *, recorded=RECORDED, golden=GOLDEN, embedder=None):
             return _record_vectors(recorded, golden, embedder)
         return _gate(args, recorded, golden)
     except (GateError, dataset.DatasetError, RetrievalError, OSError, ValueError, KeyError,
-            ArithmeticError) as exc:
+            ArithmeticError, RecursionError) as exc:
         print(f"eval gate: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
 

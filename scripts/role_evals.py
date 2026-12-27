@@ -496,10 +496,11 @@ def written_files(project, changed):
 
 
 def mask(value, places):
-    """`value` with each path of `places` replaced by its name in every string, keys included."""
+    """`value` with each path of `places`, in order, replaced by its name in every string, keys
+    included. A path followed by a letter, digit or "_" is another name and stays."""
     if isinstance(value, str):
         for path, name in places:
-            value = value.replace(path, name)
+            value = re.sub(re.escape(path) + r"(?!\w)", name, value)
     elif isinstance(value, dict):
         return {mask(key, places): mask(item, places) for key, item in value.items()}
     elif isinstance(value, list):
@@ -509,14 +510,16 @@ def mask(value, places):
 
 def write_record(path, data, project, sandbox):
     """One recording for the offline gate, without temporary or home paths."""
-    places = {}
-    for folder, name in ((project, "<project>"), (sandbox, "<sandbox>"), (Path.home(), "<home>")):
-        # macOS shows the temporary folder both with and without /private
-        for form in (str(folder), str(folder.resolve()), str(folder).removeprefix("/private")):
-            if len(form) > 1:
-                places[form] = name
-    longest_first = sorted(places.items(), key=lambda item: -len(item[0]))
-    path.write_text(json.dumps(mask(data, longest_first), indent=2) + "\n", encoding="utf-8")
+    home = Path.home()
+    places = []
+    for folder, name in ((project, "<project>"), (sandbox, "<sandbox>"),
+                         (Path(tempfile.gettempdir()), "<tmp>"), (home, "<home>")):
+        # macOS shows the temporary folder both with and without /private; longest form first
+        forms = {str(folder), str(folder.resolve()), str(folder).removeprefix("/private")}
+        places += [(form, name) for form in sorted(forms, key=len, reverse=True) if len(form) > 1]
+    if len(str(home)) > 1:  # Claude Code names its per-project folders after the path, dashed
+        places.append((re.sub(r"[^A-Za-z0-9]", "-", str(home)), "<home>"))
+    path.write_text(json.dumps(mask(data, places), indent=2) + "\n", encoding="utf-8")
 
 
 def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, row=None,
