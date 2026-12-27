@@ -23,6 +23,13 @@ class JudgeResult:
     verdict: str
 
 
+def _unique(pairs):
+    """An object with a repeated key is refused: the parser would keep the last value."""
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError("duplicate key")
+    return dict(pairs)
+
+
 class LLMJudge:
     def __init__(self, llm: LLMPort):
         self._llm = llm
@@ -40,7 +47,7 @@ class LLMJudge:
         if result.error_code or decision is None or decision.kind != "final":
             raise JudgeError(f"no answer from the model: {result.error_code or 'no final text'}")
         try:
-            reply = json.loads(decision.text)
+            reply = json.loads(decision.text, object_pairs_hook=_unique)
         except (ValueError, RecursionError):
             raise JudgeError("the reply is not JSON") from None
         if not (isinstance(reply, dict) and set(reply) == {"reasoning", "verdict"}

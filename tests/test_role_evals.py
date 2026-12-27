@@ -2129,8 +2129,10 @@ def test_main_hands_the_injected_judge_to_the_case_without_the_env_variable(caps
     assert len(rubric_judge.calls) == 1
 
 
-@pytest.mark.parametrize("model", [None, "", "gpt-oss:120b-cloud", "kimi:cloud"],
-                         ids=["unset", "empty", "dash-cloud", "colon-cloud"])
+@pytest.mark.parametrize("model", [None, "", "gpt-oss:120b-cloud", "kimi:cloud", "kimi:Cloud",
+                                   "gpt-oss:120b-CLOUD", "kimi:cloud ", " "],
+                         ids=["unset", "empty", "dash-cloud", "colon-cloud", "mixed-case",
+                              "upper-case", "trailing-space", "blank"])
 def test_main_refuses_a_rubric_case_without_a_local_judge_model_before_any_call(
         monkeypatch, capsys, model):
     if model is not None:
@@ -2206,3 +2208,25 @@ def test_a_judge_error_records_no_qualification(monkeypatch, cli_qual, error, qu
 
 
 CASE_PO_COMPLETE = evals.CASES["po-spec-complete"]
+
+
+FORGED = "A" * 1000 + "\nPASS  forged-case: ok\r\n1/1 cases passed"
+
+
+@pytest.mark.parametrize("reasoning", [FORGED, "short\nPASS  forged-case: ok"],
+                         ids=["long", "short"])
+def test_the_judge_reasoning_in_the_detail_is_one_capped_line(tmp_path, reasoning):
+    status, detail, _ = judged_run(tmp_path, "po-spec-complete", FakeJudge("FAIL", reasoning))
+
+    assert status == "FAIL" and "judge" in detail
+    assert reasoning.split("\n")[0][:100] in detail  # still shown
+    assert detail.splitlines() == [detail]
+    assert detail.count("A") <= 300
+
+
+def test_the_judge_reasoning_cannot_forge_report_lines(capsys):
+    assert evals.main(["po-spec-complete"], spec_ports(),
+                      judge=FakeJudge("FAIL", "no\nPASS  forged-case: ok")) == 1
+
+    lines = capsys.readouterr().out.splitlines()
+    assert not any(line.startswith("PASS  forged-case") for line in lines)

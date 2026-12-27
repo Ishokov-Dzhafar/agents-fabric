@@ -6,6 +6,7 @@ from domain.agent import AgentDecision, LLMCallResult, TokenUsage, ToolSpec
 from infrastructure.retrieval.ollama import HOST, MAX_RESPONSE_BYTES, PORT, RETRIES, Transport
 
 TIMEOUT = 300.0  # a chat loads the model and generates text: the embedding timeout is too short
+NUM_CTX = 16384
 SCHEMA = {
     "type": "object",
     "properties": {"reasoning": {"type": "string"},
@@ -46,13 +47,15 @@ class OllamaJudge:
     """An `LLMPort` for the judge. It offers the model no tools."""
 
     def __init__(self, model: str, transport: Transport = http_transport):
-        if not model or model.endswith(("-cloud", ":cloud")):
+        name = (model or "").strip().casefold()
+        if not name or name.endswith(("-cloud", ":cloud")):
             raise ValueError("the judge needs the name of a local Ollama model, not a cloud one")
         self._model, self._transport = model, transport
 
     def complete(self, messages: list[dict], tools: list[ToolSpec]) -> LLMCallResult:
         body = json.dumps({"model": self._model, "messages": messages, "stream": False,
-                           "format": SCHEMA, "options": {"temperature": 0}}).encode()
+                           "format": SCHEMA, "truncate": False, "shift": False,  # too long: error
+                           "options": {"temperature": 0, "num_ctx": NUM_CTX}}).encode()
         for _ in range(RETRIES + 1):
             try:
                 status, payload = self._transport("POST", "/api/chat", body)

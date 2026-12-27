@@ -47,6 +47,9 @@ def test_the_request_is_one_non_streaming_chat_with_the_schema_and_temperature_0
     sent = json.loads(body)
     assert sent["model"] == "local-judge:7b" and sent["messages"] == MESSAGES
     assert sent["stream"] is False and sent["options"]["temperature"] == 0
+    # A prompt longer than the context is an error, never silently cut.
+    assert sent["truncate"] is False and sent["shift"] is False
+    assert sent["options"]["num_ctx"] == 16384
     schema = sent["format"]
     assert list(schema["properties"]) == ["reasoning", "verdict"]
     assert schema["properties"]["reasoning"]["type"] == "string"
@@ -106,7 +109,9 @@ def test_a_transient_failure_followed_by_an_answer_succeeds():
     assert result.decision.text == ANSWER
 
 
-@pytest.mark.parametrize("model", ["gpt-oss:120b-cloud", "kimi:cloud", ""])
+@pytest.mark.parametrize("model", [
+    "gpt-oss:120b-cloud", "kimi:cloud", "", "kimi:Cloud", "gpt-oss:120b-CLOUD", "kimi:cloud ",
+    "kimi:cloud\n", " "])
 def test_a_cloud_or_empty_model_name_is_refused_before_any_request(model):
     transport = Transport()
 

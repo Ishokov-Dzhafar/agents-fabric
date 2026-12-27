@@ -92,13 +92,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - **`class JudgeError`** (L16)
   *The judge gave no usable verdict: neither PASS nor FAIL.*
 - **`class JudgeResult`** (L21)
-- **`class LLMJudge`** (L26)
+- **`class LLMJudge`** (L33)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `LLMJudge.__init__` | `__init__(self, llm: LLMPort)` | L27 | 8 |
-| `LLMJudge.judge` | `judge(self, rubric: list[str], artifact: str, context: str) -> JudgeResult` | L30 | 1 |
+| `_unique` | `_unique(pairs)` | L26 | 0 |
+| `LLMJudge.__init__` | `__init__(self, llm: LLMPort)` | L34 | 8 |
+| `LLMJudge.judge` | `judge(self, rubric: list[str], artifact: str, context: str) -> JudgeResult` | L37 | 1 |
 
 ### Types & Interfaces
 - `type_alias SYSTEM` (L7)
@@ -696,20 +697,21 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/ollama_judge.py`](../infrastructure/llm/ollama_judge.py)
 
 ### Classes
-- **`class OllamaJudge`** (L45)
+- **`class OllamaJudge`** (L46)
   *An `LLMPort` for the judge. It offers the model no tools.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `http_transport` | `http_transport(method: str, path: str, body: bytes \| None) -> tuple[int, bytes]` | L18 | 0 |
-| `_parse` | `_parse(payload: bytes) -> LLMCallResult` | L28 | 2 |
-| `OllamaJudge.__init__` | `__init__(self, model: str, transport: Transport)` | L48 | 8 |
-| `OllamaJudge.complete` | `complete(self, messages: list[dict], tools: list[ToolSpec]) -> LLMCallResult` | L53 | 3 |
+| `http_transport` | `http_transport(method: str, path: str, body: bytes \| None) -> tuple[int, bytes]` | L19 | 0 |
+| `_parse` | `_parse(payload: bytes) -> LLMCallResult` | L29 | 2 |
+| `OllamaJudge.__init__` | `__init__(self, model: str, transport: Transport)` | L49 | 8 |
+| `OllamaJudge.complete` | `complete(self, messages: list[dict], tools: list[ToolSpec]) -> LLMCallResult` | L55 | 3 |
 
 ### Types & Interfaces
 - `type_alias TIMEOUT` (L8)
-- `type_alias SCHEMA` (L9)
+- `type_alias NUM_CTX` (L9)
+- `type_alias SCHEMA` (L10)
 
 ## [`infrastructure/llm/openai_chat.py`](../infrastructure/llm/openai_chat.py)
 
@@ -1832,11 +1834,11 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `read_journal` | `read_journal(path)` | L481 | 1 |
 | `written_files` | `written_files(project, changed)` | L488 | 1 |
 | `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, measured, judge)` | L494 | 3 |
-| `_error_status` | `_error_status(exc, categories)` | L564 | 1 |
-| `sum_usage` | `sum_usage(usages)` | L576 | 1 |
-| `split_flags` | `split_flags(names)` | L583 | 1 |
-| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L595 | 1 |
-| `main` | `main(argv, ports, judge)` | L617 | 18 |
+| `_error_status` | `_error_status(exc, categories)` | L565 | 1 |
+| `sum_usage` | `sum_usage(usages)` | L577 | 1 |
+| `split_flags` | `split_flags(names)` | L584 | 1 |
+| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L596 | 1 |
+| `main` | `main(argv, ports, judge)` | L618 | 18 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L22)

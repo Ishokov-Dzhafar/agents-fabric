@@ -115,3 +115,13 @@ def test_a_reply_outside_the_schema_is_a_judge_error(text):
 def test_a_port_failure_is_a_judge_error(llm):
     with pytest.raises(JudgeError):
         LLMJudge(llm).judge(RUBRIC, ARTIFACT, CONTEXT)
+
+
+@pytest.mark.parametrize("text", [
+    '{"reasoning": "x", "verdict": "FAIL", "verdict": "PASS"}',
+    '{"reasoning": "x", "verdict": "PASS", "verdict": "PASS"}',
+    '{"reasoning": "it fails", "reasoning": "x", "verdict": "PASS"}',
+], ids=["verdict-overridden", "verdict-repeated", "reasoning-repeated"])
+def test_a_duplicate_key_in_the_reply_is_a_judge_error(text):
+    with pytest.raises(JudgeError):
+        LLMJudge(FakeLLM(text)).judge(RUBRIC, ARTIFACT, CONTEXT)

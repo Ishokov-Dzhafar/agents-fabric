@@ -557,7 +557,8 @@ def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, 
         except JudgeError as exc:
             return "ERROR", f"judge: {exc}", result.tokens
         if judged.verdict != "PASS":
-            ok, detail = False, f"judge: {judged.reasoning}"
+            reasoning = " ".join(judged.reasoning.split())  # model text: one short report line
+            ok, detail = False, f"judge: {reasoning[:300]}"
     return "PASS" if ok else "FAIL", detail + note, result.tokens
 
 
