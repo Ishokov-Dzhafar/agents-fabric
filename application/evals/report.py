@@ -53,18 +53,27 @@ def build(rows, mode):
             "cases": {name: _case_status(statuses) for name, statuses in cases.items()}}
 
 
-def parse(text):
-    """A report `compare` can read; ValueError for anything else."""
-    def number(value):
-        return value is None or isinstance(value, (int, float))
+def _is_share(value):
+    """None (not measured) or a number from 0 to 1; NaN fails the range, a bool is no number."""
+    return value is None or (type(value) in (int, float) and 0 <= value <= 1)
 
+
+def _are_shares(group):
+    return isinstance(group, dict) and all(map(_is_share, group.values()))
+
+
+def parse(text):
+    """A report that can be a baseline; ValueError for anything else, a partial run included."""
     data = json.loads(text)
-    if not (isinstance(data, dict) and data.get("version") == 1
-            and isinstance(data.get("cases"), dict) and number(data.get("pass_rate"))
-            and all(isinstance(group := data.get(key, {}), dict)
-                    and all(map(number, group.values()))
-                    for key in ("invariants", "metrics"))):
-        raise ValueError("not an eval report of version 1")
+    if not (isinstance(data, dict)
+            and type(data.get("version")) is int and data["version"] == 1
+            and isinstance(cases := data.get("cases"), dict) and cases
+            and all(isinstance(status, str) for status in cases.values())
+            and "pass_rate" in data and _is_share(data["pass_rate"])
+            and all(_are_shares(data.get(key)) for key in ("invariants", "metrics"))
+            and _are_shares(data.get("by_category", {}))
+            and data.get("limited") is not True and data.get("complete") is not False):
+        raise ValueError("not a complete eval report of version 1")
     return data
 
 

@@ -130,8 +130,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_case_status` | `_case_status(statuses)` | L23 | 1 |
 | `_total` | `_total(rows, key)` | L30 | 1 |
 | `build` | `build(rows, mode)` | L35 | 6 |
-| `parse` | `parse(text)` | L56 | 5 |
-| `compare` | `compare(candidate, baseline, tolerance)` | L71 | 1 |
+| `_is_share` | `_is_share(value)` | L56 | 1 |
+| `_are_shares` | `_are_shares(group)` | L61 | 1 |
+| `parse` | `parse(text)` | L65 | 5 |
+| `compare` | `compare(candidate, baseline, tolerance)` | L80 | 1 |
 
 ### Types & Interfaces
 - `type_alias INVARIANTS` (L5)

@@ -786,7 +786,12 @@ def main(argv=None, ports=None, judge=None):
               f"profile {shown_profile['provider']}/{shown_profile['client']}; "
               f"input {shown['input_tokens']}, output {shown['output_tokens']}")
         current = {**report.build(rows, "live"), "limited": limited}
-        if report_path:
+        regressed = baseline is not None and print_comparison(current, baseline)
+        if (regressed and report_path and os.path.exists(report_path)
+                and os.path.samefile(report_path, compare_path)):
+            print(f"the report is not written: it would replace the baseline {compare_path} "
+                  "with a run that has regressions", file=sys.stderr)
+        elif report_path:
             try:
                 Path(report_path).write_text(json.dumps({
                     **current, "profile": shown_profile, "usage": used, "results": results,
@@ -801,7 +806,6 @@ def main(argv=None, ports=None, judge=None):
             print(f"sandbox kept: {sandbox}")
         else:
             shutil.rmtree(sandbox, ignore_errors=True)
-    regressed = baseline is not None and print_comparison(current, baseline)
     factory_cli = profile is None or (profile.provider in ("claude", "codex")
                                        and profile.client == profile.provider)
     if {case.name for case in cases} == full_set and factory_cli:

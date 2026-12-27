@@ -164,3 +164,64 @@ def test_a_limited_run_reports_an_executed_case_that_stopped_passing(status):
 def test_skipped_cases_of_a_run_that_is_not_limited_lower_the_pass_rate():
     candidate = built(row("a"), row("b", "SKIPPED"))
     assert "pass_rate" in found(candidate, built(row("a"), row("b")))
+
+
+# ---- parse: what may serve as a baseline ----
+
+def valid(**changes):
+    return {**baseline_of(), **changes}
+
+
+def parsed(data):
+    return report.parse(json.dumps(data))
+
+
+@pytest.mark.parametrize("data", [
+    valid(),
+    valid(limited=False, complete=True),
+    valid(pass_rate=None, invariants=dict.fromkeys(INVARIANTS),
+          metrics=dict.fromkeys(METRICS)),
+    valid(pass_rate=0, metrics={"mrr": 1}),
+], ids=["built", "complete", "nulls", "int-bounds"])
+def test_parse_returns_a_usable_report(data):
+    assert parsed(data) == data
+
+
+@pytest.mark.parametrize("version", [True, 1.0, "1", None, 2])
+def test_parse_rejects_a_version_that_is_not_the_int_1(version):
+    with pytest.raises(ValueError):
+        parsed(valid(version=version))
+
+
+@pytest.mark.parametrize("key", ["version", "cases", "pass_rate", "invariants", "metrics"])
+def test_parse_rejects_a_missing_key(key):
+    data = valid()
+    del data[key]
+    with pytest.raises(ValueError):
+        parsed(data)
+
+
+BAD_RATES = {"nan": float("nan"), "infinity": float("inf"), "minus-infinity": float("-inf"),
+             "huge-int": 10 ** 400, "above-1": 1.01, "below-0": -0.01, "string": "1.0",
+             "bool": True, "list": [1.0]}
+
+
+@pytest.mark.parametrize("value", BAD_RATES.values(), ids=BAD_RATES)
+@pytest.mark.parametrize("group", ["pass_rate", "invariants", "metrics", "by_category"])
+def test_parse_rejects_a_value_that_is_not_a_share(group, value):
+    name = {"invariants": "leak", "metrics": "mrr", "by_category": "happy_path"}.get(group)
+    data = valid()
+    data[group] = value if name is None else {**data[group], name: value}
+    with pytest.raises(ValueError):
+        parsed(data)
+
+
+@pytest.mark.parametrize("changes", [
+    {"invariants": []}, {"invariants": None}, {"metrics": None},
+    {"cases": {}}, {"cases": []}, {"cases": {"a": 1}}, {"cases": {"a": None}},
+    {"cases": {"a": ["PASS"]}},
+    {"limited": True}, {"complete": False},
+])
+def test_parse_rejects_a_report_that_cannot_be_a_baseline(changes):
+    with pytest.raises(ValueError):
+        parsed(valid(**changes))

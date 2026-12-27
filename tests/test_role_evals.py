@@ -2459,9 +2459,25 @@ def test_a_regression_alone_turns_an_all_pass_run_into_exit_1(baseline, capsys, 
     assert name in capsys.readouterr().out
 
 
-def test_compare_reads_the_baseline_before_report_overwrites_it(baseline):
-    edited(baseline, cases={BUG: "PASS", "ghost-case": "PASS"})
-    assert compared(baseline, argv=("--report", str(baseline), BUG)) == 1
+@pytest.mark.parametrize("other_spelling", [False, True], ids=["same-path", "same-file"])
+def test_a_regression_does_not_overwrite_the_baseline_named_by_report(baseline, other_spelling):
+    before = edited(baseline, cases={BUG: "PASS", "ghost-case": "PASS"}).read_text()
+    target = str(baseline)
+    if other_spelling:
+        target = f"{baseline.parent}/../{baseline.parent.name}/{baseline.name}"
+    assert compared(baseline, argv=("--report", target, BUG)) == 1
+    assert baseline.read_text() == before
+
+
+@pytest.mark.parametrize("changes", [
+    {"version": True}, {"cases": {}}, {"limited": True}, {"complete": False},
+    {"pass_rate": float("nan")},
+], ids=["bool-version", "no-cases", "limited", "incomplete", "nan-rate"])
+def test_a_report_that_cannot_be_a_baseline_exits_2_before_any_call(baseline, capsys, changes):
+    ports = EvalPorts(agent := FakeAgent(blocks(REMARK)))
+    assert compared(edited(baseline, **changes), ports=ports) == 2
+    assert agent.calls == [] and ports.sandbox_checks == []
+    assert str(baseline) in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("content", [
