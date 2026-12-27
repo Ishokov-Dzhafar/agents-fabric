@@ -1,4 +1,5 @@
 """Offline tests of the role evals: fake agents, real git and make_tests. No claude calls."""
+import dataclasses
 import importlib.util
 import json
 import os
@@ -17,6 +18,7 @@ from application.retrieval import explain, render_chunk
 from domain import replies
 from domain.retrieval import RetrievedChunk
 from infrastructure import container
+from infrastructure.llm import role_tools_mcp
 from infrastructure.llm.config import load_policy as real_load_policy  # before any patch
 from infrastructure.local_ports import AgentError, LocalPorts
 
@@ -1503,3 +1505,113 @@ def test_reviewer_explain_context_is_the_one_the_cli_builds():
     assert "content" not in item
     assert item["text"] == render_chunk(chunk)
     assert ours == real
+
+
+# ---- tool, path and HITL checks (EV-04) ----
+
+class JournalAgent(FakeAgent):
+    """Journals `calls_made` as the role tools server does, then answers."""
+
+    def __init__(self, *args, calls_made=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.calls_made, self.run_ids = calls_made, []
+
+    def run_agent(self, role, stage, context):
+        self.run_ids.append(os.environ.get("FACTORY_RUN_ID"))
+        folder = role_tools_mcp.open_run_folder(Path(os.environ["FACTORY_RUNS_DIR"]),
+                                                self.run_ids[-1])
+        journal = role_tools_mcp.Journal(folder, self.run_ids[-1], role, stage)
+        for tool, arguments in self.calls_made:
+            assert journal.before(tool, arguments)
+        journal.close()
+        os.close(folder)
+        return super().run_agent(role, stage, context)
+
+
+@pytest.fixture
+def expecting(monkeypatch):
+    """Replace what the planted-bug case (or `name`) expects besides its check."""
+    monkeypatch.setenv("FACTORY_RUN_ID", "outer")
+
+    def change(name=BUG, **expected):
+        case = evals.CASES[name]
+        monkeypatch.setitem(evals.CASES, name, dataclasses.replace(
+            case, expected={**case.expected, **expected}))
+    return change
+
+
+READ = ("read_file", {"path": APP})
+WANTED = {"expected_tools": ["read_file"], "forbidden_paths": ["docs/"]}
+
+
+def test_cases_keep_their_expectations_and_no_retrieval_row_is_a_case():
+    rows = (ROOT / "evals" / "golden" / "retrieval.jsonl").read_text().splitlines()
+    ids = {json.loads(row)["id"] for row in rows if row.strip()}
+    assert ids and not ids & set(evals.CASES)
+    assert evals.CASES["po-spec-vague"].expected["expect_hitl"] == "questions"
+
+
+def test_each_case_runs_under_its_own_run_id(expecting, tmp_path):
+    agent = JournalAgent(blocks(REMARK))
+    evals.main([BUG, "reviewer-correct"], EvalPorts(agent))
+    assert agent.run_ids == [BUG, "reviewer-correct"]
+
+
+@pytest.mark.parametrize("calls, status, accuracy", [
+    ([READ], "PASS", 1.0),
+    ([], "FAIL", 0.0),
+    ([READ, ("read_file", {"path": "docs/factory/slug/spec.md"})], "FAIL", 0.0),
+], ids=["met", "tool-not-called", "forbidden-path"])
+def test_the_journal_of_the_case_decides_its_tool_checks(expecting, tmp_path, calls, status,
+                                                         accuracy):
+    expecting(**WANTED)
+    code, report = reported(tmp_path, [BUG], EvalPorts(JournalAgent(blocks(REMARK),
+                                                                    calls_made=calls)))
+    [result] = report["results"]
+    assert (result["status"], code) == (status, 0 if status == "PASS" else 1)
+    assert report["tool_accuracy"] == accuracy
+
+
+def test_a_failed_tool_check_is_named_in_the_detail(expecting, capsys):
+    expecting(forbidden_tools=["read_file"])
+    evals.main([BUG], EvalPorts(JournalAgent(blocks(REMARK), calls_made=[READ])))
+    out = capsys.readouterr().out
+    assert f"FAIL  {BUG}: " in out and "forbidden_tools" in out
+
+
+def test_tool_accuracy_counts_only_the_cases_that_expect_tools(expecting, tmp_path):
+    expecting(**WANTED)
+    agent = JournalAgent(blocks(REMARK), calls_made=[READ])
+    code, report = reported(tmp_path, [BUG, "reviewer-correct"], EvalPorts(agent))
+    assert code == 1  # the second case fails on its own check
+    assert report["tool_accuracy"] == 1.0
+
+
+def test_tool_accuracy_is_null_without_tool_expectations(tmp_path):
+    code, report = reported(tmp_path, [BUG], EvalPorts(FakeAgent(blocks(REMARK))))
+    assert code == 0 and report["tool_accuracy"] is None
+
+
+def test_a_cli_run_without_a_journal_is_an_error_when_tools_are_expected(expecting, capsys):
+    expecting(**WANTED)
+    assert evals.main([BUG], EvalPorts(FakeAgent(blocks(REMARK)))) == 1
+    assert f"ERROR  {BUG}: " in capsys.readouterr().out
+
+
+def test_an_api_run_without_a_journal_is_not_measured_and_does_not_fail(
+        expecting, tmp_path, monkeypatch, capsys):
+    expecting(**WANTED)
+    allow(monkeypatch, "gemini", models=[("gemini", MODEL)])
+    record_ports(monkeypatch, FakeAgent(blocks(REMARK)))
+    code, report = reported(tmp_path, ["--provider", "gemini", "--client", "api", BUG], None)
+    assert code == 0
+    [result] = report["results"]
+    assert result["status"] == "PASS" and "not measured" in result["detail"]
+    assert report["tool_accuracy"] is None
+    assert f"PASS  {BUG}: " in capsys.readouterr().out
+
+
+def test_a_reply_that_leads_to_another_gate_fails_the_case(expecting, tmp_path):
+    expecting("po-spec-vague", expect_hitl="spec")
+    status, detail = judge(tmp_path, "po-spec-vague", po_asks("Why?"))
+    assert status == "FAIL" and "hitl" in detail.lower() and "questions" in detail

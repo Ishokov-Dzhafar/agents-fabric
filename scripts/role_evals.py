@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from application.evals import dataset  # noqa: E402
+from application.evals import dataset, metrics  # noqa: E402
 from application.retrieval import render_chunk  # noqa: E402
 from domain import replies  # noqa: E402
 from domain.qa_inputs import mutant_fragments  # noqa: E402
@@ -31,6 +31,7 @@ from infrastructure.llm import config, qualification  # noqa: E402
 from infrastructure.local_ports import LocalPorts  # noqa: E402
 from infrastructure.workspace import is_protected, is_test_path  # noqa: E402
 from scripts import eval_fixture as fx  # noqa: E402
+from scripts import eval_hitl  # noqa: E402
 
 FEATURE = "slug"
 SPEC = replies.SPEC_PATH.format(feature=FEATURE)
@@ -326,6 +327,7 @@ class Case:
     files: dict
     context: dict  # the stage context, as application/graph.py builds it
     check: Callable
+    expected: dict  # the case's `expected`: tool, path and HITL expectations
 
 
 TASK_CONTEXT = {"spec_path": SPEC, "task": TASK, "report": None}
@@ -369,11 +371,12 @@ def build_case(item):
     files, context = item.input["files"], item.input["context"]
     if "derive" in item.input:
         context = DERIVE[item.input["derive"]](files, context)
-    return Case(item.id, item.role, item.stage, files, context, CHECKS[item.expected["check"]])
+    return Case(item.id, item.role, item.stage, files, context, CHECKS[item.expected["check"]],
+                item.expected)
 
 
 CASES = {item.id: build_case(item) for item in dataset.load(
-    ROOT / "evals" / "golden", {**vars(fx), "EMPTY": ""})}
+    ROOT / "evals" / "golden", {**vars(fx), "EMPTY": ""}) if item.role != "retrieval"}
 EXPLAIN_CHUNK = CASES["reviewer-explain"].context["retrieval"]["chunks"][0]
 EXPLAIN_ERROR = CASES["reviewer-explain"].context["retrieval"]["input"]
 
@@ -399,16 +402,40 @@ def profile_pyproject(profile):
     return "\n".join(lines) + "\n"
 
 
-def run_case(case, sandbox, ports, usages=None, pyproject=None):
+TOOL_KEYS = ("expected_tools", "forbidden_tools", "expected_paths", "forbidden_paths")
+
+
+def read_journal(path):
+    """The tool calls of one case; None without a journal (only the MCP server writes one)."""
+    if not path.is_file():
+        return None
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, measured=None):
     """(status, detail, tokens) of one real role run: PASS or FAIL. No reply raises.
     The usage of the answered call is appended to `usages`. `pyproject` replaces the
-    fixture's pyproject.toml."""
+    fixture's pyproject.toml. `journaled` is False for a client that writes no tool journal.
+    Whether the tool and path checks passed is appended to `measured`."""
     files = case.files if pyproject is None else {**case.files, "pyproject.toml": pyproject}
     project = make_project(sandbox / case.name / "project", files)
+    os.environ["FACTORY_RUN_ID"] = case.name  # names the folder of the case's tool journal
     result = ports.run_agent(case.role, case.stage, context_for(case, project))
     if usages is not None:
         usages.append(result.usage)
     write_files(sandbox, {f"replies/{case.name}.json": json.dumps(result.output, indent=2)})
+    failed, note = [], ""
+    if any(key in case.expected for key in TOOL_KEYS):
+        journal = read_journal(sandbox / "runs" / case.name / "tool-journal.jsonl")
+        if journal is None and journaled:
+            return "ERROR", "no tool journal: the tool checks cannot run", result.tokens
+        if journal is None:
+            note = "; tool checks not measured"
+        else:
+            checks = metrics.tool_checks(case.expected, journal)
+            failed = [check.detail for check in checks if not check.ok]
+            if measured is not None:
+                measured.append(not failed)
     try:  # first what the graph itself requires of a reply
         survivors = [s["name"] for s in (case.context.get("report") or {}).get("survivors") or []]
         paths = replies.check(case.role, case.stage, result.output, FEATURE, survivors)
@@ -418,7 +445,13 @@ def run_case(case, sandbox, ports, usages=None, pyproject=None):
     if invalid:
         return "FAIL", f"not a file in the project: {invalid}", result.tokens
     ok, detail = case.check(project, result.output, ports)
-    return "PASS" if ok else "FAIL", detail, result.tokens
+    if wanted := case.expected.get("expect_hitl"):
+        gate = eval_hitl.gate_after(case, result.output)
+        if gate != wanted:
+            failed.append(f"hitl: expected {wanted}, got {gate}")
+    if failed:
+        ok, detail = False, "; ".join(failed if ok else [detail, *failed])
+    return "PASS" if ok else "FAIL", detail + note, result.tokens
 
 
 def _error_status(exc, categories):
@@ -536,6 +569,8 @@ def main(argv=None, ports=None):
     passed = total = ran = 0
     quota_hit = False
     results, usages = [], []
+    measured = []  # one bool per case whose tool and path expectations could be checked
+    journaled = profile is None or profile.client != "api"
     report_failed = False
     pyproject = profile_pyproject(profile) if profile else None
     try:
@@ -551,7 +586,8 @@ def main(argv=None, ports=None):
             print(f"call {number}/{len(cases)}: {case.name}", flush=True)
             out_of_quota = False
             try:
-                status, detail, tokens = run_case(case, sandbox, ports, usages, pyproject)
+                status, detail, tokens = run_case(case, sandbox, ports, usages, pyproject,
+                                                  journaled, measured)
             except Exception as exc:  # one broken case must not lose the paid-for others
                 status = _error_status(exc, ErrorCategory)
                 detail, tokens = f"{type(exc).__name__}: {exc}", 0
@@ -583,7 +619,9 @@ def main(argv=None, ports=None):
             try:
                 Path(report_path).write_text(json.dumps({
                     "profile": shown_profile, "usage": used, "results": results,
-                    "complete": not quota_hit and len(results) == len(cases)}, indent=2),
+                    "complete": not quota_hit and len(results) == len(cases),
+                    "tool_accuracy": sum(measured) / len(measured) if measured else None},
+                    indent=2),
                     encoding="utf-8")
             except OSError as exc:
                 print(f"cannot write the report {report_path}: {exc.strerror}", file=sys.stderr)

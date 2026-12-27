@@ -10,6 +10,7 @@ CATEGORIES = ("happy_path", "edge_case", "negative_abstain", "adversarial")
 ROLE_INPUT = {"files", "context", "derive"}
 ROLE_EXPECTED = {"check", "expected_tools", "forbidden_tools", "expected_paths", "forbidden_paths",
                  "expected_abstain", "expect_hitl", "max_tool_calls", "max_tokens", "rubric"}
+NAME_LISTS = ("expected_tools", "forbidden_tools", "expected_paths", "forbidden_paths")
 RETRIEVAL_INPUT = {"query", "top_k", "doc_types", "component", "task_path"}
 RETRIEVAL_EXPECTED = {"expected_chunk_ids"}
 REFERENCE = re.compile(r"@(\w+)")
@@ -74,6 +75,10 @@ def _case(line, fixtures):
     if not retrieval:
         _require(data["input"], ("files", "context"), "input")
         _require(data["expected"], ("check",), "expected")
+        for key in NAME_LISTS:
+            value = data["expected"].get(key, [])
+            if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+                raise DatasetError(f"{key} is not a list of strings")
     return EvalCase(**_resolve(data, fixtures))
 
 
