@@ -175,7 +175,7 @@ NO_EC02_TESTS = _HEADER + _EC01 + _EC03 + _DEFAULT
 # TC-002 contradicts EC-02.
 DISPUTE_TESTS = _HEADER + _EC01 + """
 
-def test_text_without_letters_or_digits_gives_an_empty_slug():  # TC-002
+def test_tc_002_text_without_letters_or_digits_gives_an_empty_slug():
     assert slugify("!!!") == "", "TC-002: expected an empty slug"
 """ + _EC03 + _DEFAULT
 

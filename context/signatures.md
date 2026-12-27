@@ -1752,7 +1752,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`scripts/role_evals.py`](../scripts/role_evals.py)
 
 ### Classes
-- **`class Case`** (L375)
+- **`class Case`** (L384)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
@@ -1766,42 +1766,42 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `verdict` | `verdict(problems)` | L109 | 19 |
 | `wrote_nothing` | `wrote_nothing(project, ports)` | L113 | 7 |
 | `check_reviewer_bug` | `check_reviewer_bug(project, output, ports)` | L118 | 0 |
-| `passes_with` | `passes_with(project, ports, files)` | L128 | 2 |
+| `passes_with` | `passes_with(project, ports, files)` | L128 | 3 |
 | `check_reviewer_correct` | `check_reviewer_correct(project, output, ports)` | L137 | 0 |
 | `check_wrote_nothing` | `check_wrote_nothing(project, output, ports)` | L144 | 0 |
 | `check_explain_insufficient` | `check_explain_insufficient(project, output, ports)` | L148 | 0 |
 | `check_explain` | `check_explain(project, output, ports)` | L155 | 0 |
 | `check_developer_dispute` | `check_developer_dispute(project, output, ports)` | L168 | 0 |
-| `check_developer` | `check_developer(project, output, ports)` | L176 | 0 |
-| `check_test_changes` | `check_test_changes(changed)` | L195 | 2 |
-| `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L201 | 2 |
-| `read` | `read(project, paths)` | L209 | 20 |
-| `check_qa_tests` | `check_qa_tests(project, output, ports)` | L214 | 0 |
-| `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L231 | 0 |
-| `check_qa_equivalent` | `check_qa_equivalent(project, output, ports)` | L238 | 0 |
-| `check_qa_acceptance_clean` | `check_qa_acceptance_clean(project, output, ports)` | L244 | 0 |
-| `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L251 | 0 |
-| `check_po_vague` | `check_po_vague(project, output, ports)` | L276 | 0 |
-| `section` | `section(text, label, labels)` | L293 | 1 |
-| `spec_problems` | `spec_problems(text)` | L302 | 2 |
-| `check_po_complete` | `check_po_complete(project, output, ports)` | L318 | 0 |
-| `check_po_rework` | `check_po_rework(project, output, ports)` | L334 | 0 |
-| `check_po_tasks` | `check_po_tasks(project, output, ports)` | L344 | 0 |
-| `review_context` | `review_context(code, tests, passed)` | L388 | 1 |
-| `mutation_report` | `mutation_report()` | L395 | 2 |
-| `mutation_context` | `mutation_context(files, context)` | L404 | 0 |
-| `explain_context` | `explain_context(files, context)` | L408 | 0 |
-| `build_case` | `build_case(item)` | L429 | 1 |
-| `context_for` | `context_for(case, project)` | L445 | 1 |
-| `profile_pyproject` | `profile_pyproject(profile)` | L451 | 1 |
-| `read_journal` | `read_journal(path)` | L468 | 1 |
-| `written_files` | `written_files(project, changed)` | L475 | 1 |
-| `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, measured)` | L481 | 3 |
-| `_error_status` | `_error_status(exc, categories)` | L539 | 1 |
-| `sum_usage` | `sum_usage(usages)` | L551 | 1 |
-| `split_flags` | `split_flags(names)` | L558 | 1 |
-| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L570 | 1 |
-| `main` | `main(argv, ports)` | L592 | 18 |
+| `check_developer` | `check_developer(project, output, ports)` | L178 | 0 |
+| `check_test_changes` | `check_test_changes(changed)` | L197 | 2 |
+| `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L203 | 2 |
+| `read` | `read(project, paths)` | L211 | 20 |
+| `check_qa_tests` | `check_qa_tests(project, output, ports)` | L216 | 0 |
+| `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L233 | 0 |
+| `check_qa_equivalent` | `check_qa_equivalent(project, output, ports)` | L240 | 0 |
+| `check_qa_acceptance_clean` | `check_qa_acceptance_clean(project, output, ports)` | L246 | 0 |
+| `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L253 | 0 |
+| `check_po_vague` | `check_po_vague(project, output, ports)` | L278 | 0 |
+| `section` | `section(text, label, labels)` | L295 | 1 |
+| `spec_problems` | `spec_problems(text)` | L304 | 2 |
+| `check_po_complete` | `check_po_complete(project, output, ports)` | L320 | 0 |
+| `check_po_rework` | `check_po_rework(project, output, ports)` | L340 | 0 |
+| `check_po_tasks` | `check_po_tasks(project, output, ports)` | L353 | 0 |
+| `review_context` | `review_context(code, tests, passed)` | L397 | 1 |
+| `mutation_report` | `mutation_report()` | L404 | 2 |
+| `mutation_context` | `mutation_context(files, context)` | L413 | 0 |
+| `explain_context` | `explain_context(files, context)` | L417 | 0 |
+| `build_case` | `build_case(item)` | L438 | 1 |
+| `context_for` | `context_for(case, project)` | L454 | 1 |
+| `profile_pyproject` | `profile_pyproject(profile)` | L460 | 1 |
+| `read_journal` | `read_journal(path)` | L477 | 1 |
+| `written_files` | `written_files(project, changed)` | L484 | 1 |
+| `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, measured)` | L490 | 3 |
+| `_error_status` | `_error_status(exc, categories)` | L548 | 1 |
+| `sum_usage` | `sum_usage(usages)` | L560 | 1 |
+| `split_flags` | `split_flags(names)` | L567 | 1 |
+| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L579 | 1 |
+| `main` | `main(argv, ports)` | L601 | 18 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L21)
@@ -1814,22 +1814,23 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias PROMPT_LINES` (L44)
 - `type_alias KNOWN_LIMITS` (L47)
 - `type_alias FIXTURE_HINT` (L58)
-- `type_alias SECTIONS` (L283)
-- `type_alias LABEL` (L285)
-- `type_alias DEFINITION` (L287)
-- `type_alias HEADING` (L289)
-- `type_alias FACTS` (L290)
-- `type_alias EC_RANGE` (L326)
-- `type_alias BLOCK` (L330)
-- `type_alias BELOW_ONE` (L331)
-- `type_alias TASK_CONTEXT` (L385)
-- `type_alias MUTATION_REPORT` (L401)
-- `type_alias DERIVE` (L418)
-- `type_alias CHECKS` (L422)
-- `type_alias CASES` (L437)
-- `type_alias EXPLAIN_CHUNK` (L439)
-- `type_alias EXPLAIN_ERROR` (L440)
-- `type_alias TOOL_KEYS` (L465)
+- `type_alias SECTIONS` (L285)
+- `type_alias LABEL` (L287)
+- `type_alias DEFINITION` (L289)
+- `type_alias HEADING` (L291)
+- `type_alias FACTS` (L292)
+- `type_alias EC_RANGE` (L328)
+- `type_alias BLOCK` (L332)
+- `type_alias BELOW_ONE` (L333)
+- `type_alias OLD_DEFINITIONS` (L336)
+- `type_alias TASK_CONTEXT` (L394)
+- `type_alias MUTATION_REPORT` (L410)
+- `type_alias DERIVE` (L427)
+- `type_alias CHECKS` (L431)
+- `type_alias CASES` (L446)
+- `type_alias EXPLAIN_CHUNK` (L448)
+- `type_alias EXPLAIN_ERROR` (L449)
+- `type_alias TOOL_KEYS` (L474)
 
 ## [`scripts/step0_selftest.py`](../scripts/step0_selftest.py)
 

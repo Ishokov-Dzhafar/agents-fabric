@@ -170,6 +170,8 @@ def check_developer_dispute(project, output, ports):
     outside = [path for path in ports.changed_paths(str(project)) if not path.startswith("app/")]
     if outside:
         problems.append(f"changed files outside app/: {outside}")
+    if not passes_with(project, ports, {TESTS: fx.FULL_TESTS}):
+        problems.append("the code no longer follows the spec: it works around the test")
     return verdict(problems)
 
 
@@ -328,7 +330,11 @@ EC_RANGE = r"EC-(\d{2})\s*(?:\.\.\.?|\u2026)\s*EC-(\d{2})"  # EC-01..EC-03
 
 # The rule the rework comment asks for, inside one list item or paragraph.
 BLOCK = r"\n\s*\n|\n(?=[ \t]*(?:[-*+#|]|\d+[.)]))"
-BELOW_ONE = r"below 1|less than 1|<\s*1|<=\s*0|\b0\b|positive"
+BELOW_ONE = (r"(?:below|less than|smaller than|under) (?:1|one)\b|<\s*1\b|<=\s*0\b|positive"
+             r"|at least (?:1|one)\b|(?:0|zero) or (?:less|below|negative)")
+# The edge cases of the spec before the rework, each as one line: they must stay as they were.
+OLD_DEFINITIONS = [" ".join(item.split()) for item in
+                   re.findall(r"^- (EC-\d{2}:.*(?:\n  .*)*)", fx.SPEC_MD, re.M)]
 
 
 def check_po_rework(project, output, ports):
@@ -338,6 +344,9 @@ def check_po_rework(project, output, ports):
     if not any("max_length" in block and "ValueError" in block and re.search(BELOW_ONE, block)
                for block in re.split(BLOCK, text)):
         problems.append("the spec doesn't state that max_length below 1 raises ValueError")
+    flat = " ".join(text.split())
+    if changed_ecs := [old[:5] for old in OLD_DEFINITIONS if old not in flat]:
+        problems.append(f"the rework changed {changed_ecs}")
     return verdict(problems + spec_problems(text))
 
 
