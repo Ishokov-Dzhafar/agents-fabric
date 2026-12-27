@@ -50,7 +50,7 @@ make check VENV=/path/to/existing/venv
 - Keep stage order in orchestration code. Gate nodes must never launch agents because interrupt resumption reruns the node.
 - Preserve human approval gates, including approval before push. Merge and deployment remain human actions.
 - Keep Developer code and context isolated from hidden tests. Return bounded reports and keep surviving mutant details within QA context.
-- Share test/protected path predicates through the Developer guard. Respect symlink and case-folded path handling.
+- Share test/protected path predicates through `domain/path_rules.py`. Respect symlink and case-folded path handling.
 - Validate changed paths before approval. Commit exactly the approved paths. Track all committed source changes for scoped mutation analysis.
 - Keep run profiles free of secrets, and provider failure messages free of client output. Provider choice is a human action through `--provider`; a project without a declared policy allows only Claude.
 - Keep PO writes within specification/task files and Reviewer read-only behavior enforced through snapshots.

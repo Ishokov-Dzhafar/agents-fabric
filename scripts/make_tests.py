@@ -234,8 +234,6 @@ def main(argv=None):
 
     if args.reset is not None:
         save_runs(args.project, args.reset)
-        active = {"project": str(Path(args.project).resolve())}
-        (runs_dir() / "active.json").write_text(json.dumps(active))
         print(json.dumps({"runs_left": args.reset}))
         return 0
     try:
