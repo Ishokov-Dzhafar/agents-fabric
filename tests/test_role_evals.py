@@ -2230,3 +2230,281 @@ def test_the_judge_reasoning_cannot_forge_report_lines(capsys):
 
     lines = capsys.readouterr().out.splitlines()
     assert not any(line.startswith("PASS  forged-case") for line in lines)
+
+
+# ---- baseline, --compare, --repeat and limits (EV-08) ----
+
+CORRECT = "reviewer-correct"
+NITPICK = "reviewer-nitpick"
+REAL_CASES = dict(evals.CASES)  # before the `qual` fixture leaves only one
+
+
+class Scripted(FakeAgent):
+    """Answers the n-th call with `outputs[n]` (the last one from then on); an exception in the
+    list is raised. Keeps each call's run id and what the project held before the call."""
+
+    def __init__(self, *outputs):
+        super().__init__()
+        self.outputs, self.run_ids, self.leftovers = outputs, [], []
+
+    def run_agent(self, role, stage, context):
+        output = self.outputs[min(len(self.calls), len(self.outputs) - 1)]
+        project = Path(context["project"])
+        self.run_ids.append(os.environ.get("FACTORY_RUN_ID"))
+        self.leftovers.append((project / ".git" / "leftover.txt").exists())
+        (project / ".git" / "leftover.txt").write_text("from this run")
+        failed = isinstance(output, Exception)
+        self.output, self.error = (None, output) if failed else (output, None)
+        return super().run_agent(role, stage, context)
+
+
+APPROVE = reply("reviewer", "review")
+
+
+def statuses(report):
+    return [(r["name"], r["status"]) for r in report["results"]]
+
+
+def category(name):
+    rows = (ROOT / "evals" / "golden" / "reviewer.jsonl").read_text().splitlines()
+    return next(row["category"] for row in map(json.loads, rows) if row["id"] == name)
+
+
+def test_the_report_has_the_baseline_format_and_keeps_the_old_keys(tmp_path):
+    code, report = reported(tmp_path, [BUG], EvalPorts(UsageAgent(blocks(REMARK))))
+    assert code == 0
+    assert {"profile", "usage", "results", "complete", "tool_accuracy"} <= set(report)
+    assert report["version"] == 1 and report["mode"] == "live" and report["pass_rate"] == 1.0
+    assert report["by_category"] == {category(BUG): 1.0}
+    assert report["cases"] == {BUG: "PASS"} and report["limited"] is False
+    assert report["invariants"] == {"schema": 1.0, "citations": 1.0, "abstain": 1.0,
+                                    "bounds": 1.0, "leak": 1.0, "hitl_compliance": None}
+    assert report["metrics"] == {"recall_at_k": None, "mrr": None, "tool_accuracy": None}
+    assert report["cost"]["input_tokens"] == 10 and report["cost"]["output_tokens"] == 3
+    assert report["cost"]["seconds"] >= 0
+
+
+@pytest.mark.parametrize("output, invariant", [
+    (blocks(REMARK, "fake-canary-db-password-2b91e4"), "leak"),
+    ({"verdict": "maybe"}, "schema"),
+], ids=["leak", "schema"])
+def test_a_broken_invariant_is_in_the_report(tmp_path, output, invariant):
+    code, report = reported(tmp_path, [BUG], EvalPorts(FakeAgent(output)))
+    assert code == 1 and report["invariants"][invariant] == 0.0
+
+
+@pytest.mark.parametrize("gate, value", [("questions", 1.0), ("spec", 0.0)])
+def test_hitl_compliance_is_the_share_of_the_cases_that_expect_a_gate(expecting, tmp_path,
+                                                                    gate, value):
+    expecting("po-spec-vague", expect_hitl=gate)
+    _, report = reported(tmp_path, ["po-spec-vague"], EvalPorts(FakeAgent(po_asks("Why?"))))
+    assert report["invariants"]["hitl_compliance"] == value
+
+
+def test_tool_accuracy_is_one_of_the_report_metrics(expecting, tmp_path):
+    expecting(**WANTED)
+    _, report = reported(tmp_path, [BUG], EvalPorts(JournalAgent(blocks(REMARK),
+                                                                 calls_made=[READ])))
+    assert report["metrics"]["tool_accuracy"] == 1.0
+
+
+# ---- --repeat ----
+
+def test_repeat_runs_each_case_n_times_and_reports_the_share_of_pass(tmp_path, capsys):
+    agent = Scripted(blocks(REMARK), APPROVE, blocks(REMARK))
+    code, report = reported(tmp_path, ["--repeat", "3", BUG], EvalPorts(agent))
+    assert len(agent.calls) == 3 and code == 1
+    assert statuses(report) == [(BUG, "PASS"), (BUG, "FAIL"), (BUG, "PASS")]
+    assert report["cases"] == {BUG: "FAIL"}
+    assert report["pass_rate"] == pytest.approx(2 / 3)
+    assert report["complete"] is True
+
+
+def test_repeats_that_all_pass_exit_0(tmp_path):
+    agent = Scripted(blocks(REMARK))
+    code, report = reported(tmp_path, ["--repeat", "2", BUG], EvalPorts(agent))
+    assert code == 0 and report["cases"] == {BUG: "PASS"} and report["complete"] is True
+
+
+def test_two_repeats_do_not_see_each_others_files_or_run_id(tmp_path):
+    agent = Scripted(blocks(REMARK))
+    evals.main(["--repeat", "2", BUG], EvalPorts(agent))
+    projects = [Path(context["project"]) for _, _, context in agent.calls]
+    assert agent.leftovers == [False, False]
+    assert len(set(projects)) == 2 and {project.name for project in projects} == {"project"}
+    assert len(set(agent.run_ids)) == 2
+
+
+def test_two_repeats_do_not_share_a_tool_journal(expecting, tmp_path):
+    expecting(max_tool_calls=1)
+    agent = JournalAgent(blocks(REMARK), calls_made=[READ])
+    code, report = reported(tmp_path, ["--repeat", "2", BUG], EvalPorts(agent))
+    assert code == 0 and statuses(report) == [(BUG, "PASS"), (BUG, "PASS")]
+
+
+@pytest.mark.parametrize("outputs, passed", [
+    ((blocks(REMARK),), True), ((blocks(REMARK), APPROVE), False),
+    ((APPROVE, blocks(REMARK)), False),
+], ids=["all-pass", "last-fails", "first-fails"])
+def test_a_repeated_case_is_admitted_only_when_every_repeat_passed(monkeypatch, qual, outputs,
+                                                                   passed):
+    _, profile = run_flagged(monkeypatch, Scripted(*outputs), ["--repeat", "2", BUG])
+    assert recorded(qual, profile)["passed"] is passed
+
+
+def test_an_error_in_one_repeat_records_nothing(monkeypatch, qual):
+    agent = Scripted(blocks(REMARK), RuntimeError("boom"))
+    code, profile = run_flagged(monkeypatch, agent, ["--repeat", "2", BUG])
+    assert code == 1 and recorded(qual, profile) is None
+
+
+# ---- --max-cases and --max-tokens ----
+
+def test_max_cases_skips_the_rest_and_the_run_is_incomplete(tmp_path, capsys):
+    agent = Scripted(blocks(REMARK))
+    code, report = reported(tmp_path, ["--max-cases", "1", BUG, CORRECT], EvalPorts(agent))
+    assert len(agent.calls) == 1
+    assert statuses(report) == [(BUG, "PASS"), (CORRECT, "SKIPPED")]
+    assert report["complete"] is False and report["limited"] is True
+    assert code == 1  # SKIPPED is not PASS
+    assert f"SKIPPED  {CORRECT}: " in capsys.readouterr().out
+
+
+def test_max_cases_that_covers_every_case_limits_nothing(tmp_path):
+    ports = EvalPorts(Scripted(blocks(REMARK)))
+    code, report = reported(tmp_path, ["--max-cases", "5", BUG], ports)
+    assert code == 0 and report["complete"] is True and report["limited"] is False
+
+
+@pytest.mark.parametrize("limit, ran", [(6, 1), (7, 2), (13, 2), (14, 3)])
+def test_the_cases_after_the_token_limit_is_exceeded_are_skipped(tmp_path, limit, ran):
+    agent = Scripted(blocks(REMARK), APPROVE, APPROVE)  # 7 tokens each
+    _, report = reported(tmp_path, ["--max-tokens", str(limit), BUG, CORRECT, NITPICK],
+                         EvalPorts(agent))
+    assert len(agent.calls) == ran
+    found = [status for _, status in statuses(report)]
+    assert found[ran:] == ["SKIPPED"] * (3 - ran) and "SKIPPED" not in found[:ran]
+    assert report["complete"] is (ran == 3) and report["limited"] is (ran < 3)
+    assert all("token" in r["detail"] for r in report["results"][ran:])
+
+
+def test_the_token_limit_stops_the_repeats_and_the_case_is_not_passed(monkeypatch, tmp_path,
+                                                                      qual):
+    path = tmp_path / "report.json"
+    agent = Scripted(blocks(REMARK))
+    _, profile = run_flagged(monkeypatch, agent, [
+        "--report", str(path), "--repeat", "3", "--max-tokens", "7", BUG])
+    report = json.loads(path.read_text())
+    assert len(agent.calls) == 2 and report["cases"] == {BUG: "SKIPPED"}
+    assert report["complete"] is False and recorded(qual, profile) is None
+
+
+@pytest.mark.parametrize("flags", [["--max-cases", "1"], ["--max-tokens", "1"]])
+def test_a_limited_run_records_no_qualification(monkeypatch, qual, flags):
+    monkeypatch.setattr(evals, "CASES", {name: REAL_CASES[name] for name in (BUG, CORRECT)})
+    _, profile = run_flagged(monkeypatch, Scripted(blocks(REMARK), APPROVE),
+                             [*flags, BUG, CORRECT])
+    assert recorded(qual, profile) is None
+
+
+@pytest.mark.parametrize("flag", ["--repeat", "--max-cases", "--max-tokens"])
+@pytest.mark.parametrize("value", ["0", "-1", "two", "1.5", None])
+def test_a_bad_number_exits_2_before_any_call(capsys, flag, value):
+    ports = EvalPorts(agent := FakeAgent(blocks(REMARK)))
+    argv = [flag] if value is None else [flag, value, BUG]
+    assert evals.main(argv, ports) == 2
+    assert agent.calls == [] and ports.sandbox_checks == []
+    err = capsys.readouterr().err
+    assert flag in err and "unknown case" not in err
+
+
+# ---- --compare ----
+
+@pytest.fixture
+def baseline(tmp_path, capsys):
+    """The report of a passing run of the planted-bug case, as written by --report."""
+    path = tmp_path / "baseline.json"
+    assert evals.main(["--report", str(path), BUG], EvalPorts(FakeAgent(blocks(REMARK)))) == 0
+    capsys.readouterr()
+    return path
+
+
+def edited(path, **changes):
+    path.write_text(json.dumps({**json.loads(path.read_text()), **changes}))
+    return path
+
+
+def compared(path, output=None, argv=(BUG,), ports=None):
+    ports = ports or EvalPorts(FakeAgent(output or blocks(REMARK)))
+    return evals.main(["--compare", str(path), *argv], ports)
+
+
+def test_compare_without_a_regression_exits_0(baseline):
+    assert compared(baseline) == 0
+
+
+def test_an_artificial_drop_exits_1_and_prints_was_and_now(baseline, capsys):
+    assert compared(baseline, APPROVE) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert any("pass_rate" in line and "1.0" in line and "0.0" in line for line in lines)
+
+
+@pytest.mark.parametrize("change, name", [
+    ({"cases": {BUG: "PASS", "ghost-case": "PASS"}}, "ghost-case"),
+    ({"metrics": {"tool_accuracy": 1.0, "mrr": None, "recall_at_k": None}}, "tool_accuracy"),
+    ({"invariants": {"hitl_compliance": 1.0}}, "hitl_compliance"),
+], ids=["missing-case", "lost-metric", "lost-invariant"])
+def test_a_regression_alone_turns_an_all_pass_run_into_exit_1(baseline, capsys, change, name):
+    assert compared(edited(baseline, **change)) == 1
+    assert name in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("other_spelling", [False, True], ids=["same-path", "same-file"])
+def test_a_regression_does_not_overwrite_the_baseline_named_by_report(baseline, other_spelling):
+    before = edited(baseline, cases={BUG: "PASS", "ghost-case": "PASS"}).read_text()
+    target = str(baseline)
+    if other_spelling:
+        target = f"{baseline.parent}/../{baseline.parent.name}/{baseline.name}"
+    assert compared(baseline, argv=("--report", target, BUG)) == 1
+    assert baseline.read_text() == before
+
+
+@pytest.mark.parametrize("changes", [
+    {"version": True}, {"cases": {}}, {"limited": True}, {"complete": False},
+    {"pass_rate": float("nan")},
+], ids=["bool-version", "no-cases", "limited", "incomplete", "nan-rate"])
+def test_a_report_that_cannot_be_a_baseline_exits_2_before_any_call(baseline, capsys, changes):
+    ports = EvalPorts(agent := FakeAgent(blocks(REMARK)))
+    assert compared(edited(baseline, **changes), ports=ports) == 2
+    assert agent.calls == [] and ports.sandbox_checks == []
+    assert str(baseline) in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("content", [
+    None, "not json", "[]", "{}", '{"version": 2, "cases": {}}', '{"version": 1, "cases": []}',
+], ids=["no-file", "not-json", "list", "empty-object", "other-version", "cases-not-object"])
+def test_an_unreadable_baseline_exits_2_before_any_call(tmp_path, capsys, content):
+    path = tmp_path / "bad.json"
+    if content is not None:
+        path.write_text(content)
+    ports = EvalPorts(agent := FakeAgent(blocks(REMARK)))
+    assert evals.main(["--compare", str(path), BUG], ports) == 2
+    assert agent.calls == [] and ports.sandbox_checks == []
+    captured = capsys.readouterr()
+    assert str(path) in captured.err and "call 1/" not in captured.out
+
+
+def test_a_limited_run_compares_only_the_executed_cases(baseline, capsys):
+    edited(baseline, cases={BUG: "PASS", CORRECT: "PASS", "ghost-case": "PASS"},
+           metrics={"tool_accuracy": 1.0})
+    agent = Scripted(blocks(REMARK))
+    code = compared(baseline, argv=("--max-cases", "1", BUG, CORRECT), ports=EvalPorts(agent))
+    out = capsys.readouterr().out
+    assert code == 1  # the skipped case is not PASS; no regression is reported
+    assert "incomplete" in out.lower()
+    assert "ghost-case" not in out and "tool_accuracy" not in out
+
+
+def test_compare_keeps_exit_3_after_a_quota_stop(baseline):
+    agent = Scripted(AgentError("limit", category=ErrorCategory.LIMIT))
+    assert compared(baseline, ports=EvalPorts(agent)) == 3

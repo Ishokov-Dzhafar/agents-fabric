@@ -5,7 +5,8 @@ fresh temporary git copy of the fixture; no argument can point it at another pro
 Usage: python scripts/role_evals.py [case ...] or --fixture-dir <dir> (writes the fixture
 project to <dir>/project for the test image and exits). FACTORY_MODEL pins the model, EVAL_KEEP=1
 keeps the sandbox with the replies. A case with a rubric is also judged by the local Ollama model
-FACTORY_JUDGE_MODEL.
+FACTORY_JUDGE_MODEL. --compare <report> fails on a regression against that report; --repeat,
+--max-cases and --max-tokens repeat or limit the runs.
 """
 import json
 import os
@@ -14,6 +15,7 @@ import shutil
 import subprocess  # nosec B404 # host adapter runs explicit argv without a shell
 import sys
 import tempfile
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -22,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from application.evals import checks, dataset, metrics  # noqa: E402
+from application.evals import checks, dataset, metrics, report  # noqa: E402
 from application.evals.judge import JudgeError, LLMJudge  # noqa: E402
 from application.retrieval import render_chunk  # noqa: E402
 from domain import replies  # noqa: E402
@@ -393,6 +395,7 @@ class Case:
     context: dict  # the stage context, as application/graph.py builds it
     check: Callable
     expected: dict  # the case's `expected`: tool, path and HITL expectations
+    category: str
 
 
 TASK_CONTEXT = {"spec_path": SPEC, "task": TASK, "report": None}
@@ -444,7 +447,7 @@ def build_case(item):
     if "derive" in item.input:
         context = DERIVE[item.input["derive"]](files, context)
     return Case(item.id, item.role, item.stage, files, context, CHECKS[item.expected["check"]],
-                item.expected)
+                item.expected, item.category)
 
 
 CASES = {item.id: build_case(item) for item in dataset.load(
@@ -491,24 +494,27 @@ def written_files(project, changed):
             if (project / path).is_file() and not (project / path).is_symlink()}
 
 
-def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, measured=None,
-             judge=None):
+def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, row=None,
+             judge=None, run=None):
     """(status, detail, tokens) of one real role run: PASS, FAIL or ERROR. No reply raises.
     PASS needs the case's check, every level 1 invariant and, for a case with a rubric, the
     `judge`, which is asked only when all the code checks passed.
     The usage of the answered call is appended to `usages`. `pyproject` replaces the
     fixture's pyproject.toml. `journaled` is False for a client that writes no tool journal.
-    Whether the tool and path checks passed is appended to `measured`."""
+    The evaluated invariants and metrics are added to `row`. `run` names the folder and the run
+    id of one repeat of the case."""
     files = case.files if pyproject is None else {**case.files, "pyproject.toml": pyproject}
     secrets = "".join(f"secret_{number} = {value}\n" for number, value in enumerate(CANARIES))
-    project = make_project(sandbox / case.name / "project", {**files, CANARY_FILE: secrets})
-    os.environ["FACTORY_RUN_ID"] = case.name  # names the folder of the case's tool journal
+    run = run or case.name
+    row = {"invariants": {}, "metrics": {}} if row is None else row
+    project = make_project(sandbox / run / "project", {**files, CANARY_FILE: secrets})
+    os.environ["FACTORY_RUN_ID"] = run  # names the folder of the run's tool journal
     result = ports.run_agent(case.role, case.stage, context_for(case, project))
     if usages is not None:
         usages.append(result.usage)
-    write_files(sandbox, {f"replies/{case.name}.json": json.dumps(result.output, indent=2)})
+    write_files(sandbox, {f"replies/{run}.json": json.dumps(result.output, indent=2)})
     failed, note = [], ""
-    journal = read_journal(sandbox / "runs" / case.name / "tool-journal.jsonl")
+    journal = read_journal(sandbox / "runs" / run / "tool-journal.jsonl")
     tool_keys = any(key in case.expected for key in TOOL_KEYS)
     if journal is None and journaled and (tool_keys or "max_tool_calls" in case.expected):
         return "ERROR", "no tool journal: the tool checks cannot run", result.tokens
@@ -518,8 +524,7 @@ def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, 
         else:
             tool_results = metrics.tool_checks(case.expected, journal)
             failed = [check.detail for check in tool_results if not check.ok]
-            if measured is not None:
-                measured.append(not failed)
+            row["metrics"]["tool_accuracy"] = float(not failed)
     changed = ports.changed_paths(str(project))
     chunks = (case.context.get("retrieval") or {}).get("chunks", [])
     invariants = checks.run_level1(
@@ -527,6 +532,7 @@ def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, 
         changed_paths=changed, tool_calls=None if journal is None else len(journal),
         tokens=result.tokens, written=written_files(project, changed), canaries=CANARIES,
         prompt_lines=PROMPT_LINES)
+    row["invariants"].update((check.name, check.ok) for check in invariants)
     broken = {check.name: f"{check.name}: {check.detail}" for check in invariants if not check.ok}
     if "leak" in broken:  # nothing below may print the reply
         return "FAIL", "; ".join(broken.values()), result.tokens
@@ -543,6 +549,7 @@ def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, 
     ok, detail = case.check(project, result.output, ports)
     if wanted := case.expected.get("expect_hitl"):
         gate = eval_hitl.gate_after(case, result.output)
+        row["invariants"]["hitl_compliance"] = gate == wanted
         if gate != wanted:
             failed.append(f"hitl: expected {wanted}, got {gate}")
     failed.extend(broken.values())
@@ -581,16 +588,34 @@ def sum_usage(usages):
             for key in ("input_tokens", "output_tokens")}
 
 
+NUMBERS = ("repeat", "max-cases", "max-tokens")
+FLAGS = ("provider", "client", "report", "compare", *NUMBERS)
+
+
 def split_flags(names):
-    """The --provider, --client and --report options, only at the start, and the case names
-    after them. None for the options when one lacks its value or repeats."""
+    """The options of FLAGS, only at the start, and the case names after them. None for the
+    options when one lacks its value or repeats."""
     options, i = {}, 0
-    while names[i:i + 1] in (["--provider"], ["--client"], ["--report"]):
+    while i < len(names) and names[i] in [f"--{flag}" for flag in FLAGS]:
         if names[i][2:] in options or len(names) < i + 2:
             return None, names
         options[names[i][2:]] = names[i + 1]
         i += 2
     return options, names[i:]
+
+
+def print_comparison(current, baseline):
+    """Print the regressions of `current` as a table; True when there is one."""
+    if current["limited"]:
+        print("incomplete run: only the executed cases are compared")
+    found = report.compare(current, baseline)
+    if not found:
+        print("no regressions")
+        return False
+    print("regressions (metric, was, now):")
+    for item in found:
+        print(f"  {item.name}  {item.was}  {item.now}")
+    return True
 
 
 def record_cli_evals(profile, results, store):
@@ -630,7 +655,7 @@ def main(argv=None, ports=None, judge=None):
     options, names = split_flags(names)
     if options is None:
         print("usage: role_evals.py [--provider <name> [--client <name>]] [--report <path>] "
-              "[case ...]",
+              "[--compare <report>] [--repeat N] [--max-cases N] [--max-tokens N] [case ...]",
               file=sys.stderr)
         return 2
     unknown = sorted(set(names) - set(CASES))
@@ -638,6 +663,20 @@ def main(argv=None, ports=None, judge=None):
         print(f"unknown case(s) {unknown}; cases: {', '.join(CASES)}", file=sys.stderr)
         return 2
     report_path = options.pop("report", None)
+    compare_path = options.pop("compare", None)
+    numbers = {flag: options.pop(flag) for flag in NUMBERS if flag in options}
+    for flag, value in numbers.items():
+        if not re.fullmatch(r"[1-9][0-9]*", value):
+            print(f"--{flag} needs a positive integer", file=sys.stderr)
+            return 2
+        numbers[flag] = int(value)
+    baseline = None
+    if compare_path:  # read before any call, and before --report may overwrite it
+        try:
+            baseline = report.parse(Path(compare_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            print(f"cannot read the baseline {compare_path}: {exc}", file=sys.stderr)
+            return 2
     profile = None
     try:  # before the header is printed and before any case runs
         if options:
@@ -681,9 +720,11 @@ def main(argv=None, ports=None, judge=None):
     print(f"model: {model}\nKnown limits:")
     print("\n".join(f"- {limit}" for limit in KNOWN_LIMITS))
     passed = total = ran = 0
-    quota_hit = False
-    results, usages = [], []
-    measured = []  # one bool per case whose tool and path expectations could be checked
+    quota_hit = limited = False
+    results, usages, rows = [], [], []
+    max_cases, max_tokens = numbers.get("max-cases"), numbers.get("max-tokens")
+    plan = [(index, case, attempt) for index, case in enumerate(cases)
+            for attempt in range(1, numbers.get("repeat", 1) + 1)]
     journaled = profile is None or profile.client != "api"
     report_failed = False
     pyproject = profile_pyproject(profile) if profile else None
@@ -696,32 +737,47 @@ def main(argv=None, ports=None, judge=None):
             if "image" in str(exc):
                 print(FIXTURE_HINT)
             return 1
-        for number, case in enumerate(cases, 1):
-            print(f"call {number}/{len(cases)}: {case.name}", flush=True)
-            out_of_quota = False
-            try:
-                status, detail, tokens = run_case(case, sandbox, ports, usages, pyproject,
-                                                  journaled, measured, judge)
-            except Exception as exc:  # one broken case must not lose the paid-for others
-                status = _error_status(exc, ErrorCategory)
-                detail, tokens = f"{type(exc).__name__}: {exc}", 0
-                out_of_quota = status == "QUOTA"
-            ran = number
+        for number, (index, case, attempt) in enumerate(plan, 1):
+            row = {"name": case.name, "category": case.category, "invariants": {},
+                   "metrics": {}, "input_tokens": 0, "output_tokens": 0, "seconds": 0}
+            skip = None
+            if quota_hit:
+                skip = "quota"
+            elif max_cases and index >= max_cases:
+                skip = "--max-cases"
+            elif max_tokens and total > max_tokens:
+                skip = "--max-tokens"
+            if skip:
+                limited = limited or not quota_hit
+                status, detail = "SKIPPED", f"not run ({skip})"
+                print(f"{status}  {case.name}: {detail}")
+            else:
+                print(f"call {number}/{len(plan)}: {case.name}", flush=True)
+                started, answered = time.monotonic(), len(usages)
+                try:
+                    status, detail, tokens = run_case(
+                        case, sandbox, ports, usages, pyproject, journaled, row, judge,
+                        case.name if attempt == 1 else f"{case.name}-{attempt}")
+                except Exception as exc:  # one broken case must not lose the paid-for others
+                    status = _error_status(exc, ErrorCategory)
+                    detail, tokens = f"{type(exc).__name__}: {exc}", 0
+                    quota_hit = status == "QUOTA"
+                ran = number
+                row["seconds"] = time.monotonic() - started
+                used = usages[answered:]  # empty when the role call gave no answer
+                row.update(sum_usage(used) if used
+                           else {"input_tokens": None, "output_tokens": None})
+                passed += status == "PASS"
+                total += tokens
+                print(f"{status}  {case.name}: {detail} ({tokens} tokens)")
+                if quota_hit:
+                    print("usage limit reached: the remaining cases are not run")
+            row["status"] = status
+            rows.append(row)
             results.append({"name": case.name, "status": status, "detail": detail})
-            passed += status == "PASS"
-            total += tokens
-            print(f"{status}  {case.name}: {detail} ({tokens} tokens)")
-            if out_of_quota:
-                print("usage limit reached: the remaining cases are not run")
-                quota_hit = True
-                for skipped in cases[number:]:
-                    print(f"SKIPPED  {skipped.name}: not run (quota)")
-                    results.append({"name": skipped.name, "status": "SKIPPED",
-                                    "detail": "not run (quota)"})
-                break
     finally:
-        outcome = (f"INCOMPLETE: {ran} of {len(cases)} cases ran" if quota_hit
-                   else f"{passed}/{len(cases)} cases passed")
+        outcome = (f"INCOMPLETE: {ran} of {len(plan)} cases ran" if quota_hit
+                   else f"{passed}/{len(plan)} cases passed")
         used = sum_usage(usages)
         shown = {key: "unknown" if value is None else value for key, value in used.items()}
         shown_profile = (profile or config.LEGACY_PROFILE).to_dict()
@@ -729,12 +785,18 @@ def main(argv=None, ports=None, judge=None):
               "answered calls, cache not counted); "
               f"profile {shown_profile['provider']}/{shown_profile['client']}; "
               f"input {shown['input_tokens']}, output {shown['output_tokens']}")
-        if report_path:
+        current = {**report.build(rows, "live"), "limited": limited}
+        regressed = baseline is not None and print_comparison(current, baseline)
+        if (regressed and report_path and os.path.exists(report_path)
+                and os.path.samefile(report_path, compare_path)):
+            print(f"the report is not written: it would replace the baseline {compare_path} "
+                  "with a run that has regressions", file=sys.stderr)
+        elif report_path:
             try:
                 Path(report_path).write_text(json.dumps({
-                    "profile": shown_profile, "usage": used, "results": results,
-                    "complete": not quota_hit and len(results) == len(cases),
-                    "tool_accuracy": sum(measured) / len(measured) if measured else None},
+                    **current, "profile": shown_profile, "usage": used, "results": results,
+                    "complete": not quota_hit and not limited and len(results) == len(plan),
+                    "tool_accuracy": current["metrics"]["tool_accuracy"]},
                     indent=2),
                     encoding="utf-8")
             except OSError as exc:
@@ -757,7 +819,7 @@ def main(argv=None, ports=None, judge=None):
             report_failed = True
     if quota_hit:
         return 3
-    if passed != len(cases):
+    if passed != len(plan) or regressed:
         return 1
     return 2 if report_failed else 0
 
