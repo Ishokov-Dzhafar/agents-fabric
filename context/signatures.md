@@ -52,8 +52,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `_resolve` | `_resolve(value, fixtures)` | L39 | 1 |
 | `_only` | `_only(mapping, allowed, where)` | L52 | 1 |
-| `_case` | `_case(line, fixtures)` | L59 | 1 |
-| `load` | `load(folder: Path, fixtures: Mapping[str, str]) -> list[EvalCase]` | L73 | 1 |
+| `_require` | `_require(mapping, keys, where)` | L59 | 1 |
+| `_case` | `_case(line, fixtures)` | L64 | 1 |
+| `load` | `load(folder: Path, fixtures: Mapping[str, str]) -> list[EvalCase]` | L80 | 1 |
 
 ### Types & Interfaces
 - `type_alias FILE_ORDER` (L8)

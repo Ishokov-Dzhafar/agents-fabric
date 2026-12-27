@@ -43,8 +43,8 @@ def _resolve(value, fixtures):
     if isinstance(value, list):
         return [_resolve(item, fixtures) for item in value]
     if isinstance(value, str) and (match := REFERENCE.fullmatch(value)):
-        if match[1] not in fixtures:
-            raise DatasetError(f"unknown fixture reference {value}")
+        if not isinstance(fixtures.get(match[1]), str):
+            raise DatasetError(f"{value} is not a string fixture")
         return fixtures[match[1]]
     return value
 
@@ -56,17 +56,24 @@ def _only(mapping, allowed, where):
         raise DatasetError(f"unknown key(s) in {where}: {unknown}")
 
 
+def _require(mapping, keys, where):
+    if missing := [key for key in keys if key not in mapping]:
+        raise DatasetError(f"missing key(s) in {where}: {missing}")
+
+
 def _case(line, fixtures):
     data = json.loads(line)
     names = [field.name for field in fields(EvalCase)]
     _only(data, names, "the case")
-    if missing := [name for name in names if name not in data]:
-        raise DatasetError(f"missing key(s): {missing}")
+    _require(data, names, "the case")
     if data["category"] not in CATEGORIES:
         raise DatasetError(f"unknown category {data['category']!r}")
     retrieval = data["role"] == "retrieval"
     _only(data["input"], RETRIEVAL_INPUT if retrieval else ROLE_INPUT, "input")
     _only(data["expected"], RETRIEVAL_EXPECTED if retrieval else ROLE_EXPECTED, "expected")
+    if not retrieval:
+        _require(data["input"], ("files", "context"), "input")
+        _require(data["expected"], ("check",), "expected")
     return EvalCase(**_resolve(data, fixtures))
 
 

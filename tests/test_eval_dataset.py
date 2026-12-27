@@ -221,3 +221,20 @@ def test_unknown_fixture_reference_is_an_error(tmp_path):
     assert_error(tmp_path, "po", 2)
     with pytest.raises(DatasetError, match="NOPE"):
         load(tmp_path, {})
+
+
+@pytest.mark.parametrize("missing", [
+    {"input": {"context": {}}},
+    {"input": {"files": {}}},
+    {"expected": {}},
+], ids=["input-files", "input-context", "expected-check"])
+def test_a_role_case_without_a_required_key_names_the_file_and_line(tmp_path, missing):
+    write(tmp_path, "po", case("a"), case("b", **missing))
+    assert_error(tmp_path, "po", 2)
+
+
+@pytest.mark.parametrize("value", [json.dumps, json], ids=["function", "module"])
+def test_a_reference_to_a_non_string_fixture_is_an_error(tmp_path, value):
+    write(tmp_path, "po", case("a", input={"files": {"a.py": "@HELPER"}, "context": {}}))
+    with pytest.raises(DatasetError, match="HELPER"):
+        load(tmp_path, {"HELPER": value})
