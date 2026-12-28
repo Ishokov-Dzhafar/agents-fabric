@@ -708,7 +708,8 @@ def test_po_complete_case_fails_on_bare_headings(tmp_path):
 @pytest.mark.parametrize("name", [
     "Glossary & domain terms", "Non-functional constraints", "Dependencies & rollout notes"])
 @pytest.mark.parametrize("body", [
-    "Not applicable", "Not applicable.", "- not applicable:", "**Not applicable**"])
+    "Not applicable", "Not applicable.", "- not applicable:", "**Not applicable**",
+    "_Not applicable_", "__Not applicable__", "Not applicable: <reason>"])
 def test_po_complete_case_fails_on_not_applicable_without_a_reason(tmp_path, name, body):
     status, detail = complete(tmp_path, with_body(name, body))
     assert status == "FAIL"
@@ -745,6 +746,61 @@ def test_po_complete_case_fails_on_a_vague_word_in_the_criteria(tmp_path, line, 
 ], ids=["part-of-a-word", "outside-the-criteria"])
 def test_po_complete_case_allows_these_words_elsewhere(tmp_path, name, body):
     assert complete(tmp_path, with_body(name, body)) == ("PASS", "ok")
+
+
+def test_po_complete_case_fails_on_a_spaced_user_friendly(tmp_path):
+    body = f"{section_body(CRITERIA)}- The error message is user friendly."
+    status, detail = complete(tmp_path, with_body(CRITERIA, body))
+    assert status == "FAIL" and "vague word in the acceptance criteria: user" in detail
+
+
+FENCE = "```\n# run the tests\npytest -q tests\n```"
+
+
+def test_po_complete_case_reads_a_fenced_block_as_the_text_of_its_section(tmp_path):
+    assert complete(tmp_path, with_body("Verification plan", FENCE)) == ("PASS", "ok")
+
+
+@pytest.mark.parametrize("spec", [
+    with_body(CRITERIA, f"{section_body(CRITERIA)}\n{FENCE}\n\n- It is fast."),
+    BOLD_SPEC.replace("**Edge cases & failure modes**",
+                      "```\n**Dependencies & rollout notes**\n```\n- It is fast.\n"
+                      "**Edge cases & failure modes**"),
+], ids=["comment-line", "bold-label"])
+def test_po_complete_case_checks_the_criteria_after_a_fenced_block(tmp_path, spec):
+    status, detail = complete(tmp_path, spec)
+    assert status == "FAIL" and "vague word in the acceptance criteria: fast" in detail
+
+
+def test_po_complete_case_ignores_a_bold_label_in_a_fenced_block(tmp_path):
+    spec = BOLD_SPEC.replace("**Verification plan:** pytest.",
+                             "```\n**Verification plan:** pytest.\n```")
+    status, detail = complete(tmp_path, spec)
+    assert status == "FAIL" and "the spec has no Verification plan section" in detail
+
+
+MENTION = "- **Verification plan** comes last."
+
+
+@pytest.mark.parametrize("spec, reason", [
+    (with_body("Verification plan", ""), "the Verification plan section is empty"),
+    (fx.SPEC_MD.replace("## Verification plan\n", "## Later\n"),
+     "the spec has no Verification plan section"),
+], ids=["empty", "missing"])
+def test_po_complete_case_does_not_take_a_bold_mention_for_the_section(tmp_path, spec, reason):
+    goal = "## Goal & scope\n"
+    status, detail = complete(tmp_path, spec.replace(goal, f"{goal}\n{MENTION}\n"))
+    assert status == "FAIL" and reason in detail
+
+
+def test_po_complete_case_keeps_a_glossary_bullet_that_names_a_section(tmp_path):
+    spec = with_body("Glossary & domain terms", "- **Verification plan**: how it is checked.")
+    assert complete(tmp_path, spec) == ("PASS", "ok")
+
+
+def test_po_complete_case_accepts_one_bold_label_among_headings(tmp_path):
+    spec = fx.SPEC_MD.replace("## Verification plan\n", "**Verification plan**\n")
+    assert complete(tmp_path, spec) == ("PASS", "ok")
 
 
 @pytest.mark.parametrize("fact, wrong", [
