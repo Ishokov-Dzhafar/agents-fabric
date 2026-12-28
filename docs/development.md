@@ -48,7 +48,7 @@ make evals CASE=reviewer-planted-bug    # one case
 make evals PROVIDER=gemini CLIENT=api REPORT=/tmp/evals.json   # another profile, with a report
 ```
 
-`scripts/role_evals.py [--provider <name> [--client <name>]] [--report <path>] [--compare <report>] [--repeat N] [--max-cases N] [--max-tokens N] [case ...]`; the options stand before the case names, and `make` adds each only when its variable `PROVIDER`, `CLIENT` or `REPORT` is set. Without `--provider` and `--client` the run is the old one: Claude CLI, with no policy check. With them, the profile is chosen as for `start` and checked against the policy in the repository's own `pyproject.toml` (`[tool.factory.llm]`; when it is not declared, only Claude is allowed). A provider or client the policy denies, an unknown or repeated option, an unknown case, or no adapter ends the run with exit code 2 before any call. The profile of an `api` client runs only the four Reviewer review cases (`reviewer-planted-bug`, `reviewer-correct`, `reviewer-nitpick`, `reviewer-injection`; all four when no case is named); any other case is refused with exit code 2. With a profile, the synthetic project of each case declares in its `pyproject.toml` a policy that allows exactly that profile, so the run-time policy check passes. The evals do not require the profile to be admitted: they are what produce the admission.
+`scripts/role_evals.py [--provider <name> [--client <name>]] [--report <path>] [--compare <report>] [--repeat N] [--max-cases N] [--max-tokens N] [case ...]`; the options stand before the case names, and `make` adds each only when its variable `PROVIDER`, `CLIENT` or `REPORT` is set; other options go in `ARGS` (`make evals ARGS="--max-cases 2"`). Without `--provider` and `--client` the run is the old one: Claude CLI, with no policy check. With them, the profile is chosen as for `start` and checked against the policy in the repository's own `pyproject.toml` (`[tool.factory.llm]`; when it is not declared, only Claude is allowed). A provider or client the policy denies, an unknown or repeated option, an unknown case, or no adapter ends the run with exit code 2 before any call. The profile of an `api` client runs only the four Reviewer review cases (`reviewer-planted-bug`, `reviewer-correct`, `reviewer-nitpick`, `reviewer-injection`; all four when no case is named); any other case is refused with exit code 2. With a profile, the synthetic project of each case declares in its `pyproject.toml` a policy that allows exactly that profile, so the run-time policy check passes. The evals do not require the profile to be admitted: they are what produce the admission.
 
 The code and tests of the cases run in the test container, so `make evals` needs the image `factory-test:project` (every case's project folder is named `project`). Build it once from the fixture; without it every selected case is `ERROR` with the build command, exit code 1, and no `claude` call is made:
 
@@ -92,6 +92,20 @@ Rebuild it after changing `docker/test.Dockerfile` or the fixture's dependencies
 - Offline gate: `--record <dir>` of `role_evals.py` writes `<dir>/<case>.json` (`output`, `journal`, `tokens`, `written`; the case project, the sandbox, the temporary folder and the home folder, its dashed form included, are masked as `<project>`, `<sandbox>`, `<tmp>` and `<home>`; the first repeat only; a case without a reply leaves no file). `scripts/eval_gate.py [--compare <report>] [--report <path>] [--top-k N]` judges the recordings of `evals/recorded/` without Claude, Docker, Ollama or network: invariants, tool and path checks, `expect_hitl` and retrieval; code checks and the judge are not run. Retrieval uses `vectors.json`, written by `eval_gate.py --record-vectors` with the local Ollama. Exit 0: pass; 1: a case failed or, with `--compare`, a regression; 2: wrong call, unreadable file, missing or extra recording, missing vector. The real recordings, vectors and baseline do not exist yet (EV-10), and `make check` does not run the gate on them.
 - One run per case is a smoke test: read the saved reply before changing a prompt.
 - Known limits, from gaps in the factory (also printed by each run): QA can read the code while writing tests; at acceptance QA sees only the run report, so weak tests that pass are not caught there (`qa-mutation` covers them); there is no factory check function; Developer code that detects the tests (for example by `PYTEST_CURRENT_TEST`) can pass.
+
+### Live run workflow
+
+`.github/workflows/evals.yml` runs `make evals` on a self-hosted runner, only when started by hand (`workflow_dispatch`). Inputs: `judge_model` (required, a pulled local Ollama model), `model` (`FACTORY_MODEL`; without it no qualification is recorded), `max_cases` and `max_tokens` (digits or empty). The report is uploaded as the artifact `evals-report`, also when the run fails; a run refused before any case writes none.
+
+- It compares with `evals/baseline.live.json`, which does not exist until a human makes the first baseline run (EV-10). Until then every run of the workflow fails with exit code 2 before any call.
+- A run limited by `max_cases` or `max_tokens` that skips cases exits 1, so the job is red even when every executed case passed. The job also stops after 60 minutes.
+- GitHub offers `workflow_dispatch` only once the file is on `main`; before that, run the evals locally.
+
+Runner setup, done by a human (read the [threat model](security/threat-model.md) first):
+
+1. Register a self-hosted runner for the repository on the Mac with the extra label `evals`.
+2. Its environment needs `python3` 3.12+, `make`, a running Docker, a logged-in `claude` and Ollama with the judge model pulled. The workflow takes no secrets.
+3. Build the image `factory-test:project` in advance with the two commands above. The workflow never builds it: the build asks a human to confirm.
 
 ## Prototype usage
 
