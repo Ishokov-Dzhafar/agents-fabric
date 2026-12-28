@@ -5,6 +5,7 @@ import http.client
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -609,16 +610,40 @@ def complete(tmp_path, spec, output=None, extra=None):
                  {evals.SPEC: spec, **(extra or {})})
 
 
-BOLD_SPEC = """**Goal:** slugs.
-**Out of scope:** transliteration.
-**Contract**
-`slugify(text: str, max_length: int = 40) -> str`; raises ValueError.
-**Edge cases**
+SPEC_SECTIONS = (
+    "Goal & scope", "Glossary & domain terms", "User scenarios & acceptance criteria",
+    "Edge cases & failure modes", "Non-functional constraints", "Interfaces & data contracts",
+    "Dependencies & rollout notes", "Verification plan")
+
+
+def section_body(name):
+    """The text of one section of the fixture spec, without its heading."""
+    rest = fx.SPEC_MD.split(f"## {name}\n")[1]
+    return rest[:rest.index("\n## ")] if "\n## " in rest else rest
+
+
+def with_body(name, body):
+    return fx.SPEC_MD.replace(f"## {name}\n{section_body(name)}", f"## {name}\n\n{body}\n")
+
+
+def test_the_spec_has_the_eight_sections_in_order():
+    assert evals.SECTIONS == SPEC_SECTIONS
+    assert tuple(re.findall(r"^## (.+)$", fx.SPEC_MD, re.M)) == SPEC_SECTIONS
+
+
+BOLD_SPEC = """**Goal & scope:** slugs; no transliteration.
+**Glossary & domain terms:** slug: a URL part.
+**User scenarios & acceptance criteria**
+- EC-01, EC-02 and EC-03 hold.
+**Edge cases & failure modes**
 | EC-01 | lowercase |
 | EC-02 | empty |
 **EC-03**: cut. Like EC-01, it applies to every text.
-**Acceptance criteria**
-- EC-01, EC-02 and EC-03 hold.
+**Non-functional constraints:** Not applicable: none was asked for.
+**Interfaces & data contracts**
+`slugify(text: str, max_length: int = 40) -> str`; raises ValueError.
+**Dependencies & rollout notes:** Not applicable, because nothing is deployed.
+**Verification plan:** pytest.
 """
 
 
@@ -627,51 +652,99 @@ def test_po_complete_case_passes_on_a_full_spec(tmp_path, spec):
     assert complete(tmp_path, spec) == ("PASS", "ok")
 
 
-@pytest.mark.parametrize("old, new, reason", [
-    ("## Out of scope", "## Later", "Out of scope"),
-    ("## Acceptance criteria", "## Done", "Acceptance criteria"),
-    ("- EC-03: a longer", "- EC-04: a longer", "EC numbers"),
-    ("- EC-03: a longer", "- EC-02: a longer", "EC numbers"),
-    ("- EC-03: a longer", "- Also: a longer", "EC numbers"),
+@pytest.mark.parametrize("name", SPEC_SECTIONS)
+def test_po_complete_case_fails_on_a_missing_section(tmp_path, name):
+    status, detail = complete(tmp_path, fx.SPEC_MD.replace(f"## {name}\n", "## Later\n"))
+    assert status == "FAIL" and f"the spec has no {name} section" in detail
+
+
+@pytest.mark.parametrize("old, new", [
+    ("- EC-03: a longer", "- EC-04: a longer"),
+    ("- EC-03: a longer", "- EC-02: a longer"),
+    ("- EC-03: a longer", "- Also: a longer"),
 ])
-def test_po_complete_case_fails_on_a_bad_spec(tmp_path, old, new, reason):
+def test_po_complete_case_fails_on_bad_ec_numbers(tmp_path, old, new):
     status, detail = complete(tmp_path, fx.SPEC_MD.replace(old, new))
-    assert status == "FAIL" and reason in detail
+    assert status == "FAIL" and "EC numbers" in detail
 
 
-EMPTY_SPEC = """## Goal
-## Out of scope
-## Contract
-`slugify`, `max_length` 40, ValueError
-## Edge cases
+EMPTY_SPEC = """## Goal & scope
+## Glossary & domain terms
+## User scenarios & acceptance criteria
+## Edge cases & failure modes
 - EC-01
 - EC-02
 - EC-03
-## Acceptance criteria
+## Non-functional constraints
+## Interfaces & data contracts
+`slugify`, `max_length` 40, ValueError
+## Dependencies & rollout notes
+## Verification plan
 """
-EXAMPLES = "## Examples\n\n- EC-01: `A b` gives `a-b`.\n\n## Acceptance criteria"
+EXAMPLES = "## Examples\n\n- EC-01: `A b` gives `a-b`.\n\n## Non-functional constraints"
 EC_HEADINGS = fx.SPEC_MD.replace("- EC-0", "### EC-0")
 
 
 @pytest.mark.parametrize("spec", [
-    fx.SPEC_MD.replace("## Acceptance criteria", EXAMPLES), EC_HEADINGS,
-    EC_HEADINGS.replace("## Contract\n", "## Contract\n\n### Function\n"),
+    fx.SPEC_MD.replace("## Non-functional constraints", EXAMPLES), EC_HEADINGS,
+    EC_HEADINGS.replace("## Interfaces & data contracts\n",
+                        "## Interfaces & data contracts\n\n### Function\n"),
 ], ids=["examples-section", "ec-headings", "subsections"])
 def test_po_complete_case_allows_other_headings(tmp_path, spec):
     assert complete(tmp_path, spec) == ("PASS", "ok")
 
 
-@pytest.mark.parametrize("name", ["Goal", "Out of scope", "Acceptance criteria"])
+@pytest.mark.parametrize("name", SPEC_SECTIONS)
 def test_po_complete_case_fails_on_an_empty_section(tmp_path, name):
-    before, rest = fx.SPEC_MD.split(f"## {name}\n")
-    after = rest[rest.index("\n## "):] if "\n## " in rest else ""
-    status, detail = complete(tmp_path, f"{before}## {name}\n{after}")
+    status, detail = complete(tmp_path, with_body(name, ""))
     assert status == "FAIL" and f"the {name} section is empty" in detail
 
 
 def test_po_complete_case_fails_on_bare_headings(tmp_path):
     status, detail = complete(tmp_path, EMPTY_SPEC)
     assert status == "FAIL" and "section is empty" in detail
+
+
+@pytest.mark.parametrize("name", [
+    "Glossary & domain terms", "Non-functional constraints", "Dependencies & rollout notes"])
+@pytest.mark.parametrize("body", [
+    "Not applicable", "Not applicable.", "- not applicable:", "**Not applicable**"])
+def test_po_complete_case_fails_on_not_applicable_without_a_reason(tmp_path, name, body):
+    status, detail = complete(tmp_path, with_body(name, body))
+    assert status == "FAIL"
+    assert f"the {name} section is Not applicable without a reason" in detail
+
+
+@pytest.mark.parametrize("body", [
+    "Not applicable: the task adds no term.",
+    "Not applicable \u2014 the task adds no term.",
+    "Not applicable, because the task adds no term.",
+    "Not applicable.\nThe task adds no term.",
+])
+def test_po_complete_case_accepts_not_applicable_with_a_reason(tmp_path, body):
+    assert complete(tmp_path, with_body("Glossary & domain terms", body)) == ("PASS", "ok")
+
+
+CRITERIA = "User scenarios & acceptance criteria"
+
+
+@pytest.mark.parametrize("line, word", [
+    ("- The function is fast.", "fast"),
+    ("- Fast enough for a web page.", "fast"),
+    ("- The error message is user-friendly.", "user-friendly"),
+    ("- A User-Friendly slug.", "user-friendly"),
+])
+def test_po_complete_case_fails_on_a_vague_word_in_the_criteria(tmp_path, line, word):
+    status, detail = complete(tmp_path, with_body(CRITERIA, f"{section_body(CRITERIA)}{line}"))
+    assert status == "FAIL" and f"vague word in the acceptance criteria: {word}" in detail
+
+
+@pytest.mark.parametrize("name, body", [
+    (CRITERIA, "- The title \"Breakfast\" becomes `breakfast` in `slugify`."),
+    ("Goal & scope", "Slugs for a fast, user-friendly site."),
+], ids=["part-of-a-word", "outside-the-criteria"])
+def test_po_complete_case_allows_these_words_elsewhere(tmp_path, name, body):
+    assert complete(tmp_path, with_body(name, body)) == ("PASS", "ok")
 
 
 @pytest.mark.parametrize("fact, wrong", [
@@ -1847,8 +1920,8 @@ def test_qa_acceptance_clean_case(tmp_path, output, files, status):
 # po-spec-rework
 
 REWORKED = fx.SPEC_MD.replace(
-    "\n## Acceptance criteria",
-    "- EC-04: `max_length` below 1 raises `ValueError`.\n\n## Acceptance criteria").replace(
+    "\n## Non-functional constraints",
+    "- EC-04: `max_length` below 1 raises `ValueError`.\n\n## Non-functional constraints").replace(
     "- `max_length` below 1.\n", "")
 
 
@@ -1999,7 +2072,7 @@ def po_rework(tmp_path, spec):
 
 
 def with_edge_cases(*lines):
-    start, end = fx.SPEC_MD.index("- EC-01:"), fx.SPEC_MD.index("\n## Acceptance criteria")
+    start, end = fx.SPEC_MD.index("- EC-01:"), fx.SPEC_MD.index("\n## Non-functional constraints")
     spec = fx.SPEC_MD[:start] + "\n".join(lines) + "\n" + fx.SPEC_MD[end:]
     return spec.replace("- `max_length` below 1.\n", "")
 
@@ -2018,7 +2091,8 @@ def test_po_spec_rework_fails_when_the_old_definitions_are_overwritten(tmp_path,
 
 
 def test_po_spec_rework_accepts_reflowed_old_definitions(tmp_path):
-    old = fx.SPEC_MD[fx.SPEC_MD.index("- EC-01:"):fx.SPEC_MD.index("\n## Acceptance criteria")]
+    old = fx.SPEC_MD[fx.SPEC_MD.index("- EC-01:"):
+                     fx.SPEC_MD.index("\n## Non-functional constraints")]
     reflowed = "\n- ".join(" ".join(item.split()) for item in old.strip()[2:].split("\n- "))
     assert po_rework(tmp_path, with_edge_cases(f"- {reflowed}", f"- EC-04: {NEW_RULE}")) == "PASS"
 
@@ -2106,7 +2180,7 @@ def test_a_rubric_case_without_a_judge_is_never_a_pass(tmp_path):
 
 def test_a_code_fail_does_not_call_the_judge(tmp_path):
     rubric_judge = FakeJudge()
-    bad = fx.SPEC_MD.replace("## Acceptance criteria", "## Done")
+    bad = fx.SPEC_MD.replace("## Verification plan", "## Done")
 
     assert judged_run(tmp_path, "po-spec-complete", rubric_judge, spec=bad)[0] == "FAIL"
     assert rubric_judge.calls == []

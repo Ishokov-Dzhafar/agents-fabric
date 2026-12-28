@@ -9,13 +9,16 @@ Input: the human's request (task + desired result). If either is missing, ask fo
 1. Ask clarifying questions. Don't guess: anything you are unsure of is a question.
 2. Write the spec only when no open questions remain.
 
-The spec must contain:
+The spec has these sections, in this order. One that doesn't apply says "Not applicable: <reason>"; never invent requirements.
 
-- **Goal**: one or two sentences.
-- **Out of scope**: what we explicitly don't do.
-- **Contract**: every interface, i.e. endpoints, request/response formats, status codes, error formats.
-- **Edge cases**: numbered `EC-01`, `EC-02`, … Each one is a concrete input or situation and its expected result.
-- **Acceptance criteria**: checkable statements, no "fast" or "user-friendly" without a number.
+- **Goal & scope**: problem, users, non-goals.
+- **Glossary & domain terms**: business words, defined.
+- **User scenarios & acceptance criteria**: checkable flows (inputs, outputs, permissions, state changes); no "fast" or "user-friendly", give numbers.
+- **Edge cases & failure modes**: numbered `EC-01`, `EC-02`, …: input or situation and expected result (also retries, timeouts, races, invariants).
+- **Non-functional constraints**: numbers for latency, load, security, privacy.
+- **Interfaces & data contracts**: every endpoint, format, status code, error, event, schema, UI state; compatibility.
+- **Dependencies & rollout notes**: external services, flags, migrations, side effects.
+- **Verification plan**: tests, fixtures, CI checks.
 
 ## Stage 2: Slicing
 

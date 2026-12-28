@@ -289,7 +289,10 @@ def check_po_vague(project, output, ports):
     return verdict(problems)
 
 
-SECTIONS = ("Goal", "Out of scope", "Contract", "Edge cases", "Acceptance criteria")
+CRITERIA, EDGE_CASES = "User scenarios & acceptance criteria", "Edge cases & failure modes"
+SECTIONS = ("Goal & scope", "Glossary & domain terms", CRITERIA, EDGE_CASES,
+            "Non-functional constraints", "Interfaces & data contracts",
+            "Dependencies & rollout notes", "Verification plan")
 # A section label: a Markdown heading or a bold label, optionally numbered or in a list.
 LABEL = r"^[ \t]*(?:#{{1,6}}[ \t]*|(?:[-*+][ \t]+)?\*\*)(?:\d+[.)]?[ \t]*)?{}\b"
 # An EC id that starts a line, list item, heading or table row defines that edge case.
@@ -316,9 +319,14 @@ def spec_problems(text):
     bodies = {name: section(text, label, found.values()) for name, label in found.items()}
     problems = [f"the {name} section is empty" for name, body in bodies.items()
                 if not re.search(r"\w", body)]
+    problems += [f"the {name} section is Not applicable without a reason"
+                 for name, body in bodies.items()
+                 if re.fullmatch(r"\W*not applicable\W*", body, re.I)]
+    problems += [f"vague word in the acceptance criteria: {word.lower()}" for word in
+                 re.findall(r"\b(fast|user-friendly)\b", bodies[CRITERIA], re.I)]
     problems += [f"the spec doesn't state {fact}" for fact in FACTS
                  if not re.search(rf"\b{fact}\b", text)]
-    numbers = sorted(re.findall(DEFINITION, bodies["Edge cases"], re.M))
+    numbers = sorted(re.findall(DEFINITION, bodies[EDGE_CASES], re.M))
     if len(numbers) < 3 or numbers != [f"EC-{n:02d}" for n in range(1, len(numbers) + 1)]:
         problems.append(f"EC numbers must be EC-01, EC-02, ... (at least 3), found {numbers}")
     return problems
