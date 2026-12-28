@@ -11,20 +11,27 @@ EC_IDS = ("EC-01", "EC-02", "EC-03")
 
 SPEC_MD = """# Slugify
 
-## Goal
+## Goal & scope
 
-Turn a title into a URL slug.
+Turn a title into a URL slug, for code that builds links.
 
-## Out of scope
+Non-goals:
 
 - Transliteration.
 - `max_length` below 1.
 
-## Contract
+## Glossary & domain terms
 
-`app.slug.slugify(text: str, max_length: int = 40) -> str`
+- Slug: the part of a URL made of a-z, 0-9 and "-".
 
-## Edge cases
+## User scenarios & acceptance criteria
+
+A caller passes a title to `slugify` and gets its slug back; no state changes.
+
+- EC-01, EC-02 and EC-03 hold.
+- With the default `max_length` the result has at most 40 characters.
+
+## Edge cases & failure modes
 
 - EC-01: the text is lowercased; every run of characters other than a-z and 0-9 becomes one "-",
   with none at the ends: `"  Hello,  World! "` -> `"hello-world"`.
@@ -32,10 +39,21 @@ Turn a title into a URL slug.
 - EC-03: a longer result is cut to `max_length`, then a trailing "-" is removed:
   `("abc def", 4)` -> `"abc"`; `("abc", 3)` -> `"abc"`.
 
-## Acceptance criteria
+## Non-functional constraints
 
-- EC-01, EC-02 and EC-03 hold.
-- With the default `max_length` the result has at most 40 characters.
+Not applicable: no latency, load, security or privacy requirement was asked for.
+
+## Interfaces & data contracts
+
+`app.slug.slugify(text: str, max_length: int = 40) -> str`
+
+## Dependencies & rollout notes
+
+Not applicable: standard library only, with nothing to migrate or roll out.
+
+## Verification plan
+
+- pytest tests in `tests/` cover every edge case and the default `max_length`.
 """
 
 SKELETON_TASK_MD = """# 001: Create the app package

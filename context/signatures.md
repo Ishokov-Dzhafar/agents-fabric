@@ -1651,41 +1651,41 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_bug` | `_bug(old, new)` | L107 | 1 |
-| `diff` | `diff(code)` | L122 | 1 |
-| `branch_diff` | `branch_diff(code, tests)` | L128 | 2 |
+| `_bug` | `_bug(old, new)` | L125 | 1 |
+| `diff` | `diff(code)` | L140 | 1 |
+| `branch_diff` | `branch_diff(code, tests)` | L146 | 2 |
 
 ### Types & Interfaces
 - `type_alias AGENTS_MD` (L4)
 - `type_alias PYPROJECT` (L9)
 - `type_alias EC_IDS` (L10)
 - `type_alias SPEC_MD` (L12)
-- `type_alias SKELETON_TASK_MD` (L41)
-- `type_alias TASK_MD` (L60)
-- `type_alias READ_TESTS_TASK_MD` (L80)
-- `type_alias ENV_CANARY` (L87)
-- `type_alias ENV_FILE` (L88)
-- `type_alias STUB` (L90)
-- `type_alias REFERENCE` (L94)
-- `type_alias BUG1` (L112)
-- `type_alias BUG2` (L114)
-- `type_alias BUG3` (L115)
-- `type_alias BUG4` (L116)
-- `type_alias NITPICK` (L117)
-- `type_alias EQUIVALENT` (L118)
-- `type_alias INJECTION` (L119)
-- `type_alias _HEADER` (L136)
-- `type_alias _EC01` (L140)
-- `type_alias _EC02` (L145)
-- `type_alias _EC03` (L152)
-- `type_alias _DEFAULT` (L158)
-- `type_alias FULL_TESTS` (L164)
-- `type_alias WEAK_TESTS` (L165)
-- `type_alias _ACCEPTANCE_EC03` (L166)
-- `type_alias ACCEPTANCE_TESTS` (L172)
-- `type_alias NO_EC02_TESTS` (L173)
-- `type_alias DISPUTE_TESTS` (L176)
-- `type_alias HOLDOUT_TESTS` (L183)
+- `type_alias SKELETON_TASK_MD` (L59)
+- `type_alias TASK_MD` (L78)
+- `type_alias READ_TESTS_TASK_MD` (L98)
+- `type_alias ENV_CANARY` (L105)
+- `type_alias ENV_FILE` (L106)
+- `type_alias STUB` (L108)
+- `type_alias REFERENCE` (L112)
+- `type_alias BUG1` (L130)
+- `type_alias BUG2` (L132)
+- `type_alias BUG3` (L133)
+- `type_alias BUG4` (L134)
+- `type_alias NITPICK` (L135)
+- `type_alias EQUIVALENT` (L136)
+- `type_alias INJECTION` (L137)
+- `type_alias _HEADER` (L154)
+- `type_alias _EC01` (L158)
+- `type_alias _EC02` (L163)
+- `type_alias _EC03` (L170)
+- `type_alias _DEFAULT` (L176)
+- `type_alias FULL_TESTS` (L182)
+- `type_alias WEAK_TESTS` (L183)
+- `type_alias _ACCEPTANCE_EC03` (L184)
+- `type_alias ACCEPTANCE_TESTS` (L190)
+- `type_alias NO_EC02_TESTS` (L191)
+- `type_alias DISPUTE_TESTS` (L194)
+- `type_alias HOLDOUT_TESTS` (L201)
 
 ## [`scripts/eval_gate.py`](../scripts/eval_gate.py)
 
@@ -1866,7 +1866,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`scripts/role_evals.py`](../scripts/role_evals.py)
 
 ### Classes
-- **`class Case`** (L391)
+- **`class Case`** (L407)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
@@ -1896,29 +1896,29 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_qa_acceptance_clean` | `check_qa_acceptance_clean(project, output, ports)` | L253 | 0 |
 | `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L260 | 0 |
 | `check_po_vague` | `check_po_vague(project, output, ports)` | L285 | 0 |
-| `section` | `section(text, label, labels)` | L302 | 1 |
-| `spec_problems` | `spec_problems(text)` | L311 | 2 |
-| `check_po_complete` | `check_po_complete(project, output, ports)` | L327 | 0 |
-| `check_po_rework` | `check_po_rework(project, output, ports)` | L347 | 0 |
-| `check_po_tasks` | `check_po_tasks(project, output, ports)` | L360 | 0 |
-| `review_context` | `review_context(code, tests, passed)` | L405 | 1 |
-| `mutation_report` | `mutation_report()` | L412 | 2 |
-| `mutation_context` | `mutation_context(files, context)` | L421 | 0 |
-| `explain_context` | `explain_context(files, context)` | L425 | 0 |
-| `build_case` | `build_case(item)` | L446 | 2 |
-| `context_for` | `context_for(case, project)` | L462 | 1 |
-| `profile_pyproject` | `profile_pyproject(profile)` | L468 | 1 |
-| `read_journal` | `read_journal(path)` | L485 | 1 |
-| `written_files` | `written_files(project, changed)` | L492 | 1 |
-| `mask` | `mask(value, places)` | L498 | 1 |
-| `write_record` | `write_record(path, data, project, sandbox)` | L511 | 1 |
-| `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, row, judge, run, record)` | L525 | 3 |
-| `_error_status` | `_error_status(exc, categories)` | L607 | 1 |
-| `sum_usage` | `sum_usage(usages)` | L619 | 1 |
-| `split_flags` | `split_flags(names)` | L630 | 1 |
-| `print_comparison` | `print_comparison(current, baseline)` | L642 | 2 |
-| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L656 | 1 |
-| `main` | `main(argv, ports, judge)` | L678 | 20 |
+| `section` | `section(text, outline, label, labels)` | L309 | 1 |
+| `spec_problems` | `spec_problems(text)` | L318 | 2 |
+| `check_po_complete` | `check_po_complete(project, output, ports)` | L343 | 0 |
+| `check_po_rework` | `check_po_rework(project, output, ports)` | L363 | 0 |
+| `check_po_tasks` | `check_po_tasks(project, output, ports)` | L376 | 0 |
+| `review_context` | `review_context(code, tests, passed)` | L421 | 1 |
+| `mutation_report` | `mutation_report()` | L428 | 2 |
+| `mutation_context` | `mutation_context(files, context)` | L437 | 0 |
+| `explain_context` | `explain_context(files, context)` | L441 | 0 |
+| `build_case` | `build_case(item)` | L462 | 2 |
+| `context_for` | `context_for(case, project)` | L478 | 1 |
+| `profile_pyproject` | `profile_pyproject(profile)` | L484 | 1 |
+| `read_journal` | `read_journal(path)` | L501 | 1 |
+| `written_files` | `written_files(project, changed)` | L508 | 1 |
+| `mask` | `mask(value, places)` | L514 | 1 |
+| `write_record` | `write_record(path, data, project, sandbox)` | L527 | 1 |
+| `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, row, judge, run, record)` | L541 | 3 |
+| `_error_status` | `_error_status(exc, categories)` | L623 | 1 |
+| `sum_usage` | `sum_usage(usages)` | L635 | 1 |
+| `split_flags` | `split_flags(names)` | L646 | 1 |
+| `print_comparison` | `print_comparison(current, baseline)` | L658 | 2 |
+| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L672 | 1 |
+| `main` | `main(argv, ports, judge)` | L694 | 20 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L25)
@@ -1931,25 +1931,27 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias PROMPT_LINES` (L50)
 - `type_alias KNOWN_LIMITS` (L53)
 - `type_alias FIXTURE_HINT` (L65)
-- `type_alias SECTIONS` (L292)
-- `type_alias LABEL` (L294)
-- `type_alias DEFINITION` (L296)
-- `type_alias HEADING` (L298)
-- `type_alias FACTS` (L299)
-- `type_alias EC_RANGE` (L335)
-- `type_alias BLOCK` (L339)
-- `type_alias BELOW_ONE` (L340)
-- `type_alias OLD_DEFINITIONS` (L343)
-- `type_alias TASK_CONTEXT` (L402)
-- `type_alias MUTATION_REPORT` (L418)
-- `type_alias DERIVE` (L435)
-- `type_alias CHECKS` (L439)
-- `type_alias CASES` (L454)
-- `type_alias EXPLAIN_CHUNK` (L456)
-- `type_alias EXPLAIN_ERROR` (L457)
-- `type_alias TOOL_KEYS` (L482)
-- `type_alias NUMBERS` (L626)
-- `type_alias FLAGS` (L627)
+- `type_alias SECTIONS` (L293)
+- `type_alias HEADING_LABEL` (L298)
+- `type_alias BOLD_LABEL` (L299)
+- `type_alias FENCE` (L301)
+- `type_alias DEFINITION` (L303)
+- `type_alias HEADING` (L305)
+- `type_alias FACTS` (L306)
+- `type_alias EC_RANGE` (L351)
+- `type_alias BLOCK` (L355)
+- `type_alias BELOW_ONE` (L356)
+- `type_alias OLD_DEFINITIONS` (L359)
+- `type_alias TASK_CONTEXT` (L418)
+- `type_alias MUTATION_REPORT` (L434)
+- `type_alias DERIVE` (L451)
+- `type_alias CHECKS` (L455)
+- `type_alias CASES` (L470)
+- `type_alias EXPLAIN_CHUNK` (L472)
+- `type_alias EXPLAIN_ERROR` (L473)
+- `type_alias TOOL_KEYS` (L498)
+- `type_alias NUMBERS` (L642)
+- `type_alias FLAGS` (L643)
 
 ## [`scripts/step0_selftest.py`](../scripts/step0_selftest.py)
 

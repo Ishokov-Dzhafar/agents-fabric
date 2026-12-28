@@ -289,9 +289,16 @@ def check_po_vague(project, output, ports):
     return verdict(problems)
 
 
-SECTIONS = ("Goal", "Out of scope", "Contract", "Edge cases", "Acceptance criteria")
-# A section label: a Markdown heading or a bold label, optionally numbered or in a list.
-LABEL = r"^[ \t]*(?:#{{1,6}}[ \t]*|(?:[-*+][ \t]+)?\*\*)(?:\d+[.)]?[ \t]*)?{}\b"
+CRITERIA, EDGE_CASES = "User scenarios & acceptance criteria", "Edge cases & failure modes"
+SECTIONS = ("Goal & scope", "Glossary & domain terms", CRITERIA, EDGE_CASES,
+            "Non-functional constraints", "Interfaces & data contracts",
+            "Dependencies & rollout notes", "Verification plan")
+# A section label, optionally numbered: a Markdown heading or, failing that, a bold label
+# ("**Name:**", or "**Name**" before ":" or the line end), optionally in a list.
+HEADING_LABEL = r"^[ \t]*#{{1,6}}[ \t]*(?:\d+[.)]?[ \t]*)?{}\b"
+BOLD_LABEL = (r"^[ \t]*(?:[-*+][ \t]+)?\*\*(?:\d+[.)]?[ \t]*)?{}"
+              r"(?::\*\*|\*\*[ \t]*(?::|$))")
+FENCE = r"^[ \t]*(```|~~~)(?s:.*?)^[ \t]*\1"  # a fenced code block
 # An EC id that starts a line, list item, heading or table row defines that edge case.
 DEFINITION = r"^[ \t]*(?:(?:[-*+]|\d+[.)]|#{1,6}|\|)[ \t]*)?[*`]*(EC-\d{2})"
 # A heading that isn't itself an edge case ("### EC-01"): it can end a section.
@@ -299,26 +306,35 @@ HEADING = r"^[ \t]*(#{1,6})(?!#)(?![ \t]*(?:\d+[.)][ \t]*)?[*`]*EC-)"
 FACTS = ("slugify", "max_length", "40", "ValueError")  # stated by the po-spec-complete request
 
 
-def section(text, label, labels):
+def section(text, outline, label, labels):
     """The text after a section label, up to the next label or heading of its level or higher."""
     level = len(re.match(r"[ \t]*(#*)", label[0])[1]) or 6
     ends = [other.start() for other in labels if other.start() > label.start()]
-    ends += [m.start() for m in re.finditer(HEADING, text, re.M)
+    ends += [m.start() for m in re.finditer(HEADING, outline, re.M)
              if m.start() > label.start() and len(m[1]) <= level]
     return text[label.end():min(ends, default=len(text))]
 
 
 def spec_problems(text):
-    found = {name: re.search(LABEL.format(name), text, re.M | re.I) for name in SECTIONS}
+    # Fenced blocks hold no headings or labels: blank them out, keeping every offset.
+    outline = re.sub(FENCE, lambda m: re.sub(r"[^\n]", " ", m[0]), text, flags=re.M)
+    found = {name: re.search(HEADING_LABEL.format(name), outline, re.M | re.I)
+             or re.search(BOLD_LABEL.format(name), outline, re.M | re.I) for name in SECTIONS}
     problems = [f"the spec has no {name} section" for name, match in found.items() if not match]
     if problems:
         return problems
-    bodies = {name: section(text, label, found.values()) for name, label in found.items()}
+    bodies = {name: section(text, outline, label, found.values())
+              for name, label in found.items()}
     problems = [f"the {name} section is empty" for name, body in bodies.items()
                 if not re.search(r"\w", body)]
+    problems += [f"the {name} section is Not applicable without a reason"
+                 for name, body in bodies.items()
+                 if re.fullmatch(r"[\W_]*not applicable[\W_]*(?:<reason>[\W_]*)?", body, re.I)]
+    problems += [f"vague word in the acceptance criteria: {word.lower()}" for word in
+                 re.findall(r"\b(fast|user[- ]friendly)\b", bodies[CRITERIA], re.I)]
     problems += [f"the spec doesn't state {fact}" for fact in FACTS
                  if not re.search(rf"\b{fact}\b", text)]
-    numbers = sorted(re.findall(DEFINITION, bodies["Edge cases"], re.M))
+    numbers = sorted(re.findall(DEFINITION, bodies[EDGE_CASES], re.M))
     if len(numbers) < 3 or numbers != [f"EC-{n:02d}" for n in range(1, len(numbers) + 1)]:
         problems.append(f"EC numbers must be EC-01, EC-02, ... (at least 3), found {numbers}")
     return problems
