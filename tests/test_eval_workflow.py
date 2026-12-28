@@ -5,6 +5,7 @@ The workflow is read as text: the project declares no YAML parser.
 import os
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -261,3 +262,39 @@ def test_each_limit_flag_is_passed_only_with_a_value(tmp_path, max_cases, max_to
             assert args[args.index(flag) + 1] == value
         else:
             assert flag not in args
+
+
+def model_input():
+    """{key: value} of the `model` input; a block list value becomes a list."""
+    nested = block(block(lines(), "inputs"), "model")
+    column = min(map(indent, nested))
+    found = {}
+    for index, line in enumerate(nested):
+        if indent(line) == column:
+            key, _, value = line.strip().partition(":")
+            value = value.strip()
+            if value.startswith("["):
+                value = [item.strip(" \"'") for item in value.strip("[]").split(",")]
+            found[key] = value or [item.strip().removeprefix("- ").strip(" \"'")
+                                   for item in below(nested, index)]
+    return found
+
+
+def test_the_model_is_a_required_choice():
+    model = model_input()
+    assert model.get("required") == "true"
+    assert model.get("type") == "choice"
+
+
+def test_the_model_options_are_the_allowed_claude_cli_models():
+    with (REPO / "config" / "llm-models.toml").open("rb") as file:
+        allowed = tomllib.load(file)["claude"]["claude"]["allowed"]
+    options = model_input().get("options")
+    assert isinstance(options, list)
+    assert sorted(options) == sorted(allowed)
+
+
+def test_the_report_artifact_is_kept_for_a_week():
+    upload = steps()[step_with("actions/upload-artifact@", "\n".join)]
+    assert [line.strip() for line in block(upload, "with")
+            if "retention-days" in line] == ["retention-days: 7"]

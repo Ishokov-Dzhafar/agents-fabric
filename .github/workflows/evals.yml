@@ -10,6 +10,12 @@ on:
         description: Skip the remaining cases past N tokens (a run that skips cases fails)
       model:
         description: Claude model (FACTORY_MODEL)
+        required: true
+        type: choice
+        options:
+          - haiku
+          - sonnet
+          - opus
       judge_model:
         description: Pulled local Ollama model of the judge
         required: true
@@ -43,3 +49,4 @@ jobs:
         with:
           name: evals-report
           path: ${{ runner.temp }}/evals-report.json
+          retention-days: 7
