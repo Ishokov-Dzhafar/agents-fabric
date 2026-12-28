@@ -43,12 +43,17 @@ def _load(path):
     for number, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
         if not line.strip():
             continue
-        row = json.loads(line)
+        try:
+            row = json.loads(line)
+        except ValueError as exc:
+            raise ValueError(f"line {number} is not JSON: {exc}") from None
         if not isinstance(row, dict):
             raise ValueError(f"line {number} is not a JSON object")
         for key, valid in VALID.items():
             if key not in row or not valid(row[key]):
                 raise ValueError(f"line {number} ({row.get('id')}): no valid \"{key}\"")
+        if any(other["id"] == row["id"] for other in rows):
+            raise ValueError(f"line {number}: duplicate id {row['id']}")
         rows.append(row)
     if len(rows) < MIN_ROWS:
         raise ValueError(f"{len(rows)} rows, at least {MIN_ROWS} are needed")

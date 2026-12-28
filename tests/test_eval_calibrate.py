@@ -10,14 +10,15 @@ Interface fixed here:
 - stdout: `agreement: <matched>/<total>`, then one line per disagreement:
   `<id> human=<verdict> judge=<verdict> <reasoning on one line>`.
 - Exit 0: agreement >= 0.80. Exit 1: below. Exit 2 (reason on stderr, the judge is not asked):
-  a null `human`, fewer than 10 rows, one label class missing, an unreadable or invalid file,
-  bad arguments, no usable model. Also exit 2, with the row id: a `JudgeError`.
+  a null `human`, fewer than 10 rows, one label class missing, a duplicate id (named), an
+  unreadable or invalid file (a malformed line as `line <number>`, counted from 1), bad
+  arguments, no usable model. Also exit 2, with the row id: a `JudgeError`.
 """
 import http.client
 import importlib.util
 import json
+import runpy
 import socket
-import subprocess  # nosec B404 # runs this repository's script with a fixed argv
 import sys
 from pathlib import Path
 
@@ -181,6 +182,20 @@ def test_a_line_that_is_not_a_json_object_is_refused(cal, capsys, tmp_path, line
     assert refused(cal, capsys, tmp_path, content)
 
 
+def test_a_malformed_line_is_reported_with_its_line_number(cal, capsys, tmp_path):
+    lines = [json.dumps(row) for row in labelled(10)]
+    lines[2] = "not json"
+
+    assert "line 3" in refused(cal, capsys, tmp_path, "\n".join(lines) + "\n")
+
+
+def test_a_duplicate_id_is_refused_and_named(cal, capsys, tmp_path):
+    content = labelled(10)
+    content[7]["id"] = "row-02"
+
+    assert "row-02" in refused(cal, capsys, tmp_path, content)
+
+
 def test_a_missing_file_is_refused(cal, capsys, tmp_path):
     path = tmp_path / "absent.jsonl"
 
@@ -246,10 +261,11 @@ def test_bad_arguments_are_refused(cal, capsys, tmp_path, argv):
     assert capsys.readouterr().err
 
 
-def test_the_script_runs_from_the_command_line():
-    done = subprocess.run(  # nosec B603 # fixed argv, no shell
-        [sys.executable, str(SCRIPT), "--nonsense"], capture_output=True, text=True, cwd=ROOT,
-        timeout=60)
+def test_the_script_runs_from_the_command_line(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--nonsense"])
 
-    assert done.returncode == 2
-    assert "--nonsense" in done.stderr
+    with pytest.raises(SystemExit) as stopped:
+        runpy.run_path(str(SCRIPT), run_name="__main__")
+
+    assert stopped.value.code == 2
+    assert "--nonsense" in capsys.readouterr().err
