@@ -719,23 +719,27 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/lan_judge.py`](../infrastructure/llm/lan_judge.py)
 
 ### Classes
-- **`class LanJudge`** (L76)
+- **`class LanJudge`** (L93)
   *An `LLMPort` for the judge. It offers the model no tools.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `http_transport` | `http_transport(method: str, url: str, body: bytes, headers: dict[str, str]) -> tuple[int, bytes]` | L22 | 0 |
-| `_private` | `_private(url: str) -> bool` | L39 | 1 |
-| `_parse` | `_parse(payload: bytes) -> LLMCallResult` | L56 | 3 |
-| `LanJudge.__init__` | `__init__(self, url: str, model: str, key: str, transport: Transport)` | L79 | 8 |
-| `LanJudge.complete` | `complete(self, messages: list[dict], tools: list[ToolSpec]) -> LLMCallResult` | L91 | 3 |
+| `http_transport` | `http_transport(method: str, url: str, body: bytes, headers: dict[str, str]) -> tuple[int, bytes]` | L26 | 0 |
+| `_private` | `_private(url: str) -> bool` | L43 | 1 |
+| `_answer` | `_answer(text: str) -> str` | L60 | 1 |
+| `_parse` | `_parse(payload: bytes) -> LLMCallResult` | L74 | 3 |
+| `LanJudge.__init__` | `__init__(self, url: str, model: str, key: str, transport: Transport)` | L96 | 8 |
+| `LanJudge.complete` | `complete(self, messages: list[dict], tools: list[ToolSpec]) -> LLMCallResult` | L108 | 3 |
 
 ### Types & Interfaces
-- `type_alias TIMEOUT` (L11)
-- `type_alias MAX_TOKENS` (L12)
-- `type_alias NETWORKS` (L13)
-- `type_alias JSON_ONLY` (L16)
+- `type_alias TIMEOUT` (L12)
+- `type_alias MAX_TOKENS` (L13)
+- `type_alias NETWORKS` (L14)
+- `type_alias JSON_ONLY` (L17)
+- `type_alias THINK` (L19)
+- `type_alias FENCE` (L20)
+- `type_alias FINISHED` (L21)
 
 ## [`infrastructure/llm/ollama_judge.py`](../infrastructure/llm/ollama_judge.py)
 

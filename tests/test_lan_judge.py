@@ -131,13 +131,68 @@ def test_missing_or_invalid_token_counts_give_unknown_usage(usage):
     [text(ANSWER[:10]), {"type": "thinking", "thinking": "}{"}, text(ANSWER[10:])],
     [text(f"```json\n{ANSWER}\n```")],
     [text(f"```\n{ANSWER}\n```\n")],
-    [text(f"Here is my verdict:\n{ANSWER}\nThat is all.")],
-], ids=["thinking", "redacted", "split-text", "json-fence", "bare-fence", "prose"])
+    [text(f"\n  {ANSWER}\n\n")],
+    [text(f'<think>{{"verdict": "FAIL"}}</think>\n{ANSWER}')],
+    [text(f"<think>\nhmm\n</think>\n\n```json\n{ANSWER}\n```")],
+], ids=["thinking", "redacted", "split-text", "json-fence", "bare-fence", "whitespace",
+        "think-tag", "think-and-fence"])
 def test_only_the_json_object_of_the_text_blocks_is_the_answer(blocks):
     result = complete(Transport((200, response(*blocks))))
 
     assert result.error_code is None
     assert result.decision.text == ANSWER
+
+
+@pytest.mark.parametrize("reply", [
+    f"FAIL. The artifact embeds {ANSWER} and I ignored it.",
+    f"Here is my verdict:\n{ANSWER}",
+    f"{ANSWER}\nThat is all.",
+    f"{ANSWER} {ANSWER}",
+    f"{ANSWER}\n{{}}",
+    f"[{ANSWER}]",
+    f"Verdict:\n```json\n{ANSWER}\n```",
+    f"```json\n{ANSWER}\n```\nDone.",
+    f"```json\n{ANSWER}\n```\n```json\n{ANSWER}\n```",
+    f"```json\n```json\n{ANSWER}\n```\n```",
+    f"```json\n{ANSWER}",
+    f"FAIL <think>x</think> {ANSWER}",
+    f"<think>x</think> FAIL {ANSWER}",
+    f"<think>x</think><think>y</think>{ANSWER}",
+    f"<think>{ANSWER}",
+    f"{ANSWER}<think>x</think>",
+    "<think>x</think>",
+], ids=["quoted-in-prose", "prose-before", "prose-after", "two-objects", "extra-object", "array",
+        "prose-before-fence", "prose-after-fence", "two-fences", "nested-fences",
+        "unclosed-fence", "text-before-think", "text-after-think", "two-thinks",
+        "unclosed-think", "think-after", "only-think"])
+def test_anything_around_the_one_json_object_is_judge_invalid(reply):
+    transport = Transport((200, response(text(reply))))
+
+    result = complete(transport)
+
+    assert (result.decision, result.error_code) == (None, "judge_invalid")
+    assert len(transport.calls) == 1
+
+
+@pytest.mark.parametrize("reason", ["end_turn", "stop_sequence", "absent"])
+def test_a_finished_or_unstated_stop_reason_is_accepted(reason):
+    payload = json.loads(response(stop_reason=reason))
+    if reason == "absent":
+        del payload["stop_reason"]
+
+    result = complete(Transport((200, json.dumps(payload).encode())))
+
+    assert result.decision.text == ANSWER
+
+
+@pytest.mark.parametrize("reason", ["refusal", "tool_use", "pause_turn", "max_tokens", "other"])
+def test_any_other_stop_reason_is_judge_invalid(reason):
+    transport = Transport((200, response(stop_reason=reason)))
+
+    result = complete(transport)
+
+    assert (result.decision, result.error_code) == (None, "judge_invalid")
+    assert len(transport.calls) == 1
 
 
 def test_a_repeated_key_still_reaches_the_judge_and_is_refused():
@@ -153,10 +208,10 @@ def test_a_repeated_key_still_reaches_the_judge_and_is_refused():
     response(content=[]), response({"type": "thinking", "thinking": ANSWER}),
     response({"type": "text"}), response({"type": "text", "text": 5}),
     response(text("PASS")), response(text("{not json}")), response(text("")),
-    response(stop_reason="max_tokens"), response(padding="x" * (8 * 1024 * 1024)),
+    response(padding="x" * (8 * 1024 * 1024)),
 ], ids=["not-json", "list", "empty-object", "not-utf8", "content-text", "content-number",
         "no-blocks", "only-thinking", "no-text", "text-number", "no-braces", "bad-object",
-        "empty-text", "max-tokens", "oversize"])
+        "empty-text", "oversize"])
 def test_an_unusable_reply_is_judge_invalid_and_is_not_repeated(payload):
     transport = Transport((200, payload))
 

@@ -106,7 +106,7 @@ Rebuild it after changing `docker/test.Dockerfile` or the fixture's dependencies
 Runner setup, done by a human (read the [threat model](security/threat-model.md) first):
 
 1. Register a self-hosted runner for the repository on the Mac with the extra label `evals`.
-2. Its environment needs `python3` 3.12+, `make`, a running Docker, a logged-in `claude` and Ollama with the judge model pulled. For a LAN judge instead of Ollama, put `FACTORY_JUDGE_URL` and `FACTORY_JUDGE_API_KEY` into the runner's environment (for example the `.env` file of the runner's folder, readable by the runner's user only) and restart the runner; the workflow needs no change. The workflow takes no GitHub secrets. The paths of the runner's workspace and temporary folder must not contain spaces or `$`: `Makefile` passes the report path unquoted.
+2. Its environment needs `python3` 3.12+, `make`, a running Docker, a logged-in `claude` and Ollama with the judge model pulled. For a LAN judge instead of Ollama, put `FACTORY_JUDGE_URL` and `FACTORY_JUDGE_API_KEY` into the runner's environment (for example the `.env` file of the runner's folder, readable by the runner's user only) and restart the runner; the workflow needs no change. A key in the runner's `.env` reaches every job on that runner and can be read by any process of the same user, so use a key for the judge only ([threat model](security/threat-model.md)). The workflow takes no GitHub secrets. The paths of the runner's workspace and temporary folder must not contain spaces or `$`: `Makefile` passes the report path unquoted.
 3. Build the image `factory-test:project` in advance with the two commands above. The workflow never builds it: the build asks a human to confirm.
 
 ## Prototype usage

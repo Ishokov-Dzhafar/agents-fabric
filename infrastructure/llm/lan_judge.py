@@ -2,6 +2,7 @@
 import http.client
 import ipaddress
 import json
+import re
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
@@ -15,6 +16,9 @@ NETWORKS = tuple(map(ipaddress.ip_network, (
 # the server has no structured-output switch, so the prompt has to ask for the shape
 JSON_ONLY = ('\n\nReply with only the JSON object, no other text: "reasoning" first, at most '
              '80 words, then "verdict".')
+THINK = re.compile(r"\A<think>.*?</think>", re.DOTALL)
+FENCE = re.compile(r"```(?:json)?\n(.*)\n```", re.DOTALL)
+FINISHED = ("end_turn", "stop_sequence")
 
 Transport = Callable[[str, str, bytes, dict[str, str]], tuple[int, bytes]]
 
@@ -53,16 +57,29 @@ def _private(url: str) -> bool:
     return any(address in network for network in NETWORKS)
 
 
+def _answer(text: str) -> str:
+    """The reply as one JSON object, after at most a leading `<think>` block and one code fence.
+
+    Nothing else may surround it: a judge that quotes the artifact's object must not pass it.
+    """
+    text = THINK.sub("", text.strip()).strip()
+    if fenced := FENCE.fullmatch(text):
+        text = fenced[1].strip()
+    if not text.startswith("{"):
+        raise ValueError
+    json.loads(text)  # refuses anything after the object; duplicate keys are LLMJudge's check
+    return text
+
+
 def _parse(payload: bytes) -> LLMCallResult:
     try:
         if len(payload) > MAX_RESPONSE_BYTES:
             raise ValueError
         reply = json.loads(payload)
-        if reply["stop_reason"] == "max_tokens":
+        blocks = reply["content"]
+        if reply.get("stop_reason", "end_turn") not in FINISHED:
             raise ValueError
-        text = "".join(block["text"] for block in reply["content"] if block["type"] == "text")
-        text = text[text.index("{"):text.rindex("}") + 1]  # drops a code fence or a preamble
-        json.loads(text)
+        text = _answer("".join(block["text"] for block in blocks if block["type"] == "text"))
     except (KeyError, TypeError, ValueError, RecursionError):
         return LLMCallResult(None, None, "judge_invalid")
     usage = reply.get("usage")
