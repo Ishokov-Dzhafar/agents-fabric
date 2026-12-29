@@ -1,6 +1,8 @@
-"""Agreement of the judge with a human's labels on a local Ollama model (docs/plans/e13/ev-07.md).
+"""Agreement of the judge with a human's labels (docs/plans/e13/ev-07.md).
 
 Usage: python scripts/eval_calibrate.py [--model <name>]   (default: FACTORY_JUDGE_MODEL)
+The judge is a local Ollama model, or, when FACTORY_JUDGE_URL is set, a model on a server of the
+private network with the key FACTORY_JUDGE_API_KEY.
 Reads evals/calibration/judge.jsonl, one JSON object per line:
   {"id": str, "rubric": [str, ...], "artifact": str, "context": str,
    "human": "PASS" | "FAIL" | null}
@@ -17,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from application.evals.judge import JudgeError, LLMJudge  # noqa: E402
+from infrastructure.llm.lan_judge import LanJudge  # noqa: E402
 from infrastructure.llm.ollama_judge import OllamaJudge  # noqa: E402
 
 CALIBRATION = ROOT / "evals" / "calibration" / "judge.jsonl"
@@ -63,6 +66,7 @@ def _load(path):
 
 
 def main(argv=None, *, calibration=CALIBRATION, judge=None):
+    judge_key = os.environ.pop("FACTORY_JUDGE_API_KEY", None)  # no child process inherits it
     parser = argparse.ArgumentParser(prog="eval_calibrate.py", allow_abbrev=False)
     parser.add_argument("--model")
     try:
@@ -73,10 +77,12 @@ def main(argv=None, *, calibration=CALIBRATION, judge=None):
         rows = _load(calibration)
         if judge is None:
             model = args.model or os.environ.get("FACTORY_JUDGE_MODEL")
+            url = os.environ.get("FACTORY_JUDGE_URL")
             try:
-                judge = LLMJudge(OllamaJudge(model))
+                judge = LLMJudge(LanJudge(url, model, judge_key) if url else OllamaJudge(model))
             except ValueError as exc:
-                raise ValueError(f"{exc}: pass --model or set FACTORY_JUDGE_MODEL") from None
+                hint = "" if url else ": pass --model or set FACTORY_JUDGE_MODEL"
+                raise ValueError(f"{exc}{hint}") from None
     except (OSError, ValueError, RecursionError) as exc:
         print(f"eval calibrate: {exc}", file=sys.stderr)
         return 2

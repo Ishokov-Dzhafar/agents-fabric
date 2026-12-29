@@ -58,7 +58,8 @@ VECTORS = {QUERY: (1.0, 0.0, 0.0), "def overdue_fee": (1.0, 0.0, 0.0),
 @pytest.fixture(autouse=True)
 def isolated_environment(tmp_path, monkeypatch):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
-    for name in ("FACTORY_GLOBAL_AGENTS", "FACTORY_MODEL", "FACTORY_JUDGE_MODEL", "EVAL_KEEP"):
+    for name in ("FACTORY_GLOBAL_AGENTS", "FACTORY_MODEL", "FACTORY_JUDGE_MODEL", "EVAL_KEEP",
+                 "FACTORY_JUDGE_URL", "FACTORY_JUDGE_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
 

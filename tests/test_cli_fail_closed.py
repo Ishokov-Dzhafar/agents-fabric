@@ -235,6 +235,7 @@ def test_evals_with_a_rubric_case_and_no_judge_model_are_refused_before_any_role
     monkeypatch.setenv("FACTORY_MODEL", "haiku")
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
     monkeypatch.delenv("FACTORY_JUDGE_MODEL", raising=False)
+    monkeypatch.delenv("FACTORY_JUDGE_URL", raising=False)
     monkeypatch.delenv("ANTHROPIC_BASE_URL", raising=False)  # refused before the judge check
     ports = FakePorts()
 

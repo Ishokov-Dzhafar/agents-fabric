@@ -40,7 +40,8 @@ TESTS = "tests/test_slug.py"
 def isolated_environment(tmp_path, monkeypatch):
     """main() changes these; monkeypatch puts them back. Sandboxes go under tmp_path."""
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
-    for name in ("FACTORY_GLOBAL_AGENTS", "FACTORY_MODEL", "FACTORY_JUDGE_MODEL", "EVAL_KEEP"):
+    for name in ("FACTORY_GLOBAL_AGENTS", "FACTORY_MODEL", "FACTORY_JUDGE_MODEL", "EVAL_KEEP",
+                 "FACTORY_JUDGE_URL", "FACTORY_JUDGE_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
 
@@ -2638,3 +2639,113 @@ def test_a_limited_run_compares_only_the_executed_cases(baseline, capsys):
 def test_compare_keeps_exit_3_after_a_quota_stop(baseline):
     agent = Scripted(AgentError("limit", category=ErrorCategory.LIMIT))
     assert compared(baseline, ports=EvalPorts(agent)) == 3
+
+
+# ---- the LAN judge (FACTORY_JUDGE_URL) ----
+
+
+@pytest.fixture
+def lan(monkeypatch):
+    """`HTTPConnection` answers as a LAN judge that passes everything; yields the requests."""
+    seen = []
+
+    class Connection:
+        status = 200
+
+        def __init__(self, host, port=None, **kwargs):
+            self.address = (host, port)
+
+        def request(self, method, path, body=None, headers=None):
+            seen.append((self.address, path, json.loads(body), headers))
+
+        def getresponse(self):
+            return self
+
+        def read(self, amount=None):
+            reply = json.dumps({"reasoning": "holds", "verdict": "PASS"})
+            return json.dumps({"content": [{"type": "text", "text": reply}],
+                               "stop_reason": "end_turn"}).encode()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(http.client, "HTTPConnection", Connection)
+    return seen
+
+
+def lan_env(monkeypatch, url="http://10.0.0.7:8080", model="local-qwen", key="test-key"):
+    for name, value in (("URL", url), ("MODEL", model), ("API_KEY", key)):
+        if value is not None:
+            monkeypatch.setenv(f"FACTORY_JUDGE_{name}", value)
+
+
+class EnvPorts(EvalPorts):
+    """Records whether the judge's key is in the environment a role call would inherit."""
+
+    def __init__(self, agent):
+        super().__init__(agent)
+        self.key_seen = []
+
+    def check_sandbox(self, *args, **kwargs):
+        self.key_seen.append("FACTORY_JUDGE_API_KEY" in os.environ)
+        return super().check_sandbox(*args, **kwargs)
+
+    def run_agent(self, *args, **kwargs):
+        self.key_seen.append("FACTORY_JUDGE_API_KEY" in os.environ)
+        return super().run_agent(*args, **kwargs)
+
+
+def test_main_builds_the_lan_judge_and_no_role_call_inherits_its_key(
+        monkeypatch, lan, tmp_path, capsys):
+    lan_env(monkeypatch)
+    monkeypatch.setenv("EVAL_KEEP", "1")
+    ports = EnvPorts(FakeAgent(po_spec(), {evals.SPEC: fx.SPEC_MD}))
+    report_path = tmp_path / "report.json"
+
+    code = evals.main(["--report", str(report_path), "po-spec-complete"], ports)
+
+    assert code == 0, capsys.readouterr()
+    [(address, path, body, headers)] = lan
+    assert address == ("10.0.0.7", 8080) and path == "/v1/messages"
+    assert body["model"] == "local-qwen" and headers["Authorization"] == "Bearer test-key"
+    assert ports.key_seen == [False, False]
+    assert "FACTORY_JUDGE_API_KEY" not in os.environ
+    assert "test-key" not in "".join(capsys.readouterr())
+    assert all(b"test-key" not in file.read_bytes()
+               for file in tmp_path.rglob("*") if file.is_file())
+
+
+@pytest.mark.parametrize("url", ["http://10.0.0.7:8080", None], ids=["lan", "ollama"])
+def test_main_removes_the_key_even_when_no_case_needs_the_judge(monkeypatch, lan, url):
+    lan_env(monkeypatch, url=url)
+    ports = EnvPorts(FakeAgent(blocks(REMARK)))
+
+    assert evals.main([BUG], ports) == 0
+
+    assert ports.key_seen == [False, False] and lan == []
+
+
+def test_main_removes_the_key_when_the_judge_is_injected(monkeypatch):
+    lan_env(monkeypatch)
+    ports = EnvPorts(FakeAgent(po_spec(), {evals.SPEC: fx.SPEC_MD}))
+
+    assert evals.main(["po-spec-complete"], ports, judge=FakeJudge()) == 0
+
+    assert ports.key_seen == [False, False]
+
+
+@pytest.mark.parametrize(("changes", "named"), [
+    ({"model": None}, "FACTORY_JUDGE_MODEL"),
+    ({"key": None}, "FACTORY_JUDGE_API_KEY"),
+    ({"url": "http://169.254.169.254"}, "FACTORY_JUDGE_URL"),
+], ids=["no-model", "no-key", "metadata-address"])
+def test_main_refuses_an_unusable_lan_judge_before_any_call(
+        monkeypatch, lan, capsys, changes, named):
+    lan_env(monkeypatch, **changes)
+    ports = EvalPorts(agent := FakeAgent(blocks(REMARK)))
+
+    assert evals.main([BUG, "po-spec-complete"], ports) == 2
+
+    assert agent.calls == [] and ports.sandbox_checks == [] and lan == []
+    out, err = capsys.readouterr()
+    assert named in err and "test-key" not in out + err
