@@ -15,7 +15,7 @@ The spec has these sections, in this order. One that doesn't apply says "Not app
 - **Glossary & domain terms**: business words, defined.
 - **User scenarios & acceptance criteria**: checkable flows (inputs, outputs, permissions, state changes); no "fast" or "user-friendly", give numbers.
 - **Edge cases & failure modes**: numbered `EC-01`, `EC-02`, …: input or situation and expected result (also retries, timeouts, races, invariants).
-- **Non-functional constraints**: numbers for latency, load, security, privacy.
+- **Non-functional constraints**: only limits the request or the project states, with their numbers; never your own.
 - **Interfaces & data contracts**: every endpoint, format, status code, error, event, schema, UI state; compatibility.
 - **Dependencies & rollout notes**: external services, flags, migrations, side effects.
 - **Verification plan**: tests, fixtures, CI checks.
