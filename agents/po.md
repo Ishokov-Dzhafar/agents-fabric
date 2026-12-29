@@ -29,7 +29,7 @@ Input: the approved spec.
 - One task = one verifiable behavior.
 - Each task lists its acceptance criteria and the `EC-` numbers it covers.
 - Every `EC-` from the spec belongs to at least one task. Nothing is left unassigned.
-- Tasks are ordered by number. A task depends only on tasks before it and lists them under **Blocked by**.
+- Tasks are ordered by number. A task depends only on tasks before it and lists them under **Blocked by**. In the reply, `blocked_by` lists only the tasks you return now, not existing ones.
 - Contract changes go back into the spec, never into a single task.
 
 ## Rules
