@@ -17,7 +17,7 @@ on:
           - sonnet
           - opus
       judge_model:
-        description: Pulled local Ollama model of the judge
+        description: Model of the judge (pulled Ollama model, or the LAN server's model)
         required: true
 
 permissions:

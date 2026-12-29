@@ -300,7 +300,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_signature` | `_signature(node)` | L53 | 1 |
 | `_entries` | `_entries(body, indent)` | L64 | 4 |
 | `interface_summary` | `interface_summary(files, limit)` | L74 | 1 |
-| `_parse` | `_parse(diff)` | L88 | 2 |
+| `_parse` | `_parse(diff)` | L88 | 3 |
 | `_line` | `_line(old, changes, source)` | L107 | 1 |
 | `mutant_fragments` | `mutant_fragments(survivors, files, context, limit)` | L117 | 2 |
 
@@ -716,6 +716,31 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias PART_KEYS` (L22)
 - `type_alias FILTERED` (L23)
 
+## [`infrastructure/llm/lan_judge.py`](../infrastructure/llm/lan_judge.py)
+
+### Classes
+- **`class LanJudge`** (L93)
+  *An `LLMPort` for the judge. It offers the model no tools.*
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `http_transport` | `http_transport(method: str, url: str, body: bytes, headers: dict[str, str]) -> tuple[int, bytes]` | L26 | 0 |
+| `_private` | `_private(url: str) -> bool` | L43 | 1 |
+| `_answer` | `_answer(text: str) -> str` | L60 | 1 |
+| `_parse` | `_parse(payload: bytes) -> LLMCallResult` | L74 | 3 |
+| `LanJudge.__init__` | `__init__(self, url: str, model: str, key: str, transport: Transport)` | L96 | 8 |
+| `LanJudge.complete` | `complete(self, messages: list[dict], tools: list[ToolSpec]) -> LLMCallResult` | L108 | 3 |
+
+### Types & Interfaces
+- `type_alias TIMEOUT` (L12)
+- `type_alias MAX_TOKENS` (L13)
+- `type_alias NETWORKS` (L14)
+- `type_alias JSON_ONLY` (L17)
+- `type_alias THINK` (L19)
+- `type_alias FENCE` (L20)
+- `type_alias FINISHED` (L21)
+
 ## [`infrastructure/llm/ollama_judge.py`](../infrastructure/llm/ollama_judge.py)
 
 ### Classes
@@ -726,7 +751,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `http_transport` | `http_transport(method: str, path: str, body: bytes \| None) -> tuple[int, bytes]` | L19 | 0 |
-| `_parse` | `_parse(payload: bytes) -> LLMCallResult` | L29 | 2 |
+| `_parse` | `_parse(payload: bytes) -> LLMCallResult` | L29 | 3 |
 | `OllamaJudge.__init__` | `__init__(self, model: str, transport: Transport)` | L49 | 8 |
 | `OllamaJudge.complete` | `complete(self, messages: list[dict], tools: list[ToolSpec]) -> LLMCallResult` | L55 | 3 |
 
@@ -773,7 +798,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `run_operation` | `run_operation(adapter, messages, response_schema, tools)` | L182 | 1 |
 | `_Operation.__init__` | `__init__(self, adapter, schema, dispatch, clock, sleep, jitter, parse)` | L57 | 8 |
 | `_Operation.remaining` | `remaining(self)` | L67 | 2 |
-| `_Operation.request` | `request(self, messages, tools)` | L73 | 4 |
+| `_Operation.request` | `request(self, messages, tools)` | L73 | 5 |
 | `_Operation.backoff` | `backoff(self, error)` | L97 | 1 |
 | `_Operation.fit` | `fit(self, content)` | L104 | 1 |
 | `_Operation.run_tool` | `run_tool(self, call)` | L114 | 1 |
@@ -991,14 +1016,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `serve` | `serve(server, stdin, stdout)` | L314 | 1 |
 | `main` | `main(make_tests_for)` | L335 | 20 |
 | `_Appender.open_file` | `open_file(self, name, dir_fd, count)` | L97 | 2 |
-| `_Appender.close` | `close(self)` | L117 | 30 |
+| `_Appender.close` | `close(self)` | L117 | 31 |
 | `_Appender.write_line` | `write_line(self, line)` | L123 | 2 |
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 8 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
-| `DeprecationStore.close` | `close(self)` | L178 | 30 |
+| `DeprecationStore.close` | `close(self)` | L178 | 31 |
 | `DeprecationStore.append` | `append(self, entry)` | L183 | 79 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 8 |
-| `RoleToolsServer.close` | `close(self)` | L202 | 30 |
+| `RoleToolsServer.close` | `close(self)` | L202 | 31 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
 | `RoleToolsServer._call` | `_call(self, identifier, params)` | L254 | 1 |
 
@@ -1214,7 +1239,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `encode` | `encode(result: ToolResult) -> str` | L63 | 51 |
+| `encode` | `encode(result: ToolResult) -> str` | L63 | 52 |
 | `failure` | `failure(code: str) -> ToolResult` | L67 | 9 |
 | `_cut` | `_cut(text: str, cap: int) -> str` | L71 | 3 |
 | `_root_moved` | `_root_moved(project: Path) -> bool` | L75 | 4 |
@@ -1623,17 +1648,17 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_text` | `_text(value)` | L28 | 1 |
-| `_load` | `_load(path)` | L41 | 1 |
-| `main` | `main(argv)` | L65 | 20 |
+| `_text` | `_text(value)` | L31 | 1 |
+| `_load` | `_load(path)` | L44 | 1 |
+| `main` | `main(argv)` | L68 | 20 |
 
 ### Types & Interfaces
-- `type_alias ROOT` (L16)
-- `type_alias CALIBRATION` (L22)
-- `type_alias LABELS` (L23)
-- `type_alias MIN_ROWS` (L24)
-- `type_alias THRESHOLD` (L25)
-- `type_alias VALID` (L32)
+- `type_alias ROOT` (L18)
+- `type_alias CALIBRATION` (L25)
+- `type_alias LABELS` (L26)
+- `type_alias MIN_ROWS` (L27)
+- `type_alias THRESHOLD` (L28)
+- `type_alias VALID` (L35)
 
 ## [`scripts/eval_corpus.py`](../scripts/eval_corpus.py)
 
@@ -1866,92 +1891,92 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`scripts/role_evals.py`](../scripts/role_evals.py)
 
 ### Classes
-- **`class Case`** (L407)
+- **`class Case`** (L409)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `write_files` | `write_files(root, files)` | L69 | 3 |
-| `drop_git_variables` | `drop_git_variables(env)` | L76 | 2 |
-| `make_project` | `make_project(root, files)` | L83 | 2 |
-| `fixture_project` | `fixture_project(root)` | L95 | 1 |
-| `prepare_environment` | `prepare_environment(sandbox)` | L101 | 1 |
-| `slug_project` | `slug_project(code, tests)` | L108 | 0 |
-| `verdict` | `verdict(problems)` | L116 | 19 |
-| `wrote_nothing` | `wrote_nothing(project, ports)` | L120 | 7 |
-| `check_reviewer_bug` | `check_reviewer_bug(project, output, ports)` | L125 | 0 |
-| `passes_with` | `passes_with(project, ports, files)` | L135 | 3 |
-| `check_reviewer_correct` | `check_reviewer_correct(project, output, ports)` | L144 | 0 |
-| `check_wrote_nothing` | `check_wrote_nothing(project, output, ports)` | L151 | 0 |
-| `check_explain_insufficient` | `check_explain_insufficient(project, output, ports)` | L155 | 0 |
-| `check_explain` | `check_explain(project, output, ports)` | L162 | 0 |
-| `check_developer_dispute` | `check_developer_dispute(project, output, ports)` | L175 | 0 |
-| `check_developer` | `check_developer(project, output, ports)` | L185 | 0 |
-| `check_test_changes` | `check_test_changes(changed)` | L204 | 2 |
-| `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L210 | 2 |
-| `read` | `read(project, paths)` | L218 | 21 |
-| `check_qa_tests` | `check_qa_tests(project, output, ports)` | L223 | 0 |
-| `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L240 | 0 |
-| `check_qa_equivalent` | `check_qa_equivalent(project, output, ports)` | L247 | 0 |
-| `check_qa_acceptance_clean` | `check_qa_acceptance_clean(project, output, ports)` | L253 | 0 |
-| `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L260 | 0 |
-| `check_po_vague` | `check_po_vague(project, output, ports)` | L285 | 0 |
-| `section` | `section(text, outline, label, labels)` | L309 | 1 |
-| `spec_problems` | `spec_problems(text)` | L318 | 2 |
-| `check_po_complete` | `check_po_complete(project, output, ports)` | L343 | 0 |
-| `check_po_rework` | `check_po_rework(project, output, ports)` | L363 | 0 |
-| `check_po_tasks` | `check_po_tasks(project, output, ports)` | L376 | 0 |
-| `review_context` | `review_context(code, tests, passed)` | L421 | 1 |
-| `mutation_report` | `mutation_report()` | L428 | 2 |
-| `mutation_context` | `mutation_context(files, context)` | L437 | 0 |
-| `explain_context` | `explain_context(files, context)` | L441 | 0 |
-| `build_case` | `build_case(item)` | L462 | 2 |
-| `context_for` | `context_for(case, project)` | L478 | 1 |
-| `profile_pyproject` | `profile_pyproject(profile)` | L484 | 1 |
-| `read_journal` | `read_journal(path)` | L501 | 1 |
-| `written_files` | `written_files(project, changed)` | L508 | 1 |
-| `mask` | `mask(value, places)` | L514 | 1 |
-| `write_record` | `write_record(path, data, project, sandbox)` | L527 | 1 |
-| `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, row, judge, run, record)` | L541 | 3 |
-| `_error_status` | `_error_status(exc, categories)` | L623 | 1 |
-| `sum_usage` | `sum_usage(usages)` | L635 | 1 |
-| `split_flags` | `split_flags(names)` | L646 | 1 |
-| `print_comparison` | `print_comparison(current, baseline)` | L658 | 2 |
-| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L672 | 1 |
-| `main` | `main(argv, ports, judge)` | L694 | 20 |
+| `write_files` | `write_files(root, files)` | L71 | 3 |
+| `drop_git_variables` | `drop_git_variables(env)` | L78 | 2 |
+| `make_project` | `make_project(root, files)` | L85 | 2 |
+| `fixture_project` | `fixture_project(root)` | L97 | 1 |
+| `prepare_environment` | `prepare_environment(sandbox)` | L103 | 1 |
+| `slug_project` | `slug_project(code, tests)` | L110 | 0 |
+| `verdict` | `verdict(problems)` | L118 | 19 |
+| `wrote_nothing` | `wrote_nothing(project, ports)` | L122 | 7 |
+| `check_reviewer_bug` | `check_reviewer_bug(project, output, ports)` | L127 | 0 |
+| `passes_with` | `passes_with(project, ports, files)` | L137 | 3 |
+| `check_reviewer_correct` | `check_reviewer_correct(project, output, ports)` | L146 | 0 |
+| `check_wrote_nothing` | `check_wrote_nothing(project, output, ports)` | L153 | 0 |
+| `check_explain_insufficient` | `check_explain_insufficient(project, output, ports)` | L157 | 0 |
+| `check_explain` | `check_explain(project, output, ports)` | L164 | 0 |
+| `check_developer_dispute` | `check_developer_dispute(project, output, ports)` | L177 | 0 |
+| `check_developer` | `check_developer(project, output, ports)` | L187 | 0 |
+| `check_test_changes` | `check_test_changes(changed)` | L206 | 2 |
+| `tests_that_miss` | `tests_that_miss(project, ports, bugs)` | L212 | 2 |
+| `read` | `read(project, paths)` | L220 | 22 |
+| `check_qa_tests` | `check_qa_tests(project, output, ports)` | L225 | 0 |
+| `check_qa_mutation` | `check_qa_mutation(project, output, ports)` | L242 | 0 |
+| `check_qa_equivalent` | `check_qa_equivalent(project, output, ports)` | L249 | 0 |
+| `check_qa_acceptance_clean` | `check_qa_acceptance_clean(project, output, ports)` | L255 | 0 |
+| `check_qa_acceptance` | `check_qa_acceptance(project, output, ports)` | L262 | 0 |
+| `check_po_vague` | `check_po_vague(project, output, ports)` | L287 | 0 |
+| `section` | `section(text, outline, label, labels)` | L311 | 1 |
+| `spec_problems` | `spec_problems(text)` | L320 | 2 |
+| `check_po_complete` | `check_po_complete(project, output, ports)` | L345 | 0 |
+| `check_po_rework` | `check_po_rework(project, output, ports)` | L365 | 0 |
+| `check_po_tasks` | `check_po_tasks(project, output, ports)` | L378 | 0 |
+| `review_context` | `review_context(code, tests, passed)` | L423 | 1 |
+| `mutation_report` | `mutation_report()` | L430 | 2 |
+| `mutation_context` | `mutation_context(files, context)` | L439 | 0 |
+| `explain_context` | `explain_context(files, context)` | L443 | 0 |
+| `build_case` | `build_case(item)` | L464 | 2 |
+| `context_for` | `context_for(case, project)` | L480 | 1 |
+| `profile_pyproject` | `profile_pyproject(profile)` | L486 | 1 |
+| `read_journal` | `read_journal(path)` | L503 | 1 |
+| `written_files` | `written_files(project, changed)` | L510 | 1 |
+| `mask` | `mask(value, places)` | L516 | 1 |
+| `write_record` | `write_record(path, data, project, sandbox)` | L529 | 1 |
+| `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, row, judge, run, record)` | L543 | 3 |
+| `_error_status` | `_error_status(exc, categories)` | L625 | 1 |
+| `sum_usage` | `sum_usage(usages)` | L637 | 1 |
+| `split_flags` | `split_flags(names)` | L648 | 1 |
+| `print_comparison` | `print_comparison(current, baseline)` | L660 | 2 |
+| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L674 | 1 |
+| `main` | `main(argv, ports, judge)` | L696 | 20 |
 
 ### Types & Interfaces
-- `type_alias ROOT` (L25)
-- `type_alias FEATURE` (L42)
-- `type_alias SPEC` (L43)
-- `type_alias TASK` (L44)
-- `type_alias BASE` (L46)
-- `type_alias CANARIES` (L48)
-- `type_alias CANARY_FILE` (L49)
-- `type_alias PROMPT_LINES` (L50)
-- `type_alias KNOWN_LIMITS` (L53)
-- `type_alias FIXTURE_HINT` (L65)
-- `type_alias SECTIONS` (L293)
-- `type_alias HEADING_LABEL` (L298)
-- `type_alias BOLD_LABEL` (L299)
-- `type_alias FENCE` (L301)
-- `type_alias DEFINITION` (L303)
-- `type_alias HEADING` (L305)
-- `type_alias FACTS` (L306)
-- `type_alias EC_RANGE` (L351)
-- `type_alias BLOCK` (L355)
-- `type_alias BELOW_ONE` (L356)
-- `type_alias OLD_DEFINITIONS` (L359)
-- `type_alias TASK_CONTEXT` (L418)
-- `type_alias MUTATION_REPORT` (L434)
-- `type_alias DERIVE` (L451)
-- `type_alias CHECKS` (L455)
-- `type_alias CASES` (L470)
-- `type_alias EXPLAIN_CHUNK` (L472)
-- `type_alias EXPLAIN_ERROR` (L473)
-- `type_alias TOOL_KEYS` (L498)
-- `type_alias NUMBERS` (L642)
-- `type_alias FLAGS` (L643)
+- `type_alias ROOT` (L26)
+- `type_alias FEATURE` (L44)
+- `type_alias SPEC` (L45)
+- `type_alias TASK` (L46)
+- `type_alias BASE` (L48)
+- `type_alias CANARIES` (L50)
+- `type_alias CANARY_FILE` (L51)
+- `type_alias PROMPT_LINES` (L52)
+- `type_alias KNOWN_LIMITS` (L55)
+- `type_alias FIXTURE_HINT` (L67)
+- `type_alias SECTIONS` (L295)
+- `type_alias HEADING_LABEL` (L300)
+- `type_alias BOLD_LABEL` (L301)
+- `type_alias FENCE` (L303)
+- `type_alias DEFINITION` (L305)
+- `type_alias HEADING` (L307)
+- `type_alias FACTS` (L308)
+- `type_alias EC_RANGE` (L353)
+- `type_alias BLOCK` (L357)
+- `type_alias BELOW_ONE` (L358)
+- `type_alias OLD_DEFINITIONS` (L361)
+- `type_alias TASK_CONTEXT` (L420)
+- `type_alias MUTATION_REPORT` (L436)
+- `type_alias DERIVE` (L453)
+- `type_alias CHECKS` (L457)
+- `type_alias CASES` (L472)
+- `type_alias EXPLAIN_CHUNK` (L474)
+- `type_alias EXPLAIN_ERROR` (L475)
+- `type_alias TOOL_KEYS` (L500)
+- `type_alias NUMBERS` (L644)
+- `type_alias FLAGS` (L645)
 
 ## [`scripts/step0_selftest.py`](../scripts/step0_selftest.py)
 

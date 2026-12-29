@@ -13,10 +13,13 @@ Interface fixed here:
   a null `human`, fewer than 10 rows, one label class missing, a duplicate id (named), an
   unreadable or invalid file (a malformed line as `line <number>`, counted from 1), bad
   arguments, no usable model. Also exit 2, with the row id: a `JudgeError`.
+- With FACTORY_JUDGE_URL set (not empty) the judge is `LLMJudge(LanJudge(url, model, key))`;
+  the key is FACTORY_JUDGE_API_KEY, removed from the environment once read.
 """
 import http.client
 import importlib.util
 import json
+import os
 import runpy
 import socket
 import sys
@@ -39,7 +42,9 @@ def no_network(monkeypatch):
 
     monkeypatch.setattr(socket.socket, "connect", refuse)
     monkeypatch.setattr(http.client.HTTPConnection, "request", refuse)
-    monkeypatch.delenv("FACTORY_JUDGE_MODEL", raising=False)
+    monkeypatch.setattr(http.client.HTTPSConnection, "request", refuse)
+    for name in ("FACTORY_JUDGE_MODEL", "FACTORY_JUDGE_URL", "FACTORY_JUDGE_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
 
 
 @pytest.fixture
@@ -269,3 +274,85 @@ def test_the_script_runs_from_the_command_line(monkeypatch, capsys):
 
     assert stopped.value.code == 2
     assert "--nonsense" in capsys.readouterr().err
+
+
+LAN_URL = "http://192.168.1.50:8080"
+
+
+@pytest.fixture
+def lan(monkeypatch):
+    """`HTTPConnection` answers as a LAN judge that always says PASS; yields the requests."""
+    seen = []
+
+    class Connection:
+        status = 200
+
+        def __init__(self, host, port=None, **kwargs):
+            self.address = (host, port)
+
+        def request(self, method, path, body=None, headers=None):
+            seen.append((self.address, path, json.loads(body), headers))
+
+        def getresponse(self):
+            return self
+
+        def read(self, amount=None):
+            reply = json.dumps({"reasoning": "holds", "verdict": "PASS"})
+            return json.dumps({"content": [{"type": "text", "text": reply}],
+                               "stop_reason": "end_turn"}).encode()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(http.client, "HTTPConnection", Connection)
+    return seen
+
+
+def lan_env(monkeypatch, url=LAN_URL, model="local-qwen", key="test-key"):
+    for name, value in (("URL", url), ("MODEL", model), ("API_KEY", key)):
+        if value is not None:
+            monkeypatch.setenv(f"FACTORY_JUDGE_{name}", value)
+
+
+@pytest.mark.parametrize(("argv", "model"), [
+    ([], "local-qwen"), (["--model", "other-model"], "other-model")], ids=["env", "flag"])
+def test_the_url_selects_the_lan_judge_and_the_key_leaves_the_environment(
+        cal, monkeypatch, capsys, tmp_path, lan, argv, model):
+    lan_env(monkeypatch)
+    path = write(tmp_path, rows(["PASS"] * 9 + ["FAIL"]))
+
+    assert cal.main(argv, calibration=path) == 0
+
+    assert len(lan) == 10
+    address, request_path, body, headers = lan[0]
+    assert address == ("192.168.1.50", 8080) and request_path == "/v1/messages"
+    assert body["model"] == model and headers["x-api-key"] == "test-key"
+    assert "FACTORY_JUDGE_API_KEY" not in os.environ
+    assert "test-key" not in "".join(capsys.readouterr())
+
+
+@pytest.mark.parametrize(("changes", "named"), [
+    ({"model": None}, "FACTORY_JUDGE_MODEL"),
+    ({"key": None}, "FACTORY_JUDGE_API_KEY"),
+    ({"key": ""}, "FACTORY_JUDGE_API_KEY"),
+    ({"url": "http://8.8.8.8"}, "FACTORY_JUDGE_URL"),
+    ({"url": "http://example.com"}, "FACTORY_JUDGE_URL"),
+], ids=["no-model", "no-key", "empty-key", "public-ip", "host-name"])
+def test_an_unusable_lan_setting_is_a_usage_error_before_any_call(
+        cal, monkeypatch, capsys, tmp_path, lan, changes, named):
+    lan_env(monkeypatch, **changes)
+
+    assert cal.main([], calibration=write(tmp_path, labelled(10))) == 2
+
+    assert lan == []
+    out, err = capsys.readouterr()
+    assert named in err and "test-key" not in out + err
+
+
+def test_an_empty_url_keeps_the_ollama_judge(cal, monkeypatch, tmp_path):
+    lan_env(monkeypatch, url="", model="other:1b")
+    monkeypatch.setattr(cal, "OllamaJudge", FakeOllama)
+    monkeypatch.setattr(FakeOllama, "models", [])
+
+    assert cal.main([], calibration=write(tmp_path, rows(["PASS"] * 9 + ["FAIL"]))) == 0
+    assert FakeOllama.models == ["other:1b"]

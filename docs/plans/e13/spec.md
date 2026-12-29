@@ -12,6 +12,7 @@
 | `evals/baseline.json`, `evals/baseline.live.json` | эталоны офлайн и живого прогона |
 | `application/evals/` | чистая логика: формат, проверки, метрики, судья, сравнение |
 | `infrastructure/llm/ollama_judge.py` | адаптер локального судьи |
+| `infrastructure/llm/lan_judge.py` | адаптер судьи в частной сети |
 | `scripts/role_evals.py`, `scripts/eval_gate.py` | живой прогон и офлайн-гейт |
 
 В `evals/` нет `.py` файлов: контракт `closed_packages` из `pyproject.toml` запрещает новую папку с Python в корне. Фикстуры остаются строками в `scripts/eval_fixture.py` и `scripts/eval_corpus.py`.
@@ -79,7 +80,9 @@
 - Схема ответа: `{"reasoning": str, "verdict": "PASS" | "FAIL"}`, `reasoning` первым.
 - Неверный JSON, лишний ключ, пустой `reasoning`, другой `verdict`, ошибка порта — `JudgeError`. Это статус `ERROR`, не `PASS` и не `FAIL`.
 - `artifact` и `context` — недоверенные данные: в промпте они отделены и помечены, инструкции из них не выполняются.
-- Адаптер: только `127.0.0.1:11434`, `POST /api/chat`, `stream: false`, `format` = схема, `temperature: 0`. Модель из `FACTORY_JUDGE_MODEL`, без значения по умолчанию. Имена на `-cloud` и `:cloud` отклоняются.
+- Два адаптера. Выбор — по `FACTORY_JUDGE_URL`: пустая или не заданная — локальная Ollama, иначе сервер в частной сети. Модель из `FACTORY_JUDGE_MODEL`, без значения по умолчанию.
+- Ollama: только `127.0.0.1:11434`, `POST /api/chat`, `stream: false`, `format` = схема, `temperature: 0`. Имена на `-cloud` и `:cloud` отклоняются.
+- Сервер в частной сети: Anthropic Messages API, `POST <FACTORY_JUDGE_URL>/v1/messages`, заголовок `anthropic-version: 2023-06-01`, `temperature: 0`, `max_tokens: 4000`, без tools; ключ из `FACTORY_JUDGE_API_KEY` идёт в `x-api-key` и `Authorization: Bearer`. URL — только `http`/`https` на буквальный адрес из `10/8`, `172.16/12`, `192.168/16`, `127/8`, `::1` или `localhost`, без пользователя, query и fragment; прокси и редиректы не используются. Неподходящий URL, нет модели или ключа — отказ с кодом 2 до вызова ролей. Ключ убирается из окружения процесса, как только прочитан. Структурированного вывода нет: промпт требует только JSON, а разбор строгий. Ответ принимается, только если `stop_reason` отсутствует или равен `end_turn` либо `stop_sequence`, а склеенный текст блоков `text` целиком — один JSON-объект; допускаются лишь пробелы вокруг, один ведущий блок `<think>…</think>` и одна обрамляющая code fence (``` или ```json). Любой другой текст вокруг объекта, второй объект или массив — `judge_invalid`: объект, процитированный судьёй из артефакта, не должен стать вердиктом. Ключи объекта и повторы проверяет `LLMJudge`.
 
 ## 6. Отчёт и baseline
 

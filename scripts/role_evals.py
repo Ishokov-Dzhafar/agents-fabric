@@ -5,9 +5,10 @@ fresh temporary git copy of the fixture; no argument can point it at another pro
 Usage: python scripts/role_evals.py [case ...] or --fixture-dir <dir> (writes the fixture
 project to <dir>/project for the test image and exits). FACTORY_MODEL pins the model, EVAL_KEEP=1
 keeps the sandbox with the replies. A case with a rubric is also judged by the local Ollama model
-FACTORY_JUDGE_MODEL. --compare <report> fails on a regression against that report; --repeat,
---max-cases and --max-tokens repeat or limit the runs. --record <dir> writes each case's reply for
-the offline gate scripts/eval_gate.py.
+FACTORY_JUDGE_MODEL, or, when FACTORY_JUDGE_URL is set, by that model on a server of the private
+network with the key FACTORY_JUDGE_API_KEY. --compare <report> fails on a regression against that
+report; --repeat, --max-cases and --max-tokens repeat or limit the runs. --record <dir> writes each
+case's reply for the offline gate scripts/eval_gate.py.
 """
 import json
 import os
@@ -33,6 +34,7 @@ from domain.qa_inputs import mutant_fragments  # noqa: E402
 from domain.retrieval import RetrievedChunk  # noqa: E402
 from infrastructure import bootstrap  # noqa: E402
 from infrastructure.llm import config, qualification  # noqa: E402
+from infrastructure.llm.lan_judge import LanJudge  # noqa: E402
 from infrastructure.llm.ollama_judge import OllamaJudge  # noqa: E402
 from infrastructure.local_ports import LocalPorts  # noqa: E402
 from infrastructure.workspace import is_protected, is_test_path  # noqa: E402
@@ -696,6 +698,7 @@ def main(argv=None, ports=None, judge=None):
     from application.ports import SandboxError  # after ROOT is on sys.path, as build_image.py does
 
     names = sys.argv[1:] if argv is None else argv
+    judge_key = os.environ.pop("FACTORY_JUDGE_API_KEY", None)  # no child process inherits it
     if names[:1] == ["--fixture-dir"] and len(names) == 2:
         target = Path(names[1]) / "project"
         if target.exists():
@@ -757,10 +760,12 @@ def main(argv=None, ports=None, judge=None):
         print(exc, file=sys.stderr)
         return 2
     if judge is None and any("rubric" in case.expected for case in cases):
+        url = os.environ.get("FACTORY_JUDGE_URL")
+        model = os.environ.get("FACTORY_JUDGE_MODEL")
         try:  # refused before any paid role call
-            judge = LLMJudge(OllamaJudge(os.environ.get("FACTORY_JUDGE_MODEL")))
+            judge = LLMJudge(LanJudge(url, model, judge_key) if url else OllamaJudge(model))
         except ValueError as exc:
-            print(f"set FACTORY_JUDGE_MODEL: {exc}", file=sys.stderr)
+            print(exc if url else f"set FACTORY_JUDGE_MODEL: {exc}", file=sys.stderr)
             return 2
     store = bootstrap.qualification_store()  # before the sandbox redirects FACTORY_RUNS_DIR
     if record_dir:  # before any call: a case without a reply must leave no older recording
