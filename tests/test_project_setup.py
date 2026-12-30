@@ -74,3 +74,9 @@ def test_every_top_level_package_is_installed_and_copied_for_mutmut():
         assert f"{package}*" in includes, package
         assert package in copied, package
         assert (REPO / package / "__init__.py").is_file()
+
+
+def test_mutmut_copies_the_eval_data_its_selected_tests_read():
+    # scripts/role_evals.py loads evals/golden at import, so collection fails in a copy without it.
+    mutmut = tomllib.loads((REPO / "pyproject.toml").read_text())["tool"]["mutmut"]
+    assert "evals/" in mutmut["also_copy"]
