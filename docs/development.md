@@ -17,8 +17,21 @@ The Kotlin parser dependencies are pinned to `tree-sitter-kotlin==1.1.0` and `tr
 
 ## Checks
 
-- `make check` runs ruff (it bans `importlib` in `domain` and `application`), the import contracts of the layers (`lint-imports`, `[tool.importlinter]` in `pyproject.toml`), the whole test suite with line and branch coverage of `application/graph.py`, and `make security`. Coverage below 100% fails. It shows only that code ran.
-- `make security` runs Bandit and the logging regression tests through the pre-commit configuration.
+Use the same reusable verification image locally and for every PR in CI.
+
+```bash
+make check-image
+make check-container
+```
+
+`make check-image` builds `agents-fabric-check:local` from [docker/check.Dockerfile](../docker/check.Dockerfile). It installs the project's runtime dependencies and `dev` group from `pyproject.toml`, plus Git and Make. It also prepares both pre-commit environments from `.pre-commit-config.yaml`, so the checks can run offline. Building downloads dependencies and needs the environment-change approval required by [AGENTS.md](../AGENTS.md). Rebuild after changing either dependency manifest or the image recipe. Ordinary source changes reuse the image. Set `CHECK_IMAGE` to use another tag for both commands.
+
+`make check-container` uses the existing image with `--network none` and `--pull never`. It checks a temporary source snapshot with current tracked changes and nonignored untracked files. Before running `make check`, it compares `pyproject.toml` and `.pre-commit-config.yaml` with the copies in the image. A mismatch fails with a request to run `make check-image`. PR CI builds the same image with a layer cache and invokes the same command. Pushes to `main` also run the workflow to seed the cache for later PRs.
+
+The snapshot excludes `.env*`, `.git`, `.ssh`, `.aws`, `.codex`, `.config` and `.docker` paths, secret-store files `.claude.json`, `.git-credentials`, `.netrc`, `.npmrc` and `.pypirc`, `.claude` paths outside `.claude/hooks`, and symlinks. It is mounted read-only, then copied to a writable workspace inside the container with fresh Git metadata. Host environment variables and the Docker socket are excluded from the container. The image build context contains only the dependency manifests and Docker recipe files.
+
+- `make check` inside the image runs ruff (it bans `importlib` in `domain` and `application`), the import contracts of the layers (`lint-imports`, `[tool.importlinter]` in `pyproject.toml`), the whole test suite with line and branch coverage of `application/graph.py`, and `make security`. Coverage below 100% fails. It shows only that code ran.
+- `make check-container CHECK_TARGET=security` runs Bandit and the logging regression tests through the existing pre-commit configuration in the image.
 - `make mutation`: mutation score of `application/graph.py` (mutmut, in a temporary copy, about a minute and a half). It fails below the factory's 80% and prints the surviving mutants. Run it after changing `application/graph.py` or its tests. It isn't part of `make check`.
 - `make mutation-llm`: the same 80% gate for `infrastructure/llm/`, `application/agent.py` and the shared `infrastructure/process.py`. Run it after changing these modules or their tests. Hypothesis properties in `tests/test_llm_properties.py` run with the ordinary pytest suite and need no model calls.
 

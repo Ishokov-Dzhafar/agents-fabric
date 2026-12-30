@@ -77,6 +77,7 @@
 | --- | --- | --- |
 | [scripts/import_contracts.py](../scripts/import_contracts.py) | `StdlibOnlyContract`, `ClosedPackagesContract` | Own import-linter contracts: `domain` imports only the standard library and itself; the repository holds no top-level package or Python folder besides the layers and entry points. |
 | [scripts/context.py](../scripts/context.py) | `main` | Refreshes production context and verifies current source signatures and context structure/links using the installed skill. |
+| [scripts/check_container.py](../scripts/check_container.py) | `main` | Runs the repository's check or security gate in the shared verification image using a temporary source snapshot and no network access. |
 | [scripts/make_tests.py](../scripts/make_tests.py) | `developer_run`, `run_in_container`, `run_mutation_in_container`, `summarize`, `main` | Test runner that runs pytest and mutmut only in the test container, temporary copies, concise JUnit reports parsed through `defusedxml`, and budget files. |
 | [scripts/build_image.py](../scripts/build_image.py) | `main` | Shows the image plan and builds the test image only after a typed `yes`. |
 | [scripts/hooks_in_container.py](../scripts/hooks_in_container.py) | `main` | Entrypoint inside the test image: runs the declared formatter on a copy in `/work` and writes `/out/hooks.json`. |

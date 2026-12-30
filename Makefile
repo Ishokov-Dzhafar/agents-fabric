@@ -1,7 +1,9 @@
 VENV := venv
 BIN := $(VENV)/bin
+CHECK_IMAGE ?= agents-fabric-check:local
+CHECK_TARGET ?= check
 
-.PHONY: install lint test cov check security mutation mutation-llm selftest selftest-container evals context-refresh context-verify
+.PHONY: install lint test cov check check-image check-container security mutation mutation-llm selftest selftest-container evals context-refresh context-verify
 
 install:
 	python3 -m venv $(VENV)
@@ -21,6 +23,12 @@ cov:
 		--cov-fail-under=100
 
 check: lint cov security
+
+check-image:
+	docker build -f docker/check.Dockerfile -t "$(CHECK_IMAGE)" .
+
+check-container:
+	python3 scripts/check_container.py --image "$(CHECK_IMAGE)" --target $(CHECK_TARGET)
 
 security:
 	$(BIN)/python -m pre_commit run --all-files

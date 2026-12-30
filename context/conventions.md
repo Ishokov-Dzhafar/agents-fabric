@@ -23,27 +23,21 @@ Budget exhaustion, forbidden changes, disputes and dependency requests can produ
 Write a failing test under `tests/` before production code. Graph tests use scripted fake ports. Adapter and CLI tests use temporary projects, monkeypatching and controlled subprocess responses. Tests override log destinations through a shared fixture.
 
 ```bash
-make lint
-make test
-venv/bin/pytest tests/test_orchestrator_graph.py
-make check
+make check-image
+make check-container
 ```
 
-`make check` is the single verification command: `make lint` (Ruff and the `lint-imports` layer contracts), `make cov` (the whole pytest suite, requiring 100% line and branch coverage for `application/graph.py`) and `make security` (Bandit and the log-confidentiality tests through pre-commit). CI runs it on every pull request. Run `make mutation` after graph or graph-test changes. The graph mutation threshold is 80%.
+`make check-image` builds the shared `agents-fabric-check:local` image from runtime and development dependencies in `pyproject.toml` and prepares the pre-commit environments. The build downloads dependencies and requires environment-change approval. Rebuild when the dependency manifests or image recipe change.
+
+`make check-container` runs the existing `make check` in that image on a temporary source snapshot with no network access. A changed `pyproject.toml` or `.pre-commit-config.yaml` causes an outdated-image failure and requests a rebuild. CI builds the same image with a layer cache and runs the same command on every pull request and push to `main`. Inside the image, `make check` runs `make lint` (Ruff and the `lint-imports` layer contracts), `make cov` (the whole pytest suite, requiring 100% line and branch coverage for `application/graph.py`) and `make security` (Bandit and the log-confidentiality tests through pre-commit). Run `make mutation` after graph or graph-test changes. The graph mutation threshold is 80%.
 
 `make mutation-llm` applies the same 80% threshold to LLM and application modules and the shared process runner. Hypothesis properties for LLM contracts are part of the ordinary pytest suite.
 
-`make security` and the pre-commit hooks run Bandit over production Python code and the logging regression tests. The hooks use managed Python environments with explicit dependencies from `.pre-commit-config.yaml`, created on first use and cached for later runs. They are independent of the development environment selected through `VENV`. Hook installation changes the Git environment and requires the repository's environment-change approval. Hook regression tests reuse `.context_cache/pre-commit`, overridden by `PRE_COMMIT_HOME`.
+`make check-container CHECK_TARGET=security` runs the existing `make security` gate in the image. Its pre-commit hooks run Bandit over production Python code and the logging regression tests. Their managed Python environments use explicit dependencies from `.pre-commit-config.yaml` and are prepared during the image build. Hook installation changes the Git environment and requires the repository's environment-change approval. Hook regression tests use the image's `PRE_COMMIT_HOME` cache.
 
 `tests/conftest.py` loads the shared Hypothesis `project` profile with `max_examples=200` and `derandomize=True`. A local `@settings(max_examples=...)` overrides the example limit and inherits the other profile settings. Generation is deterministic until the test, Python or Hypothesis changes, and `derandomize=True` disables the example database.
 
-The Makefile declares no separate build or type-check target. `make install` creates an environment and installs dependencies, requiring the approval specified by repository rules. `make selftest` and `make evals` invoke real `claude -p` calls and spend subscription tokens. They are separate from `make check`.
-
-An existing environment can be selected with `VENV`.
-
-```bash
-make check VENV=/path/to/existing/venv
-```
+The Makefile declares no separate type-check target. `make install` creates the host CLI environment and installs dependencies, requiring the approval specified by repository rules. `make selftest` and `make evals` invoke real `claude -p` calls and spend subscription tokens. They are separate from `make check`.
 
 ## Critical invariants
 
