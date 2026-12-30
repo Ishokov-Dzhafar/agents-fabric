@@ -9,6 +9,10 @@ import time
 from pathlib import Path
 
 import pytest
+from prompt_toolkit import PromptSession
+from prompt_toolkit.application import create_app_session
+from prompt_toolkit.input import create_pipe_input
+from prompt_toolkit.output import DummyOutput
 
 
 @pytest.fixture(scope="module")
@@ -92,15 +96,6 @@ def test_installed_codefab_exits_on_end_of_input(installed_codefab, tmp_path):
     console_session(installed_codefab, tmp_path, (b"\x04",))
 
 
-def test_installed_codefab_cancels_input_and_keeps_console_open(installed_codefab, tmp_path):
-    output = console_session(installed_codefab, tmp_path, (b"unfinished\x03", b"/quit\r"))
-    assert output.count("codefab>") >= 2
-
-
-def test_installed_codefab_keeps_prompt_after_an_empty_line(installed_codefab, tmp_path):
-    console_session(installed_codefab, tmp_path, (b"\r", b"/quit\r"))
-
-
 def test_installed_codefab_prints_help_when_output_is_redirected(installed_codefab, tmp_path):
     master, slave = pty.openpty()
     try:
@@ -123,3 +118,27 @@ def test_codefab_help_does_not_wait_for_terminal_input(monkeypatch, capsys):
     output = capsys.readouterr()
     assert "usage: codefab" in output.out
     assert output.err == ""
+
+
+# Run in process: in a PTY, a redraw of the old prompt cannot be told from a new prompt.
+@pytest.mark.parametrize("keys, first_result", [("unfinished\x03", KeyboardInterrupt), ("\r", "")],
+                         ids=["ctrl-c", "empty-line"])
+def test_codefab_console_asks_again(monkeypatch, keys, first_result):
+    from infrastructure.interactive import run_console
+
+    results = []
+    prompt = PromptSession.prompt
+
+    def recording_prompt(session, *args, **kwargs):
+        try:
+            results.append(prompt(session, *args, **kwargs))
+        except KeyboardInterrupt:
+            results.append(KeyboardInterrupt)
+            raise
+        return results[-1]
+
+    monkeypatch.setattr(PromptSession, "prompt", recording_prompt)
+    with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
+        pipe.send_text(keys + "/quit\r")
+        assert run_console() == 0
+    assert results == [first_result, "/quit"]
