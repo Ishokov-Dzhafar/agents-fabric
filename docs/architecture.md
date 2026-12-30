@@ -86,3 +86,7 @@ Each run has its own folder `<runs dir>/diag-<8 hex>` (`runs_dir()`: `FACTORY_RU
 - `LocalPorts` injects repository context for the Developer only: when the project index exists, its `code` stage receives up to 8 fragments (each ≤ 3000 bytes) matching the first 3000 bytes of the task file, added to a copy of the context as `repository_context` and marked as untrusted reference data. The embedder is an injected `EmbeddingPort`, built as `OllamaEmbedder` at the first retrieval. Without an index, or on a retrieval failure, the stage runs unchanged and only a `retrieval_skipped` event reaches the log; no other role receives the key.
 
 Code paths in this document are relative to the repository root.
+
+## Approved codefab execution design
+
+The human approved the [codefab execution contract](plans/codefab/execution-contract.md) on 2026-12-30. The planned implementation uses one process per active workflow thread, exclusive thread and checkout locks, and a separate SQLite control mailbox with checkpoint reconciliation. Terminal code belongs to `infrastructure/interactive.py`, the installed entry point is `orchestrator.__main__:codefab_main`. Application owns control contracts, infrastructure owns SQLite and process adapters. `prompt_toolkit==3.0.53` and required Docker environment updates are approved. Implementation follows in CF-04 and later tasks.

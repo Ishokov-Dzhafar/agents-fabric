@@ -68,3 +68,7 @@ This file is for the human and for the orchestrator code. Agents don't receive i
 30. **Timeouts:** a process without its own timeout is cut off after 600 seconds. Agents have 1800 and `make_tests` 300.
 31. **Questions:** the PO may ask in at most 3 answered rounds. A further question escalates to the human.
 
+
+## Codefab — согласованное расширение
+
+Для реализации codefab в CF-03 от 2026-12-30 утверждены отдельный процесс-владелец, блокировки треда и checkout, revision для конфликтующих команд и сверка незавершённых операций с checkpoint. Безопасная остановка возможна между долговечно сохранёнными узлами, смена профиля не даёт разрешения на продолжение gate или повтор неизвестного внешнего эффекта. Разрешены `prompt_toolkit==3.0.53` и необходимые обновления Docker-окружения. Реальные вызовы моделей остаются предметом отдельного разрешения. [Утверждённый контракт](plans/codefab/execution-contract.md) реализуется последующими Story.
