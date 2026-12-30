@@ -416,6 +416,13 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias MAX_ARGS` (L11)
 - `type_alias MAX_ARG` (L12)
 
+## [`infrastructure/interactive.py`](../infrastructure/interactive.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `run_console` | `run_console()` | L5 | 1 |
+
 ## [`infrastructure/llm/adapter.py`](../infrastructure/llm/adapter.py)
 
 ### Classes
@@ -1336,32 +1343,34 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `matches_usage` | `matches_usage(args)` | L51 | 1 |
-| `refusal` | `refusal(command, thread, snapshot, reply)` | L69 | 1 |
-| `trace` | `trace(event)` | L103 | 1 |
-| `follow` | `follow(graph, step, config)` | L117 | 1 |
-| `split_options` | `split_options(args)` | L126 | 1 |
-| `run_id_env` | `run_id_env(run_id)` | L142 | 2 |
-| `diagnose_input` | `diagnose_input(args)` | L155 | 1 |
-| `diagnose` | `diagnose(args)` | L175 | 1 |
-| `investigate` | `investigate(project, run, run_id, text, limit)` | L214 | 1 |
-| `summarize` | `summarize(reason, state)` | L253 | 5 |
-| `mcp_server` | `mcp_server(args)` | L260 | 1 |
-| `main` | `main(argv, ports)` | L276 | 18 |
-| `profile_of` | `profile_of(values)` | L310 | 5 |
-| `alternatives` | `alternatives(values)` | L316 | 2 |
-| `qualified` | `qualified(values)` | L332 | 1 |
-| `saved_profile` | `saved_profile(thread)` | L345 | 2 |
-| `switch_profile` | `switch_profile(thread, options, retry)` | L359 | 1 |
-| `choose_ports` | `choose_ports(args, options, ports)` | L379 | 1 |
-| `sandbox_missing` | `sandbox_missing(ports, project)` | L396 | 1 |
-| `execute` | `execute(args, thread, graph, ports, profile)` | L407 | 9 |
+| `matches_usage` | `matches_usage(args)` | L56 | 1 |
+| `refusal` | `refusal(command, thread, snapshot, reply)` | L74 | 1 |
+| `trace` | `trace(event)` | L108 | 1 |
+| `follow` | `follow(graph, step, config)` | L122 | 1 |
+| `split_options` | `split_options(args)` | L131 | 1 |
+| `run_id_env` | `run_id_env(run_id)` | L147 | 2 |
+| `diagnose_input` | `diagnose_input(args)` | L160 | 1 |
+| `diagnose` | `diagnose(args)` | L180 | 1 |
+| `investigate` | `investigate(project, run, run_id, text, limit)` | L219 | 1 |
+| `summarize` | `summarize(reason, state)` | L258 | 5 |
+| `mcp_server` | `mcp_server(args)` | L265 | 1 |
+| `codefab_main` | `codefab_main(argv)` | L281 | 0 |
+| `main` | `main(argv, ports)` | L294 | 18 |
+| `profile_of` | `profile_of(values)` | L328 | 5 |
+| `alternatives` | `alternatives(values)` | L334 | 2 |
+| `qualified` | `qualified(values)` | L350 | 1 |
+| `saved_profile` | `saved_profile(thread)` | L363 | 2 |
+| `switch_profile` | `switch_profile(thread, options, retry)` | L377 | 1 |
+| `choose_ports` | `choose_ports(args, options, ports)` | L397 | 1 |
+| `sandbox_missing` | `sandbox_missing(ports, project)` | L414 | 1 |
+| `execute` | `execute(args, thread, graph, ports, profile)` | L425 | 9 |
 
 ### Types & Interfaces
 - `type_alias USAGE` (L26)
-- `type_alias FORMS` (L42)
-- `type_alias MAX_INPUT_BYTES` (L45)
-- `type_alias CLAUDE_TIMEOUT_S` (L46)
+- `type_alias CODEFAB_USAGE` (L40)
+- `type_alias FORMS` (L47)
+- `type_alias MAX_INPUT_BYTES` (L50)
+- `type_alias CLAUDE_TIMEOUT_S` (L51)
 
 ## [`orchestrator/make_tests_server.py`](../orchestrator/make_tests_server.py)
 

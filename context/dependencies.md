@@ -58,6 +58,7 @@ The project requires Python 3.12 or newer. Most dependencies use lower bounds. T
 | `defusedxml` | `>=0.7.1` | Untrusted JUnit parsing with XML entity-expansion protection. |
 | `tree-sitter-kotlin` | `==1.1.0` | Kotlin grammar qualified with the multiline RR-05g fixture. |
 | `tree-sitter` | `==0.27.0` | Parser runtime qualified with the pinned Kotlin grammar. |
+| `prompt_toolkit` | `==3.0.53` | Line editing of the interactive `codefab` console (brings `wcwidth`). |
 | `pytest` | `>=9` | Development test suite; target-project tests run in the container. |
 | `ruff` | `>=0.15` | Lint and the `importlib` ban in the inner layers. |
 | `pytest-cov` | `>=7` | Graph line and branch coverage gate. |

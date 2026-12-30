@@ -37,6 +37,16 @@ The snapshot excludes `.env*`, `.git`, `.ssh`, `.aws`, `.codex`, `.config` and `
 
 Every test runs under the offline guards (`tests/offline_guard.py`, autouse fixture in `tests/conftest.py`): a real `claude`, `codex`, `gemini` or `security` process, a read of a model credential store (`~/.claude.json`, `~/.codex/auth.json`, keychains and similar) or a non-loopback connection or DNS lookup fails the test, even when the test swallows the exception. The model key variables are removed from the environment. A test that blocks a call on purpose takes the violations with `offline_guard.take_violations()`.
 
+## Interactive console
+
+The package installs the `codefab` command (`[project.scripts]`), so `make install` puts it in `venv/bin/codefab`. Installing downloads packages and needs the environment-change approval.
+
+- `codefab` in a terminal opens the console at the `codefab>` prompt. `/quit` or Ctrl+D exits with 0; Ctrl+C cancels the current input. Other input does nothing yet.
+- `codefab --help`, or `codefab` when stdin or stdout is not a terminal, prints the help and exits with 0 without reading input.
+- Any other shell argument prints the help to stderr and exits with 2. Automation keeps using `python -m orchestrator`.
+
+The entry point tests (`tests/test_codefab_entrypoint.py`) install the package offline into a temporary environment, without build isolation, so the `dev` group includes the `setuptools` build requirement.
+
 ## Test image
 
 The test container (`infrastructure/container.py`) runs a prebuilt image; a test run never builds or pulls one. Build it for a project with `venv/bin/python scripts/build_image.py <project> --image <name:tag>`. The command shows the base image, the project's dependencies from its `pyproject.toml` and, listed separately, the packages of its `[dependency-groups]` group named `test` (plain requirements only; an `include-group` entry is refused), pytest, mutmut and the image label (a hash of the recipe, the Python minimum, the dependencies and the test group), then waits for you to type `yes` on a terminal. Without a terminal it builds nothing.
