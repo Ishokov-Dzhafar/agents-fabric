@@ -50,6 +50,15 @@ def saved_state(thread):
         return build_graph(None, saver).get_state({"configurable": {"thread_id": thread}}).values
 
 
+def saved_states():
+    """The latest saved state of every thread, by thread ID. No port is built or used."""
+    with checkpoints() as saver:
+        graph = build_graph(None, saver)
+        threads = {saved.config["configurable"]["thread_id"] for saved in saver.list(None)}
+        return {thread: graph.get_state({"configurable": {"thread_id": thread}})
+                for thread in threads}
+
+
 def check_adapter(provider):
     """Raise unless the provider has an AgentPort implementation."""
     if provider not in ADAPTERS:

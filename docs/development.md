@@ -43,7 +43,8 @@ The package installs the `codefab` command (`[project.scripts]`), so `make insta
 
 - `codefab` in a terminal opens the console at the `codefab>` prompt. `/quit` or Ctrl+D exits with 0; Ctrl+C cancels the current input. Input that is not a slash command does nothing yet.
 - Typing `/` opens a menu of commands with descriptions, filtered by the typed prefix. Tab completes, the arrows choose and Enter runs the choice. Escape clears the input and closes the menu. Up recalls earlier input; the history is kept only in memory of the running console.
-- `/help` lists the commands. `/help` and `/quit` work; any other slash command prints `<command> is unavailable` until its card is implemented.
+- `/help` lists the commands. `/help`, `/threads` and `/quit` work; any other slash command prints `<command> is unavailable` until its card is implemented.
+- `/threads` prints one line per saved thread, ordered by thread ID: ID, what it waits for or where it stopped, project path (marked `(unavailable)` when the directory is missing), feature and the first 60 characters of the request. A step left unfinished shows `activity unconfirmed`, not running. Control characters in saved text are printed escaped. It builds no adapter, reads no project files and leaves the saved state as is.
 - `codefab --help`, or `codefab` when stdin or stdout is not a terminal, prints the help and exits with 0 without reading input.
 - Any other shell argument prints the help to stderr and exits with 2. Automation keeps using `python -m orchestrator`.
 
