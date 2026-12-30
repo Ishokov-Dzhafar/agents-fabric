@@ -24,7 +24,7 @@ make check-image
 make check-container
 ```
 
-`make check-image` builds `agents-fabric-check:local` from [docker/check.Dockerfile](../docker/check.Dockerfile). It installs the project's runtime dependencies and `dev` group from `pyproject.toml`, plus Git and Make. It also prepares both pre-commit environments from `.pre-commit-config.yaml`, so the checks can run offline. Building downloads dependencies and needs the environment-change approval required by [AGENTS.md](../AGENTS.md). Rebuild after changing either dependency manifest or the image recipe. Ordinary source changes reuse the image. Set `CHECK_IMAGE` to use another tag for both commands.
+`make check-image` builds `agents-fabric-check:local` from [docker/check.Dockerfile](../docker/check.Dockerfile). It installs the project's build requirements, runtime dependencies and `dev` group from `pyproject.toml`, plus Git and Make. It also prepares both pre-commit environments from `.pre-commit-config.yaml`, so the checks can run offline. Building downloads dependencies and needs the environment-change approval required by [AGENTS.md](../AGENTS.md). Rebuild after changing either dependency manifest or the image recipe. Ordinary source changes reuse the image. Set `CHECK_IMAGE` to use another tag for both commands.
 
 `make check-container` uses the existing image with `--network none` and `--pull never`. It checks a temporary source snapshot with current tracked changes and nonignored untracked files. Before running `make check`, it compares `pyproject.toml` and `.pre-commit-config.yaml` with the copies in the image. A mismatch fails with a request to run `make check-image`. PR CI builds the same image with a layer cache and invokes the same command. Pushes to `main` also run the workflow to seed the cache for later PRs.
 
@@ -36,6 +36,16 @@ The snapshot excludes `.env*`, `.git`, `.ssh`, `.aws`, `.codex`, `.config` and `
 - `make mutation-llm`: the same 80% gate for `infrastructure/llm/`, `application/agent.py` and the shared `infrastructure/process.py`. Run it after changing these modules or their tests. Hypothesis properties in `tests/test_llm_properties.py` run with the ordinary pytest suite and need no model calls.
 
 Every test runs under the offline guards (`tests/offline_guard.py`, autouse fixture in `tests/conftest.py`): a real `claude`, `codex`, `gemini` or `security` process, a read of a model credential store (`~/.claude.json`, `~/.codex/auth.json`, keychains and similar) or a non-loopback connection or DNS lookup fails the test, even when the test swallows the exception. The model key variables are removed from the environment. A test that blocks a call on purpose takes the violations with `offline_guard.take_violations()`.
+
+## Interactive console
+
+The package installs the `codefab` command (`[project.scripts]`), so `make install` puts it in `venv/bin/codefab`. Installing downloads packages and needs the environment-change approval.
+
+- `codefab` in a terminal opens the console at the `codefab>` prompt. `/quit` or Ctrl+D exits with 0; Ctrl+C cancels the current input. Other input does nothing yet.
+- `codefab --help`, or `codefab` when stdin or stdout is not a terminal, prints the help and exits with 0 without reading input.
+- Any other shell argument prints the help to stderr and exits with 2. Automation keeps using `python -m orchestrator`.
+
+The entry point tests (`tests/test_codefab_entrypoint.py`) install the package offline into a temporary environment, so the check image also holds the `build-system` requirements from `pyproject.toml`.
 
 ## Test image
 

@@ -37,6 +37,11 @@ USAGE = """usage:
       exit: 0 completed or awaiting approval, 1 step or token limit, or a loop,
       2 usage or refused, 3 token usage unavailable, 4 technical error"""
 
+CODEFAB_USAGE = """usage: codefab [--help]
+
+Open the interactive console in a terminal. Type /quit to exit.
+Automation commands are available through python -m orchestrator."""
+
 
 # How each reply word is typed.
 FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<text>"',
@@ -271,6 +276,19 @@ def mcp_server(args):
         create_server(Path(project), OllamaEmbedder(), run_id=run_id,
                       run_tests_result=make_tests_server.run_tests_result).run()
     return 0
+
+
+def codefab_main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    if args and args != ["--help"]:
+        print(CODEFAB_USAGE, file=sys.stderr)
+        return 2
+    if args or not (sys.stdin.isatty() and sys.stdout.isatty()):
+        print(CODEFAB_USAGE)
+        return 0
+    from infrastructure.interactive import run_console
+
+    return run_console()
 
 
 def main(argv=None, ports=None):

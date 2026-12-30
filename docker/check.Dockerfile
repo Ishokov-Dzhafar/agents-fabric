@@ -11,7 +11,8 @@ from pathlib import Path
 import tomllib
 
 config = tomllib.loads(Path("/opt/check/pyproject.toml").read_text())
-requirements = config["project"]["dependencies"] + config["dependency-groups"]["dev"]
+requirements = (config["build-system"]["requires"] + config["project"]["dependencies"]
+                + config["dependency-groups"]["dev"])
 Path("/opt/check/requirements.txt").write_text("\n".join(requirements))
 PY
 RUN pip install --no-cache-dir -r /opt/check/requirements.txt
