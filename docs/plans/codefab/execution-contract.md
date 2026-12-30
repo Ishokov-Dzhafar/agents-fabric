@@ -23,6 +23,8 @@
 
 `prompt_toolkit` отсутствует в объявленных зависимостях. Перед добавлением отдельно проверяются точное имя, сопровождающий, история релизов и лицензия, затем запрашивается разрешение. Эта карточка не устанавливает пакет и не объявляет его одобренным. Возможности session/completion проверены по [документации проекта](https://python-prompt-toolkit.readthedocs.io/en/stable/pages/asking_for_input.html). Различие GNU readline/libedit подтверждено [документацией Python](https://docs.python.org/3/library/readline.html). Дата проверки 2026-12-30.
 
+Проверка зависимости 2026-12-30 подтвердила предложение `prompt_toolkit==3.0.53`, релиз 2026-07-26. PyPI указывает maintainer `jonathan.slenders` и автора Jonathan Slenders. Лицензия BSD-3-Clause, Python >=3.10, единственная runtime-зависимость `wcwidth>=0.1.4`. Добавление пакета и установка ожидают отдельного разрешения CF-03. [PyPI](https://pypi.org/project/prompt_toolkit/), [pyproject версии](https://github.com/prompt-toolkit/python-prompt-toolkit/blob/3.0.53/pyproject.toml), [upstream](https://github.com/prompt-toolkit/python-prompt-toolkit).
+
 ## Публичные seams для утверждения
 
 Имена ниже обозначают предлагаемые интерфейсы, окончательные модули и типизированные сигнатуры утверждаются в CF-03.
