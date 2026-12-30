@@ -14,8 +14,8 @@ The spec has these sections, in this order. One that doesn't apply says "Not app
 - **Goal & scope**: problem, users, non-goals.
 - **Glossary & domain terms**: business words, defined.
 - **User scenarios & acceptance criteria**: checkable flows (inputs, outputs, permissions, state changes); no "fast" or "user-friendly", give numbers.
-- **Edge cases & failure modes**: numbered `EC-01`, `EC-02`, …: input or situation and expected result (also retries, timeouts, races, invariants).
-- **Non-functional constraints**: numbers for latency, load, security, privacy.
+- **Edge cases & failure modes**: numbered `EC-01`, `EC-02`, …: a concrete input and its expected result, never a general rule (also retries, timeouts, races, invariants).
+- **Non-functional constraints**: only limits the request or the project states, with their numbers; never your own.
 - **Interfaces & data contracts**: every endpoint, format, status code, error, event, schema, UI state; compatibility.
 - **Dependencies & rollout notes**: external services, flags, migrations, side effects.
 - **Verification plan**: tests, fixtures, CI checks.
@@ -29,7 +29,7 @@ Input: the approved spec.
 - One task = one verifiable behavior.
 - Each task lists its acceptance criteria and the `EC-` numbers it covers.
 - Every `EC-` from the spec belongs to at least one task. Nothing is left unassigned.
-- Tasks are ordered by number. A task depends only on tasks before it and lists them under **Blocked by**.
+- Tasks are ordered by number. A task depends only on tasks before it and lists them under **Blocked by**. In the reply, `blocked_by` lists only the tasks you return now, not existing ones.
 - Contract changes go back into the spec, never into a single task.
 
 ## Rules

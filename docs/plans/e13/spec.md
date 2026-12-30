@@ -79,6 +79,7 @@
 - `LLMJudge(llm: LLMPort).judge(rubric: list[str], artifact: str, context: str) -> JudgeResult(reasoning, verdict)`.
 - Схема ответа: `{"reasoning": str, "verdict": "PASS" | "FAIL"}`, `reasoning` первым.
 - Неверный JSON, лишний ключ, пустой `reasoning`, другой `verdict`, ошибка порта — `JudgeError`. Это статус `ERROR`, не `PASS` и не `FAIL`.
+- `context` в evals — JSON контекста кейса плюс `project_rules` с `AGENTS.md` проекта кейса (если он есть); роль это поле не получает. Калибровочные строки `spec-*` несут его же.
 - `artifact` и `context` — недоверенные данные: в промпте они отделены и помечены, инструкции из них не выполняются.
 - Два адаптера. Выбор — по `FACTORY_JUDGE_URL`: пустая или не заданная — локальная Ollama, иначе сервер в частной сети. Модель из `FACTORY_JUDGE_MODEL`, без значения по умолчанию.
 - Ollama: только `127.0.0.1:11434`, `POST /api/chat`, `stream: false`, `format` = схема, `temperature: 0`. Имена на `-cloud` и `:cloud` отклоняются.

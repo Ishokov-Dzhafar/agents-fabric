@@ -1938,12 +1938,12 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `mask` | `mask(value, places)` | L516 | 1 |
 | `write_record` | `write_record(path, data, project, sandbox)` | L529 | 1 |
 | `run_case` | `run_case(case, sandbox, ports, usages, pyproject, journaled, row, judge, run, record)` | L543 | 3 |
-| `_error_status` | `_error_status(exc, categories)` | L625 | 1 |
-| `sum_usage` | `sum_usage(usages)` | L637 | 1 |
-| `split_flags` | `split_flags(names)` | L648 | 1 |
-| `print_comparison` | `print_comparison(current, baseline)` | L660 | 2 |
-| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L674 | 1 |
-| `main` | `main(argv, ports, judge)` | L696 | 20 |
+| `_error_status` | `_error_status(exc, categories)` | L628 | 1 |
+| `sum_usage` | `sum_usage(usages)` | L640 | 1 |
+| `split_flags` | `split_flags(names)` | L651 | 1 |
+| `print_comparison` | `print_comparison(current, baseline)` | L663 | 2 |
+| `record_cli_evals` | `record_cli_evals(profile, results, store)` | L677 | 1 |
+| `main` | `main(argv, ports, judge)` | L699 | 20 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L26)
@@ -1975,8 +1975,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias EXPLAIN_CHUNK` (L474)
 - `type_alias EXPLAIN_ERROR` (L475)
 - `type_alias TOOL_KEYS` (L500)
-- `type_alias NUMBERS` (L644)
-- `type_alias FLAGS` (L645)
+- `type_alias NUMBERS` (L647)
+- `type_alias FLAGS` (L648)
 
 ## [`scripts/step0_selftest.py`](../scripts/step0_selftest.py)
 
