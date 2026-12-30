@@ -24,7 +24,7 @@ pythonpath = ["."]
 source_paths = ["orchestrator/", "domain/", "application/", "infrastructure/"]
 only_mutate = ["application/*.py", "infrastructure/llm/*.py", "infrastructure/process.py",
     "infrastructure/container.py"]
-also_copy = ["scripts/", "agents/", "config/", "tasks/", "docker/"]
+also_copy = ["scripts/", "agents/", "config/", "tasks/", "docker/", "evals/"]
 pytest_add_cli_args_test_selection = ["tests/test_orchestrator_graph.py",
     "tests/test_orchestrator_stages.py",
     "tests/test_equivalent_mutants.py", "tests/test_equivalent_cli.py",
@@ -52,7 +52,8 @@ pytest_add_cli_args_test_selection = ["tests/test_orchestrator_graph.py",
     "tests/test_ut13_mutation_kills.py", "tests/test_role_tools.py",
     "tests/test_role_tools_write.py", "tests/test_role_tools_make_tests.py",
     "tests/test_role_tools_runs_hidden.py", "tests/test_role_tools_mcp.py",
-    "tests/test_role_tools_mcp_hardening.py", "tests/test_ut11_mcp_resources.py"]
+    "tests/test_role_tools_mcp_hardening.py", "tests/test_ut11_mcp_resources.py",
+    "tests/test_lan_judge.py", "tests/test_ollama_judge.py"]
 
 [tool.ruff]
 line-length = 100
