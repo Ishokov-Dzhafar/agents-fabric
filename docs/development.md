@@ -24,7 +24,7 @@ make check-image
 make check-container
 ```
 
-`make check-image` builds `agents-fabric-check:local` from [docker/check.Dockerfile](../docker/check.Dockerfile). It installs the project's build requirements, runtime dependencies and `dev` group from `pyproject.toml`, plus Git and Make. It also prepares both pre-commit environments from `.pre-commit-config.yaml`, so the checks can run offline. Building downloads dependencies and needs the environment-change approval required by [AGENTS.md](../AGENTS.md). Rebuild after changing either dependency manifest or the image recipe. Ordinary source changes reuse the image. Set `CHECK_IMAGE` to use another tag for both commands.
+`make check-image` builds `agents-fabric-check:local` from [docker/check.Dockerfile](../docker/check.Dockerfile). It installs the project's runtime dependencies and `dev` group from `pyproject.toml`, plus Git and Make. It also prepares both pre-commit environments from `.pre-commit-config.yaml`, so the checks can run offline. Building downloads dependencies and needs the environment-change approval required by [AGENTS.md](../AGENTS.md). Rebuild after changing either dependency manifest or the image recipe. Ordinary source changes reuse the image. Set `CHECK_IMAGE` to use another tag for both commands.
 
 `make check-container` uses the existing image with `--network none` and `--pull never`. It checks a temporary source snapshot with current tracked changes and nonignored untracked files. Before running `make check`, it compares `pyproject.toml` and `.pre-commit-config.yaml` with the copies in the image. A mismatch fails with a request to run `make check-image`. PR CI builds the same image with a layer cache and invokes the same command. Pushes to `main` also run the workflow to seed the cache for later PRs.
 
@@ -45,7 +45,7 @@ The package installs the `codefab` command (`[project.scripts]`), so `make insta
 - `codefab --help`, or `codefab` when stdin or stdout is not a terminal, prints the help and exits with 0 without reading input.
 - Any other shell argument prints the help to stderr and exits with 2. Automation keeps using `python -m orchestrator`.
 
-The entry point tests (`tests/test_codefab_entrypoint.py`) install the package offline into a temporary environment, so the check image also holds the `build-system` requirements from `pyproject.toml`.
+The entry point tests (`tests/test_codefab_entrypoint.py`) install the package offline into a temporary environment, without build isolation, so the `dev` group includes the `setuptools` build requirement.
 
 ## Test image
 
