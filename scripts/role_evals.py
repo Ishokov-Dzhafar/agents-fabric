@@ -612,8 +612,11 @@ def run_case(case, sandbox, ports, usages=None, pyproject=None, journaled=True, 
         if judge is None:
             return "ERROR", "judge: no judge is configured", result.tokens
         artifact = "\n".join(written_files(project, changed).values())
+        context = dict(case.context)
+        if "AGENTS.md" in case.files:
+            context["project_rules"] = case.files["AGENTS.md"]
         try:
-            judged = judge.judge(rubric, artifact, json.dumps(case.context, ensure_ascii=False))
+            judged = judge.judge(rubric, artifact, json.dumps(context, ensure_ascii=False))
         except JudgeError as exc:
             return "ERROR", f"judge: {exc}", result.tokens
         if judged.verdict != "PASS":

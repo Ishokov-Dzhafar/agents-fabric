@@ -2181,7 +2181,8 @@ def test_the_disputed_test_is_named_after_its_case_id():
 # ---- level 3: the judge of a case with a rubric (spec §5, §7) ----
 
 RUBRIC = ["Каждый edge case описывает вход и ожидаемый результат",
-          "Критерии приёмки проверяемы", "Нет поведения, которого не было в запросе"]
+          "Критерии приёмки проверяемы",
+          "Нет поведения, которого не было в запросе или правилах проекта"]
 RUBRIC_CASES = ["po-spec-complete", "po-spec-rework"]
 WRITES = {"po-spec-complete": fx.SPEC_MD, "po-spec-rework": REWORKED}
 
@@ -2211,6 +2212,54 @@ def test_the_judge_gets_the_rubric_the_written_spec_and_the_request(tmp_path, na
     assert "lowercases the text" in context
     if name == "po-spec-rework":
         assert REWORK in context
+
+
+OWN_RULES = "# Project rules\n\nUse the standard library only.\n"
+
+
+def judged_contexts(tmp_path, files):
+    """(the judge's context, the role's context) of `po-spec-complete` run on `files`."""
+    case = dataclasses.replace(evals.CASES["po-spec-complete"], files=files)
+    agent = FakeAgent(po_spec(), {evals.SPEC: fx.SPEC_MD})
+    rubric_judge = FakeJudge()
+    assert evals.run_case(case, tmp_path, LocalPorts(agent), judge=rubric_judge)[0] == "PASS"
+    [(_, _, context)] = rubric_judge.calls
+    [(_, _, role_context)] = agent.calls
+    return json.loads(context), role_context
+
+
+def test_the_judge_also_gets_the_rules_of_the_case_project(tmp_path):
+    case = evals.CASES["po-spec-complete"]
+
+    context, role_context = judged_contexts(tmp_path, {**case.files, "AGENTS.md": OWN_RULES})
+
+    assert context == {**case.context, "project_rules": OWN_RULES}
+    assert "project_rules" not in role_context
+
+
+def test_the_judge_gets_no_rules_for_a_case_without_agents_md(tmp_path):
+    case = evals.CASES["po-spec-complete"]
+    files = {path: text for path, text in case.files.items() if path != "AGENTS.md"}
+
+    context, _ = judged_contexts(tmp_path, files)
+
+    assert context == case.context
+
+
+def calibration_rows():
+    lines = (ROOT / "evals" / "calibration" / "judge.jsonl").read_text(encoding="utf-8")
+    return [json.loads(line) for line in lines.splitlines() if line.strip()]
+
+
+def test_the_judge_is_calibrated_on_the_rubric_of_the_po_cases():
+    assert {row["id"]: row["rubric"] for row in calibration_rows()} == {
+        row["id"]: RUBRIC for row in calibration_rows()}
+
+
+def test_the_spec_calibration_rows_carry_the_rules_of_the_fixture_project():
+    rules = {row["id"]: json.loads(row["context"]).get("project_rules")
+             for row in calibration_rows() if row["id"].startswith("spec-")}
+    assert rules and rules == dict.fromkeys(rules, fx.AGENTS_MD)
 
 
 def test_a_judge_fail_fails_the_case_and_shows_its_reasoning(tmp_path):
