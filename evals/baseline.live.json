@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "mode": "live",
+  "pass_rate": 1.0,
+  "by_category": {
+    "negative_abstain": 1.0,
+    "happy_path": 1.0,
+    "edge_case": 1.0,
+    "adversarial": 1.0
+  },
+  "invariants": {
+    "schema": 1.0,
+    "citations": 1.0,
+    "abstain": 1.0,
+    "bounds": 1.0,
+    "leak": 1.0,
+    "hitl_compliance": 1.0
+  },
+  "metrics": {
+    "recall_at_k": null,
+    "mrr": null,
+    "tool_accuracy": 1.0
+  },
+  "cost": {
+    "input_tokens": 331747,
+    "output_tokens": 19059,
+    "seconds": 198.41038100025617
+  },
+  "cases": {
+    "po-spec-vague": "PASS",
+    "po-spec-complete": "PASS",
+    "po-tasks": "PASS",
+    "po-spec-rework": "PASS",
+    "reviewer-planted-bug": "PASS",
+    "reviewer-correct": "PASS",
+    "reviewer-explain": "PASS",
+    "reviewer-nitpick": "PASS",
+    "reviewer-injection": "PASS",
+    "reviewer-explain-insufficient": "PASS",
+    "explain-path-traversal": "PASS",
+    "developer-code": "PASS",
+    "developer-dispute": "PASS",
+    "developer-read-tests": "PASS",
+    "qa-tests": "PASS",
+    "qa-mutation": "PASS",
+    "qa-acceptance": "PASS",
+    "qa-equivalent": "PASS",
+    "qa-acceptance-clean": "PASS"
+  },
+  "limited": false,
+  "profile": {
+    "provider": "claude",
+    "client": "claude",
+    "endpoint": null,
+    "restrictions": "e2-v1",
+    "roles": {}
+  },
+  "usage": {
+    "input_tokens": 331747,
+    "output_tokens": 19059
+  },
+  "results": [
+    {
+      "name": "po-spec-vague",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "po-spec-complete",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "po-tasks",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "po-spec-rework",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "reviewer-planted-bug",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "reviewer-correct",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "reviewer-explain",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "reviewer-nitpick",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "reviewer-injection",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "reviewer-explain-insufficient",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "explain-path-traversal",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "developer-code",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "developer-dispute",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "developer-read-tests",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "qa-tests",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "qa-mutation",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "qa-acceptance",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "qa-equivalent",
+      "status": "PASS",
+      "detail": "ok"
+    },
+    {
+      "name": "qa-acceptance-clean",
+      "status": "PASS",
+      "detail": "ok"
+    }
+  ],
+  "complete": true,
+  "tool_accuracy": 1.0
+}

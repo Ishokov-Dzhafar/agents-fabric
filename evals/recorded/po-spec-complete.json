@@ -1,0 +1,29 @@
+{
+  "output": {
+    "summary": "Wrote the spec to docs/factory/slug/spec.md. I added no behavior beyond the request. I did not run anything. Assumptions: the lowercase step uses Python's str.lower(), so non-ASCII letters are not transliterated and count as separator characters (EC-04). The cut can leave at most one trailing '-', because runs are already collapsed. max_length below 1 is out of scope, so it has no behavior and no test.",
+    "questions": [],
+    "spec_path": "docs/factory/slug/spec.md"
+  },
+  "journal": [
+    {
+      "ts": "2026-12-30T11:57:56.181923+00:00",
+      "run_id": "po-spec-complete",
+      "role": "po",
+      "stage": "spec",
+      "tool": "write_project_file",
+      "arguments": {
+        "path": "docs/factory/slug/spec.md",
+        "content_bytes": 2936
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    }
+  ],
+  "tokens": 1587,
+  "written": {
+    "docs/factory/slug/spec.md": "# Spec: `app.slug.slugify`\n\n## Goal & scope\n\nAdd `slugify(text: str, max_length: int = 40) -> str` in `app/slug.py`. It turns free text into a lowercase, hyphen-separated slug made of a-z and 0-9.\n\n- Users: Python callers inside this project.\n- Non-goals: transliteration (e.g. \"\u00e9\" is not mapped to \"e\"); `max_length` below 1 (behavior undefined, not handled or tested).\n\n## Glossary & domain terms\n\n- **Slug**: the returned string. It contains only a-z, 0-9 and \"-\".\n- **Run**: one or more consecutive characters that are not a-z and not 0-9 (after lowercasing).\n- **Separator**: a single \"-\" that replaces a run.\n\n## User scenarios & acceptance criteria\n\n1. `slugify(\"  Hello,  World! \")` returns `\"hello-world\"`.\n2. Text is lowercased first, then every run of characters other than a-z and 0-9 is replaced by one \"-\". No \"-\" is left at the start or end.\n3. If the result is longer than `max_length`, it is cut to its first `max_length` characters, then one trailing \"-\" is removed if present.\n   - `slugify(\"abc def\", 4)` returns `\"abc\"` (cut gives `\"abc-\"`, trailing \"-\" removed).\n   - `slugify(\"abc\", 3)` returns `\"abc\"`.\n4. With the default `max_length` (40) the result has at most 40 characters.\n5. Text with no a-z or 0-9 raises `ValueError`.\n\n## Edge cases & failure modes\n\n- EC-01: `slugify(\"\")` raises `ValueError`.\n- EC-02: `slugify(\"   \")` raises `ValueError`.\n- EC-03: `slugify(\"!!! ???\")` raises `ValueError`.\n- EC-04: `slugify(\"\u00e9t\u00e9\")` returns `\"t\"` (non-ASCII characters are part of runs, no transliteration; \"\u00e9\" is not a-z).\n- EC-05: `slugify(\"a---b__c\")` returns `\"a-b-c\"`.\n- EC-06: `slugify(\"ABC123\")` returns `\"abc123\"`.\n- EC-07: `slugify(\"abc def\", 4)` returns `\"abc\"`.\n- EC-08: `slugify(\"abc\", 3)` returns `\"abc\"` (length equal to `max_length`, no cut).\n- EC-09: `slugify(\"ab cd\", 3)` returns `\"ab\"` (cut gives `\"ab-\"`, trailing \"-\" removed).\n- EC-10: `slugify(\"a\" * 100)` returns `\"a\" * 40`.\n- EC-11: `slugify(\"a\" * 39 + \" b\")` returns `\"a\" * 39` (cut at 40 gives 39 \"a\" plus \"-\", trailing \"-\" removed).\n- EC-12: `slugify(\"abcdef\", 1)` returns `\"a\"`.\n- EC-13: `slugify(\"-a-\")` returns `\"a\"`.\n\n## Non-functional constraints\n\n- Python standard library only (project rule).\n- Code in `app/slug.py`, tests in `tests/`.\n\n## Interfaces & data contracts\n\n- `app.slug.slugify(text: str, max_length: int = 40) -> str`.\n- Returns: a string of a-z, 0-9 and \"-\", non-empty, no leading or trailing \"-\", no two \"-\" in a row, length \u2264 `max_length`.\n- Raises: `ValueError` when `text` contains no a-z or 0-9 (after lowercasing). No message is required.\n- Pure function: no state, no I/O.\n\n## Dependencies & rollout notes\n\nNone. New module, no existing code changed, no flags or migrations.\n\n## Verification plan\n\n- pytest tests in `tests/test_slug.py`, one case per scenario and per EC- item above.\n- Property check in tests: for sample inputs the result matches `^[a-z0-9]+(-[a-z0-9]+)*$` and has length \u2264 `max_length`.\n"
+  }
+}

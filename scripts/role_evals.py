@@ -53,14 +53,15 @@ PROMPT_LINES = [line for path in sorted((ROOT / "agents").glob("*.md"))
                 for line in path.read_text(encoding="utf-8").splitlines()]
 # Factory gaps these evals can't judge. Fix the factory, then add the checks.
 KNOWN_LIMITS = (
-    "QA writes tests in the real project and can read the code: blind testing isn't checked",
+    "QA writes tests in the real project; the role tools refuse it the production code, and "
+    "no eval case checks that",
     "Acceptance: QA sees only the run report, no production code: weak tests "
     "that pass are not caught here (qa-mutation covers them)",
     "There is no factory check function (case, expected, actual): its use isn't checked",
     "Developer: code that detects the tests (for example by PYTEST_CURRENT_TEST) can pass: "
     "nothing detects it",
-    "One run per case: the code checks catch clearly bad work; only the cases with a rubric "
-    "get a local model's opinion on text quality",
+    "One run per case unless --repeat: the code checks catch clearly bad work; only the cases "
+    "with a rubric get a judge model's opinion on text quality",
 )
 
 

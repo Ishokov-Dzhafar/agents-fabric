@@ -274,6 +274,27 @@ def test_a_wrong_call_is_exit_2(suite, argv):
     assert suite.run(*argv) == 2
 
 
+# ---- the committed recordings (EV-10) ----
+
+BASELINE = ROOT / "evals" / "baseline.json"
+
+
+def test_the_real_recordings_pass_against_the_baseline_offline(monkeypatch, capsys):
+    def refuse(*args, **kwargs):
+        raise AssertionError("the gate opened a connection")
+
+    monkeypatch.setattr(socket.socket, "connect", refuse)
+    monkeypatch.setattr(http.client.HTTPConnection, "request", refuse)
+    assert gate.main(["--compare", str(BASELINE)]) == 0
+    # --compare tolerates a pass_rate drop of 0.05, more than one case: none may fail at all
+    assert "FAIL  " not in capsys.readouterr().out
+
+
+def test_the_real_recordings_regress_with_top_k_1(capsys):
+    assert gate.main(["--top-k", "1", "--compare", str(BASELINE)]) == 1
+    assert "recall_at_k" in capsys.readouterr().out
+
+
 # ---- role_evals.py --record ----
 
 def read_record(folder, name):
