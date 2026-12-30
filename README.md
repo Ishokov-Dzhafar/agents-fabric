@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/codefab-logo-cyan.svg" alt="Codefab — Code Cube logo" width="480">
+</p>
+
 # Agents Fabric
 
 Agents Fabric — мультиагентная фабрика разработки на Python и LangGraph. Она проводит запрос через спецификацию, задачи, тесты, реализацию, mutation testing и независимое ревью до pull request и приёмки фичи. Человек одобряет этапы, разрешает push и выполняет merge.
