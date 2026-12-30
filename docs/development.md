@@ -99,7 +99,7 @@ venv/bin/python scripts/eval_gate.py --record-vectors                           
 venv/bin/python scripts/eval_gate.py --report evals/baseline.json
 ```
 
-  Read every `FAIL` before committing the files: a baseline is not to be rewritten to hide a regression.
+  Read every `FAIL` before committing the files: a baseline is not to be rewritten to hide a regression. The report's details are not masked: a `FAIL` or `ERROR` detail can hold local paths, so check `evals/baseline.live.json` for them before committing (the repository is public).
 - One run per case is a smoke test: read the saved reply before changing a prompt.
 - Known limits, from gaps in the factory (also printed by each run): the role tools refuse QA the production code, but no eval case checks that; at acceptance QA sees only the run report, so weak tests that pass are not caught there (`qa-mutation` covers them); there is no factory check function; Developer code that detects the tests (for example by `PYTEST_CURRENT_TEST`) can pass.
 
