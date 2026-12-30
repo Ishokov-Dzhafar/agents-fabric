@@ -6,7 +6,7 @@ Instructions for agents building the factory. Factory agents never receive this 
 
 - Work test-first. Write a failing test in `tests/`, then the code.
 - Make surgical changes. Touch only what the task needs: don't improve or refactor adjacent code, comments or formatting, and match the existing style. Remove only what your change made unused; mention other dead code instead of deleting it.
-- Run `make check` before finishing: ruff, `lint-imports` (architecture boundaries), pytest with coverage and Bandit (SAST). Fix failures and rerun until it passes.
+- Run `make check-container` before finishing and for every PR. It runs `make check` in the shared verification image, covering ruff, `lint-imports` (architecture boundaries), pytest with coverage and Bandit (SAST). Fix failures and rerun until it passes.
 - Ask for approval before commands that delete code or files, change environments, or push Git changes.
 - Ask the human before adding a factory role.
 - `make selftest` makes real `claude -p` calls and spends subscription tokens. Re-run it after every Claude Code update and every change of launch flags or `config/` (design §12). It is not part of `make check`. `make selftest-container PROJECT=<path>` checks the container from the inside and spends no tokens. `make evals` also spends tokens and needs the image `factory-test:project` ([development](docs/development.md#role-evals)).
@@ -49,16 +49,18 @@ Agents Fabric is a Python 3.12+ LangGraph factory that coordinates PO, QA, Devel
 
 ## Commands
 
-Run commands from the repository root with its existing virtual environment.
+Run PR verification from the repository root using the shared Docker image.
 
 ```bash
-make lint
-make test
-venv/bin/pytest tests/test_orchestrator_graph.py
-make check
+make check-image
+make check-container
 ```
 
-`make check` is the single verification command: `make lint` (ruff and the `lint-imports` layer contracts), the full test suite with coverage, and `make security` (Bandit and the log-confidentiality tests, run through pre-commit; the first run downloads its environments). It requires 100% line and branch coverage of `application/graph.py`. Mutation runs are not part of `make check`; see [when to run them](#mutation-testing). Setup uses `make install` and remains subject to environment-change approval. There is no separate build or type-check target.
+`make check-image` builds `agents-fabric-check:local` with runtime and development dependencies from `pyproject.toml` and the pre-commit environments. Building downloads dependencies and remains subject to environment-change approval. Rebuild after changing `pyproject.toml`, `.pre-commit-config.yaml` or the verification image recipe.
+
+`make check-container` uses the existing image without network access and runs `make check` on a temporary source snapshot. It refuses an image whose `pyproject.toml` or `.pre-commit-config.yaml` differs from the checkout and requests `make check-image`. The same image and command are used by PR CI. `make check-container CHECK_TARGET=security` runs only the existing security gate in the image.
+
+Inside the image, `make check` runs `make lint` (ruff and the `lint-imports` layer contracts), the full test suite with coverage, and `make security` (Bandit and the log-confidentiality tests through pre-commit). It requires 100% line and branch coverage of `application/graph.py`. Mutation runs are not part of `make check`. See [when to run them](#mutation-testing). Host CLI setup uses `make install` and remains subject to environment-change approval. There is no separate type-check target.
 
 The application entrypoint is `python -m orchestrator`, with `start`, `resume`, `retry` and `status` commands. Consult [development](docs/development.md) before running the prototype.
 
