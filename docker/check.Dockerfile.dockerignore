@@ -1,0 +1,6 @@
+**
+!pyproject.toml
+!.pre-commit-config.yaml
+!docker/
+!docker/check.Dockerfile
+!docker/check.Dockerfile.dockerignore
