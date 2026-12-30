@@ -41,7 +41,9 @@ Every test runs under the offline guards (`tests/offline_guard.py`, autouse fixt
 
 The package installs the `codefab` command (`[project.scripts]`), so `make install` puts it in `venv/bin/codefab`. Installing downloads packages and needs the environment-change approval.
 
-- `codefab` in a terminal opens the console at the `codefab>` prompt. `/quit` or Ctrl+D exits with 0; Ctrl+C cancels the current input. Other input does nothing yet.
+- `codefab` in a terminal opens the console at the `codefab>` prompt. `/quit` or Ctrl+D exits with 0; Ctrl+C cancels the current input. Input that is not a slash command does nothing yet.
+- Typing `/` opens a menu of commands with descriptions, filtered by the typed prefix. Tab completes, the arrows choose and Enter runs the choice. Escape clears the input and closes the menu. Up recalls earlier input; the history is kept only in memory of the running console.
+- `/help` lists the commands. `/help` and `/quit` work; any other slash command prints `<command> is unavailable` until its card is implemented.
 - `codefab --help`, or `codefab` when stdin or stdout is not a terminal, prints the help and exits with 0 without reading input.
 - Any other shell argument prints the help to stderr and exits with 2. Automation keeps using `python -m orchestrator`.
 

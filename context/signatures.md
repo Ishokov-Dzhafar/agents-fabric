@@ -418,10 +418,17 @@ Quick-reference catalog of function and method signatures, arguments, and return
 
 ## [`infrastructure/interactive.py`](../infrastructure/interactive.py)
 
+### Classes
+- **`class SlashCompleter`** (L23)
+
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run_console` | `run_console()` | L5 | 1 |
+| `run_console` | `run_console()` | L32 | 1 |
+| `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L24 | 0 |
+
+### Types & Interfaces
+- `type_alias COMMANDS` (L6)
 
 ## [`infrastructure/llm/adapter.py`](../infrastructure/llm/adapter.py)
 
