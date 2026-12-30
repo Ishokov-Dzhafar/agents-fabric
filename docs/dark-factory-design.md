@@ -446,3 +446,7 @@ docker run --rm --name factory-test-<id> --network none --pull never \
 - [Anthropic: потребительские условия](https://www.anthropic.com/legal/consumer-terms)
 - [API-кредиты в тарифах](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan)
 - [pytest: отчёт JUnit XML](https://docs.pytest.org/en/stable/how-to/output.html)
+
+## Интерактивный CLI codefab — согласованное расширение
+
+Человек согласовал контракт codefab 2026-12-30. Целевая реализация использует отдельный процесс на активный workflow-тред, эксклюзивное владение тредом и checkout, SQLite mailbox с revision и сверку intents с долговечными checkpoints. Профиль применяется перед следующим агентским вызовом, безопасная пауза — между сохранёнными узлами. При выходе из консоли активная операция завершается до безопасной паузы с подтверждением пользователя. Сбой до checkpoint при возможном внешнем эффекте требует сверки и человеческого решения, автоматический replay запрещён. Разрешены `prompt_toolkit==3.0.53` и необходимые обновления Docker-окружения. Детали и публичные seams закреплены в [контракте](plans/codefab/execution-contract.md). Реализация выполняется по карточкам CF-04 и далее.
