@@ -12,6 +12,7 @@ from pathlib import Path
 from application.agent import AgentError, AgentResult, ErrorCategory, Usage
 from infrastructure import logs
 from infrastructure.llm import session
+from infrastructure.llm.config import launch_model
 from infrastructure.llm.context import REPO_ROOT
 from infrastructure.llm.errors import failure
 from infrastructure.llm.role_tools import ToolContext, toolset
@@ -100,8 +101,11 @@ def parse_usage(stdout):
 class ClaudeAgent:
     """Run factory roles through the Claude CLI."""
 
+    def __init__(self, roles=None):
+        self.roles = roles  # the saved settings by role; empty: FACTORY_MODEL
+
     def claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool=None,
-                       output_format="json"):
+                       output_format="json", model=None):
         # Launch checked manually on 2026-12-01 (design §14); scripts/step0_selftest.py repeats it.
         cmd = ["claude", "-p", prompt,
                "--restricted",
@@ -117,8 +121,9 @@ class ClaudeAgent:
             cmd.append("--verbose")
         if allowed_tool:
             cmd += ["--allowedTools", allowed_tool]
-        if os.environ.get("FACTORY_MODEL"):
-            cmd += ["--model", os.environ["FACTORY_MODEL"]]
+        model = model or os.environ.get("FACTORY_MODEL")
+        if model:
+            cmd += ["--model", model]
         return cmd
 
     def launch(self, role, prompt, context_text, run_dir, cwd, project, output_format="json",
@@ -129,13 +134,14 @@ class ClaudeAgent:
         shared `box` tools; the Developer's make_tests tests `project` against the code in `cwd`.
         """
         run_dir = Path(run_dir)
+        model = launch_model("claude", self.roles, role)
         tools = allowed_tools(role, stage, cwd)  # an unknown role or stage fails before any file
         (run_dir / "context.md").write_text(context_text, encoding="utf-8", errors="replace")
         shutil.copy(REPO_ROOT / "config" / "role-settings.json", run_dir / "role-settings.json")
         (run_dir / "mcp.json").write_text(json.dumps(
             mcp_config(role, stage, cwd, project, run_dir / "runs.json")))
         cmd = self.claude_command(prompt, run_dir / "context.md", run_dir / "role-settings.json",
-                                  run_dir / "mcp.json", tools, output_format)
+                                  run_dir / "mcp.json", tools, output_format, model)
         # No telemetry from the role's session (UT-2b).
         return run(cmd, cwd=cwd, check=False, timeout=AGENT_TIMEOUT,
                    env={**os.environ, "DISABLE_TELEMETRY": "1"}).stdout

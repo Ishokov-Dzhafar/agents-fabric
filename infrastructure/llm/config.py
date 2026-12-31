@@ -2,11 +2,12 @@
 import ipaddress
 import os
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from application.agent import AgentError, ErrorCategory, RoleSettings, RunProfile
+from application.model_options import WORKFLOW_ROLES
 from infrastructure.llm.gemini_api import SAFE_MODEL
 from infrastructure.paths import REPO_ROOT
 
@@ -33,6 +34,9 @@ FACTORY_MODELS = REPO_ROOT / "config" / "llm-models.toml"
 
 # The profile of a thread saved before E5, which had no choice of provider.
 LEGACY_PROFILE = RunProfile("claude", "claude", "e2-v1")
+
+# The effort each CLI adapter runs today; Claude gets none, so its level is unknown.
+APPLIED_EFFORT = {"claude": None, "codex": "medium"}
 
 
 def denied(message):
@@ -196,17 +200,48 @@ def check_run(policy, profile, env=None):
         check_endpoint(policy, endpoint)
 
 
+def pin_model(profile, model):
+    """A Claude or Codex CLI profile without role settings, with `model` and the applied effort
+    saved for every workflow role. Any other profile, or no model, stays as it is."""
+    if (profile.provider not in APPLIED_EFFORT or profile.client != profile.provider
+            or profile.roles or not model):
+        return profile
+    settings = RoleSettings(model, APPLIED_EFFORT[profile.provider])
+    return replace(profile, roles=dict.fromkeys(WORKFLOW_ROLES, settings))
+
+
+def check_effort(provider, settings):
+    """Raise a policy AgentError for a saved effort the adapter would not run."""
+    if settings.effort not in (None, APPLIED_EFFORT[provider]):
+        raise denied("the effort level of the run profile is not applied by the client yet")
+
+
+def launch_model(provider, roles, role):
+    """The model an adapter launches for `role`: the one saved in the profile's `roles`, else
+    FACTORY_MODEL. A profile with settings for other roles only is refused."""
+    if not roles:
+        return os.environ.get("FACTORY_MODEL", "")
+    if role not in roles:
+        raise denied("the run profile has no model for this role")
+    check_effort(provider, roles[role])
+    return roles[role].model
+
+
 def check_cli_model(policy, profile, env):
-    """Raise a policy AgentError unless `env["FACTORY_MODEL"]` is a model the factory allows for
-    the CLI client of the profile. A claude or codex CLI profile without a factory list is
-    refused (fail closed). The message never names the model."""
+    """Raise a policy AgentError unless each model saved in the profile, else
+    `env["FACTORY_MODEL"]`, is one the factory allows for the CLI client of the profile. A claude
+    or codex CLI profile without a factory list is refused (fail closed). The message never names
+    the model."""
     if profile.provider not in ("claude", "codex") or profile.client != profile.provider:
         return
     for provider, client, allowed in policy.cli_models:
         if (provider, client) == (profile.provider, profile.client):
-            if env.get("FACTORY_MODEL") not in allowed:
-                raise denied("set FACTORY_MODEL to a model the factory allows: "
-                             + ", ".join(allowed[:5]))
+            saved = {settings.model for settings in profile.roles.values()}
+            if not (saved or {env.get("FACTORY_MODEL")}) <= set(allowed):
+                problem = ("the model of the run (saved from FACTORY_MODEL) is not one the factory "
+                           "allows; allowed: " if saved
+                           else "set FACTORY_MODEL to a model the factory allows: ")
+                raise denied(problem + ", ".join(allowed[:5]))
             return
     raise denied(f"no model list for {profile.provider}: create config/llm-models.toml with the "
                  f"table [{profile.provider}.{profile.provider}] and the key allowed, "

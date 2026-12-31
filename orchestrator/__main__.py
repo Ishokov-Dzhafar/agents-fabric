@@ -397,14 +397,20 @@ def qualified(values):
         for name in names)
 
 
+def pinned(profile):
+    """`profile` with FACTORY_MODEL saved for its roles, if it has no role settings yet."""
+    return llm_config.pin_model(profile, os.environ.get("FACTORY_MODEL"))
+
+
 def saved_profile(thread):
     """The run profile a thread was started with (a thread saved before E5: the Claude one),
     checked against the project's current policy; None for an unknown thread. Neither the caller
-    nor the settings of the process change it."""
+    nor the settings of the process change it, except that a thread saved without a model takes
+    FACTORY_MODEL, and `execute` saves it."""
     values = bootstrap.saved_state(thread)
     if "project" not in values:
         return None
-    profile = profile_of(values)
+    profile = pinned(profile_of(values))
     policy = llm_config.load_policy(values["project"])
     llm_config.check_run(policy, profile)
     bootstrap.check_cli_admission(policy, profile, os.environ, catalog=bootstrap.codex_catalog)
@@ -421,7 +427,7 @@ def switch_profile(thread, options, retry=False):
     policy = llm_config.load_policy(values["project"])
     if not options:  # wait: the same call on the saved profile
         return saved_profile(thread)
-    profile = llm_config.resolve_profile(policy, **options)
+    profile = pinned(llm_config.resolve_profile(policy, **options))
     if profile.provider == profile_of(values).provider:
         raise AgentError(f"thread {thread} already runs on provider {profile.provider!r}; "
                          "choose another")
@@ -437,8 +443,8 @@ def choose_ports(args, options, ports):
     profile = None
     if args[0] == "start":
         policy = llm_config.load_policy(args[1])
-        profile = llm_config.resolve_profile(
-            policy, **options, caller=os.environ.get("FACTORY_CALLER"))
+        profile = pinned(llm_config.resolve_profile(
+            policy, **options, caller=os.environ.get("FACTORY_CALLER")))
         llm_config.check_run(policy, profile)
         bootstrap.check_cli_admission(policy, profile, os.environ, catalog=bootstrap.codex_catalog)
     elif args[0] == "retry" and options or args[0] == "resume" and len(args) == 2:
@@ -499,21 +505,23 @@ def execute(args, thread, graph, ports, profile, checkpoint=None):
                 graph.update_state(config, None, as_node="__copy__")
                 # the gate asks again, so a new failure keeps it waiting
                 follow(graph, None, config)
+            # a provider switch, or settings an older thread did not save yet
+            values = graph.get_state(config).values
+            update = ({"profile": profile.to_dict()}
+                      if profile and profile != profile_of(values) else None)
             if args[0] == "retry":
-                values = graph.get_state(config).values
                 if values.get("resume_at"):  # escalated: the thread has ended, continue it
                     logs.event(log, "replay", node=values["resume_at"])
-                    # a profile that is not the saved one is the human's explicit switch
-                    switched = profile != profile_of(values)
-                    step = replay_command(values, profile.to_dict() if switched else None)
-                else:
-                    step = None  # LangGraph: run the pending node again from the saved state
+                    step = replay_command(values, profile.to_dict() if update else None)
+                else:  # LangGraph: run the pending node again from the saved state
+                    step = Command(update=update) if update else None
             elif args[2] == "answer":
-                step = Command(resume={"answer": args[3]})
+                step = Command(resume={"answer": args[3]}, update=update)
             elif args[2] == "accept" and args[3:]:  # the equivalent gate: only these mutants
-                step = Command(resume={"decision": "accept", "ids": args[3:]})
+                step = Command(resume={"decision": "accept", "ids": args[3:]}, update=update)
             else:
-                step = Command(resume={"decision": args[2], "comment": " ".join(args[3:])})
+                step = Command(resume={"decision": args[2], "comment": " ".join(args[3:])},
+                               update=update)
         try:
             follow(graph, step, config)
         except Exception:

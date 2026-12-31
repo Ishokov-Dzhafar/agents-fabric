@@ -182,3 +182,15 @@ def test_effort_is_blocked_when_the_support_of_the_model_is_unknown(
 
     assert "unknown" in shown.lower(), shown
     assert not re.search(r"\bavailable\b", shown.lower()), shown
+
+
+def test_effort_refuses_ultra_even_with_a_qualification_record(
+        project, factory_models, tmp_path, monkeypatch, capsys):
+    factory(factory_models, codex_models=["codex-a"])
+    pinned(tmp_path, monkeypatch, **{"codex-a": ["ultra"]})
+    qualify("codex", "codex-a", effort="ultra")
+    (project / "pyproject.toml").write_text('[tool.factory.llm]\nproviders = ["codex"]\n')
+
+    *_, shown = console(capsys, monkeypatch, *SELECT, "/effort codex-a")
+
+    refused(shown, "ultra", "delegation")

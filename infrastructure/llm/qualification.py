@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from application.agent import AgentError
-from infrastructure.llm.config import denied
+from infrastructure.llm.config import APPLIED_EFFORT, denied
 
 RESTRICTIONS_VERSION = "e2-v1"
 MAX_AGE = timedelta(days=30)
@@ -150,11 +150,16 @@ def run_self_test(agent, fixture, roles=CLI_ROLES):
 
 def record_path(store, profile, model=None, version=None):
     """The record file of a profile; a CLI profile's record is also keyed by model and client
-    version. Without both, the path is the one of an API profile."""
+    version. Without both, the path is the one of an API profile. Role settings that only repeat
+    that model at the client's applied effort share the record of the profile without them."""
     if (model is None) != (version is None):
         raise ValueError("model and version go together")
     key = profile.to_dict()
     if model is not None:
+        applied = APPLIED_EFFORT.get(profile.provider)
+        if all(role.model == model and role.effort in (None, applied)
+               for role in profile.roles.values()):
+            key["roles"] = {}
         key = {**key, "model": model, "client_version": version}
     key = json.dumps(key, sort_keys=True).encode()
     return Path(store) / f"{hashlib.sha256(key).hexdigest()[:24]}.json"
