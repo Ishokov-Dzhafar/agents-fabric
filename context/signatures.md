@@ -72,6 +72,23 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias SANDBOX_STAGES` (L81)
 - `type_alias ATTEMPT_OF` (L93)
 
+## [`application/model_options.py`](../application/model_options.py)
+
+### Classes
+- **`class Choice`** (L15)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `refusal` | `refusal(provider, client, model, checks, effort)` | L23 | 3 |
+| `model_choices` | `model_choices(candidates, checks)` | L37 | 1 |
+| `effort_choices` | `effort_choices(candidate, levels, checks)` | L42 | 1 |
+
+### Types & Interfaces
+- `type_alias WORKFLOW_ROLES` (L8)
+- `type_alias REVIEWER_ONLY` (L9)
+- `type_alias UNCHECKED_LEVELS` (L11)
+
 ## [`application/ports.py`](../application/ports.py)
 
 ### Classes
@@ -257,7 +274,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `is_citations` | `is_citations(value)` | L79 | 0 |
 | `formats` | `formats(feature)` | L87 | 2 |
 | `instructions` | `instructions(role, stage, feature)` | L165 | 3 |
-| `check` | `check(role, stage, reply, feature, survivors, rejected)` | L172 | 7 |
+| `check` | `check(role, stage, reply, feature, survivors, rejected)` | L172 | 8 |
 | `ReplyError.__init__` | `__init__(self, role, stage, problem, reply)` | L23 | 7 |
 
 ### Types & Interfaces
@@ -369,7 +386,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `now` | `now()` | L31 | 13 |
+| `now` | `now()` | L31 | 14 |
 | `runs_dir` | `runs_dir()` | L36 | 10 |
 | `record_failure` | `record_failure(thread)` | L46 | 1 |
 | `control_rows` | `control_rows(table, query, args)` | L56 | 2 |
@@ -378,8 +395,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `open_graph` | `open_graph(ports)` | L81 | 1 |
 | `saved_state` | `saved_state(thread)` | L88 | 3 |
 | `saved_states` | `saved_states()` | L94 | 1 |
-| `check_adapter` | `check_adapter(provider)` | L110 | 2 |
-| `qualification_store` | `qualification_store(env)` | L117 | 7 |
+| `check_adapter` | `check_adapter(provider)` | L110 | 3 |
+| `qualification_store` | `qualification_store(env)` | L117 | 8 |
 | `is_qualified` | `is_qualified(profile, env, now)` | L125 | 1 |
 | `cli_version` | `cli_version(client, run)` | L134 | 3 |
 | `codex_catalog` | `codex_catalog(run)` | L145 | 0 |
@@ -453,46 +470,49 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/interactive.py`](../infrastructure/interactive.py)
 
 ### Classes
-- **`class SlashCompleter`** (L46)
-- **`class Console`** (L77)
+- **`class SlashCompleter`** (L47)
+- **`class Console`** (L78)
   *The commands of one console and what it remembers between them.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `saved_snapshots` | `saved_snapshots()` | L55 | 3 |
-| `log_unexpected` | `log_unexpected(thread)` | L64 | 2 |
-| `discard_typed_ahead` | `discard_typed_ahead(terminal)` | L70 | 0 |
-| `run_console` | `run_console(execute)` | L258 | 1 |
-| `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L47 | 0 |
-| `Console.__init__` | `__init__(self, execute, discard_input)` | L80 | 8 |
-| `Console.show_threads` | `show_threads(self, project, search)` | L89 | 3 |
-| `Console.help` | `help(self, argument)` | L105 | 0 |
-| `Console.threads` | `threads(self, argument)` | L109 | 0 |
-| `Console.history` | `history(self, argument)` | L112 | 0 |
-| `Console.back` | `back(self, argument)` | L117 | 0 |
-| `Console.project_choices` | `project_choices(self)` | L120 | 1 |
-| `Console.projects` | `projects(self, argument)` | L128 | 0 |
-| `Console.status` | `status(self, argument)` | L144 | 1 |
-| `Console.resume` | `resume(self, argument)` | L170 | 0 |
-| `Console.retry` | `retry(self, argument)` | L181 | 0 |
-| `Console.retrieval` | `retrieval(self, argument)` | L184 | 0 |
-| `Console.act` | `act(self, command)` | L209 | 2 |
-| `Console.perform` | `perform(self, command)` | L219 | 1 |
-| `Console.run` | `run(self, command)` | L238 | 36 |
+| `saved_snapshots` | `saved_snapshots()` | L56 | 4 |
+| `log_unexpected` | `log_unexpected(thread)` | L65 | 2 |
+| `discard_typed_ahead` | `discard_typed_ahead(terminal)` | L71 | 0 |
+| `run_console` | `run_console(execute)` | L291 | 1 |
+| `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L48 | 0 |
+| `Console.__init__` | `__init__(self, execute, discard_input)` | L81 | 8 |
+| `Console.show_threads` | `show_threads(self, project, search)` | L90 | 3 |
+| `Console.help` | `help(self, argument)` | L106 | 0 |
+| `Console.threads` | `threads(self, argument)` | L110 | 0 |
+| `Console.history` | `history(self, argument)` | L113 | 0 |
+| `Console.back` | `back(self, argument)` | L118 | 0 |
+| `Console.project_choices` | `project_choices(self)` | L121 | 1 |
+| `Console.projects` | `projects(self, argument)` | L129 | 0 |
+| `Console.status` | `status(self, argument)` | L145 | 1 |
+| `Console.resume` | `resume(self, argument)` | L171 | 0 |
+| `Console.retry` | `retry(self, argument)` | L182 | 0 |
+| `Console.retrieval` | `retrieval(self, argument)` | L185 | 0 |
+| `Console.model` | `model(self, argument)` | L210 | 0 |
+| `Console.effort` | `effort(self, argument)` | L213 | 0 |
+| `Console.show_options` | `show_options(self, query)` | L220 | 2 |
+| `Console.act` | `act(self, command)` | L240 | 2 |
+| `Console.perform` | `perform(self, command)` | L250 | 1 |
+| `Console.run` | `run(self, command)` | L269 | 36 |
 
 ### Types & Interfaces
-- `type_alias COMMANDS` (L21)
-- `type_alias NO_SELECTION` (L38)
-- `type_alias UNEXPECTED` (L39)
-- `type_alias RETRIEVAL_FORMS` (L41)
+- `type_alias COMMANDS` (L22)
+- `type_alias NO_SELECTION` (L39)
+- `type_alias UNEXPECTED` (L40)
+- `type_alias RETRIEVAL_FORMS` (L42)
 
 ## [`infrastructure/interactive_views.py`](../infrastructure/interactive_views.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `printable` | `printable(text)` | L12 | 10 |
+| `printable` | `printable(text)` | L12 | 11 |
 | `shown_path` | `shown_path(path)` | L18 | 3 |
 | `shown_time` | `shown_time(at)` | L22 | 2 |
 | `row` | `row(number, run)` | L27 | 1 |
@@ -599,20 +619,21 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/codex.py`](../infrastructure/llm/codex.py)
 
 ### Classes
-- **`class CodexAgent`** (L61)
+- **`class CodexAgent`** (L67)
   *Run factory roles through the Codex CLI.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `write_catalog` | `write_catalog(slug, run_dir)` | L47 | 1 |
-| `reject_constant` | `reject_constant(value)` | L113 | 0 |
-| `unique_object` | `unique_object(pairs)` | L118 | 0 |
-| `limit_code` | `limit_code(event)` | L128 | 2 |
-| `reconnect_notice` | `reconnect_notice(event)` | L138 | 2 |
-| `parse_reply` | `parse_reply(stdout, returncode)` | L146 | 2 |
-| `CodexAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L64 | 4 |
-| `CodexAgent.run_agent` | `run_agent(self, role, stage, context)` | L91 | 4 |
+| `read_catalog` | `read_catalog(slug)` | L47 | 3 |
+| `write_catalog` | `write_catalog(slug, run_dir)` | L58 | 1 |
+| `reject_constant` | `reject_constant(value)` | L119 | 0 |
+| `unique_object` | `unique_object(pairs)` | L124 | 0 |
+| `limit_code` | `limit_code(event)` | L134 | 2 |
+| `reconnect_notice` | `reconnect_notice(event)` | L144 | 2 |
+| `parse_reply` | `parse_reply(stdout, returncode)` | L152 | 2 |
+| `CodexAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L70 | 4 |
+| `CodexAgent.run_agent` | `run_agent(self, role, stage, context)` | L97 | 4 |
 
 ### Types & Interfaces
 - `type_alias MAX_PROMPT_BYTES` (L29)
@@ -633,16 +654,16 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `denied` | `denied(message)` | L38 | 20 |
+| `denied` | `denied(message)` | L38 | 21 |
 | `names` | `names(section, key, required)` | L53 | 2 |
 | `declared_models` | `declared_models(section)` | L60 | 1 |
 | `load_factory_models` | `load_factory_models(path)` | L84 | 1 |
-| `load_policy` | `load_policy(project)` | L105 | 11 |
+| `load_policy` | `load_policy(project)` | L105 | 13 |
 | `parse_endpoint` | `parse_endpoint(url)` | L122 | 3 |
 | `check_endpoint` | `check_endpoint(policy, url)` | L140 | 1 |
 | `is_local` | `is_local(url)` | L152 | 1 |
 | `check_ollama` | `check_ollama(profile)` | L162 | 1 |
-| `check_run` | `check_run(policy, profile, env)` | L171 | 9 |
+| `check_run` | `check_run(policy, profile, env)` | L171 | 10 |
 | `check_cli_model` | `check_cli_model(policy, profile, env)` | L199 | 2 |
 | `check_capability` | `check_capability(profile, role, supported)` | L216 | 1 |
 | `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L224 | 8 |
@@ -786,7 +807,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `load_record` | `load_record(path)` | L163 | 2 |
 | `record_result` | `record_result(store, profile, kind, passed, now, model, version)` | L173 | 3 |
 | `fresh` | `fresh(entry, now)` | L190 | 1 |
-| `admit` | `admit(profile, store, now, model, version)` | L197 | 4 |
+| `admit` | `admit(profile, store, now, model, version)` | L197 | 5 |
 | `qualified_models` | `qualified_models(profile, models, store, now, version)` | L211 | 2 |
 | `qualify_self_test` | `qualify_self_test(profile, agent, fixture, store, now, model, version)` | L223 | 1 |
 | `qualify_evals` | `qualify_evals(profile, outcomes, store, now, model, version)` | L233 | 2 |
@@ -967,7 +988,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 8 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
 | `DeprecationStore.close` | `close(self)` | L178 | 30 |
-| `DeprecationStore.append` | `append(self, entry)` | L183 | 68 |
+| `DeprecationStore.append` | `append(self, entry)` | L183 | 69 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 8 |
 | `RoleToolsServer.close` | `close(self)` | L202 | 30 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
@@ -1215,6 +1236,18 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias RULES_UNAVAILABLE` (L32)
 - `type_alias MESSAGES` (L37)
 
+## [`infrastructure/model_options.py`](../infrastructure/model_options.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `candidates` | `candidates(policy)` | L13 | 2 |
+| `checks` | `checks(policy)` | L20 | 2 |
+| `line` | `line(choice)` | L39 | 1 |
+| `model_lines` | `model_lines(project)` | L47 | 0 |
+| `declared_levels` | `declared_levels(provider, client, model)` | L53 | 1 |
+| `effort_lines` | `effort_lines(project, model)` | L63 | 0 |
+
 ## [`infrastructure/paths.py`](../infrastructure/paths.py)
 
 ### Types & Interfaces
@@ -1450,7 +1483,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `matches_usage` | `matches_usage(args)` | L54 | 1 |
-| `refusal` | `refusal(command, thread, snapshot, reply)` | L72 | 1 |
+| `refusal` | `refusal(command, thread, snapshot, reply)` | L72 | 3 |
 | `trace` | `trace(event)` | L105 | 1 |
 | `follow` | `follow(graph, step, config)` | L119 | 1 |
 | `split_options` | `split_options(args)` | L132 | 1 |
@@ -1708,9 +1741,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L18 | 7 |
+| `StdlibOnlyContract.check` | `check(self, graph, verbose)` | L18 | 8 |
 | `StdlibOnlyContract.render_broken_contract` | `render_broken_contract(self, check)` | L32 | 0 |
-| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L53 | 7 |
+| `ClosedPackagesContract.check` | `check(self, graph, verbose)` | L53 | 8 |
 | `ClosedPackagesContract._members` | `_members(folder)` | L64 | 1 |
 | `ClosedPackagesContract._python_folders` | `_python_folders(self, root)` | L69 | 1 |
 | `ClosedPackagesContract.render_broken_contract` | `render_broken_contract(self, check)` | L76 | 0 |
