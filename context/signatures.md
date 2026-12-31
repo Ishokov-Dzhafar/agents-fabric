@@ -191,7 +191,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `AgentDecision.__post_init__` | `__post_init__(self)` | L32 | 0 |
 | `LLMPort.complete` | `complete(self, messages: list[dict], tools: list[ToolSpec]) -> LLMCallResult` | L66 | 2 |
 | `ToolExecutorPort.list_tools` | `list_tools(self) -> list[ToolSpec]` | L70 | 1 |
-| `ToolExecutorPort.execute` | `execute(self, tool_name: str, arguments: dict) -> ToolResult` | L71 | 12 |
+| `ToolExecutorPort.execute` | `execute(self, tool_name: str, arguments: dict) -> ToolResult` | L71 | 13 |
 | `AgentRunResult.__post_init__` | `__post_init__(self)` | L99 | 0 |
 | `AgentExecutionError.__init__` | `__init__(self, code: str, state: AgentState)` | L105 | 7 |
 
@@ -398,16 +398,16 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `saved_state` | `saved_state(thread)` | L100 | 4 |
 | `card_version` | `card_version(snapshot)` | L105 | 3 |
 | `save_profile` | `save_profile(thread, profile)` | L111 | 1 |
-| `saved_states` | `saved_states()` | L125 | 1 |
-| `check_adapter` | `check_adapter(provider)` | L141 | 4 |
-| `qualification_store` | `qualification_store(env)` | L148 | 8 |
-| `is_qualified` | `is_qualified(profile, env, now)` | L156 | 1 |
-| `cli_version` | `cli_version(client, run)` | L165 | 3 |
-| `codex_catalog` | `codex_catalog(run)` | L176 | 0 |
-| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L186 | 5 |
-| `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L224 | 0 |
-| `check_profile` | `check_profile(profile, env, now, admit)` | L253 | 2 |
-| `local_ports` | `local_ports(profile, env, now, admit)` | L268 | 3 |
+| `saved_states` | `saved_states()` | L134 | 1 |
+| `check_adapter` | `check_adapter(provider)` | L150 | 4 |
+| `qualification_store` | `qualification_store(env)` | L157 | 8 |
+| `is_qualified` | `is_qualified(profile, env, now)` | L165 | 1 |
+| `cli_version` | `cli_version(client, run)` | L174 | 3 |
+| `codex_catalog` | `codex_catalog(run)` | L185 | 0 |
+| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L195 | 5 |
+| `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L233 | 0 |
+| `check_profile` | `check_profile(profile, env, now, admit)` | L262 | 2 |
+| `local_ports` | `local_ports(profile, env, now, admit)` | L277 | 3 |
 
 ### Types & Interfaces
 - `type_alias ADAPTERS` (L26)
@@ -1179,7 +1179,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `McpToolExecutorAdapter.__enter__` | `__enter__(self)` | L58 | 1 |
 | `McpToolExecutorAdapter.__exit__` | `__exit__(self) -> None` | L70 | 2 |
 | `McpToolExecutorAdapter.list_tools` | `list_tools(self) -> list[ToolSpec]` | L73 | 1 |
-| `McpToolExecutorAdapter.execute` | `execute(self, tool_name: str, arguments: dict) -> ToolResult` | L88 | 12 |
+| `McpToolExecutorAdapter.execute` | `execute(self, tool_name: str, arguments: dict) -> ToolResult` | L88 | 13 |
 | `McpToolExecutorAdapter._open` | `_open(self)` | L114 | 5 |
 | `McpToolExecutorAdapter._close` | `_close(self) -> None` | L124 | 2 |
 | `McpToolExecutorAdapter._request` | `_request(self, request) -> dict` | L130 | 4 |
@@ -1519,20 +1519,20 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `codefab_main` | `codefab_main(argv)` | L285 | 0 |
 | `execute_shown` | `execute_shown(args, shown)` | L298 | 0 |
 | `change_shown` | `change_shown(thread, shown, setting, value)` | L304 | 0 |
-| `changed_profile` | `changed_profile(values, setting, value)` | L331 | 1 |
-| `start_shown` | `start_shown(thread, project, feature, request, provider, client, settings)` | L361 | 0 |
-| `slug_refused` | `slug_refused(slug)` | L370 | 2 |
-| `main` | `main(argv, ports)` | L380 | 19 |
-| `run_command` | `run_command(args, options, ports, shown, new_thread)` | L401 | 3 |
-| `profile_of` | `profile_of(values)` | L441 | 6 |
-| `alternatives` | `alternatives(values)` | L447 | 2 |
-| `qualified` | `qualified(values)` | L463 | 1 |
-| `pinned` | `pinned(profile)` | L476 | 4 |
-| `saved_profile` | `saved_profile(thread)` | L481 | 2 |
-| `switch_profile` | `switch_profile(thread, options, retry)` | L496 | 1 |
-| `choose_ports` | `choose_ports(args, options, ports)` | L516 | 1 |
-| `sandbox_missing` | `sandbox_missing(ports, project)` | L536 | 1 |
-| `execute` | `execute(args, thread, graph, ports, profile, shown, quiet)` | L547 | 12 |
+| `changed_profile` | `changed_profile(values, setting, value)` | L334 | 1 |
+| `start_shown` | `start_shown(thread, project, feature, request, provider, client, settings)` | L364 | 0 |
+| `slug_refused` | `slug_refused(slug)` | L373 | 2 |
+| `main` | `main(argv, ports)` | L383 | 19 |
+| `run_command` | `run_command(args, options, ports, shown, new_thread)` | L404 | 3 |
+| `profile_of` | `profile_of(values)` | L444 | 6 |
+| `alternatives` | `alternatives(values)` | L450 | 2 |
+| `qualified` | `qualified(values)` | L466 | 1 |
+| `pinned` | `pinned(profile)` | L479 | 4 |
+| `saved_profile` | `saved_profile(thread)` | L484 | 2 |
+| `switch_profile` | `switch_profile(thread, options, retry)` | L499 | 1 |
+| `choose_ports` | `choose_ports(args, options, ports)` | L519 | 1 |
+| `sandbox_missing` | `sandbox_missing(ports, project)` | L539 | 1 |
+| `execute` | `execute(args, thread, graph, ports, profile, shown, quiet)` | L550 | 13 |
 
 ### Types & Interfaces
 - `type_alias USAGE` (L30)
