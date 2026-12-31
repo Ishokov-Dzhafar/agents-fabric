@@ -227,6 +227,7 @@ class LocalPorts:
         self.embedder = embedder  # None: an OllamaEmbedder at the first retrieval, not here
         self.boundary = None  # (project, role) -> (profile, agent) to use from this call on
         self.applied = None  # the profile the boundary gave, as saved in the state
+        self.record = None  # (role, stage, profile): saved before the agent is called
 
     def applied_profile(self):
         return self.applied
@@ -240,6 +241,8 @@ class LocalPorts:
             context = {**context, "interfaces_path": self._write_interfaces(context)}
         if (role, stage) == ("developer", "code"):
             context = self._with_repository_context(context)
+        if self.record:
+            self.record(role, stage, self.profile)
         return self.agent.run_agent(role, stage, context)
 
     def _write_interfaces(self, context):

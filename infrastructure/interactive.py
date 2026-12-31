@@ -211,7 +211,8 @@ class Console:
         activity = run_control.activity(thread)
         snapshot = snapshots[thread]
         try:
-            lines = card(thread, snapshot, activity, pending)
+            lines = card(thread, snapshot, activity, pending,
+                         run_control.recorded_calls(thread))
         except Exception:  # a saved state of a shape this version does not write
             print(f"Thread {printable(thread)}: its saved run is damaged")
             return

@@ -622,7 +622,7 @@ def switch_profile(thread, options, retry=False):
 def choose_ports(args, options, ports, thread=None):
     """The ports to use and the run profile. At `start` the run profile is chosen first and
     checked against the project's policy; real ports are then built for it. Those of a `thread`
-    take its pending profile before an agent call."""
+    take its pending profile before an agent call, and record what each call uses."""
     profile = None
     if args[0] == "start":
         policy = llm_config.load_policy(args[1])
@@ -641,6 +641,7 @@ def choose_ports(args, options, ports, thread=None):
         local = bootstrap.local_ports(profile)
         if thread and args[0] != "status":  # status calls no agent
             local.boundary = partial(profile_boundary.take_pending, thread)
+            local.record = partial(run_control.record_call, thread)
         ports = VerdictPorts(local)
     return ports, profile
 
