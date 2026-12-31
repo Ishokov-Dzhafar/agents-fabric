@@ -2,7 +2,7 @@
 import json
 import os
 
-from application.run_control import FORMS, blocked
+from application.run_control import FORMS, blocked, stranded
 from application.run_history import list_threads
 
 REQUEST_WIDTH = 60  # of the request fragment in the list; the card shows it whole
@@ -39,7 +39,9 @@ def stage(snapshot):
         return snapshot.values["resume_at"]
     if snapshot.interrupts:
         return snapshot.interrupts[0].value["gate"]
-    return snapshot.next[0] if snapshot.next else "none"
+    if snapshot.next:
+        return snapshot.next[0]
+    return "unknown" if stranded(snapshot) else "none"
 
 
 def profile_setting(values, key):
@@ -79,17 +81,22 @@ def reviewed(waiting):
 
 def pending_fields(pending, snapshot):
     """The profile chosen during a call; none for a finished run, which makes no more calls."""
-    if not pending or not (snapshot.next or snapshot.values.get("resume_at")):
+    continues = snapshot.next or snapshot.values.get("resume_at") or stranded(snapshot)
+    if not pending or not continues:
         return {}
     return {"Pending model": printable(profile_setting({"profile": pending}, "model")),
             "Pending effort": printable(profile_setting({"profile": pending}, "effort")),
             "Pending applies from": "the next agent call"}
 
 
-def call_line(invocation, role, stage, provider, client, model, effort):
-    """One recorded agent call; model or effort that it did not name stays unknown."""
-    return printable(f"Call {invocation}: {role}/{stage} provider={provider} client={client} "
-                     f"model={model or 'unknown'} effort={effort or 'unknown'}")
+def call_lines(activity, invocation, role, stage, provider, client, model, effort, state):
+    """One recorded agent call and its state; model or effort that it did not name stays unknown.
+    `started` is said only while a confirmed owner executes the thread."""
+    if state != "completed" and (state, activity) != ("started", "running"):
+        state = "unknown"
+    return [printable(f"Call {invocation}: {role}/{stage} provider={provider} client={client} "
+                      f"model={model or 'unknown'} effort={effort or 'unknown'}"),
+            printable(f"Call {invocation} state: {state}")]
 
 
 def card(thread, snapshot, activity=None, pending=None, calls=()):
@@ -109,7 +116,7 @@ def card(thread, snapshot, activity=None, pending=None, calls=()):
         **pending_fields(pending, snapshot),
     }
     lines = [f"{label}: {value}" for label, value in fields.items()]
-    lines += [call_line(*call) for call in calls]
+    lines += [line for call in calls for line in call_lines(activity, *call)]
     waiting = snapshot.interrupts[0].value if snapshot.interrupts else {}
     lines += reviewed(waiting)
     asked = [waiting["question"]] if "question" in waiting else waiting.get("questions", [])

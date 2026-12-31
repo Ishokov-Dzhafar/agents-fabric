@@ -200,6 +200,7 @@ class Console:
         """Print the card of a thread. Only the card shown last can be acted on."""
         # read before the state: a choice saved in between then refuses a change of this card
         revision, pending = run_control.control_state(thread)
+        generation = bootstrap.owner_generation(thread)  # likewise, of an executor since then
         snapshots = saved_snapshots()  # read again: another process may have moved the run
         if snapshots is None:
             return
@@ -217,7 +218,8 @@ class Console:
             print(f"Thread {printable(thread)}: its saved run is damaged")
             return
         print("\n".join(lines))
-        self.shown = bootstrap.card_version(snapshot) if thread == self.selected else None
+        version = bootstrap.card_version(snapshot, generation)
+        self.shown = version if thread == self.selected else None
         self.revision = revision
 
     def resume(self, argument):

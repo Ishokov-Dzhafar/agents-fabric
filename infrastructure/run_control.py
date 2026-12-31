@@ -1,7 +1,7 @@
 """Who executes a saved run: an exclusive flock for the thread and one for its project checkout,
-and the owner record in control.sqlite by which a reader tells a lost executor from none. The
-same store keeps the control revision of a thread, its pending profile and the profile of each
-agent call."""
+and the owner record in control.sqlite by which a reader tells a lost executor from none, and the
+owner generation, which grows with each record. The same store keeps the control revision of a
+thread, its pending profile and the profile and state of each agent call."""
 import fcntl
 import hashlib
 import json
@@ -10,19 +10,22 @@ import sqlite3
 import stat
 import uuid
 from contextlib import closing, contextmanager, suppress
+from functools import partial
 
 from application.agent import RunProfile
 from application.run_control import ControlResult
 from infrastructure import bootstrap
 
 OWNERS = "CREATE TABLE IF NOT EXISTS owners (thread TEXT PRIMARY KEY)"
+GENERATIONS = ("CREATE TABLE IF NOT EXISTS generations (thread TEXT PRIMARY KEY, "
+               "generation INTEGER NOT NULL)")
 PROFILES = ("CREATE TABLE IF NOT EXISTS profiles (thread TEXT PRIMARY KEY, "
             "revision INTEGER NOT NULL, pending TEXT, request_id TEXT, updated_at TEXT)")
 REQUESTS = ("CREATE TABLE IF NOT EXISTS requests (thread TEXT, request_id TEXT, "
             "command TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY (thread, request_id))")
 INVOCATIONS = ("CREATE TABLE IF NOT EXISTS invocations (id TEXT PRIMARY KEY, thread TEXT NOT NULL, "
                "role TEXT NOT NULL, stage TEXT NOT NULL, provider TEXT NOT NULL, "
-               "client TEXT NOT NULL, model TEXT, effort TEXT)")
+               "client TEXT NOT NULL, model TEXT, effort TEXT, state TEXT)")
 REQUEST_ID_LIMIT = 64
 COMMAND_LIMIT = 16_384  # characters of the command as JSON
 REQUESTS_LIMIT = 1000  # accepted requests kept per thread; more choices are refused
@@ -71,11 +74,13 @@ def _guard():
 
 
 @contextmanager
-def _exclusive(kind, key):
+def _exclusive(kind, key, taken=lambda: None):
+    """`taken` runs once the lock is held, before any reader can see the new owner."""
     lock = _flock(_name(kind, key), fcntl.LOCK_EX | fcntl.LOCK_NB)
     try:
         with _guard():
             lock.__enter__()
+            taken()
     except BlockingIOError:
         raise Refused(f"another executor holds the {kind}") from None
     try:
@@ -88,7 +93,7 @@ def _exclusive(kind, key):
 def sole_executor(thread, project_of):
     """The only executor of the thread and of its checkout until the block ends. `project_of`
     reads the project path once the thread is owned; None for an unknown thread."""
-    with _exclusive("thread", thread):
+    with _exclusive("thread", thread, partial(_abandon_calls, thread)):
         project = project_of()
         if project is None:
             yield
@@ -97,22 +102,35 @@ def sole_executor(thread, project_of):
             yield
 
 
-def _write(sql, thread):
-    """A store that cannot be written must not replace the outcome of the command."""
+def _write(*statements):
+    """Run (sql, args) statements in one transaction. A store that cannot be written must not
+    replace the outcome of the command."""
     store = bootstrap.runs_dir() / "control.sqlite"
     with suppress(sqlite3.Error), closing(sqlite3.connect(store)) as db, db:
-        db.execute(OWNERS)
-        db.execute(sql, (thread,))
+        for sql, args in statements:
+            db.execute(sql, args)
+
+
+def _abandon_calls(thread):
+    """Only the holder of the thread lock calls an agent, so a call still `started` when the lock
+    is taken was lost with its executor."""
+    if (bootstrap.runs_dir() / "control.sqlite").exists():
+        _write(("UPDATE invocations SET state = 'unknown' WHERE thread = ? AND "
+                "state = 'started'", (thread,)))
 
 
 @contextmanager
 def recorded(thread):
-    """The owner record, while the graph is advanced; it stays only if the process is lost."""
-    _write("INSERT OR REPLACE INTO owners VALUES (?)", thread)
+    """The owner record, while the graph is advanced; it stays only if the process is lost.
+    Each record starts a new owner generation, so an older card cannot act any more."""
+    _write((OWNERS, ()), ("INSERT OR REPLACE INTO owners VALUES (?)", (thread,)),
+           (GENERATIONS, ()),
+           ("INSERT INTO generations VALUES (?, 1) ON CONFLICT (thread) DO UPDATE SET "
+            "generation = generation + 1", (thread,)))
     try:
         yield
     finally:
-        _write("DELETE FROM owners WHERE thread = ?", thread)
+        _write(("DELETE FROM owners WHERE thread = ?", (thread,)))
 
 
 def _is_recorded(thread):
@@ -223,20 +241,31 @@ def clear_pending(thread, expected_revision=None, apply=None):
     return True
 
 
+@contextmanager
 def record_call(thread, role, stage, profile):
     """Fix what one agent call uses, under a new invocation ID, before the client is started.
-    Raises if it cannot be saved, so that no unrecorded call is made."""
+    Raises if it cannot be saved, so that no unrecorded call is made. The call is `started` while
+    the block runs, then `completed`; `unknown` if the block raises."""
     settings = profile.roles.get(role)
+    invocation = uuid.uuid4().hex
     with _transaction() as db:
         db.execute(INVOCATIONS)
-        db.execute("INSERT INTO invocations VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                   (uuid.uuid4().hex, thread, role, stage, profile.provider, profile.client,
+        if "state" not in [column[1] for column in db.execute("PRAGMA table_info(invocations)")]:
+            db.execute("ALTER TABLE invocations ADD COLUMN state TEXT")  # saved before states
+        db.execute("INSERT INTO invocations VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'started')",
+                   (invocation, thread, role, stage, profile.provider, profile.client,
                     settings and settings.model, settings and settings.effort))
+    state = "unknown"
+    try:
+        yield
+        state = "completed"
+    finally:
+        _write(("UPDATE invocations SET state = ? WHERE id = ?", (state, invocation)))
 
 
 def recorded_calls(thread):
-    """(id, role, stage, provider, client, model, effort) of the thread's calls, oldest first;
-    model and effort are None if the call named none."""
-    return bootstrap.control_rows(
-        "invocations", "SELECT id, role, stage, provider, client, model, effort FROM invocations "
-        "WHERE thread = ? ORDER BY rowid", (thread,))
+    """(id, role, stage, provider, client, model, effort, state) of the thread's calls, oldest
+    first; model and effort are None if the call named none, state if it was saved without."""
+    rows = bootstrap.control_rows(
+        "invocations", "SELECT * FROM invocations WHERE thread = ? ORDER BY rowid", (thread,))
+    return [(row[0], *row[2:8], row[8] if len(row) > 8 else None) for row in rows]

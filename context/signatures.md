@@ -145,7 +145,8 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `blocked` | `blocked(command, snapshot)` | L19 | 2 |
+| `stranded` | `stranded(snapshot)` | L19 | 6 |
+| `blocked` | `blocked(command, snapshot)` | L26 | 2 |
 
 ### Types & Interfaces
 - `type_alias FORMS` (L8)
@@ -153,14 +154,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`application/run_history.py`](../application/run_history.py)
 
 ### Classes
-- **`class ThreadSummary`** (L7)
+- **`class ThreadSummary`** (L9)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `describe` | `describe(snapshot)` | L16 | 1 |
-| `saved_time` | `saved_time(snapshot)` | L25 | 1 |
-| `list_threads` | `list_threads(snapshots, project, search)` | L30 | 3 |
+| `describe` | `describe(snapshot)` | L18 | 1 |
+| `saved_time` | `saved_time(snapshot)` | L29 | 1 |
+| `list_threads` | `list_threads(snapshots, project, search)` | L34 | 3 |
 
 ## [`application/state.py`](../application/state.py)
 
@@ -392,27 +393,28 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `now` | `now()` | L33 | 16 |
 | `new_thread_id` | `new_thread_id()` | L38 | 2 |
-| `runs_dir` | `runs_dir()` | L42 | 11 |
+| `runs_dir` | `runs_dir()` | L42 | 12 |
 | `record_failure` | `record_failure(thread)` | L52 | 1 |
-| `control_rows` | `control_rows(table, query, args)` | L62 | 5 |
+| `control_rows` | `control_rows(table, query, args)` | L62 | 6 |
 | `failure_times` | `failure_times()` | L73 | 1 |
 | `request_times` | `request_times()` | L78 | 1 |
 | `checkpoints` | `checkpoints()` | L85 | 4 |
 | `open_graph` | `open_graph(ports)` | L93 | 1 |
 | `saved_snapshot` | `saved_snapshot(thread)` | L100 | 2 |
 | `saved_state` | `saved_state(thread)` | L106 | 5 |
-| `card_version` | `card_version(snapshot)` | L111 | 3 |
-| `save_profile` | `save_profile(thread, profile)` | L117 | 1 |
-| `saved_states` | `saved_states()` | L140 | 1 |
-| `check_adapter` | `check_adapter(provider)` | L156 | 4 |
-| `qualification_store` | `qualification_store(env)` | L163 | 8 |
-| `is_qualified` | `is_qualified(profile, env, now)` | L171 | 1 |
-| `cli_version` | `cli_version(client, run)` | L180 | 3 |
-| `codex_catalog` | `codex_catalog(run)` | L191 | 0 |
-| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L201 | 5 |
-| `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L239 | 0 |
-| `check_profile` | `check_profile(profile, env, now, admit)` | L268 | 2 |
-| `local_ports` | `local_ports(profile, env, now, admit)` | L283 | 4 |
+| `owner_generation` | `owner_generation(thread)` | L111 | 2 |
+| `card_version` | `card_version(snapshot, generation)` | L118 | 3 |
+| `save_profile` | `save_profile(thread, profile)` | L128 | 1 |
+| `saved_states` | `saved_states()` | L151 | 1 |
+| `check_adapter` | `check_adapter(provider)` | L167 | 4 |
+| `qualification_store` | `qualification_store(env)` | L174 | 8 |
+| `is_qualified` | `is_qualified(profile, env, now)` | L182 | 1 |
+| `cli_version` | `cli_version(client, run)` | L191 | 3 |
+| `codex_catalog` | `codex_catalog(run)` | L202 | 0 |
+| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L212 | 5 |
+| `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L250 | 0 |
+| `check_profile` | `check_profile(profile, env, now, admit)` | L279 | 2 |
+| `local_ports` | `local_ports(profile, env, now, admit)` | L294 | 4 |
 
 ### Types & Interfaces
 - `type_alias ADAPTERS` (L26)
@@ -510,7 +512,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `discard_typed_ahead` | `discard_typed_ahead(terminal)` | L82 | 0 |
 | `key_by_key` | `key_by_key(fd)` | L90 | 1 |
 | `typed_ahead` | `typed_ahead(terminal)` | L106 | 1 |
-| `run_console` | `run_console(launch, change)` | L445 | 1 |
+| `run_console` | `run_console(launch, change)` | L447 | 1 |
 | `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L55 | 0 |
 | `Console.__init__` | `__init__(self, launch, discard_input, ask, change)` | L118 | 8 |
 | `Console.show_threads` | `show_threads(self, project, search)` | L132 | 3 |
@@ -522,25 +524,25 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Console.projects` | `projects(self, argument)` | L171 | 0 |
 | `Console.status` | `status(self, argument)` | L187 | 0 |
 | `Console.show_card` | `show_card(self, thread)` | L199 | 2 |
-| `Console.resume` | `resume(self, argument)` | L223 | 0 |
-| `Console.retry` | `retry(self, argument)` | L235 | 0 |
-| `Console.run_on_card` | `run_on_card(self, thread, shown, name)` | L238 | 0 |
-| `Console.start_worker` | `start_worker(self, thread, job, previous)` | L241 | 2 |
-| `Console.executing` | `executing(self)` | L246 | 2 |
-| `Console.finished` | `finished(self)` | L250 | 2 |
-| `Console.finish` | `finish(self, thread)` | L254 | 2 |
-| `Console.show_card_after` | `show_card_after(self, thread)` | L267 | 2 |
-| `Console.report_finished` | `report_finished(self, unseen)` | L274 | 1 |
-| `Console.line_done` | `line_done(self)` | L280 | 1 |
-| `Console.new_run` | `new_run(self, argument)` | L286 | 0 |
-| `Console.retrieval` | `retrieval(self, argument)` | L312 | 0 |
-| `Console.model` | `model(self, argument)` | L337 | 0 |
-| `Console.effort` | `effort(self, argument)` | L345 | 0 |
-| `Console.cancel` | `cancel(self, argument)` | L355 | 2 |
-| `Console.show_options` | `show_options(self, query)` | L358 | 2 |
-| `Console.act` | `act(self, action)` | L378 | 5 |
-| `Console.report` | `report(self, action)` | L408 | 2 |
-| `Console.run` | `run(self, command)` | L421 | 37 |
+| `Console.resume` | `resume(self, argument)` | L225 | 0 |
+| `Console.retry` | `retry(self, argument)` | L237 | 0 |
+| `Console.run_on_card` | `run_on_card(self, thread, shown, name)` | L240 | 0 |
+| `Console.start_worker` | `start_worker(self, thread, job, previous)` | L243 | 2 |
+| `Console.executing` | `executing(self)` | L248 | 2 |
+| `Console.finished` | `finished(self)` | L252 | 2 |
+| `Console.finish` | `finish(self, thread)` | L256 | 2 |
+| `Console.show_card_after` | `show_card_after(self, thread)` | L269 | 2 |
+| `Console.report_finished` | `report_finished(self, unseen)` | L276 | 1 |
+| `Console.line_done` | `line_done(self)` | L282 | 1 |
+| `Console.new_run` | `new_run(self, argument)` | L288 | 0 |
+| `Console.retrieval` | `retrieval(self, argument)` | L314 | 0 |
+| `Console.model` | `model(self, argument)` | L339 | 0 |
+| `Console.effort` | `effort(self, argument)` | L347 | 0 |
+| `Console.cancel` | `cancel(self, argument)` | L357 | 2 |
+| `Console.show_options` | `show_options(self, query)` | L360 | 2 |
+| `Console.act` | `act(self, action)` | L380 | 5 |
+| `Console.report` | `report(self, action)` | L410 | 2 |
+| `Console.run` | `run(self, command)` | L423 | 37 |
 
 ### Types & Interfaces
 - `type_alias COMMANDS` (L28)
@@ -559,12 +561,12 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `shown_time` | `shown_time(at)` | L22 | 2 |
 | `row` | `row(number, run)` | L27 | 1 |
 | `stage` | `stage(snapshot)` | L36 | 1 |
-| `profile_setting` | `profile_setting(values, key)` | L45 | 2 |
-| `actions` | `actions(snapshot)` | L52 | 1 |
-| `reviewed` | `reviewed(waiting)` | L69 | 1 |
-| `pending_fields` | `pending_fields(pending, snapshot)` | L80 | 1 |
-| `call_line` | `call_line(invocation, role, stage, provider, client, model, effort)` | L89 | 1 |
-| `card` | `card(thread, snapshot, activity, pending, calls)` | L95 | 1 |
+| `profile_setting` | `profile_setting(values, key)` | L47 | 2 |
+| `actions` | `actions(snapshot)` | L54 | 1 |
+| `reviewed` | `reviewed(waiting)` | L71 | 1 |
+| `pending_fields` | `pending_fields(pending, snapshot)` | L82 | 1 |
+| `call_lines` | `call_lines(activity, invocation, role, stage, provider, client, model, effort, state)` | L92 | 1 |
+| `card` | `card(thread, snapshot, activity, pending, calls)` | L102 | 1 |
 
 ### Types & Interfaces
 - `type_alias REQUEST_WIDTH` (L8)
@@ -962,7 +964,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_open_parent` | `_open_parent(root, parts)` | L265 | 1 |
 | `_open_file` | `_open_file(dir_fd, name)` | L289 | 3 |
 | `_replace` | `_replace(dir_fd, name, data, mode, expected)` | L302 | 3 |
-| `_write` | `_write(arguments, context, role, stage, rule)` | L335 | 1 |
+| `_write` | `_write(arguments, context, role, stage, rule)` | L335 | 3 |
 | `_edit` | `_edit(arguments, context, role, stage, rule)` | L355 | 0 |
 | `_deprecate` | `_deprecate(arguments, context, role, stage, rule)` | L386 | 0 |
 | `_decoded_limit` | `_decoded_limit(handler)` | L403 | 1 |
@@ -1096,72 +1098,72 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/local_ports.py`](../infrastructure/local_ports.py)
 
 ### Classes
-- **`class LocalPorts`** (L220)
+- **`class LocalPorts`** (L221)
   *Real ports on the host: git, gh, scripts/make_tests.py and an agent (`claude -p`).*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_span` | `_span(text, limit)` | L57 | 1 |
-| `_escapes` | `_escapes(path)` | L64 | 1 |
-| `_differs` | `_differs(project, path)` | L68 | 1 |
-| `_deprecated_files` | `_deprecated_files()` | L74 | 1 |
-| `default_branch` | `default_branch(project)` | L107 | 4 |
-| `parse_porcelain` | `parse_porcelain(out)` | L117 | 2 |
-| `digest` | `digest(path)` | L129 | 1 |
-| `omit_binary` | `omit_binary(diff)` | L136 | 1 |
-| `mutmut_source_paths` | `mutmut_source_paths(project)` | L142 | 1 |
-| `mutmut_glob` | `mutmut_glob(path)` | L153 | 1 |
-| `mutmut_stats` | `mutmut_stats(found)` | L173 | 1 |
-| `mutmut_found` | `mutmut_found(report, equivalent)` | L183 | 1 |
-| `is_blank` | `is_blank(path)` | L207 | 1 |
-| `mutation_gap` | `mutation_gap(outside, inside)` | L212 | 2 |
-| `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None, profile: RunProfile \| None, embedder: EmbeddingPort \| None)` | L223 | 8 |
-| `LocalPorts.applied_profile` | `applied_profile(self)` | L232 | 1 |
-| `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L235 | 3 |
-| `LocalPorts._write_interfaces` | `_write_interfaces(self, context)` | L248 | 1 |
-| `LocalPorts._with_repository_context` | `_with_repository_context(self, context)` | L264 | 1 |
-| `LocalPorts._repository_chunks` | `_repository_chunks(self, project, task_path)` | L290 | 1 |
-| `LocalPorts.check_sandbox` | `check_sandbox(self, project)` | L307 | 2 |
-| `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L313 | 2 |
-| `LocalPorts._make_tests` | `_make_tests(self, project)` | L322 | 3 |
-| `LocalPorts.acceptance_report` | `acceptance_report(self, project)` | L330 | 1 |
-| `LocalPorts._format` | `_format(self, project, stage)` | L336 | 2 |
-| `LocalPorts._run_format` | `_run_format(self, project, stage)` | L343 | 1 |
-| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L366 | 2 |
-| `LocalPorts.verify_code` | `verify_code(self, project, task, stage)` | L372 | 3 |
-| `LocalPorts._with` | `_with(self, report, hooked)` | L379 | 2 |
-| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L382 | 3 |
-| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L385 | 3 |
-| `LocalPorts.mutation_gap` | `mutation_gap(self, project, task)` | L391 | 2 |
-| `LocalPorts.honoured_equivalents` | `honoured_equivalents(self, project, task)` | L396 | 1 |
-| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L400 | 4 |
-| `LocalPorts._mutation_report` | `_mutation_report(self, project, globs)` | L418 | 1 |
-| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L424 | 1 |
-| `LocalPorts.off_default_branch` | `off_default_branch(self, project)` | L456 | 1 |
-| `LocalPorts.switch_to_default` | `switch_to_default(self, project)` | L463 | 1 |
-| `LocalPorts.start_branch` | `start_branch(self, project, name, base)` | L472 | 1 |
-| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L488 | 1 |
-| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L493 | 9 |
-| `LocalPorts.snapshot` | `snapshot(self, project)` | L500 | 2 |
-| `LocalPorts.branch_diff` | `branch_diff(self, project, branch, base)` | L507 | 2 |
-| `LocalPorts.commit` | `commit(self, project, message, paths)` | L520 | 1 |
-| `LocalPorts.open_pr` | `open_pr(self, project, branch, task, base)` | L538 | 2 |
-| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L568 | 1 |
+| `_span` | `_span(text, limit)` | L58 | 1 |
+| `_escapes` | `_escapes(path)` | L65 | 1 |
+| `_differs` | `_differs(project, path)` | L69 | 1 |
+| `_deprecated_files` | `_deprecated_files()` | L75 | 1 |
+| `default_branch` | `default_branch(project)` | L108 | 4 |
+| `parse_porcelain` | `parse_porcelain(out)` | L118 | 2 |
+| `digest` | `digest(path)` | L130 | 1 |
+| `omit_binary` | `omit_binary(diff)` | L137 | 1 |
+| `mutmut_source_paths` | `mutmut_source_paths(project)` | L143 | 1 |
+| `mutmut_glob` | `mutmut_glob(path)` | L154 | 1 |
+| `mutmut_stats` | `mutmut_stats(found)` | L174 | 1 |
+| `mutmut_found` | `mutmut_found(report, equivalent)` | L184 | 1 |
+| `is_blank` | `is_blank(path)` | L208 | 1 |
+| `mutation_gap` | `mutation_gap(outside, inside)` | L213 | 2 |
+| `LocalPorts.__init__` | `__init__(self, agent: AgentPort \| None, profile: RunProfile \| None, embedder: EmbeddingPort \| None)` | L224 | 8 |
+| `LocalPorts.applied_profile` | `applied_profile(self)` | L233 | 1 |
+| `LocalPorts.run_agent` | `run_agent(self, role, stage, context)` | L236 | 3 |
+| `LocalPorts._write_interfaces` | `_write_interfaces(self, context)` | L249 | 1 |
+| `LocalPorts._with_repository_context` | `_with_repository_context(self, context)` | L265 | 1 |
+| `LocalPorts._repository_chunks` | `_repository_chunks(self, project, task_path)` | L291 | 1 |
+| `LocalPorts.check_sandbox` | `check_sandbox(self, project)` | L308 | 2 |
+| `LocalPorts.invalid_files` | `invalid_files(self, project, paths)` | L314 | 2 |
+| `LocalPorts._make_tests` | `_make_tests(self, project)` | L323 | 3 |
+| `LocalPorts.acceptance_report` | `acceptance_report(self, project)` | L331 | 1 |
+| `LocalPorts._format` | `_format(self, project, stage)` | L337 | 2 |
+| `LocalPorts._run_format` | `_run_format(self, project, stage)` | L344 | 1 |
+| `LocalPorts.check_new_tests_fail` | `check_new_tests_fail(self, project, task)` | L367 | 2 |
+| `LocalPorts.verify_code` | `verify_code(self, project, task, stage)` | L373 | 3 |
+| `LocalPorts._with` | `_with(self, report, hooked)` | L380 | 2 |
+| `LocalPorts.mutation_score` | `mutation_score(self, project, task)` | L383 | 3 |
+| `LocalPorts.surviving_mutants` | `surviving_mutants(self, project, task)` | L386 | 3 |
+| `LocalPorts.mutation_gap` | `mutation_gap(self, project, task)` | L392 | 2 |
+| `LocalPorts.honoured_equivalents` | `honoured_equivalents(self, project, task)` | L397 | 1 |
+| `LocalPorts._mutation` | `_mutation(self, project, task, cached)` | L401 | 4 |
+| `LocalPorts._mutation_report` | `_mutation_report(self, project, globs)` | L419 | 1 |
+| `LocalPorts._run_mutmut` | `_run_mutmut(self, project, task)` | L425 | 1 |
+| `LocalPorts.off_default_branch` | `off_default_branch(self, project)` | L457 | 1 |
+| `LocalPorts.switch_to_default` | `switch_to_default(self, project)` | L464 | 1 |
+| `LocalPorts.start_branch` | `start_branch(self, project, name, base)` | L473 | 1 |
+| `LocalPorts.switch_branch` | `switch_branch(self, project, name)` | L489 | 1 |
+| `LocalPorts.changed_paths` | `changed_paths(self, project)` | L494 | 9 |
+| `LocalPorts.snapshot` | `snapshot(self, project)` | L501 | 2 |
+| `LocalPorts.branch_diff` | `branch_diff(self, project, branch, base)` | L508 | 2 |
+| `LocalPorts.commit` | `commit(self, project, message, paths)` | L521 | 1 |
+| `LocalPorts.open_pr` | `open_pr(self, project, branch, task, base)` | L539 | 2 |
+| `LocalPorts.pr_status` | `pr_status(self, project, branch)` | L569 | 1 |
 
 ### Types & Interfaces
-- `type_alias MAKE_TESTS` (L35)
-- `type_alias MUTATION_SCRIPT` (L41)
-- `type_alias HOOKS_SCRIPT` (L45)
-- `type_alias MAX_DEPRECATIONS_BYTES` (L54)
-- `type_alias CRASHED` (L160)
-- `type_alias SURVIVOR_KINDS` (L161)
-- `type_alias MAX_SURVIVORS` (L162)
-- `type_alias MAX_DIFF` (L163)
-- `type_alias LISTED_IN_LOG` (L164)
-- `type_alias INTERFACES` (L165)
-- `type_alias FACTORY_SUMMARY` (L167)
-- `type_alias NOTHING_RAN` (L170)
+- `type_alias MAKE_TESTS` (L36)
+- `type_alias MUTATION_SCRIPT` (L42)
+- `type_alias HOOKS_SCRIPT` (L46)
+- `type_alias MAX_DEPRECATIONS_BYTES` (L55)
+- `type_alias CRASHED` (L161)
+- `type_alias SURVIVOR_KINDS` (L162)
+- `type_alias MAX_SURVIVORS` (L163)
+- `type_alias MAX_DIFF` (L164)
+- `type_alias LISTED_IN_LOG` (L165)
+- `type_alias INTERFACES` (L166)
+- `type_alias FACTORY_SUMMARY` (L168)
+- `type_alias NOTHING_RAN` (L171)
 
 ## [`infrastructure/logs.py`](../infrastructure/logs.py)
 
@@ -1497,46 +1499,48 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/run_control.py`](../infrastructure/run_control.py)
 
 ### Classes
-- **`class Refused`** (L32)
+- **`class Refused`** (L35)
   *The run must not be executed: it is busy, or its lock cannot be trusted.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `_folder` | `_folder()` | L36 | 1 |
-| `_flock` | `_flock(name, how)` | L47 | 3 |
-| `_name` | `_name(kind, key)` | L64 | 2 |
-| `_guard` | `_guard()` | L68 | 2 |
-| `_exclusive` | `_exclusive(kind, key)` | L74 | 1 |
-| `sole_executor` | `sole_executor(thread, project_of)` | L88 | 2 |
-| `_write` | `_write(sql, thread)` | L100 | 1 |
-| `recorded` | `recorded(thread)` | L109 | 1 |
-| `_is_recorded` | `_is_recorded(thread)` | L118 | 1 |
-| `activity` | `activity(thread)` | L123 | 3 |
-| `_transaction` | `_transaction()` | L142 | 3 |
-| `control_state` | `control_state(thread)` | L153 | 4 |
-| `_is_profile_command` | `_is_profile_command(command)` | L161 | 1 |
-| `submit_control` | `submit_control(thread, request_id, expected_revision, command)` | L169 | 2 |
-| `clear_pending` | `clear_pending(thread, expected_revision, apply)` | L208 | 3 |
-| `record_call` | `record_call(thread, role, stage, profile)` | L226 | 0 |
-| `recorded_calls` | `recorded_calls(thread)` | L237 | 1 |
+| `_folder` | `_folder()` | L39 | 1 |
+| `_flock` | `_flock(name, how)` | L50 | 3 |
+| `_name` | `_name(kind, key)` | L67 | 2 |
+| `_guard` | `_guard()` | L71 | 2 |
+| `_exclusive` | `_exclusive(kind, key, taken)` | L77 | 1 |
+| `sole_executor` | `sole_executor(thread, project_of)` | L93 | 2 |
+| `_write` | `_write()` | L105 | 3 |
+| `_abandon_calls` | `_abandon_calls(thread)` | L114 | 0 |
+| `recorded` | `recorded(thread)` | L123 | 1 |
+| `_is_recorded` | `_is_recorded(thread)` | L136 | 1 |
+| `activity` | `activity(thread)` | L141 | 3 |
+| `_transaction` | `_transaction()` | L160 | 3 |
+| `control_state` | `control_state(thread)` | L171 | 4 |
+| `_is_profile_command` | `_is_profile_command(command)` | L179 | 1 |
+| `submit_control` | `submit_control(thread, request_id, expected_revision, command)` | L187 | 2 |
+| `clear_pending` | `clear_pending(thread, expected_revision, apply)` | L226 | 3 |
+| `record_call` | `record_call(thread, role, stage, profile)` | L245 | 0 |
+| `recorded_calls` | `recorded_calls(thread)` | L266 | 1 |
 
 ### Types & Interfaces
-- `type_alias OWNERS` (L18)
-- `type_alias PROFILES` (L19)
-- `type_alias REQUESTS` (L21)
-- `type_alias INVOCATIONS` (L23)
-- `type_alias REQUEST_ID_LIMIT` (L26)
-- `type_alias COMMAND_LIMIT` (L27)
-- `type_alias REQUESTS_LIMIT` (L28)
-- `type_alias CANCEL` (L29)
+- `type_alias OWNERS` (L19)
+- `type_alias GENERATIONS` (L20)
+- `type_alias PROFILES` (L22)
+- `type_alias REQUESTS` (L24)
+- `type_alias INVOCATIONS` (L26)
+- `type_alias REQUEST_ID_LIMIT` (L29)
+- `type_alias COMMAND_LIMIT` (L30)
+- `type_alias REQUESTS_LIMIT` (L31)
+- `type_alias CANCEL` (L32)
 
 ## [`infrastructure/run_dirs.py`](../infrastructure/run_dirs.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `runs_dir` | `runs_dir(env: Mapping[str, str] \| None) -> str` | L11 | 11 |
+| `runs_dir` | `runs_dir(env: Mapping[str, str] \| None) -> str` | L11 | 12 |
 
 ### Types & Interfaces
 - `type_alias RUN_ID` (L8)
@@ -1590,21 +1594,21 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `execute_job` | `execute_job(job)` | L342 | 1 |
 | `execute_shown` | `execute_shown(args, shown)` | L357 | 1 |
 | `change_shown` | `change_shown(thread, shown, revision, setting, value)` | L363 | 0 |
-| `save_pending` | `save_pending(thread, shown, revision, setting, value)` | L417 | 1 |
-| `changed_profile` | `changed_profile(values, setting, value)` | L436 | 2 |
-| `start_shown` | `start_shown(thread, project, feature, request, provider, client, settings)` | L463 | 1 |
-| `slug_refused` | `slug_refused(slug)` | L472 | 2 |
-| `main` | `main(argv, ports)` | L482 | 19 |
-| `run_command` | `run_command(args, options, ports, shown, new_thread)` | L507 | 3 |
-| `profile_of` | `profile_of(values)` | L547 | 6 |
-| `alternatives` | `alternatives(values)` | L553 | 2 |
-| `qualified` | `qualified(values)` | L569 | 1 |
-| `pinned` | `pinned(profile)` | L582 | 4 |
-| `saved_profile` | `saved_profile(thread)` | L587 | 2 |
-| `switch_profile` | `switch_profile(thread, options, retry)` | L602 | 1 |
-| `choose_ports` | `choose_ports(args, options, ports, thread)` | L622 | 1 |
-| `sandbox_missing` | `sandbox_missing(ports, project)` | L649 | 1 |
-| `execute` | `execute(args, thread, graph, ports, profile, shown, quiet)` | L660 | 16 |
+| `save_pending` | `save_pending(thread, shown, revision, setting, value)` | L415 | 1 |
+| `changed_profile` | `changed_profile(values, setting, value)` | L434 | 2 |
+| `start_shown` | `start_shown(thread, project, feature, request, provider, client, settings)` | L461 | 1 |
+| `slug_refused` | `slug_refused(slug)` | L470 | 2 |
+| `main` | `main(argv, ports)` | L480 | 19 |
+| `run_command` | `run_command(args, options, ports, shown, new_thread)` | L505 | 3 |
+| `profile_of` | `profile_of(values)` | L545 | 6 |
+| `alternatives` | `alternatives(values)` | L551 | 2 |
+| `qualified` | `qualified(values)` | L567 | 1 |
+| `pinned` | `pinned(profile)` | L580 | 4 |
+| `saved_profile` | `saved_profile(thread)` | L585 | 2 |
+| `switch_profile` | `switch_profile(thread, options, retry)` | L600 | 1 |
+| `choose_ports` | `choose_ports(args, options, ports, thread)` | L620 | 1 |
+| `sandbox_missing` | `sandbox_missing(ports, project)` | L647 | 1 |
+| `execute` | `execute(args, thread, graph, ports, profile, shown, quiet)` | L658 | 16 |
 | `Droppable.__init__` | `__init__(self, stream)` | L326 | 8 |
 | `Droppable.write` | `write(self, text)` | L329 | 11 |
 
@@ -1868,7 +1872,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `runs_dir` | `runs_dir()` | L26 | 11 |
+| `runs_dir` | `runs_dir()` | L26 | 12 |
 | `state_file` | `state_file(project)` | L32 | 2 |
 | `load_runs` | `load_runs(project)` | L37 | 1 |
 | `save_runs` | `save_runs(project, runs_left)` | L44 | 2 |
