@@ -1,12 +1,14 @@
 """Who executes a saved run: an exclusive flock for the thread and one for its project checkout,
 and the owner record in control.sqlite by which a reader tells a lost executor from none. The
-same store keeps the control revision of a thread and its pending profile."""
+same store keeps the control revision of a thread, its pending profile and the profile of each
+agent call."""
 import fcntl
 import hashlib
 import json
 import os
 import sqlite3
 import stat
+import uuid
 from contextlib import closing, contextmanager, suppress
 
 from application.agent import RunProfile
@@ -18,6 +20,9 @@ PROFILES = ("CREATE TABLE IF NOT EXISTS profiles (thread TEXT PRIMARY KEY, "
             "revision INTEGER NOT NULL, pending TEXT, request_id TEXT, updated_at TEXT)")
 REQUESTS = ("CREATE TABLE IF NOT EXISTS requests (thread TEXT, request_id TEXT, "
             "command TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY (thread, request_id))")
+INVOCATIONS = ("CREATE TABLE IF NOT EXISTS invocations (id TEXT PRIMARY KEY, thread TEXT NOT NULL, "
+               "role TEXT NOT NULL, stage TEXT NOT NULL, provider TEXT NOT NULL, "
+               "client TEXT NOT NULL, model TEXT, effort TEXT)")
 REQUEST_ID_LIMIT = 64
 COMMAND_LIMIT = 16_384  # characters of the command as JSON
 REQUESTS_LIMIT = 1000  # accepted requests kept per thread; more choices are refused
@@ -216,3 +221,22 @@ def clear_pending(thread, expected_revision=None, apply=None):
                    "DO UPDATE SET revision = revision + 1, pending = NULL, request_id = NULL",
                    (thread,))
     return True
+
+
+def record_call(thread, role, stage, profile):
+    """Fix what one agent call uses, under a new invocation ID, before the client is started.
+    Raises if it cannot be saved, so that no unrecorded call is made."""
+    settings = profile.roles.get(role)
+    with _transaction() as db:
+        db.execute(INVOCATIONS)
+        db.execute("INSERT INTO invocations VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                   (uuid.uuid4().hex, thread, role, stage, profile.provider, profile.client,
+                    settings and settings.model, settings and settings.effort))
+
+
+def recorded_calls(thread):
+    """(id, role, stage, provider, client, model, effort) of the thread's calls, oldest first;
+    model and effort are None if the call named none."""
+    return bootstrap.control_rows(
+        "invocations", "SELECT id, role, stage, provider, client, model, effort FROM invocations "
+        "WHERE thread = ? ORDER BY rowid", (thread,))

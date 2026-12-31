@@ -86,9 +86,15 @@ def pending_fields(pending, snapshot):
             "Pending applies from": "the next agent call"}
 
 
-def card(thread, snapshot, activity=None, pending=None):
+def call_line(invocation, role, stage, provider, client, model, effort):
+    """One recorded agent call; model or effort that it did not name stays unknown."""
+    return printable(f"Call {invocation}: {role}/{stage} provider={provider} client={client} "
+                     f"model={model or 'unknown'} effort={effort or 'unknown'}")
+
+
+def card(thread, snapshot, activity=None, pending=None, calls=()):
     """The lines of the card of one saved run; `activity` is what is known of its executor,
-    `pending` the profile saved to replace the shown one."""
+    `pending` the profile saved to replace the shown one, `calls` the recorded agent calls."""
     [run] = list_threads({thread: snapshot})
     values = snapshot.values
     fields = {
@@ -103,6 +109,7 @@ def card(thread, snapshot, activity=None, pending=None):
         **pending_fields(pending, snapshot),
     }
     lines = [f"{label}: {value}" for label, value in fields.items()]
+    lines += [call_line(*call) for call in calls]
     waiting = snapshot.interrupts[0].value if snapshot.interrupts else {}
     lines += reviewed(waiting)
     asked = [waiting["question"]] if "question" in waiting else waiting.get("questions", [])
