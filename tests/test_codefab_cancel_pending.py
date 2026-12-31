@@ -117,6 +117,15 @@ def test_a_cancel_is_checked_by_the_revision_and_delivered_once():
     assert run_control.control_state("thread") == (3, pending_of(C))
 
 
+def test_the_count_limit_of_requests_does_not_block_a_cancel(monkeypatch):
+    monkeypatch.setattr(run_control, "REQUESTS_LIMIT", 1)
+    choose("thread", B, "request-1")
+
+    assert_cancelled("thread")
+
+    assert applied.pending("thread") is None
+
+
 def test_a_cancel_with_nothing_pending_says_so_and_changes_nothing(tmp_path, capsys, monkeypatch):
     thread = start(capsys, monkeypatch, tmp_path)
 
