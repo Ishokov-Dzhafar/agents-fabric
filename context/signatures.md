@@ -513,7 +513,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `discard_typed_ahead` | `discard_typed_ahead(terminal)` | L87 | 1 |
 | `key_by_key` | `key_by_key(fd)` | L95 | 1 |
 | `typed_ahead` | `typed_ahead(terminal)` | L111 | 1 |
-| `run_console` | `run_console(launch, change)` | L469 | 1 |
+| `run_console` | `run_console(launch, change)` | L472 | 1 |
 | `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L60 | 0 |
 | `Console.__init__` | `__init__(self, launch, discard_input, ask, change)` | L123 | 8 |
 | `Console.show_threads` | `show_threads(self, project, search)` | L137 | 3 |
@@ -532,19 +532,19 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Console.executing` | `executing(self)` | L253 | 3 |
 | `Console.finished` | `finished(self)` | L257 | 3 |
 | `Console.pause_runs` | `pause_runs(self)` | L261 | 1 |
-| `Console.finish` | `finish(self, thread)` | L278 | 3 |
-| `Console.show_card_after` | `show_card_after(self, thread)` | L291 | 2 |
-| `Console.report_finished` | `report_finished(self, unseen)` | L298 | 1 |
-| `Console.line_done` | `line_done(self)` | L304 | 1 |
-| `Console.new_run` | `new_run(self, argument)` | L310 | 0 |
-| `Console.retrieval` | `retrieval(self, argument)` | L336 | 0 |
-| `Console.model` | `model(self, argument)` | L361 | 0 |
-| `Console.effort` | `effort(self, argument)` | L369 | 0 |
-| `Console.cancel` | `cancel(self, argument)` | L379 | 2 |
-| `Console.show_options` | `show_options(self, query)` | L382 | 2 |
-| `Console.act` | `act(self, action)` | L402 | 5 |
-| `Console.report` | `report(self, action)` | L432 | 2 |
-| `Console.run` | `run(self, command)` | L445 | 37 |
+| `Console.finish` | `finish(self, thread)` | L281 | 3 |
+| `Console.show_card_after` | `show_card_after(self, thread)` | L294 | 2 |
+| `Console.report_finished` | `report_finished(self, unseen)` | L301 | 1 |
+| `Console.line_done` | `line_done(self)` | L307 | 1 |
+| `Console.new_run` | `new_run(self, argument)` | L313 | 0 |
+| `Console.retrieval` | `retrieval(self, argument)` | L339 | 0 |
+| `Console.model` | `model(self, argument)` | L364 | 0 |
+| `Console.effort` | `effort(self, argument)` | L372 | 0 |
+| `Console.cancel` | `cancel(self, argument)` | L382 | 2 |
+| `Console.show_options` | `show_options(self, query)` | L385 | 2 |
+| `Console.act` | `act(self, action)` | L405 | 5 |
+| `Console.report` | `report(self, action)` | L435 | 2 |
+| `Console.run` | `run(self, command)` | L448 | 37 |
 
 ### Types & Interfaces
 - `type_alias COMMANDS` (L31)
@@ -1579,7 +1579,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`orchestrator/__main__.py`](../orchestrator/__main__.py)
 
 ### Classes
-- **`class Droppable`** (L335)
+- **`class Droppable`** (L336)
   *Writes each message at once and drops it when nobody reads: a console that is gone must*
 
 ### Functions & Methods
@@ -1589,37 +1589,37 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `refusal` | `refusal(command, thread, snapshot, reply)` | L86 | 3 |
 | `trace` | `trace(event)` | L119 | 1 |
 | `follow` | `follow(graph, step, config)` | L133 | 1 |
-| `split_options` | `split_options(args)` | L159 | 1 |
-| `run_id_env` | `run_id_env(run_id)` | L175 | 2 |
-| `diagnose_input` | `diagnose_input(args)` | L188 | 1 |
-| `diagnose` | `diagnose(args)` | L208 | 1 |
-| `investigate` | `investigate(project, run, run_id, text, limit)` | L247 | 1 |
-| `summarize` | `summarize(reason, state)` | L286 | 5 |
-| `mcp_server` | `mcp_server(args)` | L293 | 1 |
-| `codefab_main` | `codefab_main(argv)` | L309 | 0 |
-| `launch_worker` | `launch_worker(thread, job)` | L322 | 0 |
-| `interrupt_group` | `interrupt_group(signum, frame)` | L327 | 0 |
-| `run_job` | `run_job(job)` | L349 | 1 |
-| `execute_job` | `execute_job(job)` | L358 | 1 |
-| `execute_shown` | `execute_shown(args, shown)` | L373 | 1 |
-| `change_shown` | `change_shown(thread, shown, revision, setting, value)` | L379 | 0 |
-| `save_pending` | `save_pending(thread, shown, revision, setting, value)` | L431 | 1 |
-| `changed_profile` | `changed_profile(values, setting, value)` | L450 | 2 |
-| `start_shown` | `start_shown(thread, project, feature, request, provider, client, settings)` | L477 | 1 |
-| `slug_refused` | `slug_refused(slug)` | L486 | 2 |
-| `main` | `main(argv, ports)` | L496 | 19 |
-| `run_command` | `run_command(args, options, ports, shown, new_thread)` | L521 | 3 |
-| `profile_of` | `profile_of(values)` | L561 | 6 |
-| `alternatives` | `alternatives(values)` | L567 | 2 |
-| `qualified` | `qualified(values)` | L583 | 1 |
-| `pinned` | `pinned(profile)` | L596 | 4 |
-| `saved_profile` | `saved_profile(thread)` | L601 | 2 |
-| `switch_profile` | `switch_profile(thread, options, retry)` | L616 | 1 |
-| `choose_ports` | `choose_ports(args, options, ports, thread)` | L636 | 1 |
-| `sandbox_missing` | `sandbox_missing(ports, project)` | L663 | 1 |
-| `execute` | `execute(args, thread, graph, ports, profile, shown, quiet)` | L674 | 17 |
-| `Droppable.__init__` | `__init__(self, stream)` | L339 | 8 |
-| `Droppable.write` | `write(self, text)` | L342 | 11 |
+| `split_options` | `split_options(args)` | L160 | 1 |
+| `run_id_env` | `run_id_env(run_id)` | L176 | 2 |
+| `diagnose_input` | `diagnose_input(args)` | L189 | 1 |
+| `diagnose` | `diagnose(args)` | L209 | 1 |
+| `investigate` | `investigate(project, run, run_id, text, limit)` | L248 | 1 |
+| `summarize` | `summarize(reason, state)` | L287 | 5 |
+| `mcp_server` | `mcp_server(args)` | L294 | 1 |
+| `codefab_main` | `codefab_main(argv)` | L310 | 0 |
+| `launch_worker` | `launch_worker(thread, job)` | L323 | 0 |
+| `interrupt_group` | `interrupt_group(signum, frame)` | L328 | 0 |
+| `run_job` | `run_job(job)` | L350 | 1 |
+| `execute_job` | `execute_job(job)` | L359 | 1 |
+| `execute_shown` | `execute_shown(args, shown)` | L374 | 1 |
+| `change_shown` | `change_shown(thread, shown, revision, setting, value)` | L380 | 0 |
+| `save_pending` | `save_pending(thread, shown, revision, setting, value)` | L432 | 1 |
+| `changed_profile` | `changed_profile(values, setting, value)` | L451 | 2 |
+| `start_shown` | `start_shown(thread, project, feature, request, provider, client, settings)` | L478 | 1 |
+| `slug_refused` | `slug_refused(slug)` | L487 | 2 |
+| `main` | `main(argv, ports)` | L497 | 19 |
+| `run_command` | `run_command(args, options, ports, shown, new_thread)` | L522 | 3 |
+| `profile_of` | `profile_of(values)` | L562 | 6 |
+| `alternatives` | `alternatives(values)` | L568 | 2 |
+| `qualified` | `qualified(values)` | L584 | 1 |
+| `pinned` | `pinned(profile)` | L597 | 4 |
+| `saved_profile` | `saved_profile(thread)` | L602 | 2 |
+| `switch_profile` | `switch_profile(thread, options, retry)` | L617 | 1 |
+| `choose_ports` | `choose_ports(args, options, ports, thread)` | L637 | 1 |
+| `sandbox_missing` | `sandbox_missing(ports, project)` | L664 | 1 |
+| `execute` | `execute(args, thread, graph, ports, profile, shown, quiet)` | L675 | 17 |
+| `Droppable.__init__` | `__init__(self, stream)` | L340 | 8 |
+| `Droppable.write` | `write(self, text)` | L343 | 11 |
 
 ### Types & Interfaces
 - `type_alias USAGE` (L39)

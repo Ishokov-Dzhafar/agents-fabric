@@ -268,11 +268,14 @@ class Console:
             print("The pause request cannot be saved: the console stays open")
             return False
         print("Waiting for the running step to end. Ctrl+C does not withdraw the request.")
-        while self.executing():
+        while True:
             with suppress(KeyboardInterrupt):
+                if not self.executing():
+                    break
                 time.sleep(0.1)
         for thread in self.finished():
-            self.finish(thread)
+            with suppress(KeyboardInterrupt):
+                self.finish(thread)
         return True
 
     def finish(self, thread):
