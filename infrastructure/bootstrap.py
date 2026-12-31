@@ -3,6 +3,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing, contextmanager, suppress
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -176,7 +177,8 @@ def check_cli_admission(policy, profile, env, now=None, store=None, version=None
             break
     else:
         return
-    found = qualification.qualified_models(profile, allowed, store, now, version)[:5]
+    bare = replace(profile, roles={})  # each other model would be launched with its own settings
+    found = qualification.qualified_models(bare, allowed, store, now, version)[:5]
     message = ("the model is not qualified for this client version; "
                + (f"qualified models: {', '.join(found)}" if found
                   else "none of the allowed models is qualified"))

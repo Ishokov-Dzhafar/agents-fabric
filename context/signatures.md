@@ -386,30 +386,30 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `now` | `now()` | L31 | 14 |
-| `runs_dir` | `runs_dir()` | L36 | 10 |
-| `record_failure` | `record_failure(thread)` | L46 | 1 |
-| `control_rows` | `control_rows(table, query, args)` | L56 | 2 |
-| `failure_times` | `failure_times()` | L67 | 1 |
-| `checkpoints` | `checkpoints()` | L73 | 3 |
-| `open_graph` | `open_graph(ports)` | L81 | 1 |
-| `saved_state` | `saved_state(thread)` | L88 | 3 |
-| `saved_states` | `saved_states()` | L94 | 1 |
-| `check_adapter` | `check_adapter(provider)` | L110 | 3 |
-| `qualification_store` | `qualification_store(env)` | L117 | 8 |
-| `is_qualified` | `is_qualified(profile, env, now)` | L125 | 1 |
-| `cli_version` | `cli_version(client, run)` | L134 | 3 |
-| `codex_catalog` | `codex_catalog(run)` | L145 | 0 |
-| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L155 | 4 |
-| `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L192 | 0 |
-| `check_profile` | `check_profile(profile, env, now, admit)` | L221 | 2 |
-| `local_ports` | `local_ports(profile, env, now, admit)` | L236 | 3 |
+| `now` | `now()` | L32 | 14 |
+| `runs_dir` | `runs_dir()` | L37 | 10 |
+| `record_failure` | `record_failure(thread)` | L47 | 1 |
+| `control_rows` | `control_rows(table, query, args)` | L57 | 2 |
+| `failure_times` | `failure_times()` | L68 | 1 |
+| `checkpoints` | `checkpoints()` | L74 | 3 |
+| `open_graph` | `open_graph(ports)` | L82 | 1 |
+| `saved_state` | `saved_state(thread)` | L89 | 3 |
+| `saved_states` | `saved_states()` | L95 | 1 |
+| `check_adapter` | `check_adapter(provider)` | L111 | 3 |
+| `qualification_store` | `qualification_store(env)` | L118 | 8 |
+| `is_qualified` | `is_qualified(profile, env, now)` | L126 | 1 |
+| `cli_version` | `cli_version(client, run)` | L135 | 3 |
+| `codex_catalog` | `codex_catalog(run)` | L146 | 0 |
+| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L156 | 4 |
+| `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L194 | 0 |
+| `check_profile` | `check_profile(profile, env, now, admit)` | L223 | 2 |
+| `local_ports` | `local_ports(profile, env, now, admit)` | L238 | 3 |
 
 ### Types & Interfaces
-- `type_alias ADAPTERS` (L24)
-- `type_alias API_PROVIDERS` (L26)
-- `type_alias API_ADAPTERS` (L27)
-- `type_alias FAILURES` (L43)
+- `type_alias ADAPTERS` (L25)
+- `type_alias API_PROVIDERS` (L27)
+- `type_alias API_ADAPTERS` (L28)
+- `type_alias FAILURES` (L44)
 
 ## [`infrastructure/container.py`](../infrastructure/container.py)
 
@@ -1425,7 +1425,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L41 | 8 |
 | `SqliteIndex._prepare_schema` | `_prepare_schema(connection: sqlite3.Connection) -> None` | L50 | 1 |
 | `SqliteIndex._connection` | `_connection(self)` | L91 | 6 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 23 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 24 |
 | `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L154 | 1 |
 | `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L165 | 2 |
 | `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L173 | 0 |
