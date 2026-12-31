@@ -190,6 +190,27 @@ def change_model(thread, model):
     assert change_shown(thread, version, revision, "model", model) == 0
 
 
+def test_a_model_changed_at_the_merge_gate_repeats_no_commit_push_or_pr(world, tmp_path, capsys,
+                                                                        monkeypatch):
+    thread = at_tests_gate(capsys, monkeypatch, tmp_path)
+    for _ in range(4):  # gates tests, code, review and push: the PR is opened
+        accept(thread)
+    assert bootstrap.saved_snapshot(thread).interrupts[0].value["gate"] == "merge"
+
+    def done():
+        return list(world.ports.commits), [call for call in world.ports.calls
+                                           if call.startswith(("commit ", "pr ", "branch "))]
+
+    before, made = done(), len(world.calls)
+    assert before[1].count("pr factory/short-001") == 1  # `open_pr` pushes and opens the PR
+
+    change_model(thread, B)
+    accept(thread)
+
+    assert [call[:3] for call in world.calls[made:]] == [("qa/acceptance", "claude", B)]
+    assert done() == before
+
+
 def test_a_model_asked_during_a_call_is_used_by_the_next_one(world, tmp_path, capsys,
                                                              monkeypatch):
     thread = at_tests_gate(capsys, monkeypatch, tmp_path)

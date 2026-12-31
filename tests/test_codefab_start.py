@@ -23,6 +23,7 @@ from test_codefab_terminal import ENTER, PROMPT, Console
 from test_codefab_thread_card import field
 from test_orchestrator_graph import FakePorts
 
+from application.model_options import REVIEWER_ONLY
 from application.ports import SandboxError
 from infrastructure import bootstrap
 from orchestrator.__main__ import codefab_main
@@ -294,6 +295,16 @@ def test_a_provider_the_project_forbids_cannot_be_started(project, capsys, monke
     seen = wizard(capsys, monkeypatch, ports, codex(project))
 
     assert "policy" in printed(seen).lower()
+    nothing_started(ports)
+
+
+def test_the_reviewer_only_api_client_is_refused(project, capsys, monkeypatch):
+    ports = Ports()
+
+    seen = wizard(capsys, monkeypatch, ports, claude(project, Client=["api"]))
+
+    assert REVIEWER_ONLY in printed(seen)
+    assert not [message for message, _ in seen if message.startswith("Model")]
     nothing_started(ports)
 
 
