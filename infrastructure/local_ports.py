@@ -225,8 +225,16 @@ class LocalPorts:
         self.profile = profile or config.LEGACY_PROFILE
         self.agent = agent or ClaudeAgent(self.profile.roles)
         self.embedder = embedder  # None: an OllamaEmbedder at the first retrieval, not here
+        self.boundary = None  # (project, role) -> (profile, agent) to use from this call on
+        self.applied = None  # the profile the boundary gave, as saved in the state
+
+    def applied_profile(self):
+        return self.applied
 
     def run_agent(self, role, stage, context):
+        if self.boundary and (taken := self.boundary(context["project"], role)):
+            self.profile, self.agent = taken
+            self.applied = self.profile.to_dict()
         config.check_run(config.load_policy(context["project"]), self.profile)
         if (role, stage) == ("qa", "tests") and "spec_path" in context:
             context = {**context, "interfaces_path": self._write_interfaces(context)}

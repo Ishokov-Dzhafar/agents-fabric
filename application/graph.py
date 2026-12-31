@@ -158,6 +158,9 @@ def survivors_of(state):
 
 
 def build_graph(ports, checkpointer, clock=lambda: datetime.now(UTC)):
+    # optional: ports that never change the profile need no such method
+    applied_profile = getattr(ports, "applied_profile", lambda: None)
+
     def agent(state, role, stage, context):
         """Run a role and check its reply; a bad reply fails the node (CLI: retry)."""
         reply_format = replies.instructions(role, stage, state["feature"])
@@ -179,7 +182,7 @@ def build_graph(ports, checkpointer, clock=lambda: datetime.now(UTC)):
                                      result.output)
         usage = dict(state.get("usage") or {})
         usage[stage] = usage.get(stage, 0) + result.tokens
-        profile = state.get("profile") or {}
+        profile = applied_profile() or state.get("profile") or {}  # of this call
         model = (profile.get("roles", {}).get(role) or {}).get("model")
         return result.output, {"usage": usage,
                                "usage_detail": add_usage(state.get("usage_detail"), stage,
@@ -544,12 +547,16 @@ def build_graph(ports, checkpointer, clock=lambda: datetime.now(UTC)):
     builder = StateGraph(State)
 
     def timed(name, command):
-        """`command` with the time of the change, in the same checkpoint as the node's result.
+        """`command` with the time of the change, in the same checkpoint as the node's result,
+        and with the profile applied since the run started, which the state does not have yet.
         A node that only asks or polls again changes nothing."""
         if command.goto == name and not command.update:
             return command
         at = clock().isoformat(timespec="microseconds")
-        return replace(command, update={**(command.update or {}), "updated_at": at})
+        update = {**(command.update or {}), "updated_at": at}
+        if profile := applied_profile():
+            update["profile"] = profile
+        return replace(command, update=update)
 
     def pausing(name, node):
         """A provider limit or outage ends the thread at this node: the human waits or switches
