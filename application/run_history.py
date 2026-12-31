@@ -1,6 +1,6 @@
 """Query over the saved runs: one summary per workflow thread."""
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 
 
 @dataclass(frozen=True)
@@ -27,9 +27,19 @@ def saved_time(snapshot):
     return datetime.fromisoformat(at) if at else None
 
 
-def list_threads(snapshots):
-    """Summaries ordered by thread ID, from {thread ID: latest StateSnapshot}."""
-    return [ThreadSummary(thread, *(snapshot.values.get(key, "unknown")
-                                    for key in ("project", "feature", "request")),
-                          describe(snapshot), saved_time(snapshot))
-            for thread, snapshot in sorted(snapshots.items())]
+def list_threads(snapshots, project=None, search=""):
+    """Summaries from {thread ID: latest StateSnapshot}, latest change first.
+
+    Equal times are ordered by thread ID, unknown times come last. `project` keeps one saved
+    path, `search` is looked up in the feature and the request, ignoring case."""
+    threads = [ThreadSummary(thread, *(snapshot.values.get(key, "unknown")
+                                       for key in ("project", "feature", "request")),
+                             describe(snapshot), saved_time(snapshot))
+               for thread, snapshot in sorted(snapshots.items())]
+    needle = search.casefold()
+    found = [run for run in threads
+             if project in (None, run.project)
+             and (needle in run.feature.casefold() or needle in run.request.casefold())]
+    # a reversed sort keeps equal keys in their order, so the thread IDs stay ascending
+    return sorted(found, key=lambda run: run.updated_at or datetime.min.replace(tzinfo=UTC),
+                  reverse=True)

@@ -129,7 +129,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `describe` | `describe(snapshot)` | L16 | 1 |
 | `saved_time` | `saved_time(snapshot)` | L25 | 1 |
-| `list_threads` | `list_threads(snapshots)` | L30 | 1 |
+| `list_threads` | `list_threads(snapshots, project, search)` | L30 | 1 |
 
 ## [`application/state.py`](../application/state.py)
 
@@ -447,9 +447,12 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `printable` | `printable(text)` | L39 | 1 |
-| `show_threads` | `show_threads()` | L45 | 1 |
-| `run_console` | `run_console()` | L63 | 1 |
+| `printable` | `printable(text)` | L39 | 4 |
+| `saved_runs` | `saved_runs(project, search)` | L45 | 2 |
+| `shown_path` | `shown_path(path)` | L54 | 2 |
+| `show_threads` | `show_threads(project, search)` | L58 | 1 |
+| `project_choices` | `project_choices()` | L77 | 1 |
+| `run_console` | `run_console()` | L85 | 1 |
 | `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L31 | 0 |
 
 ### Types & Interfaces
@@ -1336,7 +1339,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L41 | 8 |
 | `SqliteIndex._prepare_schema` | `_prepare_schema(connection: sqlite3.Connection) -> None` | L50 | 1 |
 | `SqliteIndex._connection` | `_connection(self)` | L91 | 6 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 21 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 22 |
 | `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L154 | 1 |
 | `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L165 | 2 |
 | `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L173 | 0 |
