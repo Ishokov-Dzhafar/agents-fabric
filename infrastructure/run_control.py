@@ -20,7 +20,8 @@ REQUESTS = ("CREATE TABLE IF NOT EXISTS requests (thread TEXT, request_id TEXT, 
             "command TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY (thread, request_id))")
 REQUEST_ID_LIMIT = 64
 COMMAND_LIMIT = 16_384  # characters of the command as JSON
-REQUESTS_LIMIT = 1000  # accepted requests kept per thread; more are refused
+REQUESTS_LIMIT = 1000  # accepted requests kept per thread; more choices are refused
+CANCEL = json.dumps({"cancel": True})
 
 
 class Refused(RuntimeError):
@@ -161,16 +162,18 @@ def _is_profile_command(command):
 
 
 def submit_control(thread, request_id, expected_revision, command):
-    """Save `{"profile": ...}` as the pending profile of a thread, in place of an older one, if
-    the control revision is still `expected_revision`. A request delivered again gets its earlier
-    result and changes nothing. The caller has checked the admission of the profile."""
+    """Save `{"profile": ...}` as the pending profile of a thread, in place of an older one, or
+    drop the pending one with `{"cancel": True}`, if the control revision is still
+    `expected_revision`. A request delivered again gets its earlier result and changes nothing.
+    The caller has checked the admission of a saved profile."""
     text = json.dumps(command)
+    cancel = text == CANCEL
     valid = (0 < len(request_id) <= REQUEST_ID_LIMIT and len(text) <= COMMAND_LIMIT
-             and _is_profile_command(command))
+             and (cancel or _is_profile_command(command)))
     with _transaction() as db:
-        row = db.execute("SELECT revision, updated_at FROM profiles WHERE thread = ?",
+        row = db.execute("SELECT revision, updated_at, pending FROM profiles WHERE thread = ?",
                          (thread,)).fetchone()
-        revision, updated_at = row or (0, None)
+        revision, updated_at, pending = row or (0, None, None)
         if not valid:
             return ControlResult("refused", revision)
         earlier = db.execute("SELECT command, revision FROM requests WHERE thread = ? AND "
@@ -181,14 +184,17 @@ def submit_control(thread, request_id, expected_revision, command):
             return ControlResult("accepted", earlier[1])
         if revision != expected_revision:
             return ControlResult("conflict", revision)
+        if cancel and not pending:
+            return ControlResult("refused", revision, "there is no pending profile to cancel")
         [(kept,)] = db.execute("SELECT count(*) FROM requests WHERE thread = ?", (thread,))
-        if kept >= REQUESTS_LIMIT:
+        if kept >= REQUESTS_LIMIT and not cancel:  # a cancel is never blocked by the limit
             return ControlResult("refused", revision,
                                  f"the thread has reached the limit of {REQUESTS_LIMIT} "
                                  "saved choices")
         at = max(bootstrap.now().isoformat(timespec="microseconds"), updated_at or "")
+        chosen = (None, None) if cancel else (json.dumps(command["profile"]), request_id)
         db.execute("INSERT OR REPLACE INTO profiles VALUES (?, ?, ?, ?, ?)",
-                   (thread, revision + 1, json.dumps(command["profile"]), request_id, at))
+                   (thread, revision + 1, *chosen, at))
         db.execute("INSERT INTO requests VALUES (?, ?, ?, ?)",
                    (thread, request_id, text, revision + 1))
     return ControlResult("accepted", revision + 1)

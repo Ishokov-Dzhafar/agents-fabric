@@ -37,6 +37,7 @@ COMMANDS = {
     "/retrieval": "Index, search or explain a project",
     "/model": "Show the models of the thread, or choose one",
     "/effort": "Show the effort levels of a model, or choose one",
+    "/cancel": "Cancel the pending model and effort",
     "/back": "Return to the previous view",
     "/quit": "Close the console",
 }
@@ -118,7 +119,7 @@ class Console:
         self.launch = launch  # starts the worker of `resume`, `retry` or `start`
         self.running = {}  # thread ID: (its worker, (the selection before a `/start`,) or None)
         self.unseen = False  # the line being typed was begun before a card arrived
-        self.change = change  # saves a model or effort on the state of a shown card
+        self.change = change  # saves or cancels a model or effort choice of a shown card
         self.ask = ask  # reads one answer of the wizard
         self.discard_input = discard_input  # called after an action, and around `/start`
         self.shown = None  # the version of the selected thread's card
@@ -350,6 +351,9 @@ class Console:
             return
         self.show_options(model_options.effort_lines, argument)
 
+    def cancel(self, argument):
+        self.act(self.change, "cancel", None)
+
     def show_options(self, query, *args):
         """Print what `query` says of the choices in the project of the selected thread."""
         if self.selected is None:
@@ -424,6 +428,8 @@ class Console:
             takes_argument["/resume"] = self.resume
             bare["/retry"] = self.retry
             bare["/start"] = self.new_run
+        if self.change:
+            bare["/cancel"] = self.cancel
         handler = takes_argument.get(name) or (None if argument else bare.get(name))
         if handler:
             try:

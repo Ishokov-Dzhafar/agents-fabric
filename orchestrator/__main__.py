@@ -361,9 +361,10 @@ def execute_shown(args, shown):
 
 
 def change_shown(thread, shown, revision, setting, value):
-    """`/model <model>` and `/effort <level>` of the console: save the new profile of a thread
-    that waits, failed or is paused, or keep it pending while a confirmed owner executes the
-    thread. Nothing is continued. `shown` and `revision` are those of the card."""
+    """`/model <model>`, `/effort <level>` and `/cancel` of the console: save the new profile of
+    a thread that waits, failed or is paused, or keep it pending while a confirmed owner executes
+    the thread; `cancel` drops the pending one. Nothing is continued. `shown` and `revision` are
+    those of the card."""
     def refused(reason):
         logs.event(log, "refused", level=logging.WARNING)
         print(f"thread {thread}: {reason}. Nothing changed.", file=sys.stderr)
@@ -374,12 +375,20 @@ def change_shown(thread, shown, revision, setting, value):
 
     with logs.to_files(thread):
         logs.event(log, "command", command=setting)
+        if setting == "cancel":
+            # only the control store: no lock and no admission, the revision is the check
+            result = run_control.submit_control(thread, uuid.uuid4().hex, revision,
+                                                {"cancel": True})
+            if result.outcome != "accepted":
+                return refused(CHANGED if result.outcome == "conflict" else result.reason)
+            print(f"thread {thread}: the pending profile is cancelled.")
+            return 0
         try:
             try:
                 with run_control.sole_executor(thread, project):
                     snapshot = bootstrap.saved_snapshot(thread)
-                    if (bootstrap.card_version(snapshot) != shown
-                            or run_control.control_state(thread)[0] != revision):
+                    current, pending = run_control.control_state(thread)
+                    if bootstrap.card_version(snapshot) != shown or current != revision:
                         return refused(CHANGED)
                     if not (snapshot.next or snapshot.values.get("resume_at")):
                         # "running": a replay that crashed, which `retry` cannot continue either
@@ -391,6 +400,8 @@ def change_shown(thread, shown, revision, setting, value):
                     # another console may have submitted a choice during the admission
                     if not run_control.clear_pending(thread, revision):
                         return refused(CHANGED)
+                    if pending:
+                        print(f"thread {thread}: the pending choice is discarded.")
                     bootstrap.save_profile(thread, profile.to_dict())
             except run_control.Refused:
                 if run_control.activity(thread) != "running":
