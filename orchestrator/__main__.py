@@ -349,7 +349,9 @@ def change_shown(thread, shown, revision, setting, value):
                         return refused("it is finished")
                     profile = changed_profile(snapshot.values, setting, value)
                     # first: if the save fails, no older choice is left to replace the profile
-                    run_control.clear_pending(thread)
+                    # another console may have submitted a choice during the admission
+                    if not run_control.clear_pending(thread, revision):
+                        return refused(CHANGED)
                     bootstrap.save_profile(thread, profile.to_dict())
             except run_control.Refused:
                 if run_control.activity(thread) != "running":
@@ -376,7 +378,9 @@ def save_pending(thread, shown, revision, setting, value):
                                         {"profile": profile.to_dict()})
     if result.outcome == "conflict":
         return CHANGED
-    return None if result.outcome == "accepted" else "the pending choice cannot be saved"
+    if result.outcome == "accepted":
+        return None
+    return result.reason or "the pending choice cannot be saved"
 
 
 def changed_profile(values, setting, value):

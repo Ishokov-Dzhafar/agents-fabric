@@ -144,7 +144,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `blocked` | `blocked(command, snapshot)` | L18 | 2 |
+| `blocked` | `blocked(command, snapshot)` | L19 | 2 |
 
 ### Types & Interfaces
 - `type_alias FORMS` (L8)
@@ -1499,7 +1499,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `control_state` | `control_state(thread)` | L147 | 3 |
 | `_is_profile_command` | `_is_profile_command(command)` | L155 | 1 |
 | `submit_control` | `submit_control(thread, request_id, expected_revision, command)` | L163 | 1 |
-| `clear_pending` | `clear_pending(thread)` | L195 | 2 |
+| `clear_pending` | `clear_pending(thread, expected_revision)` | L197 | 2 |
 
 ### Types & Interfaces
 - `type_alias OWNERS` (L16)
@@ -1562,21 +1562,21 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `run_job` | `run_job(job)` | L305 | 1 |
 | `execute_shown` | `execute_shown(args, shown)` | L321 | 1 |
 | `change_shown` | `change_shown(thread, shown, revision, setting, value)` | L327 | 0 |
-| `save_pending` | `save_pending(thread, shown, revision, setting, value)` | L365 | 1 |
-| `changed_profile` | `changed_profile(values, setting, value)` | L382 | 2 |
-| `start_shown` | `start_shown(thread, project, feature, request, provider, client, settings)` | L412 | 1 |
-| `slug_refused` | `slug_refused(slug)` | L421 | 2 |
-| `main` | `main(argv, ports)` | L431 | 19 |
-| `run_command` | `run_command(args, options, ports, shown, new_thread)` | L454 | 3 |
-| `profile_of` | `profile_of(values)` | L494 | 6 |
-| `alternatives` | `alternatives(values)` | L500 | 2 |
-| `qualified` | `qualified(values)` | L516 | 1 |
-| `pinned` | `pinned(profile)` | L529 | 4 |
-| `saved_profile` | `saved_profile(thread)` | L534 | 2 |
-| `switch_profile` | `switch_profile(thread, options, retry)` | L549 | 1 |
-| `choose_ports` | `choose_ports(args, options, ports)` | L569 | 1 |
-| `sandbox_missing` | `sandbox_missing(ports, project)` | L589 | 1 |
-| `execute` | `execute(args, thread, graph, ports, profile, shown, quiet)` | L600 | 14 |
+| `save_pending` | `save_pending(thread, shown, revision, setting, value)` | L367 | 1 |
+| `changed_profile` | `changed_profile(values, setting, value)` | L386 | 2 |
+| `start_shown` | `start_shown(thread, project, feature, request, provider, client, settings)` | L416 | 1 |
+| `slug_refused` | `slug_refused(slug)` | L425 | 2 |
+| `main` | `main(argv, ports)` | L435 | 19 |
+| `run_command` | `run_command(args, options, ports, shown, new_thread)` | L458 | 3 |
+| `profile_of` | `profile_of(values)` | L498 | 6 |
+| `alternatives` | `alternatives(values)` | L504 | 2 |
+| `qualified` | `qualified(values)` | L520 | 1 |
+| `pinned` | `pinned(profile)` | L533 | 4 |
+| `saved_profile` | `saved_profile(thread)` | L538 | 2 |
+| `switch_profile` | `switch_profile(thread, options, retry)` | L553 | 1 |
+| `choose_ports` | `choose_ports(args, options, ports)` | L573 | 1 |
+| `sandbox_missing` | `sandbox_missing(ports, project)` | L593 | 1 |
+| `execute` | `execute(args, thread, graph, ports, profile, shown, quiet)` | L604 | 14 |
 
 ### Types & Interfaces
 - `type_alias USAGE` (L30)

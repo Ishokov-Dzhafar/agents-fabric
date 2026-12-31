@@ -14,6 +14,7 @@ The command seam of the execution contract, in `infrastructure.run_control`:
 The held call is made by a `resume` in a process of its own, on the fake ports of the driver of
 test_codefab_background, so it waits for the file `go` and every console here is a new one.
 """
+import json
 import subprocess
 import sys
 import time
@@ -40,6 +41,7 @@ from test_orchestrator_graph import FakePorts
 from application.agent import AgentError, ErrorCategory, RoleSettings, RunProfile
 from application.run_history import list_threads
 from infrastructure import bootstrap, run_control
+from orchestrator import __main__ as entry
 
 CREATED = datetime.now(UTC).replace(microsecond=0)  # near the dates of the fake records
 CHANGED = CREATED + timedelta(minutes=5)  # later than what the held process saves
@@ -339,3 +341,90 @@ def test_a_provider_switch_of_a_paused_run_drops_the_pending_choice(tmp_path, ca
 
     assert settings(thread) == all_roles("codex-a", "medium")
     assert run_control.control_state(thread)[1] is None
+
+
+def test_a_choice_submitted_while_a_direct_change_is_admitted_is_not_erased(tmp_path, capsys,
+                                                                            monkeypatch):
+    thread = start(capsys, monkeypatch, tmp_path)
+    admit = entry.changed_profile
+
+    def admitted_while_another_console_chooses(*args):
+        profile = admit(*args)
+        submit(thread, "request-1", run_control.control_state(thread)[0], "claude-next")
+        return profile
+
+    monkeypatch.setattr(entry, "changed_profile", admitted_while_another_console_chooses)
+
+    shown = change(capsys, monkeypatch, "/model claude-good")
+
+    assert "choose again" in shown, shown
+    assert run_control.control_state(thread)[1] == command_of("claude-next")["profile"]
+
+
+@pytest.fixture
+def mailbox(tmp_path, monkeypatch):
+    """An empty control store; `submit_control` needs no saved thread."""
+    monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "mailbox"))
+
+
+@pytest.mark.parametrize("length,outcome", [
+    (0, "refused"), (1, "accepted"),
+    (run_control.REQUEST_ID_LIMIT, "accepted"), (run_control.REQUEST_ID_LIMIT + 1, "refused")])
+def test_the_length_of_a_request_id_is_limited(mailbox, length, outcome):
+    assert submit("thread", "r" * length, 0, "claude-good").outcome == outcome
+    assert run_control.control_state("thread")[0] == (outcome == "accepted")
+
+
+@pytest.mark.parametrize("over,outcome", [(0, "accepted"), (1, "refused")])
+def test_the_size_of_a_command_is_limited(mailbox, over, outcome):
+    padding = run_control.COMMAND_LIMIT - len(json.dumps(command_of("")))
+    model, rest = divmod(padding, len(ROLES))
+    command = command_of("m" * model)
+    command["profile"]["restrictions"] += "x" * (rest + over)
+    assert len(json.dumps(command)) == run_control.COMMAND_LIMIT + over
+
+    result = run_control.submit_control("thread", "request-1", 0, command)
+
+    assert result.outcome == outcome
+
+
+def test_the_count_of_requests_of_a_thread_is_limited_with_a_reason(mailbox, monkeypatch):
+    monkeypatch.setattr(run_control, "REQUESTS_LIMIT", 2)
+    assert submit("thread", "request-1", 0, "claude-good").outcome == "accepted"
+    assert submit("thread", "request-2", 1, "claude-next").outcome == "accepted"
+
+    refused = submit("thread", "request-3", 2, "claude-good")
+
+    assert (refused.outcome, refused.revision) == ("refused", 2)
+    assert "limit of 2" in refused.reason
+    assert run_control.control_state("thread") == (2, command_of("claude-next")["profile"])
+    assert submit("thread", "request-1", 0, "claude-good").outcome == "accepted"  # redelivered
+    assert submit("other", "request-3", 0, "claude-good").outcome == "accepted"
+
+
+def test_the_console_says_why_the_count_limit_refused_a_choice(tmp_path, capsys, monkeypatch):
+    thread = start(capsys, monkeypatch, tmp_path)
+    monkeypatch.setattr(run_control, "REQUESTS_LIMIT", 0)
+
+    with held_call(tmp_path, thread):
+        shown = change(capsys, monkeypatch, "/model claude-next")
+
+        assert "limit of 0" in shown, shown
+        assert run_control.control_state(thread)[1] is None
+
+
+@pytest.mark.parametrize("shape", [
+    lambda profile: {},
+    lambda profile: {"other": profile},
+    lambda profile: {"profile": profile, "extra": 1},
+    lambda profile: {"profile": None},
+    lambda profile: {"profile": {**profile, "roles": []}},
+    lambda profile: {"profile": {}},
+    lambda profile: [profile],
+], ids=["empty", "wrong-key", "extra-key", "no-profile", "roles-list", "empty-profile", "list"])
+def test_a_command_of_another_shape_is_refused(mailbox, shape):
+    result = run_control.submit_control("thread", "request-1", 0,
+                                        shape(command_of("claude-good")["profile"]))
+
+    assert (result.outcome, result.revision) == ("refused", 0)
+    assert run_control.control_state("thread") == (0, None)

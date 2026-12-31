@@ -13,6 +13,7 @@ FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<t
 class ControlResult:
     outcome: str  # "accepted", "conflict" (an old revision) or "refused"
     revision: int  # of the accepted request, else the current one
+    reason: str = ""  # why it is refused, when the human can act on it
 
 
 def blocked(command, snapshot):

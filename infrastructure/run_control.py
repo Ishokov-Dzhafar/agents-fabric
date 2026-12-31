@@ -183,7 +183,9 @@ def submit_control(thread, request_id, expected_revision, command):
             return ControlResult("conflict", revision)
         [(kept,)] = db.execute("SELECT count(*) FROM requests WHERE thread = ?", (thread,))
         if kept >= REQUESTS_LIMIT:
-            return ControlResult("refused", revision)
+            return ControlResult("refused", revision,
+                                 f"the thread has reached the limit of {REQUESTS_LIMIT} "
+                                 "saved choices")
         at = max(bootstrap.now().isoformat(timespec="microseconds"), updated_at or "")
         db.execute("INSERT OR REPLACE INTO profiles VALUES (?, ?, ?, ?, ?)",
                    (thread, revision + 1, json.dumps(command["profile"]), request_id, at))
@@ -192,9 +194,16 @@ def submit_control(thread, request_id, expected_revision, command):
     return ControlResult("accepted", revision + 1)
 
 
-def clear_pending(thread):
-    """A newer direct choice of the profile: no pending one is left, and the revision moves on."""
+def clear_pending(thread, expected_revision=None):
+    """A newer direct choice of the profile: no pending one is left, and the revision moves on.
+    False, and nothing changes, if the revision is no longer `expected_revision`; None, of a
+    provider switch, clears at any revision."""
     with _transaction() as db:
+        if expected_revision is not None:
+            row = db.execute("SELECT revision FROM profiles WHERE thread = ?", (thread,)).fetchone()
+            if (row[0] if row else 0) != expected_revision:
+                return False
         db.execute("INSERT INTO profiles (thread, revision) VALUES (?, 1) ON CONFLICT (thread) "
                    "DO UPDATE SET revision = revision + 1, pending = NULL, request_id = NULL",
                    (thread,))
+    return True
