@@ -683,7 +683,7 @@ def execute(args, thread, graph, ports, profile, shown=None, quiet=False):
             state = graph.get_state(config)
             node = state.values.get("resume_at") if args[0] == "retry" else None
             reply = args[2] if args[0] == "resume" else None
-            # a lost continuation does not list its node: the sandbox is checked for any
+            # a stranded thread does not list its node: the sandbox is checked for any
             if (stranded(state) or ((node or state.next[0]), reply) in SANDBOX_STAGES) and (
                     sandbox_missing(ports, state.values["project"])):
                 return 2
