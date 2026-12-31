@@ -1,12 +1,14 @@
 """CLI: python -m orchestrator start|resume|retry|status|diagnose. State: .runs/orchestrator.sqlite.
 Logs: logs/debug.log and logs/errors.log.
 """
+import io
 import json
 import logging
 import os
+import signal
 import sys
 import uuid
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout, suppress
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -20,7 +22,7 @@ from application.ports import SandboxError
 from application.run_control import FORMS, blocked
 from domain.agent import AgentExecutionError, StopReason
 from domain.guards import GuardError, check_ref
-from infrastructure import bootstrap, logs, model_options, run_control
+from infrastructure import bootstrap, console_worker, logs, model_options, run_control
 from infrastructure.bootstrap import open_graph
 from infrastructure.llm import config as llm_config
 from infrastructure.llm.errors import PHRASES
@@ -50,6 +52,8 @@ Automation commands are available through python -m orchestrator."""
 MAX_INPUT_BYTES = 64 * 1024  # of the file `diagnose` reads
 CLAUDE_TIMEOUT_S = 300  # one model call of `diagnose`
 CHANGED = "it changed after its card was shown, choose again"  # a console acted on a stale card
+# -P: the worker must not import from the folder the console was started in
+WORKER = [sys.executable, "-P", "-m", "orchestrator"]
 
 log = logging.getLogger("orchestrator.cli")  # not __name__: it is "__main__" under -m
 
@@ -292,7 +296,55 @@ def codefab_main(argv=None):
         return 0
     from infrastructure.interactive import run_console
 
-    return run_console(execute_shown, start_shown, change_shown)
+    return run_console(launch_worker, change_shown)
+
+
+def launch_worker(thread, job):
+    """Run the job in a process of its own. The thread ID on its command line only names it."""
+    return console_worker.Worker([*WORKER, "worker", thread], job)
+
+
+def interrupt_group(signum, frame):
+    """SIGINT of a worker: its children are in its group and would otherwise outlive it."""
+    signal.signal(signum, signal.SIG_IGN)  # its own copy
+    os.killpg(0, signum)
+    signal.signal(signum, signal.default_int_handler)
+    raise KeyboardInterrupt
+
+
+class Droppable(io.TextIOBase):
+    """Writes each message at once and drops it when nobody reads: a console that is gone must
+    not fail a step which warns."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def write(self, text):
+        with suppress(OSError):
+            self.stream.write(text)
+            self.stream.flush()
+        return len(text)
+
+
+def run_job(job):
+    """One `resume`, `retry` or `start` of the console, in its worker; messages go to stderr."""
+    with redirect_stdout(io.StringIO()), redirect_stderr(Droppable(sys.stderr)):  # stdout unread
+        return execute_job(job)
+
+
+def execute_job(job):
+    try:
+        if "chosen" in job:
+            project, feature, request, provider, client, model, effort = job["chosen"]
+            return start_shown(job["thread"], project, feature, request, provider, client,
+                               RoleSettings(model, effort))
+        return execute_shown(job["args"], tuple(job["shown"]))
+    except KeyboardInterrupt:
+        print(console_worker.INTERRUPTED, file=sys.stderr)
+        return 130
+    except Exception:  # logged where it was raised; its text may quote saved data
+        print(console_worker.FAILED, file=sys.stderr)
+        return 1
 
 
 def execute_shown(args, shown):
@@ -390,6 +442,10 @@ def main(argv=None, ports=None):
         return diagnose(args[1:])
     if args[:1] == ["mcp-server"]:
         return mcp_server(args[1:])
+    if args[:1] == ["worker"]:
+        if os.getpgrp() == os.getpid():  # as the console starts it: the leader of its group
+            signal.signal(signal.SIGINT, interrupt_group)
+        return run_job(json.load(sys.stdin))
     args, options = split_options(args)
     if (options is None or not matches_usage(args)
             or args[0] in ("resume", "retry") and options and "provider" not in options

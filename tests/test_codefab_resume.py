@@ -5,8 +5,10 @@
 shown. After an action, and after a refusal of an outdated one, the card of the current state is
 printed. The console is entered through `codefab_main`; its ports are fakes.
 """
+import io
+import json
 import sys
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr
 from types import SimpleNamespace
 
 import pytest
@@ -19,6 +21,7 @@ from test_codefab_thread_card import field, saved_finished
 from test_equivalent_mutants import Ports, claim
 from test_orchestrator_graph import FakePorts, asks
 
+import orchestrator.__main__ as entry
 from infrastructure import bootstrap, run_control
 from orchestrator.__main__ import codefab_main, main
 
@@ -28,6 +31,18 @@ SELECT = ("/threads", "/status 1")  # the only thread of the test
 @pytest.fixture(autouse=True)
 def runs_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
+
+
+def inline_worker(monkeypatch):
+    """Run the console's worker jobs in this process, on its fake ports: each has ended, and is
+    reported, before the next line is typed."""
+    def launch(thread, job):
+        errors = io.StringIO()
+        with redirect_stderr(errors):
+            code = entry.run_job(json.loads(json.dumps(job)))  # as it crosses the pipe
+        return SimpleNamespace(poll=lambda: code, result=lambda: (code, errors.getvalue()))
+
+    monkeypatch.setattr(entry, "launch_worker", launch)
 
 
 def console(capsys, monkeypatch, ports, *steps):
@@ -46,6 +61,7 @@ def console(capsys, monkeypatch, ports, *steps):
 
     with monkeypatch.context() as patch, create_pipe_input() as pipe, create_app_session(
             input=pipe, output=DummyOutput()):
+        inline_worker(patch)
         patch.setattr(PromptSession, "prompt", prompt)
         patch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
         patch.setattr(sys.stdout, "isatty", lambda: True, raising=False)

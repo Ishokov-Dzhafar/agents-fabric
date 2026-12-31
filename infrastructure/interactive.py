@@ -1,13 +1,16 @@
 """Interactive terminal session for the codefab entry point."""
+import asyncio
 import io
 import logging
 import os
+import select
 import shlex
 import termios
-from contextlib import redirect_stderr, suppress
+from contextlib import contextmanager, redirect_stderr, suppress
 from functools import partial
 
 from prompt_toolkit import PromptSession
+from prompt_toolkit.application import run_in_terminal
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.input.typeahead import clear_typeahead
 from prompt_toolkit.key_binding import KeyBindings
@@ -17,6 +20,7 @@ from application.model_options import UNCHECKED_LEVELS
 from application.run_control import FORMS
 from application.run_history import list_threads
 from infrastructure import bootstrap, logs, model_options, run_control, start_wizard
+from infrastructure.console_worker import FAILED, INTERRUPTED
 from infrastructure.interactive_views import card, printable, row, shown_path
 from infrastructure.llm import config as llm_config
 from infrastructure.retrieval import commands as retrieval_commands
@@ -81,14 +85,41 @@ def discard_typed_ahead(terminal):
         termios.tcflush(terminal.fileno(), termios.TCIFLUSH)
 
 
+@contextmanager
+def key_by_key(fd):
+    """Above the prompt the terminal is line buffered: it hides an unfinished line."""
+    try:
+        saved = termios.tcgetattr(fd)
+    except termios.error:  # an input that is no terminal
+        yield
+        return
+    mode = list(saved)
+    mode[3] &= ~termios.ICANON
+    termios.tcsetattr(fd, termios.TCSANOW, mode)
+    try:
+        yield
+    finally:
+        termios.tcsetattr(fd, termios.TCSANOW, saved)
+
+
+def typed_ahead(terminal):
+    """Whether keys wait to be read."""
+    try:
+        with key_by_key(terminal.fileno()):
+            return bool(select.select([terminal.fileno()], [], [], 0)[0])
+    except (OSError, ValueError):  # an input that is no file
+        return False
+
+
 class Console:
     """The commands of one console and what it remembers between them."""
 
-    def __init__(self, execute=None, discard_input=lambda: None, start=None, ask=None,
-                 change=None):
-        self.execute = execute  # runs `resume` or `retry` on the state of a shown card
+    def __init__(self, launch=None, discard_input=lambda: None, ask=None, change=None):
+        self.launch = launch  # starts the worker of `resume`, `retry` or `start`
+        self.running = {}  # thread ID: (its worker, (the selection before a `/start`,) or None)
+        self.unseen = False  # the line being typed was begun before a card arrived
         self.change = change  # saves a model or effort on the state of a shown card
-        self.start, self.ask = start, ask  # runs a new thread; reads one answer of the wizard
+        self.ask = ask  # reads one answer of the wizard
         self.discard_input = discard_input  # called after an action, and around `/start`
         self.shown = None  # the version of the selected thread's card
         self.project, self.search = None, ""  # of the history
@@ -161,21 +192,27 @@ class Console:
         if self.selected is None:
             print(NO_SELECTION)
             return
+        self.show_card(self.selected)
+
+    def show_card(self, thread):
+        """Print the card of a thread. Only the card shown last can be acted on."""
         snapshots = saved_snapshots()  # read again: another process may have moved the run
         if snapshots is None:
             return
-        if self.selected not in snapshots:
-            print(f"Thread {printable(self.selected)} is not saved any more; see /threads")
+        if thread not in snapshots:
+            state = ("is starting; /status reads it again" if thread in self.running
+                     else "is not saved any more; see /threads")
+            print(f"Thread {printable(thread)} {state}")
             return
-        activity = run_control.activity(self.selected)
-        snapshot = snapshots[self.selected]
+        activity = run_control.activity(thread)
+        snapshot = snapshots[thread]
         try:
-            lines = card(self.selected, snapshot, activity)
+            lines = card(thread, snapshot, activity)
         except Exception:  # a saved state of a shape this version does not write
-            print(f"Thread {printable(self.selected)}: its saved run is damaged")
+            print(f"Thread {printable(thread)}: its saved run is damaged")
             return
         print("\n".join(lines))
-        self.shown = bootstrap.card_version(snapshot)
+        self.shown = bootstrap.card_version(snapshot) if thread == self.selected else None
 
     def resume(self, argument):
         word, _, rest = argument.partition(" ")
@@ -191,6 +228,54 @@ class Console:
 
     def retry(self, argument):
         self.act(self.run_on_card, "retry")
+
+    def run_on_card(self, thread, shown, name, *reply):
+        self.start_worker(thread, {"args": [name, thread, *reply], "shown": shown})
+
+    def start_worker(self, thread, job, previous=None):
+        self.running[thread] = self.launch(thread, job), previous
+        if self.running[thread][0].poll() is not None:  # it has ended already
+            self.finish(thread)
+
+    def executing(self):
+        """The threads whose worker has not ended."""
+        return [thread for thread, (worker, _) in self.running.items() if worker.poll() is None]
+
+    def finished(self):
+        """The threads whose worker has ended and was not reported."""
+        return [thread for thread in self.running if thread not in self.executing()]
+
+    def finish(self, thread):
+        """Print what the ended worker said, then the card of its thread."""
+        worker, previous = self.running.pop(thread)
+        code, errors = worker.result()
+        for line in [*errors.splitlines(), *([FAILED] if code < 0 else [])]:
+            print(printable(line))
+        states = saved_snapshots() if previous else None
+        if states is not None and thread not in states:  # a refused start saved nothing
+            if self.selected == thread:  # another card may have been printed since
+                self.selected, self.shown = previous[0], None
+            return
+        self.show_card_after(thread)
+
+    def show_card_after(self, thread):
+        try:
+            self.show_card(thread)
+        except Exception:  # the command has ended: this is about the card only
+            log_unexpected(thread)
+            print(f"The card cannot be shown: {UNEXPECTED}. /status reads it again")
+
+    def report_finished(self, unseen):
+        """Report the ended workers above the prompt; `unseen`: a line is half typed."""
+        for thread in self.finished():
+            self.unseen = self.unseen or unseen
+            self.finish(thread)
+
+    def line_done(self):
+        """What was queued with a line begun before a card has not seen the card either."""
+        if self.unseen:
+            self.discard_input()
+        self.unseen = False
 
     def new_run(self, argument):
         """`/start`: ask for the task and the profile, start the run and select its thread."""
@@ -208,11 +293,13 @@ class Console:
             if chosen is None:
                 print("Nothing was started")
                 return
+            project, feature, request, provider, client, settings = chosen
             thread = bootstrap.new_thread_id()
-            self.report(partial(self.start, thread, *chosen))
-            if thread in (saved_snapshots() or {}):  # a refused start saved nothing
-                self.selected, self.shown = thread, None
-                self.show_card()
+            previous = (self.selected,)
+            self.selected, self.shown = thread, None
+            self.start_worker(thread, {"thread": thread, "chosen": [
+                project, feature, request, provider, client, settings.model, settings.effort]},
+                              previous)
         finally:
             self.discard_input()
 
@@ -280,18 +367,31 @@ class Console:
             print(printable(line))
 
     def act(self, action, *args):
-        """Run an action on the selected thread and its shown card, then show the card again."""
-        if self.selected is None or self.shown is None:
+        """Run an action on the selected thread and its shown card. A change of the profile is
+        done at once; `resume` and `retry` go to a worker, which is reported when it ends."""
+        if self.selected is None:
             print(NO_SELECTION)
             return
+        if self.selected in self.running:
+            print(f"thread {printable(self.selected)}: a command of this console is still "
+                  "executing it. Nothing changed.")
+            return
+        if self.shown is None:
+            print("The card of the selected thread is not the one shown last: /status shows it")
+            return
+        if self.unseen:
+            print("This line was begun before the card appeared: read it, then enter the "
+                  "command again. Nothing changed.")
+            self.discard_input()  # what came with the line has not seen the card either
+            return
         try:
-            self.report(partial(action, self.selected, self.shown, *args))
-            self.show_card()
+            if action == self.change:
+                self.report(partial(action, self.selected, self.shown, *args))
+                self.show_card_after(self.selected)
+            else:
+                action(self.selected, self.shown, *args)
         finally:
             self.discard_input()
-
-    def run_on_card(self, thread, shown, name, *reply):
-        self.execute([name, thread, *reply], shown)
 
     def report(self, action):
         """Run an action of the CLI and print its messages."""
@@ -300,19 +400,11 @@ class Console:
             with redirect_stderr(errors):  # messages quote saved text: escaped below
                 action()
         except KeyboardInterrupt:
-            note = ("Interrupted: the saved steps are kept. A test container the command started "
-                    "may still run, check with: docker ps")
+            note = INTERRUPTED
         except Exception:
-            note = "The command failed; see the diagnostic logs"
+            note = FAILED
         for line in [*errors.getvalue().splitlines(), *([note] if note else [])]:
             print(printable(line))
-
-    def show_card(self):
-        try:
-            self.status("")
-        except Exception:  # the command has ended: this is about the card only
-            log_unexpected(self.selected)
-            print(f"The card cannot be shown: {UNEXPECTED}. /status reads it again")
 
     def run(self, command):
         name, _, argument = command.partition(" ")
@@ -321,10 +413,9 @@ class Console:
         takes_argument = {"/history": self.history, "/projects": self.projects,
                           "/status": self.status, "/retrieval": self.retrieval,
                           "/model": self.model, "/effort": self.effort}
-        if self.execute:
+        if self.launch:
             takes_argument["/resume"] = self.resume
             bare["/retry"] = self.retry
-        if self.start:
             bare["/start"] = self.new_run
         handler = takes_argument.get(name) or (None if argument else bare.get(name))
         if handler:
@@ -337,7 +428,7 @@ class Console:
             print(f"{command.split()[0]} is unavailable")
 
 
-def run_console(execute=None, start=None, change=None):
+def run_console(launch=None, change=None):
     bindings = KeyBindings()
 
     @bindings.add("escape", eager=True)
@@ -350,17 +441,45 @@ def run_console(execute=None, start=None, change=None):
     def ask(message):  # a session of its own: answers stay out of the command history
         return PromptSession(key_bindings=bindings).prompt(message)
 
-    console = Console(execute, partial(discard_typed_ahead, session.input), start, ask, change)
+    console = Console(launch, partial(discard_typed_ahead, session.input), ask, change)
+
+    def report():
+        console.report_finished(
+            bool(session.default_buffer.text) or typed_ahead(session.input))
+        console.unseen = console.unseen or typed_ahead(session.input)  # typed during the print
+
+    async def watch():  # the prompt cancels it when a line is entered
+        while True:
+            if console.finished():
+                await run_in_terminal(report)  # above the prompt, the typed line kept
+            await asyncio.sleep(0.1)
+
+    def stays_open():
+        """Whether `/quit` must wait: leaving a run is not supported yet."""
+        running = [printable(thread) for thread in console.executing()]
+        for thread in running:
+            print(f"Thread {thread} is still executing. The console stays open until it stops at "
+                  "its next gate or fails. To stop it now, from another terminal: "
+                  f"pkill -INT -f 'orchestrator worker {thread}'")
+        return bool(running)
+
     while True:
         try:
-            command = session.prompt("codefab> ").strip()
-        except KeyboardInterrupt:
+            command = session.prompt(
+                "codefab> ", pre_run=lambda: session.app.create_background_task(watch())).strip()
+        except KeyboardInterrupt:  # cancels the line only: a run goes on
+            console.line_done()
             continue
         except EOFError:
-            return 0
+            if session.input.closed or not stays_open():
+                return 0
+            continue
         if command == "/quit":
-            return 0
+            if not stays_open():
+                return 0
+            continue
         try:
             console.run(command)
         except KeyboardInterrupt:  # also a second one, while an interrupted command is reported
             print("Interrupted")
+        console.line_done()
