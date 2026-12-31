@@ -11,6 +11,9 @@ fail; the node after it, `check_tests`, reads `changed_paths` before gate tests.
 lists what the workers asked of the ports.
 
 A console that is lost during a call (killed, or its terminal closed) requests the same pause.
+
+A gate only waits for the human, so a run whose next node is a gate goes into it and stops there.
+A port call is held while the file `hold_<port>` exists, until the file `release`.
 """
 import os
 import re
@@ -27,12 +30,17 @@ from test_orchestrator_graph import FakePorts
 
 from application.agent import RunProfile
 from infrastructure import bootstrap, run_control
+from orchestrator.__main__ import main
 
 LOGGING = """
 def logged(name, port):
     def call(self, *args, **kwargs):
         with (HERE / "ports").open("a") as log:
             log.write(name + "\\n")
+        deadline = time.monotonic() + 30
+        while ((HERE / ("hold_" + name)).exists() and not (HERE / "release").exists()
+               and time.monotonic() < deadline):
+            time.sleep(0.02)
         return port(self, *args, **kwargs)
     return call
 
@@ -55,6 +63,11 @@ class Held(Background):
         source = self.executable.read_text()
         self.executable.write_text(source.replace("sys.exit(", LOGGING + "sys.exit(", 1))
         self.ports = folder / "ports"
+        self.release = folder / "release"
+
+    def __exit__(self, *error):
+        self.release.touch()  # as `go`: no worker is left waiting
+        super().__exit__(*error)
 
     def asked(self, name):
         """How often the workers called the port `name`."""
@@ -360,3 +373,82 @@ def test_a_lost_console_stops_the_run_at_the_safe_boundary(tmp_path, capsys, los
 
     assert gate(capsys, thread) == "tests", terminal.text()
     assert terminal.calls() == ["qa/tests"]  # the finished call is not made again
+
+
+def test_a_confirmed_exit_before_a_gate_stops_at_the_gate(tmp_path, capsys):
+    thread = at_tasks_gate(capsys, project_dir(tmp_path / "one"))
+
+    with Held(tmp_path) as terminal:
+        selected(terminal)
+        terminal.go.touch()  # the agent call is not held, the path check after it is
+        (tmp_path / "hold_changed_paths").touch()
+        terminal.type("/resume accept")
+        terminal.send(ENTER)
+        terminal.wait(lambda: terminal.asked("changed_paths") == 1, "the held path check",
+                      timeout=WAIT)
+        terminal.settle()
+        terminal.ask_to_quit()
+
+        terminal.confirm()
+        terminal.release.touch()
+        terminal.exited()
+
+    snapshot = bootstrap.saved_states()[thread]
+    assert snapshot.next == ("gate_tests",) and snapshot.interrupts, snapshot
+    assert run_control.activity(thread) is None
+
+    (tmp_path / "hold_changed_paths").unlink()
+    with Held(tmp_path) as terminal:
+        terminal.listed()
+        card = terminal.status("1")
+
+        assert field(card, "Status") == "waiting at tests", card
+        assert re.search(r"^Path: tests/test_app\.py$", card, re.MULTILINE), card
+        assert re.search(r"^/resume accept$", card, re.MULTILINE), card
+        assert re.search(r"^/resume rework", card, re.MULTILINE), card
+        assert "/retry" not in card, card
+
+        terminal.act("/resume accept")
+        terminal.quit()
+
+    assert gate(capsys, thread) == "code", terminal.text()
+    assert terminal.calls() == ["qa/tests", "developer/code"]
+
+
+def at_push_gate(capsys, project):
+    thread = started(capsys, project)
+    for _ in range(10):
+        if gate(capsys, thread) == "push":
+            break
+        command(capsys, "resume", thread, "accept", ports=FakePorts())
+    assert gate(capsys, thread) == "push"
+    return thread
+
+
+def test_a_pause_after_a_push_accept_pushes_only_on_retry(tmp_path, capsys):
+    """Regression: `open_pr` is not a gate, so a requested pause still stops before it.
+
+    The push gate calls no port, so there is nothing to hold it on: the request is already
+    pending when the accept runs, as for an executor of a console that was told to quit."""
+    thread = at_push_gate(capsys, project_dir(tmp_path / "one"))
+    ports = FakePorts()
+
+    def pushed():
+        return [call for call in ports.calls if call.startswith("pr ")]
+
+    run_control.request_pause("quit")
+    with run_control.stoppable(os.getppid(), "quit"):
+        command(capsys, "resume", thread, "accept", ports=ports)
+
+    snapshot = bootstrap.saved_states()[thread]
+    assert snapshot.next == ("open_pr",) and not snapshot.interrupts, snapshot
+    assert pushed() == []
+
+    assert main(["resume", thread, "accept"], ports=ports) != 0
+    assert "retry" in capsys.readouterr().err
+    assert pushed() == []
+
+    command(capsys, "retry", thread, ports=ports)
+
+    assert len(pushed()) == 1, ports.calls
+    assert gate(capsys, thread) == "merge"
