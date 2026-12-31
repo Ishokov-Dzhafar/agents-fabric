@@ -19,7 +19,7 @@ from application.agent import AgentError, ErrorCategory, RoleSettings, RunProfil
 from application.graph import SANDBOX_STAGES, WAITING_PROVIDER, replay_command
 from application.model_options import REVIEWER_ONLY, WORKFLOW_ROLES
 from application.ports import SandboxError
-from application.run_control import FORMS, blocked
+from application.run_control import FORMS, blocked, stranded
 from domain.agent import AgentExecutionError, StopReason
 from domain.guards import GuardError, check_ref
 from infrastructure import (
@@ -391,10 +391,8 @@ def change_shown(thread, shown, revision, setting, value):
                     if bootstrap.card_version(snapshot) != shown or current != revision:
                         return refused(CHANGED)
                     if not (snapshot.next or snapshot.values.get("resume_at")):
-                        # "running": a replay that crashed, which `retry` cannot continue either
-                        return refused("its last step did not finish and it cannot be continued"
-                                       if snapshot.values.get("status") == "running"
-                                       else "it is finished")
+                        return refused("its last step did not finish, /retry continues it first"
+                                       if stranded(snapshot) else "it is finished")
                     profile = changed_profile(snapshot.values, setting, value)
                     # first: if the save fails, no older choice is left to replace the profile
                     # another console may have submitted a choice during the admission
@@ -685,8 +683,9 @@ def execute(args, thread, graph, ports, profile, shown=None, quiet=False):
             state = graph.get_state(config)
             node = state.values.get("resume_at") if args[0] == "retry" else None
             reply = args[2] if args[0] == "resume" else None
-            if ((node or state.next[0]), reply) in SANDBOX_STAGES and sandbox_missing(
-                    ports, state.values["project"]):
+            # a stranded thread does not list its node: the sandbox is checked for any
+            if (stranded(state) or ((node or state.next[0]), reply) in SANDBOX_STAGES) and (
+                    sandbox_missing(ports, state.values["project"])):
                 return 2
             if args[0] == "resume":
                 logs.event(log, "reply", reply=args[2])
@@ -701,7 +700,9 @@ def execute(args, thread, graph, ports, profile, shown=None, quiet=False):
             update = ({"profile": profile.to_dict()}
                       if profile and profile != profile_of(values) else None)
             if profile and profile.provider != profile_of(values).provider:
-                run_control.clear_pending(thread)  # a switch is a newer choice of the human
+                # a switch is a newer choice of the human: saved first, then the older dropped
+                run_control.clear_pending(
+                    thread, apply=partial(bootstrap.save_profile, thread, profile.to_dict()))
             if args[0] == "retry":
                 if values.get("resume_at"):  # escalated: the thread has ended, continue it
                     logs.event(log, "replay", node=values["resume_at"])

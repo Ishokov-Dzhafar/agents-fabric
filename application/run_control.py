@@ -16,6 +16,15 @@ class ControlResult:
     reason: str = ""  # why it is refused, when the human can act on it
 
 
+def stranded(snapshot):
+    """A thread with no next node listed, though its last step was not checkpointed: an ended
+    thread's continuation was lost or failed before its node was saved (its pending writes set the
+    thread running), or the executor was lost after a node's writes were saved. A `retry` without
+    new input applies the writes and runs only what is left."""
+    return not snapshot.next and (snapshot.values.get("status") == "running"
+                                  or any(task.result is not None for task in snapshot.tasks))
+
+
 def blocked(command, snapshot):
     """Why `resume` or `retry` cannot act on the saved thread at all, or None: "provider" (a
     provider choice is awaited), "ended", "unfinished" (no gate waits) or "waiting" (nothing
@@ -25,7 +34,9 @@ def blocked(command, snapshot):
     if command == "resume" and snapshot.values.get("status") == WAITING_PROVIDER:
         return "provider"
     if not snapshot.next:
-        return "ended"
+        if not stranded(snapshot):
+            return "ended"
+        return None if command == "retry" else "unfinished"
     if command == "resume" and not snapshot.interrupts:
         return "unfinished"
     if command == "retry" and snapshot.interrupts and not any(t.error for t in snapshot.tasks):

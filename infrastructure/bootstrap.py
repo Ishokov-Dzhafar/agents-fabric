@@ -108,10 +108,21 @@ def saved_state(thread):
     return saved_snapshot(thread).values
 
 
-def card_version(snapshot):
+def owner_generation(thread):
+    """How many times an executor has recorded itself for the thread (control.sqlite)."""
+    rows = control_rows(
+        "generations", "SELECT generation FROM generations WHERE thread = ?", (thread,))
+    return rows[0][0] if rows else 0
+
+
+def card_version(snapshot, generation=None):
     """What must be unchanged to act on a shown card. A profile is saved into its checkpoint
-    (`save_profile`), so the checkpoint id alone does not tell."""
-    return snapshot.config["configurable"]["checkpoint_id"], snapshot.values.get("profile")
+    (`save_profile`), so the checkpoint id alone does not tell; an executor that was lost may
+    have saved neither, only its owner generation (default: the current one)."""
+    config = snapshot.config["configurable"]
+    if generation is None:
+        generation = owner_generation(config["thread_id"])
+    return config["checkpoint_id"], snapshot.values.get("profile"), generation
 
 
 def save_profile(thread, profile):

@@ -2,6 +2,8 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from application.run_control import stranded
+
 
 @dataclass(frozen=True)
 class ThreadSummary:
@@ -19,6 +21,8 @@ def describe(snapshot):
         return f"waiting at {snapshot.interrupts[0].value.get('gate', 'unknown')}"
     if snapshot.next:
         return f"unfinished at {snapshot.next[0]}, activity unconfirmed"
+    if stranded(snapshot):
+        return "unfinished, activity unconfirmed"
     return snapshot.values.get("status", "unknown")
 
 
