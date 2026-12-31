@@ -18,6 +18,7 @@ from prompt_toolkit.output import DummyOutput
 from test_codefab_console_review import DRIVER
 from test_codefab_history import project_dir, started
 from test_codefab_model_options import VERSION, factory, offered, pinned, qualify, refused
+from test_codefab_resume import inline_worker
 from test_codefab_terminal import ENTER, PROMPT, Console
 from test_codefab_thread_card import field
 from test_orchestrator_graph import FakePorts
@@ -106,6 +107,7 @@ def wizard(capsys, monkeypatch, ports, answers, commands=("/start",)):
 
     with monkeypatch.context() as patch, create_pipe_input() as pipe, create_app_session(
             input=pipe, output=DummyOutput()):
+        inline_worker(patch)
         patch.setattr(PromptSession, "prompt", prompt)
         patch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
         patch.setattr(sys.stdout, "isatty", lambda: True, raising=False)
@@ -402,21 +404,26 @@ def test_input_typed_ahead_of_an_early_end_is_not_run_as_a_command(terminal):
     terminal.quit()
 
 
-def test_input_typed_while_the_new_run_works_is_not_run_as_a_command(terminal, project,
-                                                                     tmp_path):
+def test_a_reply_typed_while_the_new_run_works_does_not_answer_its_first_gate(terminal, project,
+                                                                              tmp_path):
     answer_up_to_model(terminal, project)
     terminal.send(b"claude-good" + ENTER)
     terminal.wait(lambda: terminal.screen.input_line().startswith("Start"), "the Start step")
     terminal.send(b"yes" + ENTER)
     terminal.wait((tmp_path / "busy").exists, "the run working", timeout=15)
+    terminal.wait_for_input(PROMPT)
 
-    terminal.send(b"/help" + ENTER)
-    terminal.settle()
+    terminal.send(b"/resume accept")
+    terminal.wait_for_input(f"{PROMPT} /resume accept")
+    terminal.send(ENTER)  # the card of the first gate does not exist yet
+    terminal.wait(lambda: any("still executing" in line for line in terminal.screen.lines()),
+                  "a refusal of the typed line")
     (tmp_path / "go").touch()
-    terminal.wait(lambda: any(line.startswith("Stage:") for line in terminal.screen.lines()),
+    terminal.wait(lambda: any(line.startswith("Stage: spec") for line in terminal.screen.lines()),
                   "the card of the new run", timeout=15)
     terminal.settle()
 
     terminal.wait_for_input(PROMPT)
-    assert not terminal.rows_describing("/history"), "\n".join(terminal.screen.lines())
     terminal.quit()
+    [snapshot] = bootstrap.saved_states().values()
+    assert snapshot.interrupts[0].value["gate"] == "spec"

@@ -19,7 +19,7 @@ sys.path[:0] = [{root!r}, {tests!r}]
 from test_orchestrator_graph import FakePorts
 from infrastructure import bootstrap
 from infrastructure.llm import config
-from orchestrator.__main__ import codefab_main
+import orchestrator.__main__ as entry
 
 class Slow(FakePorts):
     def run_agent(self, role, stage, context):
@@ -32,7 +32,8 @@ class Slow(FakePorts):
 bootstrap.local_ports = lambda *args, **kwargs: Slow()
 bootstrap.check_cli_admission = lambda *args, **kwargs: None
 config.check_cli_model = bootstrap.check_cli_model = lambda *args, **kwargs: None
-sys.exit(codefab_main([]))
+entry.WORKER = [sys.executable, str(Path(__file__).resolve())]  # the worker is this file too
+sys.exit(entry.main(sys.argv[1:]) if sys.argv[1:] else entry.codefab_main([]))
 """
 
 
@@ -70,7 +71,8 @@ def test_input_typed_while_an_action_runs_is_not_executed_at_the_next_gate(tmp_p
         type_line(b"/resume accept")
         terminal.wait(busy.exists, "the action running", timeout=15)
         terminal.send(b"/resume accept" + ENTER)  # before the card of the next gate exists
-        terminal.settle()
+        terminal.wait(lambda: any("still executing" in line for line in terminal.screen.lines()),
+                      "a refusal of the typed line")
         go.touch()
         terminal.wait(lambda: cards() >= 2, "the card of the next gate", timeout=15)
         terminal.settle()
