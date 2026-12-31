@@ -194,15 +194,18 @@ def submit_control(thread, request_id, expected_revision, command):
     return ControlResult("accepted", revision + 1)
 
 
-def clear_pending(thread, expected_revision=None):
-    """A newer direct choice of the profile: no pending one is left, and the revision moves on.
-    False, and nothing changes, if the revision is no longer `expected_revision`; None, of a
-    provider switch, clears at any revision."""
+def clear_pending(thread, expected_revision=None, apply=None):
+    """A newer direct choice of the profile, or the pending one being applied: no pending one is
+    left, and the revision moves on. False, and nothing changes, if the revision is no longer
+    `expected_revision`; None, of a provider switch, clears at any revision. `apply` saves the
+    pending profile while no other choice can be accepted; if it raises, the choice stays."""
     with _transaction() as db:
         if expected_revision is not None:
             row = db.execute("SELECT revision FROM profiles WHERE thread = ?", (thread,)).fetchone()
             if (row[0] if row else 0) != expected_revision:
                 return False
+        if apply:
+            apply()
         db.execute("INSERT INTO profiles (thread, revision) VALUES (?, 1) ON CONFLICT (thread) "
                    "DO UPDATE SET revision = revision + 1, pending = NULL, request_id = NULL",
                    (thread,))

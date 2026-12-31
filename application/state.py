@@ -49,4 +49,4 @@ class State(TypedDict, total=False):
     resume_at: str | None
     # UTC ISO time of the latest change a node saved; empty or absent: unknown
     updated_at: Annotated[str, latest]
-    profile: dict  # RunProfile.to_dict(): chosen at start, never changed by the graph
+    profile: dict  # RunProfile.to_dict(): chosen at start, the graph only records an applied one

@@ -22,7 +22,14 @@ from application.ports import SandboxError
 from application.run_control import FORMS, blocked
 from domain.agent import AgentExecutionError, StopReason
 from domain.guards import GuardError, check_ref
-from infrastructure import bootstrap, console_worker, logs, model_options, run_control
+from infrastructure import (
+    bootstrap,
+    console_worker,
+    logs,
+    model_options,
+    profile_boundary,
+    run_control,
+)
 from infrastructure.bootstrap import open_graph
 from infrastructure.llm import config as llm_config
 from infrastructure.llm.errors import PHRASES
@@ -438,10 +445,7 @@ def changed_profile(values, setting, value):
         roles = {role: replace(settings, effort=value)
                  for role, settings in profile.roles.items()}
     profile = replace(profile, roles=roles)
-    policy = llm_config.load_policy(project)
-    llm_config.check_run(policy, profile)
-    bootstrap.check_cli_admission(policy, profile, os.environ, catalog=bootstrap.codex_catalog)
-    bootstrap.check_adapter(profile.provider)
+    profile_boundary.admit(project, profile)
     return profile
 
 
@@ -510,7 +514,7 @@ def run_command(args, options, ports, shown=None, new_thread=None):
         # takes its locks below, so that a failure to take them is logged; `status` takes none.
         with sole_executor(args[0] in ("resume", "retry")):
             try:
-                ports, profile = choose_ports(args, options, ports)
+                ports, profile = choose_ports(args, options, ports, thread)
             except AgentError as exc:  # before any file is made or agent is started
                 print(exc, file=sys.stderr)
                 return 2
@@ -604,9 +608,10 @@ def switch_profile(thread, options, retry=False):
     return profile
 
 
-def choose_ports(args, options, ports):
+def choose_ports(args, options, ports, thread=None):
     """The ports to use and the run profile. At `start` the run profile is chosen first and
-    checked against the project's policy; real ports are then built for it."""
+    checked against the project's policy; real ports are then built for it. Those of a `thread`
+    take its pending profile before an agent call."""
     profile = None
     if args[0] == "start":
         policy = llm_config.load_policy(args[1])
@@ -621,7 +626,12 @@ def choose_ports(args, options, ports):
         profile = switch_profile(args[1], options, retry=args[0] == "retry")
     elif args[0] in ("resume", "retry"):
         profile = saved_profile(args[1])
-    return ports or VerdictPorts(bootstrap.local_ports(profile)), profile
+    if not ports:
+        local = bootstrap.local_ports(profile)
+        if thread and args[0] != "status":  # status calls no agent
+            local.boundary = partial(profile_boundary.take_pending, thread)
+        ports = VerdictPorts(local)
+    return ports, profile
 
 
 def sandbox_missing(ports, project):
@@ -695,8 +705,10 @@ def execute(args, thread, graph, ports, profile, shown=None, quiet=False):
                                update=update)
         try:
             follow(graph, step, config)
-        except Exception:
+        except Exception as exc:
             bootstrap.record_failure(thread)
+            if isinstance(exc, profile_boundary.ProfileBlocked):  # factory's own text only
+                print(f"thread {thread}: {exc}", file=sys.stderr)
             print(f"thread {thread} failed; the state is saved. Fix the cause, then run: "
                   f"python -m orchestrator retry {thread}", file=sys.stderr)
             raise
