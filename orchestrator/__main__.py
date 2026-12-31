@@ -13,14 +13,14 @@ from pathlib import Path
 
 from langgraph.types import Command
 
-from application.agent import AgentError, ErrorCategory, RunProfile
+from application.agent import AgentError, ErrorCategory, RoleSettings, RunProfile
 from application.graph import SANDBOX_STAGES, WAITING_PROVIDER, replay_command
-from application.model_options import WORKFLOW_ROLES
+from application.model_options import REVIEWER_ONLY, WORKFLOW_ROLES
 from application.ports import SandboxError
 from application.run_control import FORMS, blocked
 from domain.agent import AgentExecutionError, StopReason
 from domain.guards import GuardError, check_ref
-from infrastructure import bootstrap, logs, run_control
+from infrastructure import bootstrap, logs, model_options, run_control
 from infrastructure.bootstrap import open_graph
 from infrastructure.llm import config as llm_config
 from infrastructure.llm.errors import PHRASES
@@ -49,6 +49,7 @@ Automation commands are available through python -m orchestrator."""
 
 MAX_INPUT_BYTES = 64 * 1024  # of the file `diagnose` reads
 CLAUDE_TIMEOUT_S = 300  # one model call of `diagnose`
+CHANGED = "it changed after its card was shown, choose again"  # a console acted on a stale card
 
 log = logging.getLogger("orchestrator.cli")  # not __name__: it is "__main__" under -m
 
@@ -291,13 +292,73 @@ def codefab_main(argv=None):
         return 0
     from infrastructure.interactive import run_console
 
-    return run_console(execute_shown, start_shown)
+    return run_console(execute_shown, start_shown, change_shown)
 
 
-def execute_shown(args, checkpoint):
-    """`resume` or `retry` from the console: refused unless the thread is still at `checkpoint`,
-    the one of the card the user was shown. Prints no result: the console shows the card."""
-    return run_command(args, {}, None, checkpoint)
+def execute_shown(args, shown):
+    """`resume` or `retry` from the console: refused unless the thread is still as on the card
+    the user was shown (`shown`, its version). Prints no result: the console shows the card."""
+    return run_command(args, {}, None, shown)
+
+
+def change_shown(thread, shown, setting, value):
+    """`/model <model>` and `/effort <level>` of the console: save the new profile of a thread
+    that waits, failed or is paused. Nothing is continued."""
+    def refused(reason):
+        logs.event(log, "refused", level=logging.WARNING)
+        print(f"thread {thread}: {reason}. Nothing changed.", file=sys.stderr)
+        return 2
+
+    def project():
+        return bootstrap.saved_state(thread).get("project")
+
+    with logs.to_files(thread):
+        logs.event(log, "command", command=setting)
+        try:
+            with run_control.sole_executor(thread, project):
+                snapshot = bootstrap.saved_snapshot(thread)
+                if bootstrap.card_version(snapshot) != shown:
+                    return refused(CHANGED)
+                if not (snapshot.next or snapshot.values.get("resume_at")):
+                    # "running": a replay that crashed, which `retry` cannot continue either
+                    return refused("its last step did not finish and it cannot be continued"
+                                   if snapshot.values.get("status") == "running"
+                                   else "it is finished")
+                profile = changed_profile(snapshot.values, setting, value)
+                bootstrap.save_profile(thread, profile.to_dict())
+        except (run_control.Refused, AgentError) as exc:
+            return refused(exc)
+    return 0
+
+
+def changed_profile(values, setting, value):
+    """The profile of the thread with `value` as the model or effort of every workflow role,
+    admitted like the one of a `start`. The saved one is not checked: it is being replaced."""
+    project = values["project"]
+    if not os.path.isdir(project):  # its policy would be read as the default one
+        raise llm_config.denied("the project folder is unavailable")
+    profile = pinned(profile_of(values))
+    if profile.client == "api":
+        raise llm_config.denied(REVIEWER_ONLY)
+    if setting == "model":
+        unset = RoleSettings(value, llm_config.APPLIED_EFFORT.get(profile.provider))
+        roles = {role: replace(profile.roles.get(role, unset), model=value)
+                 for role in WORKFLOW_ROLES}
+    else:
+        if not profile.roles:
+            raise llm_config.denied("the thread's model is unknown, choose it with /model first")
+        for model in {settings.model for settings in profile.roles.values()}:
+            levels = model_options.declared_levels(profile.provider, profile.client, model)
+            if value not in levels:
+                raise llm_config.denied("the model declares no such effort level")
+        roles = {role: replace(settings, effort=value)
+                 for role, settings in profile.roles.items()}
+    profile = replace(profile, roles=roles)
+    policy = llm_config.load_policy(project)
+    llm_config.check_run(policy, profile)
+    bootstrap.check_cli_admission(policy, profile, os.environ, catalog=bootstrap.codex_catalog)
+    bootstrap.check_adapter(profile.provider)
+    return profile
 
 
 def start_shown(thread, project, feature, request, provider, client, settings):
@@ -340,9 +401,9 @@ def main(argv=None, ports=None):
     return run_command(args, options, ports)
 
 
-def run_command(args, options, ports, checkpoint=None, new_thread=None):
+def run_command(args, options, ports, shown=None, new_thread=None):
     """Run a checked `start`, `resume`, `retry` or `status` as the owner it needs to be. The
-    console names the `checkpoint` it acts on, or the `new_thread` it starts."""
+    console names the card version `shown` it acts on, or the `new_thread` it starts."""
     thread = (new_thread or bootstrap.new_thread_id()) if args[0] == "start" else args[1]
 
     def project():
@@ -370,8 +431,8 @@ def run_command(args, options, ports, checkpoint=None, new_thread=None):
             with run_id_env(thread), logs.to_files(thread):
                 try:
                     with sole_executor(args[0] == "start"), open_graph(ports) as graph:
-                        run = execute if checkpoint is None and new_thread is None else partial(
-                            execute, checkpoint=checkpoint, quiet=True)
+                        run = execute if shown is None and new_thread is None else partial(
+                            execute, shown=shown, quiet=True)
                         return run(args, thread, graph, ports, profile)
                 except run_control.Refused as exc:  # caught here: not an unhandled error
                     return refused(exc)
@@ -486,17 +547,16 @@ def sandbox_missing(ports, project):
     return False
 
 
-def execute(args, thread, graph, ports, profile, checkpoint=None, quiet=False):
+def execute(args, thread, graph, ports, profile, shown=None, quiet=False):
     logs.event(log, "command", command=args[0])
     if args[0] == "start":
         project, feature, request = args[1:4]
         start = {"project": str(Path(project).resolve()), "feature": feature, "request": request,
                  "profile": profile.to_dict()}
     config = {"configurable": {"thread_id": thread}}
-    if checkpoint and graph.get_state(config).config["configurable"]["checkpoint_id"] != checkpoint:
+    if shown and bootstrap.card_version(graph.get_state(config)) != shown:
         logs.event(log, "refused", level=logging.WARNING)
-        print(f"thread {thread}: it changed after its card was shown. Nothing changed, choose "
-              "again.", file=sys.stderr)
+        print(f"thread {thread}: {CHANGED}. Nothing changed.", file=sys.stderr)
         return 2
     if args[0] != "status":
         if args[0] == "start":
@@ -505,7 +565,7 @@ def execute(args, thread, graph, ports, profile, checkpoint=None, quiet=False):
             step = start
         else:
             problem = refusal(args[0], thread, graph.get_state(config), args[2:])
-            if problem == USAGE and checkpoint:  # the console takes no command line
+            if problem == USAGE and shown:  # the console takes no command line
                 problem = (f"thread {thread}: only gate equivalent takes mutant ids. "
                            "Nothing changed.")
             if problem:

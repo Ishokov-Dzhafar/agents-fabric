@@ -91,10 +91,44 @@ def open_graph(ports=None):
         yield build_graph(ports, saver, clock=now)
 
 
+def saved_snapshot(thread):
+    """The latest checkpoint of a thread as the graph reads it. No port is built or used."""
+    with checkpoints() as saver:
+        return build_graph(None, saver).get_state({"configurable": {"thread_id": thread}})
+
+
 def saved_state(thread):
     """The saved state of a thread; empty for an unknown one. No port is built or used."""
+    return saved_snapshot(thread).values
+
+
+def card_version(snapshot):
+    """What must be unchanged to act on a shown card. A profile is saved into its checkpoint
+    (`save_profile`), so the checkpoint id alone does not tell."""
+    return snapshot.config["configurable"]["checkpoint_id"], snapshot.values.get("profile")
+
+
+def save_profile(thread, profile):
+    """Replace the run profile and `updated_at` in the latest checkpoint of a thread, in one
+    transaction. The checkpoint keeps its id, so the waiting gate, the task error and the human's
+    reply saved against it stay: `update_state` would start a new checkpoint without them."""
+    config = {"configurable": {"thread_id": thread, "checkpoint_ns": ""}}
     with checkpoints() as saver:
-        return build_graph(None, saver).get_state({"configurable": {"thread_id": thread}}).values
+        saved = saver.get_tuple(config)
+        checkpoint = saved.checkpoint
+        values, versions = checkpoint["channel_values"], checkpoint["channel_versions"]
+        values["profile"] = profile
+        values["updated_at"] = max(now().isoformat(timespec="microseconds"),
+                                   values.get("updated_at") or "")
+        for key in ("profile", "updated_at"):
+            # the next step drops a value without a version (a thread saved before the key)
+            versions.setdefault(key, max(versions.values()))
+            # a step that crashed leaves its update pending, applied over the saved value
+            saver.conn.execute(
+                "UPDATE writes SET type = ?, value = ? WHERE thread_id = ? AND "
+                "checkpoint_ns = '' AND checkpoint_id = ? AND channel = ?",
+                (*saver.serde.dumps_typed(values[key]), thread, checkpoint["id"], key))
+        saver.put(saved.parent_config or config, checkpoint, saved.metadata, {})  # commits
 
 
 def saved_states():

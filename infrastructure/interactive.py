@@ -13,10 +13,12 @@ from prompt_toolkit.input.typeahead import clear_typeahead
 from prompt_toolkit.key_binding import KeyBindings
 
 from application.agent import AgentError
+from application.model_options import UNCHECKED_LEVELS
 from application.run_control import FORMS
 from application.run_history import list_threads
 from infrastructure import bootstrap, logs, model_options, run_control, start_wizard
 from infrastructure.interactive_views import card, printable, row, shown_path
+from infrastructure.llm import config as llm_config
 from infrastructure.retrieval import commands as retrieval_commands
 
 COMMANDS = {
@@ -29,8 +31,8 @@ COMMANDS = {
     "/retry": "Retry the unfinished step",
     "/status": "Show the selected thread",
     "/retrieval": "Index, search or explain a project",
-    "/model": "Show the models of the thread",
-    "/effort": "Show the effort levels of a model",
+    "/model": "Show the models of the thread, or choose one",
+    "/effort": "Show the effort levels of a model, or choose one",
     "/back": "Return to the previous view",
     "/quit": "Close the console",
 }
@@ -51,6 +53,10 @@ class SlashCompleter(Completer):
             for name, description in COMMANDS.items():
                 if name.startswith(typed):
                     yield Completion(name, start_position=-len(typed), display_meta=description)
+
+
+# What `/effort` takes as a level to choose; any other word names a model to list the levels of.
+EFFORT_LEVELS = {*llm_config.CLAUDE_EFFORTS, *UNCHECKED_LEVELS}
 
 
 def saved_snapshots():
@@ -78,11 +84,13 @@ def discard_typed_ahead(terminal):
 class Console:
     """The commands of one console and what it remembers between them."""
 
-    def __init__(self, execute=None, discard_input=lambda: None, start=None, ask=None):
+    def __init__(self, execute=None, discard_input=lambda: None, start=None, ask=None,
+                 change=None):
         self.execute = execute  # runs `resume` or `retry` on the state of a shown card
+        self.change = change  # saves a model or effort on the state of a shown card
         self.start, self.ask = start, ask  # runs a new thread; reads one answer of the wizard
         self.discard_input = discard_input  # called after an action, and around `/start`
-        self.shown = None  # the checkpoint of the selected thread's card
+        self.shown = None  # the version of the selected thread's card
         self.project, self.search = None, ""  # of the history
         self.offered = None  # the filters /projects has numbered
         self.listed = []  # thread IDs of the last list, by row number
@@ -167,7 +175,7 @@ class Console:
             print(f"Thread {printable(self.selected)}: its saved run is damaged")
             return
         print("\n".join(lines))
-        self.shown = snapshot.config["configurable"]["checkpoint_id"]
+        self.shown = bootstrap.card_version(snapshot)
 
     def resume(self, argument):
         word, _, rest = argument.partition(" ")
@@ -178,10 +186,11 @@ class Console:
             print("Reply with " + " | ".join(f"/resume {form}" for form in FORMS.values()))
             return
         comment = [rest] if rest else []
-        self.act(["resume", word, *(rest.split() if word == "accept" else comment)])
+        self.act(self.run_on_card, "resume", word,
+                 *(rest.split() if word == "accept" else comment))
 
     def retry(self, argument):
-        self.act(["retry"])
+        self.act(self.run_on_card, "retry")
 
     def new_run(self, argument):
         """`/start`: ask for the task and the profile, start the run and select its thread."""
@@ -233,9 +242,17 @@ class Console:
             print(printable(line))
 
     def model(self, argument):
-        self.show_options(model_options.model_lines)
+        if argument and self.change:
+            self.act(self.change, "model", argument)
+        elif argument:
+            print("/model is unavailable")
+        else:
+            self.show_options(model_options.model_lines)
 
     def effort(self, argument):
+        if argument in EFFORT_LEVELS and self.change:
+            self.act(self.change, "effort", argument)
+            return
         if not argument:
             print("The thread's model is unknown: name one, /effort <model> "
                   "(/model lists them)")
@@ -262,20 +279,19 @@ class Console:
         for line in lines:
             print(printable(line))
 
-    def act(self, command):
-        """Run the command on the selected thread, then show its card again."""
+    def act(self, action, *args):
+        """Run an action on the selected thread and its shown card, then show the card again."""
         if self.selected is None or self.shown is None:
             print(NO_SELECTION)
             return
         try:
-            self.perform(command)
+            self.report(partial(action, self.selected, self.shown, *args))
+            self.show_card()
         finally:
             self.discard_input()
 
-    def perform(self, command):
-        name, *reply = command
-        self.report(partial(self.execute, [name, self.selected, *reply], self.shown))
-        self.show_card()
+    def run_on_card(self, thread, shown, name, *reply):
+        self.execute([name, thread, *reply], shown)
 
     def report(self, action):
         """Run an action of the CLI and print its messages."""
@@ -301,11 +317,10 @@ class Console:
     def run(self, command):
         name, _, argument = command.partition(" ")
         argument = argument.strip()
-        bare = {"/help": self.help, "/threads": self.threads, "/back": self.back,
-                "/model": self.model}
+        bare = {"/help": self.help, "/threads": self.threads, "/back": self.back}
         takes_argument = {"/history": self.history, "/projects": self.projects,
                           "/status": self.status, "/retrieval": self.retrieval,
-                          "/effort": self.effort}
+                          "/model": self.model, "/effort": self.effort}
         if self.execute:
             takes_argument["/resume"] = self.resume
             bare["/retry"] = self.retry
@@ -322,7 +337,7 @@ class Console:
             print(f"{command.split()[0]} is unavailable")
 
 
-def run_console(execute=None, start=None):
+def run_console(execute=None, start=None, change=None):
     bindings = KeyBindings()
 
     @bindings.add("escape", eager=True)
@@ -335,7 +350,7 @@ def run_console(execute=None, start=None):
     def ask(message):  # a session of its own: answers stay out of the command history
         return PromptSession(key_bindings=bindings).prompt(message)
 
-    console = Console(execute, partial(discard_typed_ahead, session.input), start, ask)
+    console = Console(execute, partial(discard_typed_ahead, session.input), start, ask, change)
     while True:
         try:
             command = session.prompt("codefab> ").strip()
