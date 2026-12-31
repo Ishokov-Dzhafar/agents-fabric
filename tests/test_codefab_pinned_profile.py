@@ -275,7 +275,7 @@ def test_the_ports_built_for_a_saved_profile_launch_its_model(monkeypatch, proje
 
 @pytest.mark.parametrize("provider", CASES)
 def test_resume_refuses_a_saved_effort_the_client_does_not_run(capsys, monkeypatch, project,
-                                                               ports, provider):
+                                                               ports, processes, provider):
     made, _ = ports
     bare, model, _, _ = CASES[provider]
     profile = with_settings(bare, model, "ultra")
