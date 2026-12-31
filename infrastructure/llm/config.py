@@ -1,5 +1,6 @@
 """The project's policy on AI providers: `[tool.factory.llm]` in its pyproject.toml."""
 import ipaddress
+import json
 import os
 import tomllib
 from dataclasses import dataclass, replace
@@ -7,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from application.agent import AgentError, ErrorCategory, RoleSettings, RunProfile
-from application.model_options import WORKFLOW_ROLES
+from application.model_options import UNCHECKED_LEVELS, WORKFLOW_ROLES
 from infrastructure.llm.gemini_api import SAFE_MODEL
 from infrastructure.paths import REPO_ROOT
 
@@ -214,8 +215,18 @@ def pin_model(profile, model):
 
 def check_effort(provider, settings):
     """Raise a policy AgentError for a saved effort the adapter would not run."""
-    runs = CLAUDE_EFFORTS if provider == "claude" else (APPLIED_EFFORT[provider],)
-    if settings.effort is not None and settings.effort not in runs:
+    if settings.effort is None:
+        return
+    if provider == "claude":
+        runs = CLAUDE_EFFORTS
+    elif settings.effort == APPLIED_EFFORT[provider]:
+        return
+    else:
+        from infrastructure.llm.codex import read_catalog  # codex imports this module
+
+        declared = json.loads(read_catalog(settings.model))["supported_reasoning_levels"]
+        runs = {level["effort"] for level in declared} - UNCHECKED_LEVELS.keys()
+    if settings.effort not in runs:
         raise denied("the effort level of the run profile is not applied by the client yet")
 
 
