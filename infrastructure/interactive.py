@@ -16,6 +16,7 @@ from prompt_toolkit.application import run_in_terminal
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.input.typeahead import clear_typeahead
 from prompt_toolkit.key_binding import KeyBindings
+from prompt_toolkit.keys import Keys
 
 from application.agent import AgentError
 from application.model_options import UNCHECKED_LEVELS
@@ -45,6 +46,8 @@ COMMANDS = {
 }
 
 
+# seconds Escape waits for the rest of an Alt key; the default, 1.5 s in all, delays a lone one
+ESCAPE_WAIT = 0.1
 NO_SELECTION = "No thread is selected: list the runs with /threads, then /status <row>"
 UNEXPECTED = "unexpected error; see the diagnostic logs"
 log = logging.getLogger("orchestrator.console")
@@ -463,21 +466,29 @@ class Console:
                 log_unexpected(self.selected)
                 print(f"{name} failed: {UNEXPECTED}")
         elif command.startswith("/"):
-            print(f"{command.split()[0]} is unavailable")
+            print(f"{printable(command.split()[0])} is unavailable")
 
 
 def run_console(launch=None, change=None):
     bindings = KeyBindings()
 
-    @bindings.add("escape", eager=True)
+    @bindings.add("escape")  # not eager: an Alt key arrives as a sequence that starts with it
     def cancel_input(event):
         event.current_buffer.reset()
 
-    session = PromptSession(completer=SlashCompleter(), complete_while_typing=True,
-                            key_bindings=bindings)
+    @bindings.add("escape", Keys.Any)  # an Alt key with no binding of its own does nothing
+    def ignore_alt_key(event):
+        pass
+
+    def new_session(**options):
+        session = PromptSession(key_bindings=bindings, **options)
+        session.app.ttimeoutlen = session.app.timeoutlen = ESCAPE_WAIT
+        return session
+
+    session = new_session(completer=SlashCompleter(), complete_while_typing=True)
     print("Codefab\nType /help for the commands, /quit to exit.")
     def ask(message):  # a session of its own: answers stay out of the command history
-        return PromptSession(key_bindings=bindings).prompt(message)
+        return new_session().prompt(message)
 
     console = Console(launch, partial(discard_typed_ahead, session.input), ask, change)
 

@@ -501,64 +501,65 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/interactive.py`](../infrastructure/interactive.py)
 
 ### Classes
-- **`class SlashCompleter`** (L56)
-- **`class Console`** (L117)
+- **`class SlashCompleter`** (L59)
+- **`class Console`** (L120)
   *The commands of one console and what it remembers between them.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `saved_snapshots` | `saved_snapshots()` | L69 | 5 |
-| `log_unexpected` | `log_unexpected(thread)` | L78 | 2 |
-| `discard_typed_ahead` | `discard_typed_ahead(terminal)` | L84 | 1 |
-| `key_by_key` | `key_by_key(fd)` | L92 | 1 |
-| `typed_ahead` | `typed_ahead(terminal)` | L108 | 1 |
-| `run_console` | `run_console(launch, change)` | L469 | 1 |
-| `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L57 | 0 |
-| `Console.__init__` | `__init__(self, launch, discard_input, ask, change)` | L120 | 8 |
-| `Console.show_threads` | `show_threads(self, project, search)` | L134 | 3 |
-| `Console.help` | `help(self, argument)` | L150 | 0 |
-| `Console.threads` | `threads(self, argument)` | L154 | 0 |
-| `Console.history` | `history(self, argument)` | L157 | 0 |
-| `Console.back` | `back(self, argument)` | L162 | 0 |
-| `Console.project_choices` | `project_choices(self)` | L165 | 2 |
-| `Console.projects` | `projects(self, argument)` | L173 | 0 |
-| `Console.status` | `status(self, argument)` | L189 | 0 |
-| `Console.show_card` | `show_card(self, thread)` | L201 | 2 |
-| `Console.resume` | `resume(self, argument)` | L227 | 0 |
-| `Console.retry` | `retry(self, argument)` | L239 | 0 |
-| `Console.run_on_card` | `run_on_card(self, thread, shown, name)` | L242 | 0 |
-| `Console.start_worker` | `start_worker(self, thread, job, previous)` | L245 | 2 |
-| `Console.executing` | `executing(self)` | L250 | 3 |
-| `Console.finished` | `finished(self)` | L254 | 3 |
-| `Console.pause_runs` | `pause_runs(self)` | L258 | 1 |
-| `Console.finish` | `finish(self, thread)` | L278 | 3 |
-| `Console.show_card_after` | `show_card_after(self, thread)` | L291 | 2 |
-| `Console.report_finished` | `report_finished(self, unseen)` | L298 | 1 |
-| `Console.line_done` | `line_done(self)` | L304 | 1 |
-| `Console.new_run` | `new_run(self, argument)` | L310 | 0 |
-| `Console.retrieval` | `retrieval(self, argument)` | L336 | 0 |
-| `Console.model` | `model(self, argument)` | L361 | 0 |
-| `Console.effort` | `effort(self, argument)` | L369 | 0 |
-| `Console.cancel` | `cancel(self, argument)` | L379 | 2 |
-| `Console.show_options` | `show_options(self, query)` | L382 | 2 |
-| `Console.act` | `act(self, action)` | L402 | 5 |
-| `Console.report` | `report(self, action)` | L432 | 2 |
-| `Console.run` | `run(self, command)` | L445 | 37 |
+| `saved_snapshots` | `saved_snapshots()` | L72 | 5 |
+| `log_unexpected` | `log_unexpected(thread)` | L81 | 2 |
+| `discard_typed_ahead` | `discard_typed_ahead(terminal)` | L87 | 1 |
+| `key_by_key` | `key_by_key(fd)` | L95 | 1 |
+| `typed_ahead` | `typed_ahead(terminal)` | L111 | 1 |
+| `run_console` | `run_console(launch, change)` | L472 | 1 |
+| `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L60 | 0 |
+| `Console.__init__` | `__init__(self, launch, discard_input, ask, change)` | L123 | 8 |
+| `Console.show_threads` | `show_threads(self, project, search)` | L137 | 3 |
+| `Console.help` | `help(self, argument)` | L153 | 0 |
+| `Console.threads` | `threads(self, argument)` | L157 | 0 |
+| `Console.history` | `history(self, argument)` | L160 | 0 |
+| `Console.back` | `back(self, argument)` | L165 | 0 |
+| `Console.project_choices` | `project_choices(self)` | L168 | 2 |
+| `Console.projects` | `projects(self, argument)` | L176 | 0 |
+| `Console.status` | `status(self, argument)` | L192 | 0 |
+| `Console.show_card` | `show_card(self, thread)` | L204 | 2 |
+| `Console.resume` | `resume(self, argument)` | L230 | 0 |
+| `Console.retry` | `retry(self, argument)` | L242 | 0 |
+| `Console.run_on_card` | `run_on_card(self, thread, shown, name)` | L245 | 0 |
+| `Console.start_worker` | `start_worker(self, thread, job, previous)` | L248 | 2 |
+| `Console.executing` | `executing(self)` | L253 | 3 |
+| `Console.finished` | `finished(self)` | L257 | 3 |
+| `Console.pause_runs` | `pause_runs(self)` | L261 | 1 |
+| `Console.finish` | `finish(self, thread)` | L281 | 3 |
+| `Console.show_card_after` | `show_card_after(self, thread)` | L294 | 2 |
+| `Console.report_finished` | `report_finished(self, unseen)` | L301 | 1 |
+| `Console.line_done` | `line_done(self)` | L307 | 1 |
+| `Console.new_run` | `new_run(self, argument)` | L313 | 0 |
+| `Console.retrieval` | `retrieval(self, argument)` | L339 | 0 |
+| `Console.model` | `model(self, argument)` | L364 | 0 |
+| `Console.effort` | `effort(self, argument)` | L372 | 0 |
+| `Console.cancel` | `cancel(self, argument)` | L382 | 2 |
+| `Console.show_options` | `show_options(self, query)` | L385 | 2 |
+| `Console.act` | `act(self, action)` | L405 | 5 |
+| `Console.report` | `report(self, action)` | L435 | 2 |
+| `Console.run` | `run(self, command)` | L448 | 37 |
 
 ### Types & Interfaces
-- `type_alias COMMANDS` (L30)
-- `type_alias NO_SELECTION` (L48)
-- `type_alias UNEXPECTED` (L49)
-- `type_alias RETRIEVAL_FORMS` (L51)
-- `type_alias EFFORT_LEVELS` (L66)
+- `type_alias COMMANDS` (L31)
+- `type_alias ESCAPE_WAIT` (L50)
+- `type_alias NO_SELECTION` (L51)
+- `type_alias UNEXPECTED` (L52)
+- `type_alias RETRIEVAL_FORMS` (L54)
+- `type_alias EFFORT_LEVELS` (L69)
 
 ## [`infrastructure/interactive_views.py`](../infrastructure/interactive_views.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `printable` | `printable(text)` | L12 | 20 |
+| `printable` | `printable(text)` | L12 | 21 |
 | `shown_path` | `shown_path(path)` | L18 | 4 |
 | `shown_time` | `shown_time(at)` | L22 | 2 |
 | `row` | `row(number, run)` | L27 | 1 |
