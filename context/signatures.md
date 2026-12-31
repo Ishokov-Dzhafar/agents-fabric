@@ -42,35 +42,35 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`application/graph.py`](../application/graph.py)
 
 ### Classes
-- **`class StateError`** (L31)
+- **`class StateError`** (L33)
   *A stage found a state key it needs missing or blank. The node fails (CLI: retry).*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `blank` | `blank(value)` | L35 | 1 |
-| `declare` | `declare()` | L39 | 3 |
-| `word` | `word(reply)` | L55 | 1 |
-| `note` | `note(event)` | L95 | 2 |
-| `escalate` | `escalate(state, stage, code, reason, report)` | L100 | 2 |
-| `replay_command` | `replay_command(state, profile)` | L120 | 1 |
-| `attempt` | `attempt(state, stage, report)` | L128 | 1 |
-| `add_usage` | `add_usage(detail, stage, provider, model, usage)` | L139 | 1 |
-| `survivors_of` | `survivors_of(state)` | L154 | 1 |
-| `build_graph` | `build_graph(ports, checkpointer)` | L158 | 3 |
+| `blank` | `blank(value)` | L37 | 1 |
+| `declare` | `declare()` | L41 | 3 |
+| `word` | `word(reply)` | L57 | 1 |
+| `note` | `note(event)` | L97 | 2 |
+| `escalate` | `escalate(state, stage, code, reason, report)` | L102 | 2 |
+| `replay_command` | `replay_command(state, profile)` | L122 | 1 |
+| `attempt` | `attempt(state, stage, report)` | L130 | 1 |
+| `add_usage` | `add_usage(detail, stage, provider, model, usage)` | L141 | 1 |
+| `survivors_of` | `survivors_of(state)` | L156 | 1 |
+| `build_graph` | `build_graph(ports, checkpointer, clock)` | L160 | 3 |
 
 ### Types & Interfaces
-- `type_alias LIMIT` (L18)
-- `type_alias MAX_QUESTION_ROUNDS` (L19)
-- `type_alias MUTATION_MIN` (L20)
-- `type_alias WAITING_PROVIDER` (L21)
-- `type_alias PAUSING` (L22)
-- `type_alias BASE_CHOICES` (L23)
-- `type_alias BASE_QUESTION` (L24)
-- `type_alias SWITCH_REFUSED` (L27)
-- `type_alias CONTINUE` (L64)
-- `type_alias SANDBOX_STAGES` (L79)
-- `type_alias ATTEMPT_OF` (L91)
+- `type_alias LIMIT` (L20)
+- `type_alias MAX_QUESTION_ROUNDS` (L21)
+- `type_alias MUTATION_MIN` (L22)
+- `type_alias WAITING_PROVIDER` (L23)
+- `type_alias PAUSING` (L24)
+- `type_alias BASE_CHOICES` (L25)
+- `type_alias BASE_QUESTION` (L26)
+- `type_alias SWITCH_REFUSED` (L29)
+- `type_alias CONTINUE` (L66)
+- `type_alias SANDBOX_STAGES` (L81)
+- `type_alias ATTEMPT_OF` (L93)
 
 ## [`application/ports.py`](../application/ports.py)
 
@@ -122,18 +122,24 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`application/run_history.py`](../application/run_history.py)
 
 ### Classes
-- **`class ThreadSummary`** (L6)
+- **`class ThreadSummary`** (L7)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `describe` | `describe(snapshot)` | L14 | 1 |
-| `list_threads` | `list_threads(snapshots)` | L23 | 1 |
+| `describe` | `describe(snapshot)` | L16 | 1 |
+| `saved_time` | `saved_time(snapshot)` | L25 | 1 |
+| `list_threads` | `list_threads(snapshots)` | L30 | 1 |
 
 ## [`application/state.py`](../application/state.py)
 
 ### Classes
-- **`class State`** (L4)
+- **`class State`** (L9)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `latest` | `latest(saved, new)` | L4 | 0 |
 
 ## [`domain/agent.py`](../domain/agent.py)
 
@@ -158,7 +164,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `AgentDecision.__post_init__` | `__post_init__(self)` | L32 | 0 |
 | `LLMPort.complete` | `complete(self, messages: list[dict], tools: list[ToolSpec]) -> LLMCallResult` | L66 | 2 |
 | `ToolExecutorPort.list_tools` | `list_tools(self) -> list[ToolSpec]` | L70 | 1 |
-| `ToolExecutorPort.execute` | `execute(self, tool_name: str, arguments: dict) -> ToolResult` | L71 | 9 |
+| `ToolExecutorPort.execute` | `execute(self, tool_name: str, arguments: dict) -> ToolResult` | L71 | 11 |
 | `AgentRunResult.__post_init__` | `__post_init__(self)` | L99 | 0 |
 | `AgentExecutionError.__init__` | `__init__(self, code: str, state: AgentState)` | L105 | 7 |
 
@@ -353,24 +359,29 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `checkpoints` | `checkpoints()` | L31 | 3 |
-| `open_graph` | `open_graph(ports)` | L40 | 1 |
-| `saved_state` | `saved_state(thread)` | L47 | 2 |
-| `saved_states` | `saved_states()` | L53 | 1 |
-| `check_adapter` | `check_adapter(provider)` | L62 | 2 |
-| `qualification_store` | `qualification_store(env)` | L69 | 7 |
-| `is_qualified` | `is_qualified(profile, env, now)` | L77 | 1 |
-| `cli_version` | `cli_version(client, run)` | L86 | 3 |
-| `codex_catalog` | `codex_catalog(run)` | L97 | 0 |
-| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L107 | 4 |
-| `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L139 | 0 |
-| `check_profile` | `check_profile(profile, env, now, admit)` | L168 | 2 |
-| `local_ports` | `local_ports(profile, env, now, admit)` | L183 | 3 |
+| `now` | `now()` | L31 | 13 |
+| `runs_dir` | `runs_dir()` | L36 | 8 |
+| `record_failure` | `record_failure(thread)` | L46 | 1 |
+| `failure_times` | `failure_times()` | L56 | 1 |
+| `checkpoints` | `checkpoints()` | L66 | 3 |
+| `open_graph` | `open_graph(ports)` | L74 | 1 |
+| `saved_state` | `saved_state(thread)` | L81 | 2 |
+| `saved_states` | `saved_states()` | L87 | 1 |
+| `check_adapter` | `check_adapter(provider)` | L103 | 2 |
+| `qualification_store` | `qualification_store(env)` | L110 | 7 |
+| `is_qualified` | `is_qualified(profile, env, now)` | L118 | 1 |
+| `cli_version` | `cli_version(client, run)` | L127 | 3 |
+| `codex_catalog` | `codex_catalog(run)` | L138 | 0 |
+| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L148 | 4 |
+| `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L180 | 0 |
+| `check_profile` | `check_profile(profile, env, now, admit)` | L209 | 2 |
+| `local_ports` | `local_ports(profile, env, now, admit)` | L224 | 3 |
 
 ### Types & Interfaces
-- `type_alias ADAPTERS` (L23)
-- `type_alias API_PROVIDERS` (L25)
-- `type_alias API_ADAPTERS` (L26)
+- `type_alias ADAPTERS` (L24)
+- `type_alias API_PROVIDERS` (L26)
+- `type_alias API_ADAPTERS` (L27)
+- `type_alias FAILURES` (L43)
 
 ## [`infrastructure/container.py`](../infrastructure/container.py)
 
@@ -438,7 +449,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `printable` | `printable(text)` | L39 | 1 |
 | `show_threads` | `show_threads()` | L45 | 1 |
-| `run_console` | `run_console()` | L59 | 1 |
+| `run_console` | `run_console()` | L63 | 1 |
 | `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L31 | 0 |
 
 ### Types & Interfaces
@@ -828,7 +839,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_target` | `_target(path, rule)` | L257 | 3 |
 | `_open_parent` | `_open_parent(root, parts)` | L265 | 1 |
 | `_open_file` | `_open_file(dir_fd, name)` | L289 | 3 |
-| `_replace` | `_replace(dir_fd, name, data, mode, expected)` | L302 | 2 |
+| `_replace` | `_replace(dir_fd, name, data, mode, expected)` | L302 | 3 |
 | `_write` | `_write(arguments, context, role, stage, rule)` | L335 | 0 |
 | `_edit` | `_edit(arguments, context, role, stage, rule)` | L355 | 0 |
 | `_deprecate` | `_deprecate(arguments, context, role, stage, rule)` | L386 | 0 |
@@ -1082,7 +1093,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `McpToolExecutorAdapter.__enter__` | `__enter__(self)` | L58 | 0 |
 | `McpToolExecutorAdapter.__exit__` | `__exit__(self) -> None` | L70 | 1 |
 | `McpToolExecutorAdapter.list_tools` | `list_tools(self) -> list[ToolSpec]` | L73 | 1 |
-| `McpToolExecutorAdapter.execute` | `execute(self, tool_name: str, arguments: dict) -> ToolResult` | L88 | 9 |
+| `McpToolExecutorAdapter.execute` | `execute(self, tool_name: str, arguments: dict) -> ToolResult` | L88 | 11 |
 | `McpToolExecutorAdapter._open` | `_open(self)` | L114 | 5 |
 | `McpToolExecutorAdapter._close` | `_close(self) -> None` | L124 | 2 |
 | `McpToolExecutorAdapter._request` | `_request(self, request) -> dict` | L130 | 4 |
@@ -1325,7 +1336,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L41 | 8 |
 | `SqliteIndex._prepare_schema` | `_prepare_schema(connection: sqlite3.Connection) -> None` | L50 | 1 |
 | `SqliteIndex._connection` | `_connection(self)` | L91 | 6 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 20 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 21 |
 | `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L154 | 1 |
 | `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L165 | 2 |
 | `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L173 | 0 |
@@ -1341,7 +1352,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `runs_dir` | `runs_dir(env: Mapping[str, str] \| None) -> str` | L11 | 5 |
+| `runs_dir` | `runs_dir(env: Mapping[str, str] \| None) -> str` | L11 | 8 |
 
 ### Types & Interfaces
 - `type_alias RUN_ID` (L8)
@@ -1385,7 +1396,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `switch_profile` | `switch_profile(thread, options, retry)` | L377 | 1 |
 | `choose_ports` | `choose_ports(args, options, ports)` | L397 | 1 |
 | `sandbox_missing` | `sandbox_missing(ports, project)` | L414 | 1 |
-| `execute` | `execute(args, thread, graph, ports, profile)` | L425 | 9 |
+| `execute` | `execute(args, thread, graph, ports, profile)` | L425 | 11 |
 
 ### Types & Interfaces
 - `type_alias USAGE` (L26)
@@ -1646,7 +1657,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `runs_dir` | `runs_dir()` | L26 | 5 |
+| `runs_dir` | `runs_dir()` | L26 | 8 |
 | `state_file` | `state_file(project)` | L32 | 2 |
 | `load_runs` | `load_runs(project)` | L37 | 1 |
 | `save_runs` | `save_runs(project, runs_left)` | L44 | 2 |

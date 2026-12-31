@@ -70,7 +70,7 @@ graph TD
 
 ## Persistence and failure handling
 
-Checkpoints live in `.runs/orchestrator.sqlite`, overridden by `FACTORY_RUNS_DIR`. Gate payloads advertise their accepted reply words. Agent nodes and gate nodes stay separate because LangGraph restarts an interrupted node when resuming.
+Checkpoints live in `.runs/orchestrator.sqlite`, overridden by `FACTORY_RUNS_DIR`. A node that completes with a change saves `updated_at` (UTC, never going back) in the same checkpoint. A node that raises writes no state, so the CLI records its failure time in `control.sqlite` in the same folder, and `saved_states` reports the later of the two. Gate payloads advertise their accepted reply words. Agent nodes and gate nodes stay separate because LangGraph restarts an interrupted node when resuming.
 
 The graph allows three attempts per bounded stage and three answered PO question rounds before escalation (`MAX_QUESTION_ROUNDS`). Human rework reruns the stage without consuming an additional attempt. Protocol and missing-state failures leave a pending node for CLI `retry`. PO and Reviewer snapshots detect writes outside their permitted scope, including changes to already-dirty files.
 

@@ -1,4 +1,9 @@
-from typing import TypedDict
+from typing import Annotated, TypedDict
+
+
+def latest(saved, new):
+    """The later of two UTC ISO times: it never goes back, and two nodes of one step may write."""
+    return max(saved, new)
 
 
 class State(TypedDict, total=False):
@@ -42,4 +47,6 @@ class State(TypedDict, total=False):
     reason: str
     pause_category: str  # the ErrorCategory of a provider pause, never client text
     resume_at: str | None
+    # UTC ISO time of the latest change a node saved; empty or absent: unknown
+    updated_at: Annotated[str, latest]
     profile: dict  # RunProfile.to_dict(): chosen at start, never changed by the graph

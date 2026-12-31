@@ -1,7 +1,8 @@
 """Wiring of the application: the real ports and the graph with its SQLite checkpoints."""
 import json
 import os
-from contextlib import contextmanager
+import sqlite3
+from contextlib import closing, contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -27,11 +28,44 @@ API_ADAPTERS = {"anthropic": AnthropicMessagesAdapter, "openai": OpenAIChatAdapt
                 "gemini": GeminiApiAdapter}
 
 
+def now():
+    """The clock of the saved times: aware UTC."""
+    return datetime.now(UTC)
+
+
+def runs_dir():
+    """The trusted folder of the saved runs."""
+    runs = Path(os.environ.get("FACTORY_RUNS_DIR", REPO_ROOT / ".runs"))
+    runs.mkdir(parents=True, exist_ok=True)
+    return runs
+
+
+FAILURES = "CREATE TABLE IF NOT EXISTS failures (thread TEXT PRIMARY KEY, updated_at TEXT NOT NULL)"
+
+
+def record_failure(thread):
+    """Save when a node of the thread failed: the graph wrote no state for it (control.sqlite).
+    The time never goes back. A store that cannot be written must not replace the failure."""
+    at = now().isoformat(timespec="microseconds")
+    with suppress(sqlite3.Error), closing(sqlite3.connect(runs_dir() / "control.sqlite")) as db, db:
+        db.execute(FAILURES)
+        db.execute("INSERT INTO failures VALUES (?, ?) ON CONFLICT (thread) DO UPDATE SET "
+                   "updated_at = max(updated_at, excluded.updated_at)", (thread, at))
+
+
+def failure_times():
+    """The time of the latest failure by thread ID; reading creates nothing."""
+    store = runs_dir() / "control.sqlite"
+    if not store.exists():
+        return {}
+    with closing(sqlite3.connect(store)) as db:
+        return dict(db.execute("SELECT thread, updated_at FROM failures"))
+
+
 @contextmanager
 def checkpoints():
     """The SQLite checkpoint saver, .runs/orchestrator.sqlite."""
-    runs = Path(os.environ.get("FACTORY_RUNS_DIR", REPO_ROOT / ".runs"))
-    runs.mkdir(parents=True, exist_ok=True)
+    runs = runs_dir()
     with SqliteSaver.from_conn_string(str(runs / "orchestrator.sqlite")) as saver:
         yield saver
 
@@ -41,7 +75,7 @@ def open_graph(ports=None):
     """The graph on `ports` (default: LocalPorts), its state in .runs/orchestrator.sqlite."""
     ports = ports or LocalPorts()
     with checkpoints() as saver:
-        yield build_graph(ports, saver)
+        yield build_graph(ports, saver, clock=now)
 
 
 def saved_state(thread):
@@ -51,12 +85,19 @@ def saved_state(thread):
 
 
 def saved_states():
-    """The latest saved state of every thread, by thread ID. No port is built or used."""
+    """The latest saved state of every thread, by thread ID, its `updated_at` the later of the
+    workflow's and the last failure's. No port is built or used."""
     with checkpoints() as saver:
         graph = build_graph(None, saver)
         threads = {saved.config["configurable"]["thread_id"] for saved in saver.list(None)}
-        return {thread: graph.get_state({"configurable": {"thread_id": thread}})
-                for thread in threads}
+        states = {thread: graph.get_state({"configurable": {"thread_id": thread}})
+                  for thread in threads}
+    for thread, at in failure_times().items():
+        if thread in states:
+            values = states[thread].values
+            states[thread] = states[thread]._replace(
+                values={**values, "updated_at": max(at, values.get("updated_at") or "")})
+    return states
 
 
 def check_adapter(provider):
