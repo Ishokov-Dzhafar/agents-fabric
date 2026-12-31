@@ -16,7 +16,7 @@ class ThreadSummary:
 def describe(snapshot):
     """A node left unfinished is not called running: no executor is known to be alive."""
     if snapshot.interrupts:
-        return f"waiting at {snapshot.interrupts[0].value['gate']}"
+        return f"waiting at {snapshot.interrupts[0].value.get('gate', 'unknown')}"
     if snapshot.next:
         return f"unfinished at {snapshot.next[0]}, activity unconfirmed"
     return snapshot.values.get("status", "unknown")
@@ -32,7 +32,7 @@ def list_threads(snapshots, project=None, search=""):
 
     Equal times are ordered by thread ID, unknown times come last. `project` keeps one saved
     path, `search` is looked up in the feature and the request, ignoring case."""
-    threads = [ThreadSummary(thread, *(snapshot.values.get(key, "unknown")
+    threads = [ThreadSummary(thread, *(str(snapshot.values.get(key, "unknown"))
                                        for key in ("project", "feature", "request")),
                              describe(snapshot), saved_time(snapshot))
                for thread, snapshot in sorted(snapshots.items())]
