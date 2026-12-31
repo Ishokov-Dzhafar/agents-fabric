@@ -150,7 +150,8 @@ def save_profile(thread, profile):
 
 def saved_states():
     """The latest saved state of every thread, by thread ID, its `updated_at` the latest of the
-    workflow's, the last failure's and the last control request's. No port is built or used."""
+    workflow's, the last failure's and the last control request's; `paused` is set for a thread
+    stopped at a safe boundary. No port is built or used."""
     with checkpoints() as saver:
         graph = build_graph(None, saver)
         threads = {saved.config["configurable"]["thread_id"] for saved in saver.list(None)}
@@ -161,6 +162,10 @@ def saved_states():
             values = states[thread].values
             states[thread] = states[thread]._replace(
                 values={**values, "updated_at": max(at, values.get("updated_at") or "")})
+    for (thread,) in control_rows("paused", "SELECT thread FROM paused"):
+        if thread in states and states[thread].next and not states[thread].interrupts:
+            states[thread] = states[thread]._replace(
+                values={**states[thread].values, "paused": True})
     return states
 
 

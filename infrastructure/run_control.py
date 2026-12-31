@@ -1,7 +1,8 @@
 """Who executes a saved run: an exclusive flock for the thread and one for its project checkout,
 and the owner record in control.sqlite by which a reader tells a lost executor from none, and the
 owner generation, which grows with each record. The same store keeps the control revision of a
-thread, its pending profile and the profile and state of each agent call."""
+thread, its pending profile and the profile and state of each agent call, the pause requests of
+a console and the threads stopped by one."""
 import fcntl
 import hashlib
 import json
@@ -10,6 +11,7 @@ import sqlite3
 import stat
 import uuid
 from contextlib import closing, contextmanager, suppress
+from contextvars import ContextVar
 from functools import partial
 
 from application.agent import RunProfile
@@ -30,6 +32,9 @@ REQUEST_ID_LIMIT = 64
 COMMAND_LIMIT = 16_384  # characters of the command as JSON
 REQUESTS_LIMIT = 1000  # accepted requests kept per thread; more choices are refused
 CANCEL = json.dumps({"cancel": True})
+STOPS = "CREATE TABLE IF NOT EXISTS stops (execution TEXT PRIMARY KEY)"
+PAUSED = "CREATE TABLE IF NOT EXISTS paused (thread TEXT PRIMARY KEY)"
+_stop_check = ContextVar("stop_check", default=None)
 
 
 class Refused(RuntimeError):
@@ -122,8 +127,10 @@ def _abandon_calls(thread):
 @contextmanager
 def recorded(thread):
     """The owner record, while the graph is advanced; it stays only if the process is lost.
-    Each record starts a new owner generation, so an older card cannot act any more."""
-    _write((OWNERS, ()), ("INSERT OR REPLACE INTO owners VALUES (?)", (thread,)),
+    Each record starts a new owner generation, so an older card cannot act any more. The thread
+    is no longer paused."""
+    _write((PAUSED, ()), ("DELETE FROM paused WHERE thread = ?", (thread,)),
+           (OWNERS, ()), ("INSERT OR REPLACE INTO owners VALUES (?)", (thread,)),
            (GENERATIONS, ()),
            ("INSERT INTO generations VALUES (?, 1) ON CONFLICT (thread) DO UPDATE SET "
             "generation = generation + 1", (thread,)))
@@ -131,6 +138,39 @@ def recorded(thread):
         yield
     finally:
         _write(("DELETE FROM owners WHERE thread = ?", (thread,)))
+
+
+def request_pause(execution):
+    """Ask one execution to stop at its next safe boundary. Raises if it cannot be saved."""
+    store = bootstrap.runs_dir() / "control.sqlite"
+    with closing(sqlite3.connect(store)) as db, db:
+        db.execute(STOPS)
+        db.execute("INSERT OR IGNORE INTO stops VALUES (?)", (execution,))
+
+
+@contextmanager
+def stoppable(console, execution):
+    """This execution is one of the console with the process ID `console`: it is to stop once
+    that console asks for it, or is no longer the parent of this process (it was lost)."""
+    def asked():
+        return os.getppid() != console or bool(bootstrap.control_rows(
+            "stops", "SELECT 1 FROM stops WHERE execution = ?", (execution,)))
+
+    token = _stop_check.set(asked)
+    try:
+        yield
+    finally:
+        _stop_check.reset(token)
+
+
+def stop_check():
+    """Whether to stop now, as a function; None for an executor that nothing pauses."""
+    return _stop_check.get()
+
+
+def record_pause(thread):
+    """The thread was stopped between two saved nodes."""
+    _write((PAUSED, ()), ("INSERT OR IGNORE INTO paused VALUES (?)", (thread,)))
 
 
 def _is_recorded(thread):

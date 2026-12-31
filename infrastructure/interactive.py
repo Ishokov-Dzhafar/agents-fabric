@@ -5,7 +5,9 @@ import logging
 import os
 import select
 import shlex
+import sqlite3
 import termios
+import time
 from contextlib import contextmanager, redirect_stderr, suppress
 from functools import partial
 
@@ -253,6 +255,23 @@ class Console:
         """The threads whose worker has ended and was not reported."""
         return [thread for thread in self.running if thread not in self.executing()]
 
+    def pause_runs(self):
+        """Ask every run of this console to stop at a safe boundary and wait until their
+        executors are gone. False, saying why, if the request cannot be saved."""
+        try:
+            for thread in self.executing():
+                self.running[thread][0].pause()
+        except (OSError, sqlite3.Error):
+            print("The pause request cannot be saved: the console stays open")
+            return False
+        print("Waiting for the running step to end. Ctrl+C does not withdraw the request.")
+        while self.executing():
+            with suppress(KeyboardInterrupt):
+                time.sleep(0.1)
+        for thread in self.finished():
+            self.finish(thread)
+        return True
+
     def finish(self, thread):
         """Print what the ended worker said, then the card of its thread."""
         worker, previous = self.running.pop(thread)
@@ -470,14 +489,23 @@ def run_console(launch=None, change=None):
                 await run_in_terminal(report)  # above the prompt, the typed line kept
             await asyncio.sleep(0.1)
 
-    def stays_open():
-        """Whether `/quit` must wait: leaving a run is not supported yet."""
-        running = [printable(thread) for thread in console.executing()]
-        for thread in running:
-            print(f"Thread {thread} is still executing. The console stays open until it stops at "
-                  "its next gate or fails. To stop it now, from another terminal: "
-                  f"pkill -INT -f 'orchestrator worker {thread}'")
-        return bool(running)
+    def leaves():
+        """Whether `/quit` ends the console: at once, or after a confirmed pause of its runs."""
+        running = ", ".join(printable(thread[:8]) for thread in console.executing())
+        if not running:
+            return True
+        discard_typed_ahead(session.input)  # only what is typed at the question answers it
+        # one prompt: the question shows only once the terminal reads the answer key by key
+        try:
+            answer = ask(f"Still executing: {running}\n"
+                         "Stop at the nearest safe boundary and exit? The running step ends,\n"
+                         "the next one does not start, and /retry continues the run later.\n"
+                         "  yes: stop and exit\n"
+                         "  no: return to the console\n"
+                         "Answer (yes/no): ")
+        except (KeyboardInterrupt, EOFError):
+            answer = ""
+        return answer == "yes" and console.pause_runs()
 
     while True:
         try:
@@ -487,11 +515,11 @@ def run_console(launch=None, change=None):
             console.line_done()
             continue
         except EOFError:
-            if session.input.closed or not stays_open():
+            if session.input.closed or leaves():  # a lost terminal pauses the runs too
                 return 0
             continue
         if command == "/quit":
-            if not stays_open():
+            if leaves():
                 return 0
             continue
         try:
