@@ -1,12 +1,14 @@
 """CLI: python -m orchestrator start|resume|retry|status|diagnose. State: .runs/orchestrator.sqlite.
 Logs: logs/debug.log and logs/errors.log.
 """
+import io
 import json
 import logging
 import os
+import signal
 import sys
 import uuid
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout, suppress
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -302,8 +304,35 @@ def launch_worker(thread, job):
     return console_worker.Worker([*WORKER, "worker", thread], job)
 
 
+def interrupt_group(signum, frame):
+    """SIGINT of a worker: its children are in its group and would otherwise outlive it."""
+    signal.signal(signum, signal.SIG_IGN)  # its own copy
+    os.killpg(0, signum)
+    signal.signal(signum, signal.default_int_handler)
+    raise KeyboardInterrupt
+
+
+class Droppable(io.TextIOBase):
+    """Writes each message at once and drops it when nobody reads: a console that is gone must
+    not fail a step which warns."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def write(self, text):
+        with suppress(OSError):
+            self.stream.write(text)
+            self.stream.flush()
+        return len(text)
+
+
 def run_job(job):
     """One `resume`, `retry` or `start` of the console, in its worker; messages go to stderr."""
+    with redirect_stdout(io.StringIO()), redirect_stderr(Droppable(sys.stderr)):  # stdout unread
+        return execute_job(job)
+
+
+def execute_job(job):
     try:
         if "chosen" in job:
             project, feature, request, provider, client, model, effort = job["chosen"]
@@ -346,7 +375,10 @@ def change_shown(thread, shown, revision, setting, value):
                             or run_control.control_state(thread)[0] != revision):
                         return refused(CHANGED)
                     if not (snapshot.next or snapshot.values.get("resume_at")):
-                        return refused("it is finished")
+                        # "running": a replay that crashed, which `retry` cannot continue either
+                        return refused("its last step did not finish and it cannot be continued"
+                                       if snapshot.values.get("status") == "running"
+                                       else "it is finished")
                     profile = changed_profile(snapshot.values, setting, value)
                     # first: if the save fails, no older choice is left to replace the profile
                     # another console may have submitted a choice during the admission
@@ -443,6 +475,8 @@ def main(argv=None, ports=None):
     if args[:1] == ["mcp-server"]:
         return mcp_server(args[1:])
     if args[:1] == ["worker"]:
+        if os.getpgrp() == os.getpid():  # as the console starts it: the leader of its group
+            signal.signal(signal.SIGINT, interrupt_group)
         return run_job(json.load(sys.stdin))
     args, options = split_options(args)
     if (options is None or not matches_usage(args)
