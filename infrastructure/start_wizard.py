@@ -16,18 +16,19 @@ def show(lines):
         print(printable(line))
 
 
-def collect(ask, projects):
+def collect(ask, projects, discard_input):
     """The chosen (project, feature, request, provider, client, RoleSettings), or None when there
     is nothing to start. `ask(message)` reads one line; `projects` are the saved project paths.
+    `discard_input()` drops what was typed ahead, so only an answer to the summary starts.
     AgentError: the policy or the model lists cannot be read."""
     def answer(message):
         return ask(f"{message}: ").strip()
 
-    for number, path in enumerate(projects, 1):
+    numbers = {str(number): path for number, path in enumerate(projects, 2)}  # as `/projects`
+    for number, path in numbers.items():
         print(f"{number}  {shown_path(path)}")
     if not (chosen := answer("Project (number or path)")):
         return None
-    numbers = {str(number): path for number, path in enumerate(projects, 1)}
     project = str(Path(numbers.get(chosen, os.path.expanduser(chosen))).resolve())
     if not (feature := answer("Feature")) or not (request := answer("Request")):
         return None
@@ -56,6 +57,7 @@ def collect(ask, projects):
     print(f"Project: {shown_path(project)}")
     show([f"Feature: {feature}", f"Request: {request}", f"Provider: {provider}",
           f"Client: {client}", f"Model: {model}", f"Effort: {shown_effort}"])
+    discard_input()
     if answer("Start (yes|no)") != "yes":
         return None
     return project, feature, request, provider, client, RoleSettings(model, effort)

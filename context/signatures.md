@@ -1484,7 +1484,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `show` | `show(lines)` | L14 | 1 |
-| `collect` | `collect(ask, projects)` | L19 | 3 |
+| `collect` | `collect(ask, projects, discard_input)` | L19 | 3 |
 
 ## [`infrastructure/workspace.py`](../infrastructure/workspace.py)
 

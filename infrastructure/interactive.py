@@ -89,7 +89,7 @@ class Console:
         self.execute = execute  # runs `resume` or `retry` on the state of a shown card
         self.change = change  # saves a model or effort on the state of a shown card
         self.start, self.ask = start, ask  # runs a new thread; reads one answer of the wizard
-        self.discard_input = discard_input  # called once an action has shown its outcome
+        self.discard_input = discard_input  # called after an action, and around `/start`
         self.shown = None  # the version of the selected thread's card
         self.project, self.search = None, ""  # of the history
         self.offered = None  # the filters /projects has numbered
@@ -198,17 +198,17 @@ class Console:
         if choices is None:
             return
         try:
-            chosen = start_wizard.collect(self.ask, choices[1:])
-        except (KeyboardInterrupt, EOFError):
-            chosen = None
-        except AgentError as exc:
-            print(printable(str(exc)))
-            chosen = None
-        if chosen is None:
-            print("Nothing was started")
-            return
-        thread = bootstrap.new_thread_id()
-        try:
+            try:
+                chosen = start_wizard.collect(self.ask, choices[1:], self.discard_input)
+            except (KeyboardInterrupt, EOFError):
+                chosen = None
+            except AgentError as exc:
+                print(printable(str(exc)))
+                chosen = None
+            if chosen is None:
+                print("Nothing was started")
+                return
+            thread = bootstrap.new_thread_id()
             self.report(partial(self.start, thread, *chosen))
             if thread in (saved_snapshots() or {}):  # a refused start saved nothing
                 self.selected, self.shown = thread, None

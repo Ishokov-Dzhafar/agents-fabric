@@ -6,6 +6,7 @@ number, a new one by its path; the others by name; `Start` takes `yes` or `no`. 
 entered through `codefab_main`; its ports are fakes, the catalog and qualification records too.
 """
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -14,6 +15,7 @@ from prompt_toolkit import PromptSession
 from prompt_toolkit.application import create_app_session
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
+from test_codefab_console_review import DRIVER
 from test_codefab_history import project_dir, started
 from test_codefab_model_options import VERSION, factory, offered, pinned, qualify, refused
 from test_codefab_terminal import ENTER, PROMPT, Console
@@ -189,6 +191,22 @@ def test_a_saved_project_is_chosen_by_its_number(tmp_path, capsys, monkeypatch):
         str(saved)}
 
 
+def test_the_saved_projects_are_numbered_as_by_projects(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("FACTORY_MODEL", "claude-good")
+    folders = [project_dir(tmp_path / name) for name in ("one", "two")]
+    for folder in folders:
+        started(capsys, folder)
+
+    seen = wizard(capsys, monkeypatch, Ports(), {}, commands=("/projects", "/start"))
+
+    def numbered(output):
+        return [line for line in output.splitlines() if str(tmp_path) in line]
+
+    listed = numbered(seen[1][1])  # what `/projects` printed
+    assert len(listed) == 2, printed(seen)
+    assert numbered(before(seen, "Project")) == listed
+
+
 def test_the_choices_say_why_some_cannot_be_chosen(project, capsys, monkeypatch):
     seen = wizard(capsys, monkeypatch, Ports(), codex(project, Start=["no"]))
 
@@ -335,3 +353,70 @@ def test_start_in_a_terminal_asks_for_the_project_and_ctrl_c_returns(installed_c
         console.wait_for_input(PROMPT)
         console.quit()
     assert bootstrap.saved_states() == {}
+
+
+@pytest.fixture
+def terminal(installed_codefab, tmp_path):
+    """The real console in its own process; an agent call waits for the file `go`."""
+    tests = Path(__file__).resolve().parent
+    driver = tmp_path / "codefab"
+    driver.write_text(DRIVER.format(python=sys.executable, root=str(tests.parent),
+                                    tests=str(tests), busy=str(tmp_path / "busy"),
+                                    go=str(tmp_path / "go")))
+    driver.chmod(0o700)
+    with Console(driver, tmp_path) as console:
+        yield console
+
+
+def answer_up_to_model(console, project):
+    console.send(b"/start" + ENTER)
+    for step, line in (("Project", str(project)), ("Feature", "short"), ("Request", REQUEST),
+                       ("Provider", "claude"), ("Client", "claude"), ("Model", None)):
+        console.wait(lambda: console.screen.input_line().startswith(step), f"the {step} step")
+        if line:
+            console.send(line.encode() + ENTER)
+
+
+def test_input_typed_ahead_does_not_confirm_the_start(terminal, project):
+    answer_up_to_model(terminal, project)
+    terminal.send(b"claude-good" + ENTER + b"yes" + ENTER)  # before the summary is shown
+
+    terminal.settle()
+
+    assert terminal.screen.input_line().startswith("Start"), "\n".join(terminal.screen.lines())
+    terminal.send(b"\x03")
+    terminal.wait_for_input(PROMPT)
+    terminal.quit()
+    assert bootstrap.saved_states() == {}
+
+
+def test_input_typed_ahead_of_an_early_end_is_not_run_as_a_command(terminal):
+    terminal.send(b"/start" + ENTER)
+    terminal.wait(lambda: terminal.screen.input_line().startswith("Project"), "the Project step")
+
+    terminal.send(ENTER + b"/help" + ENTER)  # an empty project ends the wizard
+    terminal.settle()
+
+    terminal.wait_for_input(PROMPT)
+    assert not terminal.rows_describing("/history"), "\n".join(terminal.screen.lines())
+    terminal.quit()
+
+
+def test_input_typed_while_the_new_run_works_is_not_run_as_a_command(terminal, project,
+                                                                     tmp_path):
+    answer_up_to_model(terminal, project)
+    terminal.send(b"claude-good" + ENTER)
+    terminal.wait(lambda: terminal.screen.input_line().startswith("Start"), "the Start step")
+    terminal.send(b"yes" + ENTER)
+    terminal.wait((tmp_path / "busy").exists, "the run working", timeout=15)
+
+    terminal.send(b"/help" + ENTER)
+    terminal.settle()
+    (tmp_path / "go").touch()
+    terminal.wait(lambda: any(line.startswith("Stage:") for line in terminal.screen.lines()),
+                  "the card of the new run", timeout=15)
+    terminal.settle()
+
+    terminal.wait_for_input(PROMPT)
+    assert not terminal.rows_describing("/history"), "\n".join(terminal.screen.lines())
+    terminal.quit()
