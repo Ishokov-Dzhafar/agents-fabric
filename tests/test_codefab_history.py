@@ -7,13 +7,14 @@ import io
 import json
 import re
 import shutil
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from prompt_toolkit.application import create_app_session
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
-from test_orchestrator_graph import FakePorts
+from test_orchestrator_graph import FakePorts, reply
 
 from infrastructure import bootstrap
 from infrastructure.interactive import run_console
@@ -153,3 +154,119 @@ def test_an_unreadable_store_is_reported_and_the_console_stays_open(tmp_path, ca
 
     assert "Cannot read the saved runs" in output
     assert "/quit" in output  # /help ran after the error
+
+
+# CF-08: /projects chooses the project filter of this console, /history applies it with a search.
+
+
+def session(capsys, *commands):
+    """What each command printed, all of them typed into one console."""
+    mark = "/mark"  # not a command: the console says so, which separates the outputs
+    with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
+        pipe.send_text("".join(f"{line}\r{mark}\r" for line in commands) + "/quit\r")
+        assert run_console() == 0
+    return capsys.readouterr().out.split(f"{mark} is unavailable\n")[:len(commands)]
+
+
+def choice(projects_output, entry):
+    """The number /projects offers for a project path or for `All projects`."""
+    row = re.compile(rf"^\s*(\d+)\s+{re.escape(str(entry))}(\s|$)", re.MULTILINE)
+    numbers = [match[1] for match in row.finditer(projects_output)]
+    assert len(numbers) == 1, f"expected one choice for {entry}; output:\n{projects_output}"
+    return numbers[0]
+
+
+def listed(output, *threads):
+    """Which of the threads the list shows, in its order."""
+    return [thread for line in output.splitlines() for thread in threads if thread in line]
+
+
+def started(capsys, project, feature="short", request="sort invoices"):
+    spec = reply("po", "spec", spec_path=f"docs/factory/{feature}/spec.md")
+    ports = FakePorts(agents={("po", "spec"): [spec]})
+    return command(capsys, "start", str(project), feature, request, ports=ports)["thread"]
+
+
+def test_a_chosen_project_filters_the_history_until_all_projects(tmp_path, capsys):
+    one, two = project_dir(tmp_path / "one"), project_dir(tmp_path / "two")
+    first, second = started(capsys, one), started(capsys, two)
+    third = started(capsys, two)
+
+    [projects] = session(capsys, "/projects")
+    chosen = choice(projects, two)  # listed once, though it has two runs
+    choice(projects, one)
+    _, filtered, _, unfiltered = session(
+        capsys, f"/projects {chosen}", "/history",
+        f"/projects {choice(projects, 'All projects')}", "/history")
+
+    assert sorted(listed(filtered, first, second, third)) == sorted([second, third]), filtered
+    assert sorted(listed(unfiltered, first, second, third)) == sorted([first, second, third])
+
+
+def test_search_by_feature_or_request_combines_with_the_project_filter(tmp_path, capsys):
+    one, two = project_dir(tmp_path / "one"), project_dir(tmp_path / "two")
+    by_feature = started(capsys, one, "invoices", "sort rows")
+    by_request = started(capsys, one, "short", "export Invoices")
+    other = started(capsys, one, "short", "export totals")
+    elsewhere = started(capsys, two, "invoices", "sort invoices")
+    runs = (by_feature, by_request, other, elsewhere)
+    [projects] = session(capsys, "/projects")
+
+    _, found, cleared = session(capsys, f"/projects {choice(projects, one)}",
+                                "/history invoices", "/history --clear")
+
+    assert sorted(listed(found, *runs)) == sorted([by_feature, by_request]), found
+    assert sorted(listed(cleared, *runs)) == sorted([by_feature, by_request, other]), cleared
+
+
+def test_history_shows_the_latest_change_first(tmp_path, capsys, monkeypatch):
+    start_of_day = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+    now = [start_of_day]
+    monkeypatch.setattr(bootstrap, "now", lambda: now[0])
+    project = project_dir(tmp_path / "one")
+    oldest, middle, latest = sorted(started(capsys, project) for _ in range(3))
+
+    for minute, thread in enumerate((oldest, middle, latest), 1):  # against the order of IDs
+        now[0] = start_of_day + timedelta(minutes=minute)
+        command(capsys, "resume", thread, "accept", ports=FakePorts())
+    [output] = session(capsys, "/history")
+
+    assert listed(output, oldest, middle, latest) == [latest, middle, oldest], output
+
+
+def test_history_orders_equal_times_by_id_and_puts_unknown_times_last(tmp_path, capsys,
+                                                                      monkeypatch):
+    monkeypatch.setattr(bootstrap, "now", lambda: datetime(2026, 1, 1, 12, 0, tzinfo=UTC))
+    project = project_dir(tmp_path / "one")
+    timed = sorted(started(capsys, project) for _ in range(3))
+    unknown = ["0legacya", "0legacyb"]  # before every other ID
+    with bootstrap.open_graph(FakePorts()) as graph:  # as older code saved them: no time
+        for thread in reversed(unknown):
+            graph.update_state({"configurable": {"thread_id": thread}},
+                               {"project": str(project), "feature": "short",
+                                "request": "sort invoices", "status": "done"},
+                               as_node="gate_acceptance")
+
+    [output] = session(capsys, "/history")
+
+    assert listed(output, *timed, *unknown) == timed + unknown, output
+
+
+def test_filter_and_search_last_while_the_console_is_open_and_explain_no_result(tmp_path,
+                                                                               capsys):
+    one, two = project_dir(tmp_path / "one"), project_dir(tmp_path / "two")
+    wanted = started(capsys, one, "short", "sort invoices")
+    other = started(capsys, one, "short", "export totals")
+    elsewhere = started(capsys, two, "short", "sort invoices")
+    runs = (wanted, other, elsewhere)
+    [projects] = session(capsys, "/projects")
+
+    _, first, _, again, nothing = session(
+        capsys, f"/projects {choice(projects, one)}", "/history invoices", "/help", "/history",
+        "/history payroll")
+    [new_console] = session(capsys, "/history")
+
+    assert listed(first, *runs) == listed(again, *runs) == [wanted], again
+    assert listed(nothing, *runs) == [], nothing
+    assert str(one) in nothing and "payroll" in nothing, nothing
+    assert sorted(listed(new_console, *runs)) == sorted(runs), new_console
