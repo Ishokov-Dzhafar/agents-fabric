@@ -1,15 +1,19 @@
 """Interactive terminal session for the codefab entry point."""
 import io
+import logging
 import os
-from contextlib import redirect_stderr
+import termios
+from contextlib import redirect_stderr, suppress
+from functools import partial
 
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
+from prompt_toolkit.input.typeahead import clear_typeahead
 from prompt_toolkit.key_binding import KeyBindings
 
 from application.run_control import FORMS
 from application.run_history import list_threads
-from infrastructure import bootstrap, run_control
+from infrastructure import bootstrap, logs, run_control
 from infrastructure.interactive_views import card, printable, row, shown_path
 
 COMMANDS = {
@@ -30,6 +34,8 @@ COMMANDS = {
 
 
 NO_SELECTION = "No thread is selected: list the runs with /threads, then /status <row>"
+UNEXPECTED = "unexpected error; see the diagnostic logs"
+log = logging.getLogger("orchestrator.console")
 
 
 class SlashCompleter(Completer):
@@ -50,11 +56,25 @@ def saved_snapshots():
         return None
 
 
+def log_unexpected(thread):
+    """Record the exception being handled, without its text."""
+    with logs.to_files(thread or "-"):
+        logs.event(log, "unhandled_error", level=logging.ERROR)
+
+
+def discard_typed_ahead(terminal):
+    """Drop what was typed or pasted during a command: it would answer a card not yet seen."""
+    clear_typeahead(terminal)  # what prompt_toolkit read beyond the submitted line
+    with suppress(termios.error, OSError):  # an input that is no terminal
+        termios.tcflush(terminal.fileno(), termios.TCIFLUSH)
+
+
 class Console:
     """The commands of one console and what it remembers between them."""
 
-    def __init__(self, execute=None):
+    def __init__(self, execute=None, discard_input=lambda: None):
         self.execute = execute  # runs `resume` or `retry` on the state of a shown card
+        self.discard_input = discard_input  # called once an action has shown its outcome
         self.shown = None  # the checkpoint of the selected thread's card
         self.project, self.search = None, ""  # of the history
         self.offered = None  # the filters /projects has numbered
@@ -161,18 +181,29 @@ class Console:
         if self.selected is None or self.shown is None:
             print(NO_SELECTION)
             return
+        try:
+            self.perform(command)
+        finally:
+            self.discard_input()
+
+    def perform(self, command):
         name, *reply = command
         errors, note = io.StringIO(), None
         try:
             with redirect_stderr(errors):  # messages quote saved text: escaped below
                 self.execute([name, self.selected, *reply], self.shown)
         except KeyboardInterrupt:
-            note = "Interrupted: nothing runs in the background, the saved steps are kept"
+            note = ("Interrupted: the saved steps are kept. A test container the command started "
+                    "may still run, check with: docker ps")
         except Exception:
             note = "The command failed; see the diagnostic logs"
         for line in [*errors.getvalue().splitlines(), *([note] if note else [])]:
             print(printable(line))
-        self.status("")
+        try:
+            self.status("")
+        except Exception:  # the command has ended: this is about the card only
+            log_unexpected(self.selected)
+            print(f"The card cannot be shown: {UNEXPECTED}. /status reads it again")
 
     def run(self, command):
         name, _, argument = command.partition(" ")
@@ -187,8 +218,9 @@ class Console:
         if handler:
             try:
                 handler(argument)
-            except Exception:  # a damaged saved run must not close the console
-                print(f"{name} failed: a saved run is damaged")
+            except Exception:  # must not close the console
+                log_unexpected(self.selected)
+                print(f"{name} failed: {UNEXPECTED}")
         elif command.startswith("/"):
             print(f"{command.split()[0]} is unavailable")
 
@@ -203,7 +235,7 @@ def run_console(execute=None):
     session = PromptSession(completer=SlashCompleter(), complete_while_typing=True,
                             key_bindings=bindings)
     print("Codefab\nType /help for the commands, /quit to exit.")
-    console = Console(execute)
+    console = Console(execute, partial(discard_typed_ahead, session.input))
     while True:
         try:
             command = session.prompt("codefab> ").strip()
@@ -213,4 +245,7 @@ def run_console(execute=None):
             return 0
         if command == "/quit":
             return 0
-        console.run(command)
+        try:
+            console.run(command)
+        except KeyboardInterrupt:  # also a second one, while an interrupted command is reported
+            print("Interrupted")
