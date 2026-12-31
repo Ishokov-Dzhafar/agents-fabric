@@ -1,9 +1,19 @@
-"""Which of `resume` and `retry` a saved thread takes, for the CLI and the console card."""
+"""Which of `resume` and `retry` a saved thread takes, for the CLI and the console card, and
+the answer to a command of the control store."""
+from dataclasses import dataclass
+
 from application.graph import WAITING_PROVIDER
 
 # How each reply word is typed.
 FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<text>"',
          "reject": "reject [comment]"}
+
+
+@dataclass(frozen=True)
+class ControlResult:
+    outcome: str  # "accepted", "conflict" (an old revision) or "refused"
+    revision: int  # of the accepted request, else the current one
+    reason: str = ""  # why it is refused, when the human can act on it
 
 
 def blocked(command, snapshot):

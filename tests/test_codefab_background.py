@@ -303,8 +303,11 @@ def test_a_new_run_is_selected_and_readable_while_its_first_call_is_held(tmp_pat
     assert command(capsys, "status", thread, ports=FakePorts())["interrupt"]["gate"] == "spec"
 
 
-@pytest.mark.parametrize("change", ["/model claude-next", "/effort high"])
-def test_a_running_thread_takes_no_change_of_the_profile(tmp_path, capsys, change):
+@pytest.mark.parametrize("change,answer", [
+    ("/model claude-next", "Pending model:"),
+    ("/effort high", "choose it with /model"),  # the saved model is unknown: refused
+])
+def test_a_change_of_a_running_thread_leaves_its_profile_alone(tmp_path, capsys, change, answer):
     thread = started(capsys, project_dir(tmp_path / "one"))
     before = bootstrap.saved_state(thread).get("profile")
 
@@ -313,8 +316,8 @@ def test_a_running_thread_takes_no_change_of_the_profile(tmp_path, capsys, chang
         terminal.start_held("/resume accept")
         terminal.status()
 
-        terminal.enter(change, "a refusal",
-                       lambda: any("still executing" in line for line in terminal.screen.lines()))
+        terminal.enter(change, "the answer to the change",
+                       lambda: any(answer in line for line in terminal.screen.lines()))
         terminal.finish("Stage:")
         terminal.quit()
 

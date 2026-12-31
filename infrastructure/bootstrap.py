@@ -75,6 +75,12 @@ def failure_times():
     return dict(control_rows("failures", "SELECT thread, updated_at FROM failures"))
 
 
+def request_times():
+    """The time of the latest accepted control request by thread ID."""
+    return dict(control_rows(
+        "profiles", "SELECT thread, updated_at FROM profiles WHERE updated_at IS NOT NULL"))
+
+
 @contextmanager
 def checkpoints():
     """The SQLite checkpoint saver, .runs/orchestrator.sqlite."""
@@ -132,14 +138,14 @@ def save_profile(thread, profile):
 
 
 def saved_states():
-    """The latest saved state of every thread, by thread ID, its `updated_at` the later of the
-    workflow's and the last failure's. No port is built or used."""
+    """The latest saved state of every thread, by thread ID, its `updated_at` the latest of the
+    workflow's, the last failure's and the last control request's. No port is built or used."""
     with checkpoints() as saver:
         graph = build_graph(None, saver)
         threads = {saved.config["configurable"]["thread_id"] for saved in saver.list(None)}
         states = {thread: graph.get_state({"configurable": {"thread_id": thread}})
                   for thread in threads}
-    for thread, at in failure_times().items():
+    for thread, at in [*failure_times().items(), *request_times().items()]:
         if thread in states:
             values = states[thread].values
             states[thread] = states[thread]._replace(

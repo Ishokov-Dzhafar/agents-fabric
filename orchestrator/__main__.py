@@ -353,9 +353,10 @@ def execute_shown(args, shown):
     return run_command(args, {}, None, shown)
 
 
-def change_shown(thread, shown, setting, value):
+def change_shown(thread, shown, revision, setting, value):
     """`/model <model>` and `/effort <level>` of the console: save the new profile of a thread
-    that waits, failed or is paused. Nothing is continued."""
+    that waits, failed or is paused, or keep it pending while a confirmed owner executes the
+    thread. Nothing is continued. `shown` and `revision` are those of the card."""
     def refused(reason):
         logs.event(log, "refused", level=logging.WARNING)
         print(f"thread {thread}: {reason}. Nothing changed.", file=sys.stderr)
@@ -367,20 +368,51 @@ def change_shown(thread, shown, setting, value):
     with logs.to_files(thread):
         logs.event(log, "command", command=setting)
         try:
-            with run_control.sole_executor(thread, project):
-                snapshot = bootstrap.saved_snapshot(thread)
-                if bootstrap.card_version(snapshot) != shown:
-                    return refused(CHANGED)
-                if not (snapshot.next or snapshot.values.get("resume_at")):
-                    # "running": a replay that crashed, which `retry` cannot continue either
-                    return refused("its last step did not finish and it cannot be continued"
-                                   if snapshot.values.get("status") == "running"
-                                   else "it is finished")
-                profile = changed_profile(snapshot.values, setting, value)
-                bootstrap.save_profile(thread, profile.to_dict())
+            try:
+                with run_control.sole_executor(thread, project):
+                    snapshot = bootstrap.saved_snapshot(thread)
+                    if (bootstrap.card_version(snapshot) != shown
+                            or run_control.control_state(thread)[0] != revision):
+                        return refused(CHANGED)
+                    if not (snapshot.next or snapshot.values.get("resume_at")):
+                        # "running": a replay that crashed, which `retry` cannot continue either
+                        return refused("its last step did not finish and it cannot be continued"
+                                       if snapshot.values.get("status") == "running"
+                                       else "it is finished")
+                    profile = changed_profile(snapshot.values, setting, value)
+                    # first: if the save fails, no older choice is left to replace the profile
+                    # another console may have submitted a choice during the admission
+                    if not run_control.clear_pending(thread, revision):
+                        return refused(CHANGED)
+                    bootstrap.save_profile(thread, profile.to_dict())
+            except run_control.Refused:
+                if run_control.activity(thread) != "running":
+                    raise
+                problem = save_pending(thread, shown, revision, setting, value)
+                if problem:
+                    return refused(problem)
         except (run_control.Refused, AgentError) as exc:
             return refused(exc)
     return 0
+
+
+def save_pending(thread, shown, revision, setting, value):
+    """Save the change as the pending profile of a running thread, on top of an earlier pending
+    one. Only the control store is written. What stops it, or None."""
+    values = bootstrap.saved_state(thread)
+    current, pending = run_control.control_state(thread)
+    # the run advances its checkpoint meanwhile, so of the card only the profile is compared
+    if current != revision or values.get("profile") != shown[1]:
+        return CHANGED
+    base = {**values, "profile": pending} if pending else values
+    profile = changed_profile(base, setting, value)
+    result = run_control.submit_control(thread, uuid.uuid4().hex, revision,
+                                        {"profile": profile.to_dict()})
+    if result.outcome == "conflict":
+        return CHANGED
+    if result.outcome == "accepted":
+        return None
+    return result.reason or "the pending choice cannot be saved"
 
 
 def changed_profile(values, setting, value):
@@ -646,6 +678,8 @@ def execute(args, thread, graph, ports, profile, shown=None, quiet=False):
             values = graph.get_state(config).values
             update = ({"profile": profile.to_dict()}
                       if profile and profile != profile_of(values) else None)
+            if profile and profile.provider != profile_of(values).provider:
+                run_control.clear_pending(thread)  # a switch is a newer choice of the human
             if args[0] == "retry":
                 if values.get("resume_at"):  # escalated: the thread has ended, continue it
                     logs.event(log, "replay", node=values["resume_at"])
