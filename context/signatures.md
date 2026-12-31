@@ -146,7 +146,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `stranded` | `stranded(snapshot)` | L19 | 6 |
-| `blocked` | `blocked(command, snapshot)` | L26 | 2 |
+| `blocked` | `blocked(command, snapshot)` | L28 | 2 |
 
 ### Types & Interfaces
 - `type_alias FORMS` (L8)

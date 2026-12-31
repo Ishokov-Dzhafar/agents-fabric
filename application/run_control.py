@@ -17,10 +17,12 @@ class ControlResult:
 
 
 def stranded(snapshot):
-    """A continuation of an ended thread that was lost or failed before its node was saved: its
-    pending writes set the thread running, but no next node is listed. A `retry` without new
-    input applies them and runs the node."""
-    return snapshot.values.get("status") == "running" and not snapshot.next
+    """A thread with no next node listed, though its last step was not checkpointed: an ended
+    thread's continuation was lost or failed before its node was saved (its pending writes set the
+    thread running), or the executor was lost after a node's writes were saved. A `retry` without
+    new input applies the writes and runs only what is left."""
+    return not snapshot.next and (snapshot.values.get("status") == "running"
+                                  or any(task.result is not None for task in snapshot.tasks))
 
 
 def blocked(command, snapshot):
