@@ -626,16 +626,16 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `read_catalog` | `read_catalog(slug)` | L47 | 3 |
+| `read_catalog` | `read_catalog(slug)` | L47 | 4 |
 | `write_catalog` | `write_catalog(slug, run_dir)` | L58 | 1 |
-| `reject_constant` | `reject_constant(value)` | L122 | 0 |
-| `unique_object` | `unique_object(pairs)` | L127 | 0 |
-| `limit_code` | `limit_code(event)` | L137 | 2 |
-| `reconnect_notice` | `reconnect_notice(event)` | L147 | 2 |
-| `parse_reply` | `parse_reply(stdout, returncode)` | L155 | 2 |
+| `reject_constant` | `reject_constant(value)` | L126 | 0 |
+| `unique_object` | `unique_object(pairs)` | L131 | 0 |
+| `limit_code` | `limit_code(event)` | L141 | 2 |
+| `reconnect_notice` | `reconnect_notice(event)` | L151 | 2 |
+| `parse_reply` | `parse_reply(stdout, returncode)` | L159 | 2 |
 | `CodexAgent.__init__` | `__init__(self, roles)` | L70 | 8 |
 | `CodexAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L73 | 4 |
-| `CodexAgent.run_agent` | `run_agent(self, role, stage, context)` | L100 | 4 |
+| `CodexAgent.run_agent` | `run_agent(self, role, stage, context)` | L104 | 4 |
 
 ### Types & Interfaces
 - `type_alias MAX_PROMPT_BYTES` (L29)
@@ -650,39 +650,39 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/config.py`](../infrastructure/llm/config.py)
 
 ### Classes
-- **`class Policy`** (L49)
+- **`class Policy`** (L50)
   *Which providers a project allows. Without a declared policy only Claude is allowed.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `denied` | `denied(message)` | L44 | 23 |
-| `names` | `names(section, key, required)` | L59 | 2 |
-| `declared_models` | `declared_models(section)` | L66 | 1 |
-| `load_factory_models` | `load_factory_models(path)` | L90 | 1 |
-| `load_policy` | `load_policy(project)` | L111 | 13 |
-| `parse_endpoint` | `parse_endpoint(url)` | L128 | 3 |
-| `check_endpoint` | `check_endpoint(policy, url)` | L146 | 1 |
-| `is_local` | `is_local(url)` | L158 | 1 |
-| `check_ollama` | `check_ollama(profile)` | L168 | 1 |
-| `check_run` | `check_run(policy, profile, env)` | L177 | 10 |
-| `pin_model` | `pin_model(profile, model)` | L205 | 1 |
-| `check_effort` | `check_effort(provider, settings)` | L215 | 2 |
-| `launch_model` | `launch_model(provider, roles, role)` | L222 | 2 |
-| `check_cli_model` | `check_cli_model(policy, profile, env)` | L233 | 2 |
-| `check_capability` | `check_capability(profile, role, supported)` | L254 | 1 |
-| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L262 | 8 |
+| `denied` | `denied(message)` | L45 | 23 |
+| `names` | `names(section, key, required)` | L60 | 2 |
+| `declared_models` | `declared_models(section)` | L67 | 1 |
+| `load_factory_models` | `load_factory_models(path)` | L91 | 1 |
+| `load_policy` | `load_policy(project)` | L112 | 13 |
+| `parse_endpoint` | `parse_endpoint(url)` | L129 | 3 |
+| `check_endpoint` | `check_endpoint(policy, url)` | L147 | 1 |
+| `is_local` | `is_local(url)` | L159 | 1 |
+| `check_ollama` | `check_ollama(profile)` | L169 | 1 |
+| `check_run` | `check_run(policy, profile, env)` | L178 | 10 |
+| `pin_model` | `pin_model(profile, model)` | L206 | 1 |
+| `check_effort` | `check_effort(provider, settings)` | L216 | 2 |
+| `launch_model` | `launch_model(provider, roles, role)` | L233 | 2 |
+| `check_cli_model` | `check_cli_model(policy, profile, env)` | L244 | 2 |
+| `check_capability` | `check_capability(profile, role, supported)` | L265 | 1 |
+| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L273 | 8 |
 
 ### Types & Interfaces
-- `type_alias OVERRIDES` (L15)
-- `type_alias CLIENTS` (L21)
-- `type_alias API_PROVIDERS` (L25)
-- `type_alias API_ROLE` (L26)
-- `type_alias CALLERS` (L29)
-- `type_alias FACTORY_MODELS` (L33)
-- `type_alias LEGACY_PROFILE` (L36)
-- `type_alias APPLIED_EFFORT` (L39)
-- `type_alias CLAUDE_EFFORTS` (L41)
+- `type_alias OVERRIDES` (L16)
+- `type_alias CLIENTS` (L22)
+- `type_alias API_PROVIDERS` (L26)
+- `type_alias API_ROLE` (L27)
+- `type_alias CALLERS` (L30)
+- `type_alias FACTORY_MODELS` (L34)
+- `type_alias LEGACY_PROFILE` (L37)
+- `type_alias APPLIED_EFFORT` (L40)
+- `type_alias CLAUDE_EFFORTS` (L42)
 
 ## [`infrastructure/llm/context.py`](../infrastructure/llm/context.py)
 

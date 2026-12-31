@@ -76,6 +76,7 @@ class CodexAgent:
         slug = launch_model("codex", self.roles, role)
         if slug not in CATALOGS:
             raise denied("the model is not one the factory has pinned for Codex")
+        effort = self.roles[role].effort if self.roles else None  # checked by launch_model
         tools = allowed_tools(role, stage, cwd)  # an unknown role or stage fails before any file
         text = f"{TOOLS_NOTE}\n\n{context_text}{prompt}"
         if len(text.encode("utf-8", errors="replace")) > MAX_PROMPT_BYTES:
@@ -83,7 +84,10 @@ class CodexAgent:
         catalog = write_catalog(slug, run_dir)
         box = mcp_config(role, stage, cwd, project,
                          Path(run_dir) / "runs.json")["mcpServers"]["box"]
-        items = [("model_catalog_json", str(catalog)), *CLOSED,
+        closed = dict(CLOSED)
+        if effort:
+            closed["model_reasoning_effort"] = effort  # in place: one override, same position
+        items = [("model_catalog_json", str(catalog)), *closed.items(),
                  ("mcp_servers.box.command", box["command"]), ("mcp_servers.box.args", box["args"])]
         items += [(f"mcp_servers.box.env.{key}", value) for key, value in box["env"].items()]
         items += [(f"mcp_servers.box.tools.{name.removeprefix('mcp__box__')}.approval_mode",

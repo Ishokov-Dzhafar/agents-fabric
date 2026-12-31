@@ -230,7 +230,7 @@ def processes_fixture(tmp_path, monkeypatch):
     folder, digests = tmp_path / "catalog", {}
     folder.mkdir()
     for slug in (CODEX_A, CODEX_B):
-        raw = json.dumps({"slug": slug}).encode()
+        raw = json.dumps({"slug": slug, "supported_reasoning_levels": []}).encode()
         (folder / f"{slug}.json").write_bytes(raw)
         digests[slug] = hashlib.sha256(raw).hexdigest()
     monkeypatch.setattr(codex, "CATALOG_DIR", folder)
@@ -275,10 +275,10 @@ def test_the_ports_built_for_a_saved_profile_launch_its_model(monkeypatch, proje
 
 @pytest.mark.parametrize("provider", CASES)
 def test_resume_refuses_a_saved_effort_the_client_does_not_run(capsys, monkeypatch, project,
-                                                               ports, provider):
+                                                               ports, processes, provider):
     made, _ = ports
     bare, model, _, _ = CASES[provider]
-    profile = with_settings(bare, model, "high")
+    profile = with_settings(bare, model, "ultra")
     for kind in ("self_test", "evals"):  # qualified, so only the effort can refuse it
         qualification.record_result(bootstrap.qualification_store(), profile, kind, True,
                                     datetime.now(UTC), model=model, version="1.0")
@@ -297,7 +297,7 @@ def test_resume_refuses_a_saved_effort_the_client_does_not_run(capsys, monkeypat
 def test_an_adapter_refuses_a_saved_effort_before_any_run_file(tmp_path, project, processes,
                                                                provider):
     bare, model, _, _ = CASES[provider]
-    roles = with_settings(bare, model, "high").roles
+    roles = with_settings(bare, model, "ultra").roles
     agent = {"claude": claude.ClaudeAgent, "codex": codex.CodexAgent}[provider](roles)
     run_dir = tmp_path / "run"
     run_dir.mkdir()
