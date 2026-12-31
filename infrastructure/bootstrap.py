@@ -53,13 +53,20 @@ def record_failure(thread):
                    "updated_at = max(updated_at, excluded.updated_at)", (thread, at))
 
 
-def failure_times():
-    """The time of the latest failure by thread ID; reading creates nothing."""
+def control_rows(table, query, args=()):
+    """Rows of a table of control.sqlite, none while it does not exist; reading creates nothing."""
     store = runs_dir() / "control.sqlite"
     if not store.exists():
-        return {}
+        return []
     with closing(sqlite3.connect(store)) as db:
-        return dict(db.execute("SELECT thread, updated_at FROM failures"))
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (table,)).fetchone():
+            return []
+        return db.execute(query, args).fetchall()
+
+
+def failure_times():
+    """The time of the latest failure by thread ID."""
+    return dict(control_rows("failures", "SELECT thread, updated_at FROM failures"))
 
 
 @contextmanager
