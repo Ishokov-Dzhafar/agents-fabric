@@ -453,44 +453,46 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/interactive.py`](../infrastructure/interactive.py)
 
 ### Classes
-- **`class SlashCompleter`** (L41)
-- **`class Console`** (L72)
+- **`class SlashCompleter`** (L46)
+- **`class Console`** (L77)
   *The commands of one console and what it remembers between them.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `saved_snapshots` | `saved_snapshots()` | L50 | 3 |
-| `log_unexpected` | `log_unexpected(thread)` | L59 | 2 |
-| `discard_typed_ahead` | `discard_typed_ahead(terminal)` | L65 | 0 |
-| `run_console` | `run_console(execute)` | L228 | 1 |
-| `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L42 | 0 |
-| `Console.__init__` | `__init__(self, execute, discard_input)` | L75 | 8 |
-| `Console.show_threads` | `show_threads(self, project, search)` | L84 | 3 |
-| `Console.help` | `help(self, argument)` | L100 | 0 |
-| `Console.threads` | `threads(self, argument)` | L104 | 0 |
-| `Console.history` | `history(self, argument)` | L107 | 0 |
-| `Console.back` | `back(self, argument)` | L112 | 0 |
-| `Console.project_choices` | `project_choices(self)` | L115 | 1 |
-| `Console.projects` | `projects(self, argument)` | L123 | 0 |
-| `Console.status` | `status(self, argument)` | L139 | 1 |
-| `Console.resume` | `resume(self, argument)` | L165 | 0 |
-| `Console.retry` | `retry(self, argument)` | L176 | 0 |
-| `Console.act` | `act(self, command)` | L179 | 2 |
-| `Console.perform` | `perform(self, command)` | L189 | 1 |
-| `Console.run` | `run(self, command)` | L208 | 36 |
+| `saved_snapshots` | `saved_snapshots()` | L55 | 3 |
+| `log_unexpected` | `log_unexpected(thread)` | L64 | 2 |
+| `discard_typed_ahead` | `discard_typed_ahead(terminal)` | L70 | 0 |
+| `run_console` | `run_console(execute)` | L258 | 1 |
+| `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L47 | 0 |
+| `Console.__init__` | `__init__(self, execute, discard_input)` | L80 | 8 |
+| `Console.show_threads` | `show_threads(self, project, search)` | L89 | 3 |
+| `Console.help` | `help(self, argument)` | L105 | 0 |
+| `Console.threads` | `threads(self, argument)` | L109 | 0 |
+| `Console.history` | `history(self, argument)` | L112 | 0 |
+| `Console.back` | `back(self, argument)` | L117 | 0 |
+| `Console.project_choices` | `project_choices(self)` | L120 | 1 |
+| `Console.projects` | `projects(self, argument)` | L128 | 0 |
+| `Console.status` | `status(self, argument)` | L144 | 1 |
+| `Console.resume` | `resume(self, argument)` | L170 | 0 |
+| `Console.retry` | `retry(self, argument)` | L181 | 0 |
+| `Console.retrieval` | `retrieval(self, argument)` | L184 | 0 |
+| `Console.act` | `act(self, command)` | L209 | 2 |
+| `Console.perform` | `perform(self, command)` | L219 | 1 |
+| `Console.run` | `run(self, command)` | L238 | 36 |
 
 ### Types & Interfaces
-- `type_alias COMMANDS` (L19)
-- `type_alias NO_SELECTION` (L36)
-- `type_alias UNEXPECTED` (L37)
+- `type_alias COMMANDS` (L21)
+- `type_alias NO_SELECTION` (L38)
+- `type_alias UNEXPECTED` (L39)
+- `type_alias RETRIEVAL_FORMS` (L41)
 
 ## [`infrastructure/interactive_views.py`](../infrastructure/interactive_views.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `printable` | `printable(text)` | L12 | 9 |
+| `printable` | `printable(text)` | L12 | 10 |
 | `shown_path` | `shown_path(path)` | L18 | 3 |
 | `shown_time` | `shown_time(at)` | L22 | 2 |
 | `row` | `row(number, run)` | L27 | 1 |
@@ -958,7 +960,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `launch` | `launch(env, make_tests_for)` | L276 | 4 |
 | `_read_line` | `_read_line(stream)` | L300 | 1 |
 | `serve` | `serve(server, stdin, stdout)` | L314 | 1 |
-| `main` | `main(make_tests_for)` | L335 | 19 |
+| `main` | `main(make_tests_for)` | L335 | 20 |
 | `_Appender.open_file` | `open_file(self, name, dir_fd, count)` | L97 | 2 |
 | `_Appender.close` | `close(self)` | L117 | 30 |
 | `_Appender.write_line` | `write_line(self, line)` | L123 | 2 |
@@ -1307,7 +1309,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `_print_json` | `_print_json(payload: dict) -> None` | L30 | 3 |
-| `main` | `main(args: list[str], embedder) -> int` | L43 | 19 |
+| `main` | `main(args: list[str], embedder) -> int` | L43 | 20 |
 | `_index` | `_index(args: list[str], embedder) -> int` | L54 | 1 |
 | `_retrieve` | `_retrieve(project: Path, source: str, text: str, embedder, doc_types, component)` | L75 | 2 |
 | `_search_filters` | `_search_filters(options: list[str])` | L87 | 1 |
@@ -1460,7 +1462,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `mcp_server` | `mcp_server(args)` | L266 | 1 |
 | `codefab_main` | `codefab_main(argv)` | L282 | 0 |
 | `execute_shown` | `execute_shown(args, checkpoint)` | L295 | 0 |
-| `main` | `main(argv, ports)` | L301 | 18 |
+| `main` | `main(argv, ports)` | L301 | 19 |
 | `run_command` | `run_command(args, options, ports, checkpoint)` | L326 | 2 |
 | `profile_of` | `profile_of(values)` | L365 | 5 |
 | `alternatives` | `alternatives(values)` | L371 | 2 |
@@ -1487,7 +1489,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `run_tests` | `run_tests()` | L44 | 1 |
 | `run_tests_result` | `run_tests_result() -> ToolResult` | L48 | 0 |
 | `_execute` | `_execute()` | L68 | 3 |
-| `main` | `main()` | L89 | 19 |
+| `main` | `main()` | L89 | 20 |
 
 ## [`orchestrator/role_tools_server.py`](../orchestrator/role_tools_server.py)
 
@@ -1495,14 +1497,14 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `make_tests_for` | `make_tests_for(role, stage)` | L12 | 1 |
-| `main` | `main()` | L19 | 18 |
+| `main` | `main()` | L19 | 19 |
 
 ## [`scripts/build_image.py`](../scripts/build_image.py)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(argv, stdin, stdout)` | L9 | 19 |
+| `main` | `main(argv, stdin, stdout)` | L9 | 20 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L6)
@@ -1513,7 +1515,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `included` | `included(path)` | L14 | 1 |
-| `main` | `main(argv)` | L21 | 19 |
+| `main` | `main(argv)` | L21 | 20 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L9)
@@ -1536,7 +1538,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `mcp` | `mcp(marker)` | L136 | 1 |
 | `run_probe` | `run_probe(no_bare)` | L160 | 1 |
 | `probe_case` | `probe_case(no_bare, safe_mode)` | L166 | 1 |
-| `main` | `main()` | L356 | 19 |
+| `main` | `main()` | L356 | 20 |
 
 ### Types & Interfaces
 - `type_alias ALLOWED` (L13)
@@ -1589,7 +1591,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `tool_names` | `tool_names(tools)` | L254 | 1 |
 | `wire_tool_names` | `wire_tool_names(body)` | L267 | 1 |
 | `run_case` | `run_case(binary, case)` | L275 | 3 |
-| `main` | `main()` | L611 | 19 |
+| `main` | `main()` | L611 | 20 |
 
 ### Types & Interfaces
 - `type_alias ALLOWED` (L15)
@@ -1613,7 +1615,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `writable` | `writable(folder)` | L16 | 1 |
 | `plant` | `plant(out)` | L27 | 1 |
-| `main` | `main(out, app, tests, connect)` | L36 | 19 |
+| `main` | `main(out, app, tests, connect)` | L36 | 20 |
 
 ## [`scripts/context.py`](../scripts/context.py)
 
@@ -1623,7 +1625,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `load_skill` | `load_skill()` | L11 | 1 |
 | `scan_sources` | `scan_sources(root, scanner)` | L25 | 1 |
 | `write_json` | `write_json(path, value)` | L40 | 1 |
-| `main` | `main(argv)` | L44 | 19 |
+| `main` | `main(argv)` | L44 | 20 |
 
 ## [`scripts/eval_fixture.py`](../scripts/eval_fixture.py)
 
@@ -1674,7 +1676,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(ports)` | L14 | 19 |
+| `main` | `main(ports)` | L14 | 20 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L5)
@@ -1688,7 +1690,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `original` | `original(app, tests, path)` | L22 | 1 |
 | `first_line` | `first_line(text)` | L30 | 4 |
 | `regular_files` | `regular_files(root)` | L36 | 1 |
-| `main` | `main(out, command, files, app, tests, work, run, ignore)` | L42 | 19 |
+| `main` | `main(out, command, files, app, tests, work, run, ignore)` | L42 | 20 |
 
 ### Types & Interfaces
 - `type_alias MAX_LOG` (L16)
@@ -1718,7 +1720,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `main` | `main(ports)` | L25 | 19 |
+| `main` | `main(ports)` | L25 | 20 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L5)
@@ -1743,7 +1745,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `summarize` | `summarize(cases, returncode, problem)` | L172 | 5 |
 | `developer_run` | `developer_run(project)` | L197 | 1 |
 | `full_run` | `full_run(project)` | L210 | 1 |
-| `main` | `main(argv)` | L226 | 19 |
+| `main` | `main(argv)` | L226 | 20 |
 
 ### Types & Interfaces
 - `type_alias REPO_ROOT` (L11)
@@ -1762,7 +1764,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `around_change` | `around_change(diff, limit)` | L25 | 1 |
-| `main` | `main(out, globs, app, tests, work, run, ignore)` | L40 | 19 |
+| `main` | `main(out, globs, app, tests, work, run, ignore)` | L40 | 20 |
 
 ### Types & Interfaces
 - `type_alias NO_MUTANTS` (L16)
@@ -1810,7 +1812,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `sum_usage` | `sum_usage(usages)` | L449 | 1 |
 | `split_flags` | `split_flags(names)` | L456 | 1 |
 | `record_cli_evals` | `record_cli_evals(profile, results, store)` | L468 | 1 |
-| `main` | `main(argv, ports)` | L490 | 19 |
+| `main` | `main(argv, ports)` | L490 | 20 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L21)
@@ -1874,7 +1876,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `build_sandbox` | `build_sandbox(root)` | L376 | 1 |
 | `report` | `report(results)` | L405 | 1 |
 | `api_self_test` | `api_self_test(provider, client)` | L414 | 1 |
-| `main` | `main(argv)` | L449 | 19 |
+| `main` | `main(argv)` | L449 | 20 |
 | `codex_self_test` | `codex_self_test()` | L466 | 1 |
 | `record_cli_self_test` | `record_cli_self_test(client, passed)` | L479 | 1 |
 | `live_self_test` | `live_self_test(codex)` | L504 | 2 |
