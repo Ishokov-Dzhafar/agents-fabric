@@ -2,9 +2,10 @@
 
 Start, project filter, a finished step, a change of model and effort, a gate, the exit during a
 call and the recovery in a new console, all typed into a pseudo-terminal. The console and its
-workers are the installed package. Only what would leave the machine is faked, by a `.pth` file
-of the test's environment: the model, the git, GitHub and test-run ports, the client version and
-the Codex catalog. Admission, call records and the pause are the real ones.
+workers are the installed package. A `.pth` file of the test's environment fakes the agent call
+and every other port of `LocalPorts` (sandbox check, path snapshots and changes, git, GitHub, test
+runs), the client version and the Codex catalog. The real CLI adapters, sandbox and path rules are
+not exercised. Admission, call records and the pause are the real ones.
 """
 import json
 import os
@@ -197,6 +198,8 @@ def test_the_way_from_a_start_to_a_recovered_run(installed_codefab, tmp_path, mo
         terminal.settle()
         terminal.ask_to_quit()
         terminal.confirm()
+        terminal.wait(lambda: "Waiting for the running step to end" in terminal.text(),
+                      "the console waiting for the held call", timeout=background.WAIT)
         assert terminal.process.poll() is None, terminal.text()  # the call is still held
         terminal.release.touch()
         terminal.exited()
