@@ -57,7 +57,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `attempt` | `attempt(state, stage, report)` | L128 | 1 |
 | `add_usage` | `add_usage(detail, stage, provider, model, usage)` | L139 | 1 |
 | `survivors_of` | `survivors_of(state)` | L154 | 1 |
-| `build_graph` | `build_graph(ports, checkpointer)` | L158 | 2 |
+| `build_graph` | `build_graph(ports, checkpointer)` | L158 | 3 |
 
 ### Types & Interfaces
 - `type_alias LIMIT` (L18)
@@ -118,6 +118,17 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `render_chunk` | `render_chunk(chunk: RetrievedChunk) -> str` | L80 | 2 |
 | `explain` | `explain(agent: AgentPort, project: str, source: str, text: str, chunks: list[RetrievedChunk], reply_format: dict) -> dict` | L88 | 1 |
 | `unknown_citations` | `unknown_citations(output: dict, chunks: list[RetrievedChunk]) -> list[str]` | L112 | 1 |
+
+## [`application/run_history.py`](../application/run_history.py)
+
+### Classes
+- **`class ThreadSummary`** (L6)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `describe` | `describe(snapshot)` | L14 | 1 |
+| `list_threads` | `list_threads(snapshots)` | L23 | 1 |
 
 ## [`application/state.py`](../application/state.py)
 
@@ -342,18 +353,19 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `checkpoints` | `checkpoints()` | L31 | 2 |
+| `checkpoints` | `checkpoints()` | L31 | 3 |
 | `open_graph` | `open_graph(ports)` | L40 | 1 |
 | `saved_state` | `saved_state(thread)` | L47 | 2 |
-| `check_adapter` | `check_adapter(provider)` | L53 | 2 |
-| `qualification_store` | `qualification_store(env)` | L60 | 7 |
-| `is_qualified` | `is_qualified(profile, env, now)` | L68 | 1 |
-| `cli_version` | `cli_version(client, run)` | L77 | 3 |
-| `codex_catalog` | `codex_catalog(run)` | L88 | 0 |
-| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L98 | 4 |
-| `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L130 | 0 |
-| `check_profile` | `check_profile(profile, env, now, admit)` | L159 | 2 |
-| `local_ports` | `local_ports(profile, env, now, admit)` | L174 | 3 |
+| `saved_states` | `saved_states()` | L53 | 1 |
+| `check_adapter` | `check_adapter(provider)` | L62 | 2 |
+| `qualification_store` | `qualification_store(env)` | L69 | 7 |
+| `is_qualified` | `is_qualified(profile, env, now)` | L77 | 1 |
+| `cli_version` | `cli_version(client, run)` | L86 | 3 |
+| `codex_catalog` | `codex_catalog(run)` | L97 | 0 |
+| `check_cli_admission` | `check_cli_admission(policy, profile, env, now, store, version, catalog)` | L107 | 4 |
+| `available_models` | `available_models(policy, env, now, store, versions, catalog)` | L139 | 0 |
+| `check_profile` | `check_profile(profile, env, now, admit)` | L168 | 2 |
+| `local_ports` | `local_ports(profile, env, now, admit)` | L183 | 3 |
 
 ### Types & Interfaces
 - `type_alias ADAPTERS` (L23)
@@ -419,16 +431,19 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/interactive.py`](../infrastructure/interactive.py)
 
 ### Classes
-- **`class SlashCompleter`** (L23)
+- **`class SlashCompleter`** (L30)
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run_console` | `run_console()` | L32 | 1 |
-| `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L24 | 0 |
+| `printable` | `printable(text)` | L39 | 1 |
+| `show_threads` | `show_threads()` | L45 | 1 |
+| `run_console` | `run_console()` | L59 | 1 |
+| `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L31 | 0 |
 
 ### Types & Interfaces
-- `type_alias COMMANDS` (L6)
+- `type_alias REQUEST_WIDTH` (L11)
+- `type_alias COMMANDS` (L13)
 
 ## [`infrastructure/llm/adapter.py`](../infrastructure/llm/adapter.py)
 
@@ -1109,7 +1124,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `encode` | `encode(result: ToolResult) -> str` | L63 | 49 |
+| `encode` | `encode(result: ToolResult) -> str` | L63 | 50 |
 | `failure` | `failure(code: str) -> ToolResult` | L67 | 9 |
 | `_cut` | `_cut(text: str, cap: int) -> str` | L71 | 3 |
 | `_root_moved` | `_root_moved(project: Path) -> bool` | L75 | 4 |

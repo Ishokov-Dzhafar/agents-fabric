@@ -1,7 +1,14 @@
 """Interactive terminal session for the codefab entry point."""
+import os
+
 from prompt_toolkit import PromptSession
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.key_binding import KeyBindings
+
+from application.run_history import list_threads
+from infrastructure import bootstrap
+
+REQUEST_WIDTH = 60  # of the request fragment in the list; the card shows it whole
 
 COMMANDS = {
     "/help": "Show the commands",
@@ -29,6 +36,26 @@ class SlashCompleter(Completer):
                     yield Completion(name, start_position=-len(typed), display_meta=description)
 
 
+def printable(text):
+    """Saved text with control and format characters escaped: it must not drive the terminal."""
+    return "".join(char if char.isprintable() else char.encode("unicode_escape").decode()
+                   for char in text)
+
+
+def show_threads():
+    threads = list_threads(bootstrap.saved_states())
+    if not threads:
+        print("No saved runs")
+    for run in threads:
+        project, request = printable(run.project), printable(run.request)
+        if not os.path.isdir(run.project):
+            project += " (unavailable)"
+        if len(request) > REQUEST_WIDTH:
+            request = request[:REQUEST_WIDTH] + "..."
+        print(f"{printable(run.thread[:8])}  {printable(run.state)}  {project}  "
+              f"{printable(run.feature)}  {request}")
+
+
 def run_console():
     bindings = KeyBindings()
 
@@ -51,5 +78,7 @@ def run_console():
         if command == "/help":
             for name, description in COMMANDS.items():
                 print(f"{name:<12}{description}")
+        elif command == "/threads":
+            show_threads()
         elif command.startswith("/"):
             print(f"{command.split()[0]} is unavailable")

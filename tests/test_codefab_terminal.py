@@ -23,7 +23,7 @@ ROWS, COLUMNS = 40, 100
 PROMPT = "codefab>"
 COMMANDS = ("/help", "/projects", "/threads", "/history", "/start", "/resume", "/retry",
             "/status", "/retrieval", "/model", "/effort", "/back", "/quit")
-UNFINISHED = tuple(name for name in COMMANDS if name not in ("/help", "/quit"))
+UNFINISHED = tuple(name for name in COMMANDS if name not in ("/help", "/threads", "/quit"))
 ESCAPE, TAB, ENTER, UP, DOWN = b"\x1b", b"\t", b"\r", b"\x1b[A", b"\x1b[B"
 SEQUENCE = re.compile(r"\x1b\[([?>=]?)([0-9;]*)([ -/]*)([@-~])|\x1b\][^\x07]*\x07|\x1b[^\[\]]")
 

@@ -1,0 +1,28 @@
+"""Query over the saved runs: one summary per workflow thread."""
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ThreadSummary:
+    thread: str
+    project: str
+    feature: str
+    request: str
+    state: str  # what the run waits for or where it stopped
+
+
+def describe(snapshot):
+    """A node left unfinished is not called running: no executor is known to be alive."""
+    if snapshot.interrupts:
+        return f"waiting at {snapshot.interrupts[0].value['gate']}"
+    if snapshot.next:
+        return f"unfinished at {snapshot.next[0]}, activity unconfirmed"
+    return snapshot.values.get("status", "unknown")
+
+
+def list_threads(snapshots):
+    """Summaries ordered by thread ID, from {thread ID: latest StateSnapshot}."""
+    return [ThreadSummary(thread, *(snapshot.values.get(key, "unknown")
+                                    for key in ("project", "feature", "request")),
+                          describe(snapshot))
+            for thread, snapshot in sorted(snapshots.items())]
