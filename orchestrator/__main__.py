@@ -131,16 +131,30 @@ def trace(event):
 
 
 def follow(graph, step, config):
-    """Run the graph and log what it does: node events and the facts its nodes report."""
-    with run_control.recorded(config["configurable"]["thread_id"]):
-        # "sync": a step is saved before the next node starts, not while it runs
-        for mode, event in graph.stream(step, config, stream_mode=["tasks", "custom"],
-                                        durability="sync"):
-            if mode == "tasks":
-                trace(event)
-            else:
-                logs.event(log, event["event"],
-                           **{k: v for k, v in event.items() if k != "event"})
+    """Run the graph and log what it does: node events and the facts its nodes report. An
+    executor that can be paused runs one node at a time and stops between two saved ones,
+    but not before a gate: it goes into the gate, which only waits for the human."""
+    thread, stop = config["configurable"]["thread_id"], run_control.stop_check()
+    one_node = {"interrupt_after": "*"} if stop else {}
+    with run_control.recorded(thread):
+        while True:
+            # "sync": a step is saved before the next node starts, not while it runs
+            for mode, event in graph.stream(step, config, stream_mode=["tasks", "custom"],
+                                            durability="sync", **one_node):
+                if mode == "tasks":
+                    trace(event)
+                else:
+                    logs.event(log, event["event"],
+                               **{k: v for k, v in event.items() if k != "event"})
+            if not stop:
+                return
+            snapshot = graph.get_state(config)
+            if not snapshot.next or snapshot.interrupts:  # ended, or a gate waits for the human
+                return
+            if stop() and not graph.gates.issuperset(snapshot.next):
+                run_control.record_pause(thread)
+                return
+            step = None
 
 
 def split_options(args):
@@ -335,8 +349,11 @@ class Droppable(io.TextIOBase):
 
 def run_job(job):
     """One `resume`, `retry` or `start` of the console, in its worker; messages go to stderr."""
+    pausable = (run_control.stoppable(job["console"], job["execution"]) if "console" in job
+                else nullcontext())
     with redirect_stdout(io.StringIO()), redirect_stderr(Droppable(sys.stderr)):  # stdout unread
-        return execute_job(job)
+        with pausable:
+            return execute_job(job)
 
 
 def execute_job(job):

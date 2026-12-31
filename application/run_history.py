@@ -19,6 +19,8 @@ def describe(snapshot):
     """A node left unfinished is not called running: no executor is known to be alive."""
     if snapshot.interrupts:
         return f"waiting at {snapshot.interrupts[0].value.get('gate', 'unknown')}"
+    if snapshot.values.get("paused"):
+        return f"paused at a safe boundary before {snapshot.next[0]}"
     if snapshot.next:
         return f"unfinished at {snapshot.next[0]}, activity unconfirmed"
     if stranded(snapshot):

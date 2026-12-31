@@ -325,7 +325,7 @@ def test_a_change_of_a_running_thread_leaves_its_profile_alone(tmp_path, capsys,
 
 
 @pytest.mark.parametrize("leave", [b"/quit\r", b"\x04"])
-def test_the_console_is_not_left_while_a_run_executes(tmp_path, capsys, leave):
+def test_the_console_is_not_left_without_a_confirmation(tmp_path, capsys, leave):
     thread = started(capsys, project_dir(tmp_path / "one"))
 
     with Held(tmp_path) as terminal:
@@ -334,9 +334,11 @@ def test_the_console_is_not_left_while_a_run_executes(tmp_path, capsys, leave):
 
         terminal.send(leave)
 
-        terminal.wait(lambda: any("still executing" in line for line in terminal.screen.lines())
-                      and terminal.screen.input_line() == PROMPT, "why the console stays")
+        terminal.wait(lambda: "Still executing" in terminal.text()
+                      and terminal.screen.input_line().startswith("Answer"), "the question")
         assert terminal.process.poll() is None, terminal.text()
+        terminal.send(ENTER)  # anything but `yes` returns to the console
+        terminal.wait_for_input(PROMPT)
         terminal.finish("Stage:")
         terminal.quit()
 
