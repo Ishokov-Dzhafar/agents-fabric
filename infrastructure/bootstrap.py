@@ -2,6 +2,7 @@
 import json
 import os
 import sqlite3
+import uuid
 from contextlib import closing, contextmanager, suppress
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -32,6 +33,10 @@ API_ADAPTERS = {"anthropic": AnthropicMessagesAdapter, "openai": OpenAIChatAdapt
 def now():
     """The clock of the saved times: aware UTC."""
     return datetime.now(UTC)
+
+
+def new_thread_id():
+    return uuid.uuid4().hex[:8]
 
 
 def runs_dir():

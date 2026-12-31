@@ -15,7 +15,7 @@ from prompt_toolkit.key_binding import KeyBindings
 from application.agent import AgentError
 from application.run_control import FORMS
 from application.run_history import list_threads
-from infrastructure import bootstrap, logs, model_options, run_control
+from infrastructure import bootstrap, logs, model_options, run_control, start_wizard
 from infrastructure.interactive_views import card, printable, row, shown_path
 from infrastructure.retrieval import commands as retrieval_commands
 
@@ -78,9 +78,10 @@ def discard_typed_ahead(terminal):
 class Console:
     """The commands of one console and what it remembers between them."""
 
-    def __init__(self, execute=None, discard_input=lambda: None):
+    def __init__(self, execute=None, discard_input=lambda: None, start=None, ask=None):
         self.execute = execute  # runs `resume` or `retry` on the state of a shown card
-        self.discard_input = discard_input  # called once an action has shown its outcome
+        self.start, self.ask = start, ask  # runs a new thread; reads one answer of the wizard
+        self.discard_input = discard_input  # called after an action, and around `/start`
         self.shown = None  # the checkpoint of the selected thread's card
         self.project, self.search = None, ""  # of the history
         self.offered = None  # the filters /projects has numbered
@@ -182,6 +183,30 @@ class Console:
     def retry(self, argument):
         self.act(["retry"])
 
+    def new_run(self, argument):
+        """`/start`: ask for the task and the profile, start the run and select its thread."""
+        choices = self.project_choices()
+        if choices is None:
+            return
+        try:
+            try:
+                chosen = start_wizard.collect(self.ask, choices[1:], self.discard_input)
+            except (KeyboardInterrupt, EOFError):
+                chosen = None
+            except AgentError as exc:
+                print(printable(str(exc)))
+                chosen = None
+            if chosen is None:
+                print("Nothing was started")
+                return
+            thread = bootstrap.new_thread_id()
+            self.report(partial(self.start, thread, *chosen))
+            if thread in (saved_snapshots() or {}):  # a refused start saved nothing
+                self.selected, self.shown = thread, None
+                self.show_card()
+        finally:
+            self.discard_input()
+
     def retrieval(self, argument):
         """Run a `retrieval` command of the CLI on the project chosen with /projects."""
         try:
@@ -249,10 +274,15 @@ class Console:
 
     def perform(self, command):
         name, *reply = command
+        self.report(partial(self.execute, [name, self.selected, *reply], self.shown))
+        self.show_card()
+
+    def report(self, action):
+        """Run an action of the CLI and print its messages."""
         errors, note = io.StringIO(), None
         try:
             with redirect_stderr(errors):  # messages quote saved text: escaped below
-                self.execute([name, self.selected, *reply], self.shown)
+                action()
         except KeyboardInterrupt:
             note = ("Interrupted: the saved steps are kept. A test container the command started "
                     "may still run, check with: docker ps")
@@ -260,6 +290,8 @@ class Console:
             note = "The command failed; see the diagnostic logs"
         for line in [*errors.getvalue().splitlines(), *([note] if note else [])]:
             print(printable(line))
+
+    def show_card(self):
         try:
             self.status("")
         except Exception:  # the command has ended: this is about the card only
@@ -277,6 +309,8 @@ class Console:
         if self.execute:
             takes_argument["/resume"] = self.resume
             bare["/retry"] = self.retry
+        if self.start:
+            bare["/start"] = self.new_run
         handler = takes_argument.get(name) or (None if argument else bare.get(name))
         if handler:
             try:
@@ -288,7 +322,7 @@ class Console:
             print(f"{command.split()[0]} is unavailable")
 
 
-def run_console(execute=None):
+def run_console(execute=None, start=None):
     bindings = KeyBindings()
 
     @bindings.add("escape", eager=True)
@@ -298,7 +332,10 @@ def run_console(execute=None):
     session = PromptSession(completer=SlashCompleter(), complete_while_typing=True,
                             key_bindings=bindings)
     print("Codefab\nType /help for the commands, /quit to exit.")
-    console = Console(execute, partial(discard_typed_ahead, session.input))
+    def ask(message):  # a session of its own: answers stay out of the command history
+        return PromptSession(key_bindings=bindings).prompt(message)
+
+    console = Console(execute, partial(discard_typed_ahead, session.input), start, ask)
     while True:
         try:
             command = session.prompt("codefab> ").strip()
