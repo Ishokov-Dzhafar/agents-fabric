@@ -16,6 +16,7 @@ from prompt_toolkit.application import run_in_terminal
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.input.typeahead import clear_typeahead
 from prompt_toolkit.key_binding import KeyBindings
+from prompt_toolkit.keys import Keys
 
 from application.agent import AgentError
 from application.model_options import UNCHECKED_LEVELS
@@ -471,6 +472,10 @@ def run_console(launch=None, change=None):
     @bindings.add("escape")  # not eager: an Alt key arrives as a sequence that starts with it
     def cancel_input(event):
         event.current_buffer.reset()
+
+    @bindings.add("escape", Keys.Any)  # an Alt key with no binding of its own does nothing
+    def ignore_alt_key(event):
+        pass
 
     def new_session(**options):
         session = PromptSession(key_bindings=bindings, **options)
