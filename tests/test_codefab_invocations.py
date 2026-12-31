@@ -12,6 +12,7 @@ Seam: two fake AgentPort calls through the workflow, then the card of a console 
 import re
 import sqlite3
 from contextlib import closing
+from datetime import UTC, datetime
 
 import pytest
 import test_codefab_apply_pending as apply_pending
@@ -30,11 +31,14 @@ from test_codefab_apply_pending import (
     fail_first_attempt,
     refused_command,
 )
+from test_codefab_model_options import VERSION, factory
 from test_codefab_start import ROLES
 from test_codefab_thread_card import card
 from test_codefab_waiting_profile import shown_roles, start
 
+from application.agent import RoleSettings, RunProfile
 from infrastructure import bootstrap
+from infrastructure.llm import qualification
 from orchestrator.__main__ import main
 
 CALL = re.compile(r"^Call (\S+): (\S+) provider=(\S+) client=(\S+) model=(\S+) effort=(\S+)$",
@@ -177,3 +181,42 @@ def test_no_call_is_made_if_its_record_cannot_be_saved(world, tmp_path, capsys, 
         main(["resume", thread, "accept"])
 
     assert world.calls == made, "the agent was called without a record of the call"
+
+
+def test_a_card_lists_only_the_calls_of_its_own_thread(world, tmp_path, capsys, monkeypatch):
+    threads = {model: start(capsys, monkeypatch, tmp_path / model) for model in (B, C)}
+    for model, thread in threads.items():
+        change_model(thread, model)
+        accept(thread)
+    capsys.readouterr()
+
+    shown = {model: card(capsys, thread) for model, thread in threads.items()}
+
+    for model in (B, C):
+        assert calls(shown[model]) == [claude("po/tasks", model)], shown[model]
+    assert identities(shown[B]) != identities(shown[C])
+
+
+def test_each_call_records_the_model_of_its_own_role(world, tmp_path, capsys, monkeypatch,
+                                                     factory_models):
+    fourth = "claude-fourth"
+    factory(factory_models, claude=[A, B, C, fourth], codex_models=["codex-a"])
+    models = {"po": B, "qa": C, "developer": fourth, "reviewer": A}
+    roles = {role: RoleSettings(model) for role, model in models.items()}
+    mixed = RunProfile("claude", "claude", "e2-v1", None, roles)
+    for model in models.values():  # a mixed profile has its own qualification record per model
+        for kind in ("self_test", "evals"):
+            qualification.record_result(bootstrap.qualification_store(), mixed, kind, True,
+                                        datetime.now(UTC), model=model, version=VERSION)
+    thread = start(capsys, monkeypatch, tmp_path)
+    (tmp_path / "one" / "app" / "docs" / "factory" / "short").mkdir(parents=True)
+    ask(thread, "request-1", {"profile": mixed.to_dict()})
+
+    for _ in range(4):  # the gates spec, tasks, tests and code
+        accept(thread)
+    capsys.readouterr()
+    shown = card(capsys, thread)
+
+    assert calls(shown) == [claude("po/tasks", B), claude("qa/tests", C),
+                            claude("developer/code", fourth),
+                            claude("reviewer/review", A)], shown
