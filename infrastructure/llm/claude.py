@@ -105,7 +105,7 @@ class ClaudeAgent:
         self.roles = roles  # the saved settings by role; empty: FACTORY_MODEL
 
     def claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool=None,
-                       output_format="json", model=None):
+                       output_format="json", model=None, effort=None):
         # Launch checked manually on 2026-12-01 (design §14); scripts/step0_selftest.py repeats it.
         cmd = ["claude", "-p", prompt,
                "--restricted",
@@ -124,6 +124,8 @@ class ClaudeAgent:
         model = model or os.environ.get("FACTORY_MODEL")
         if model:
             cmd += ["--model", model]
+        if effort:
+            cmd += ["--effort", effort]
         return cmd
 
     def launch(self, role, prompt, context_text, run_dir, cwd, project, output_format="json",
@@ -134,17 +136,20 @@ class ClaudeAgent:
         shared `box` tools; the Developer's make_tests tests `project` against the code in `cwd`.
         """
         run_dir = Path(run_dir)
-        model = launch_model("claude", self.roles, role)
+        model = launch_model("claude", self.roles, role)  # also checks the saved effort
+        effort = self.roles[role].effort if self.roles else None
         tools = allowed_tools(role, stage, cwd)  # an unknown role or stage fails before any file
         (run_dir / "context.md").write_text(context_text, encoding="utf-8", errors="replace")
         shutil.copy(REPO_ROOT / "config" / "role-settings.json", run_dir / "role-settings.json")
         (run_dir / "mcp.json").write_text(json.dumps(
             mcp_config(role, stage, cwd, project, run_dir / "runs.json")))
         cmd = self.claude_command(prompt, run_dir / "context.md", run_dir / "role-settings.json",
-                                  run_dir / "mcp.json", tools, output_format, model)
+                                  run_dir / "mcp.json", tools, output_format, model, effort)
         # No telemetry from the role's session (UT-2b).
-        return run(cmd, cwd=cwd, check=False, timeout=AGENT_TIMEOUT,
-                   env={**os.environ, "DISABLE_TELEMETRY": "1"}).stdout
+        env = {**os.environ, "DISABLE_TELEMETRY": "1"}
+        if effort:
+            env.pop("CLAUDE_CODE_EFFORT_LEVEL", None)  # it would outrank --effort
+        return run(cmd, cwd=cwd, check=False, timeout=AGENT_TIMEOUT, env=env).stdout
 
     def run_agent(self, role, stage, context):
         """Run one role in a clean `claude -p` session and return its JSON reply.

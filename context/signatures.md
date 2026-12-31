@@ -610,9 +610,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `parse_reply` | `parse_reply(stdout)` | L60 | 2 |
 | `parse_usage` | `parse_usage(stdout)` | L90 | 4 |
 | `ClaudeAgent.__init__` | `__init__(self, roles)` | L104 | 8 |
-| `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, model)` | L107 | 1 |
-| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L129 | 4 |
-| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L149 | 4 |
+| `ClaudeAgent.claude_command` | `claude_command(self, prompt, context_file, settings_file, mcp_file, allowed_tool, output_format, model, effort)` | L107 | 1 |
+| `ClaudeAgent.launch` | `launch(self, role, prompt, context_text, run_dir, cwd, project, output_format, stage)` | L131 | 4 |
+| `ClaudeAgent.run_agent` | `run_agent(self, role, stage, context)` | L154 | 4 |
 
 ### Types & Interfaces
 - `type_alias AGENT_TIMEOUT` (L22)
@@ -650,28 +650,28 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/llm/config.py`](../infrastructure/llm/config.py)
 
 ### Classes
-- **`class Policy`** (L47)
+- **`class Policy`** (L49)
   *Which providers a project allows. Without a declared policy only Claude is allowed.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `denied` | `denied(message)` | L42 | 23 |
-| `names` | `names(section, key, required)` | L57 | 2 |
-| `declared_models` | `declared_models(section)` | L64 | 1 |
-| `load_factory_models` | `load_factory_models(path)` | L88 | 1 |
-| `load_policy` | `load_policy(project)` | L109 | 13 |
-| `parse_endpoint` | `parse_endpoint(url)` | L126 | 3 |
-| `check_endpoint` | `check_endpoint(policy, url)` | L144 | 1 |
-| `is_local` | `is_local(url)` | L156 | 1 |
-| `check_ollama` | `check_ollama(profile)` | L166 | 1 |
-| `check_run` | `check_run(policy, profile, env)` | L175 | 10 |
-| `pin_model` | `pin_model(profile, model)` | L203 | 1 |
-| `check_effort` | `check_effort(provider, settings)` | L213 | 2 |
-| `launch_model` | `launch_model(provider, roles, role)` | L219 | 2 |
-| `check_cli_model` | `check_cli_model(policy, profile, env)` | L230 | 2 |
-| `check_capability` | `check_capability(profile, role, supported)` | L251 | 1 |
-| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L259 | 8 |
+| `denied` | `denied(message)` | L44 | 23 |
+| `names` | `names(section, key, required)` | L59 | 2 |
+| `declared_models` | `declared_models(section)` | L66 | 1 |
+| `load_factory_models` | `load_factory_models(path)` | L90 | 1 |
+| `load_policy` | `load_policy(project)` | L111 | 13 |
+| `parse_endpoint` | `parse_endpoint(url)` | L128 | 3 |
+| `check_endpoint` | `check_endpoint(policy, url)` | L146 | 1 |
+| `is_local` | `is_local(url)` | L158 | 1 |
+| `check_ollama` | `check_ollama(profile)` | L168 | 1 |
+| `check_run` | `check_run(policy, profile, env)` | L177 | 10 |
+| `pin_model` | `pin_model(profile, model)` | L205 | 1 |
+| `check_effort` | `check_effort(provider, settings)` | L215 | 2 |
+| `launch_model` | `launch_model(provider, roles, role)` | L222 | 2 |
+| `check_cli_model` | `check_cli_model(policy, profile, env)` | L233 | 2 |
+| `check_capability` | `check_capability(profile, role, supported)` | L254 | 1 |
+| `resolve_profile` | `resolve_profile(policy, provider, client, caller)` | L262 | 8 |
 
 ### Types & Interfaces
 - `type_alias OVERRIDES` (L15)
@@ -682,6 +682,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias FACTORY_MODELS` (L33)
 - `type_alias LEGACY_PROFILE` (L36)
 - `type_alias APPLIED_EFFORT` (L39)
+- `type_alias CLAUDE_EFFORTS` (L41)
 
 ## [`infrastructure/llm/context.py`](../infrastructure/llm/context.py)
 
