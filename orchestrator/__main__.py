@@ -132,7 +132,8 @@ def trace(event):
 
 def follow(graph, step, config):
     """Run the graph and log what it does: node events and the facts its nodes report. An
-    executor that can be paused runs one node at a time and stops between two saved ones."""
+    executor that can be paused runs one node at a time and stops between two saved ones,
+    but not before a gate: it goes into the gate, which only waits for the human."""
     thread, stop = config["configurable"]["thread_id"], run_control.stop_check()
     one_node = {"interrupt_after": "*"} if stop else {}
     with run_control.recorded(thread):
@@ -150,7 +151,7 @@ def follow(graph, step, config):
             snapshot = graph.get_state(config)
             if not snapshot.next or snapshot.interrupts:  # ended, or a gate waits for the human
                 return
-            if stop():
+            if stop() and not graph.gates.issuperset(snapshot.next):
                 run_control.record_pause(thread)
                 return
             step = None

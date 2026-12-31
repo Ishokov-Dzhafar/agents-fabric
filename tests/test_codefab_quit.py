@@ -30,6 +30,7 @@ from test_orchestrator_graph import FakePorts
 
 from application.agent import RunProfile
 from infrastructure import bootstrap, run_control
+from infrastructure.interactive import Console
 from orchestrator.__main__ import main
 
 LOGGING = """
@@ -452,3 +453,26 @@ def test_a_pause_after_a_push_accept_pushes_only_on_retry(tmp_path, capsys):
 
     assert len(pushed()) == 1, ports.calls
     assert gate(capsys, thread) == "merge"
+
+
+def test_ctrl_c_during_the_exit_wait_does_not_end_the_console():
+    """It can arrive between two sleeps and while an ended worker is reported."""
+    class Worker:
+        polls = iter([None, None, KeyboardInterrupt])  # running, asked to pause, interrupted
+
+        def poll(self):
+            state = next(self.polls, 0)
+            if state is KeyboardInterrupt:
+                raise KeyboardInterrupt
+            return state
+
+        def pause(self):
+            pass
+
+        def result(self):
+            raise KeyboardInterrupt
+
+    console = Console()
+    console.running["thread"] = Worker(), None
+
+    assert console.pause_runs() is True

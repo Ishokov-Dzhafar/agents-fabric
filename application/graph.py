@@ -545,6 +545,7 @@ def build_graph(ports, checkpointer, clock=lambda: datetime.now(UTC)):
         return node
 
     builder = StateGraph(State)
+    gates = set()  # the nodes that wait for a human: those that declare the replies they take
 
     def timed(name, command):
         """`command` with the time of the change, in the same checkpoint as the node's result,
@@ -576,6 +577,8 @@ def build_graph(ports, checkpointer, clock=lambda: datetime.now(UTC)):
 
     def add(name, node):
         node.__name__ = name  # a StateError names the stage as the graph does
+        if getattr(node, "takes", None):
+            gates.add(name)
         builder.add_node(name, pausing(name, node))
 
     for node in (check_branch, gate_base, po_spec, questions, po_tasks, next_task, qa_tests,
@@ -596,7 +599,7 @@ def build_graph(ports, checkpointer, clock=lambda: datetime.now(UTC)):
         goto="mutation", update={"sources": sorted({*s.get("sources", []), *s["paths"]})})))
     add("commit_mutation_tests", committer("mutation tests", after_mutation_tests,
                                            "attempts", "next", "summary"))
-    gates = {
+    role_gates = {
         "spec": ("snapshot_po_spec", "snapshot_po_tasks"),
         "tasks": ("snapshot_po_tasks", "next_task"),
         "tests": ("qa_tests", "commit_tests"),
@@ -608,8 +611,10 @@ def build_graph(ports, checkpointer, clock=lambda: datetime.now(UTC)):
         "push": ("developer", "open_pr"),
         "acceptance": ("acceptance", after_acceptance, "summary", "tasks"),
     }
-    for stage, (rework_to, accept, *needs) in gates.items():
+    for stage, (rework_to, accept, *needs) in role_gates.items():
         then = accept if callable(accept) else (lambda s, goto=accept: Command(goto=goto))
         add(f"gate_{stage}", gate(stage, rework_to, then, *needs))
     builder.add_edge(START, "check_branch")
-    return builder.compile(checkpointer=checkpointer)
+    graph = builder.compile(checkpointer=checkpointer)
+    graph.gates = frozenset(gates)
+    return graph
