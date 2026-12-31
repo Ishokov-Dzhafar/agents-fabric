@@ -1,15 +1,26 @@
 """Who executes a saved run: an exclusive flock for the thread and one for its project checkout,
-and the owner record in control.sqlite by which a reader tells a lost executor from none."""
+and the owner record in control.sqlite by which a reader tells a lost executor from none. The
+same store keeps the control revision of a thread and its pending profile."""
 import fcntl
 import hashlib
+import json
 import os
 import sqlite3
 import stat
 from contextlib import closing, contextmanager, suppress
 
+from application.agent import RunProfile
+from application.run_control import ControlResult
 from infrastructure import bootstrap
 
 OWNERS = "CREATE TABLE IF NOT EXISTS owners (thread TEXT PRIMARY KEY)"
+PROFILES = ("CREATE TABLE IF NOT EXISTS profiles (thread TEXT PRIMARY KEY, "
+            "revision INTEGER NOT NULL, pending TEXT, request_id TEXT, updated_at TEXT)")
+REQUESTS = ("CREATE TABLE IF NOT EXISTS requests (thread TEXT, request_id TEXT, "
+            "command TEXT NOT NULL, revision INTEGER NOT NULL, PRIMARY KEY (thread, request_id))")
+REQUEST_ID_LIMIT = 64
+COMMAND_LIMIT = 16_384  # characters of the command as JSON
+REQUESTS_LIMIT = 1000  # accepted requests kept per thread; more are refused
 
 
 class Refused(RuntimeError):
@@ -119,3 +130,71 @@ def activity(thread):
                 return "running"
     except (OSError, sqlite3.Error, Refused):
         return "unknown"
+
+
+@contextmanager
+def _transaction():
+    """One write transaction of the control store; nothing is kept if the block raises."""
+    store = bootstrap.runs_dir() / "control.sqlite"
+    with closing(sqlite3.connect(store, isolation_level=None)) as db:
+        db.execute("BEGIN IMMEDIATE")  # the revision cannot change between the check and write
+        db.execute(PROFILES)
+        db.execute(REQUESTS)
+        yield db
+        db.execute("COMMIT")
+
+
+def control_state(thread):
+    """(control revision, pending profile as a dict or None) of a thread."""
+    rows = bootstrap.control_rows(
+        "profiles", "SELECT revision, pending FROM profiles WHERE thread = ?", (thread,))
+    revision, pending = rows[0] if rows else (0, None)
+    return revision, json.loads(pending) if pending else None
+
+
+def _is_profile_command(command):
+    try:
+        RunProfile.from_dict(command["profile"])
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+    return set(command) == {"profile"}
+
+
+def submit_control(thread, request_id, expected_revision, command):
+    """Save `{"profile": ...}` as the pending profile of a thread, in place of an older one, if
+    the control revision is still `expected_revision`. A request delivered again gets its earlier
+    result and changes nothing. The caller has checked the admission of the profile."""
+    text = json.dumps(command)
+    valid = (0 < len(request_id) <= REQUEST_ID_LIMIT and len(text) <= COMMAND_LIMIT
+             and _is_profile_command(command))
+    with _transaction() as db:
+        row = db.execute("SELECT revision, updated_at FROM profiles WHERE thread = ?",
+                         (thread,)).fetchone()
+        revision, updated_at = row or (0, None)
+        if not valid:
+            return ControlResult("refused", revision)
+        earlier = db.execute("SELECT command, revision FROM requests WHERE thread = ? AND "
+                             "request_id = ?", (thread, request_id)).fetchone()
+        if earlier:
+            if json.loads(earlier[0]) != command:
+                return ControlResult("refused", revision)
+            return ControlResult("accepted", earlier[1])
+        if revision != expected_revision:
+            return ControlResult("conflict", revision)
+        [(kept,)] = db.execute("SELECT count(*) FROM requests WHERE thread = ?", (thread,))
+        if kept >= REQUESTS_LIMIT:
+            return ControlResult("refused", revision)
+        at = max(bootstrap.now().isoformat(timespec="microseconds"), updated_at or "")
+        db.execute("INSERT OR REPLACE INTO profiles VALUES (?, ?, ?, ?, ?)",
+                   (thread, revision + 1, json.dumps(command["profile"]), request_id, at))
+        db.execute("INSERT INTO requests VALUES (?, ?, ?, ?)",
+                   (thread, request_id, text, revision + 1))
+    return ControlResult("accepted", revision + 1)
+
+
+def clear_pending(thread):
+    """A newer direct choice of the profile: no pending one is left, and the revision moves on."""
+    with _transaction() as db:
+        db.execute("INSERT INTO profiles (thread, revision) VALUES (?, 1) ON CONFLICT (thread) "
+                   "DO UPDATE SET revision = revision + 1, pending = NULL, request_id = NULL",
+                   (thread,))

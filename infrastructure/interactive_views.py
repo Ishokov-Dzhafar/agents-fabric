@@ -77,8 +77,18 @@ def reviewed(waiting):
     return lines
 
 
-def card(thread, snapshot, activity=None):
-    """The lines of the card of one saved run; `activity` is what is known of its executor."""
+def pending_fields(pending, snapshot):
+    """The profile chosen during a call; none for a finished run, which makes no more calls."""
+    if not pending or not (snapshot.next or snapshot.values.get("resume_at")):
+        return {}
+    return {"Pending model": printable(profile_setting({"profile": pending}, "model")),
+            "Pending effort": printable(profile_setting({"profile": pending}, "effort")),
+            "Pending applies from": "the next agent call"}
+
+
+def card(thread, snapshot, activity=None, pending=None):
+    """The lines of the card of one saved run; `activity` is what is known of its executor,
+    `pending` the profile saved to replace the shown one."""
     [run] = list_threads({thread: snapshot})
     values = snapshot.values
     fields = {
@@ -90,6 +100,7 @@ def card(thread, snapshot, activity=None):
         "Updated": shown_time(run.updated_at), "PR": printable(values.get("pr") or "none"),
         "Model": printable(profile_setting(values, "model")),
         "Effort": printable(profile_setting(values, "effort")),
+        **pending_fields(pending, snapshot),
     }
     lines = [f"{label}: {value}" for label, value in fields.items()]
     waiting = snapshot.interrupts[0].value if snapshot.interrupts else {}

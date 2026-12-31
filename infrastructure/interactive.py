@@ -104,6 +104,7 @@ class Console:
         self.ask = ask  # reads one answer of the wizard
         self.discard_input = discard_input  # called after an action, and around `/start`
         self.shown = None  # the version of the selected thread's card
+        self.revision = None  # the control revision of that card
         self.project, self.search = None, ""  # of the history
         self.offered = None  # the filters /projects has numbered
         self.listed = []  # thread IDs of the last list, by row number
@@ -178,6 +179,8 @@ class Console:
 
     def show_card(self, thread):
         """Print the card of a thread. Only the card shown last can be acted on."""
+        # read before the state: a choice saved in between then refuses a change of this card
+        revision, pending = run_control.control_state(thread)
         snapshots = saved_snapshots()  # read again: another process may have moved the run
         if snapshots is None:
             return
@@ -189,12 +192,13 @@ class Console:
         activity = run_control.activity(thread)
         snapshot = snapshots[thread]
         try:
-            lines = card(thread, snapshot, activity)
+            lines = card(thread, snapshot, activity, pending)
         except Exception:  # a saved state of a shape this version does not write
             print(f"Thread {printable(thread)}: its saved run is damaged")
             return
         print("\n".join(lines))
         self.shown = bootstrap.card_version(snapshot) if thread == self.selected else None
+        self.revision = revision
 
     def resume(self, argument):
         word, _, rest = argument.partition(" ")
@@ -343,11 +347,14 @@ class Console:
 
     def act(self, action, *args):
         """Run an action on the selected thread and its shown card. A change of the profile is
-        done at once; `resume` and `retry` go to a worker, which is reported when it ends."""
+        done at once, or saved as pending while a call runs; `resume` and `retry` go to a worker,
+        which is reported when it ends."""
         if self.selected is None:
             print(NO_SELECTION)
             return
-        if self.selected in self.running:
+        # a change waits for the owner to be confirmed: a starting worker may hold no lock yet
+        if self.selected in self.running and not (
+                action == self.change and run_control.activity(self.selected) == "running"):
             print(f"thread {printable(self.selected)}: a command of this console is still "
                   "executing it. Nothing changed.")
             return
@@ -360,7 +367,7 @@ class Console:
             return
         try:
             if action == self.change:
-                self.report(partial(action, self.selected, self.shown, *args))
+                self.report(partial(action, self.selected, self.shown, self.revision, *args))
                 self.show_card_after(self.selected)
             else:
                 action(self.selected, self.shown, *args)
