@@ -43,8 +43,8 @@ from application.run_history import list_threads
 from infrastructure import bootstrap, run_control
 from orchestrator import __main__ as entry
 
-CREATED = datetime.now(UTC).replace(microsecond=0)  # near the dates of the fake records
-CHANGED = CREATED + timedelta(minutes=5)  # later than what the held process saves
+CREATED = datetime(2100, 1, 1, tzinfo=UTC)  # later than the real time the held process saves
+CHANGED = CREATED + timedelta(minutes=5)
 BOUNDARY = "next agent call"  # where a pending profile starts to apply
 WAIT = 15  # seconds; only a broken run reaches it
 
