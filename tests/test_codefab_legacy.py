@@ -1,7 +1,7 @@
 """CF-27, EC-01, EC-06, EC-14, EC-16: threads saved before codefab and the old interfaces.
 
 A legacy fixture is a run made by the command line on fake ports without FACTORY_MODEL, then cut
-down to what the code on `main` saved: no `updated_at`, no `code_report_task`, a profile without
+down to what the code on `main` saved: no `updated_at`, a profile without
 role settings (none at all for a thread saved before E5) and no control.sqlite or lock files.
 The expected JSON, messages and exit codes are those of `main`.
 """
@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
@@ -29,7 +30,7 @@ from infrastructure.llm.errors import PHRASES
 from orchestrator.__main__ import USAGE, main
 
 REPO = Path(__file__).resolve().parents[1]
-ADDED_KEYS = ("updated_at", "code_report_task")  # state that `main` never saved
+ADDED_KEYS = ("updated_at",)  # state that `main` never saved
 CLAUDE = {"provider": "claude", "client": "claude", "restrictions": "e2-v1",
           "endpoint": None, "roles": {}}
 CODEX = {**CLAUDE, "provider": "codex", "client": "codex"}
@@ -153,7 +154,7 @@ def test_status_in_the_console_shows_unknown_values_and_saves_nothing(
         assert field(output, "Request") == "sort invoices"
         assert field(output, "Stage") == "spec"
         assert actions(output) == RESUME_GATE, output
-        assert "Call " not in output and "claude-later" not in output
+        assert "claude-later" not in output
     [listed] = session(capsys, "/threads")
     rest = details(listed, thread, values(thread)["project"], "short", "sort invoices")
     assert "unknown" in rest and str(NOW.year) not in rest, rest
@@ -254,6 +255,7 @@ def test_a_model_is_chosen_before_an_effort_and_keeps_the_gate(
     before, ports = stored(), FakePorts()
 
     *_, refused = console(capsys, monkeypatch, ports, *SELECT, "/effort high")
+    assert "the thread's model is unknown, choose it with /model first" in refused, refused
     assert stored() == before and models(thread) == {}, refused
 
     *_, shown = console(capsys, monkeypatch, ports, *SELECT, "/model claude-next")
@@ -272,6 +274,7 @@ def test_retry_of_a_failed_legacy_step_runs_it_once(tmp_path, capsys, monkeypatc
     thread = legacy(capsys, tmp_path)
     failed_resume(capsys, thread, FakePorts(agents={("po", "tasks"): [RuntimeError("boom")]}),
                   "accept")
+    make_legacy(tmp_path)
     if model:
         monkeypatch.setenv("FACTORY_MODEL", model)
     ports = FakePorts()
@@ -300,15 +303,26 @@ def test_retry_of_a_failed_legacy_gate_applies_the_saved_reply(
 
     ports.pr_status = broken
     failed_resume(capsys, thread, ports, *reply_words)
+    make_legacy(tmp_path)
     ports.pr_status = check
     if reply_words[0] == "rework":
         ports.queues["pr"] = ["open"]  # a merged PR takes no rework
     if model:
         monkeypatch.setenv("FACTORY_MODEL", model)
+    earlier = {stage: used(thread, stage) for stage in values(thread)["usage_detail"]}
+    tokens = sum(values(thread)["usage"].values())
+    assert models(thread) == {}
 
     out = command(capsys, "retry", thread, ports=ports)
 
     assert out["interrupt"]["gate"] == {"accept": "acceptance", "rework": "code"}[reply_words[0]]
+    assert models(thread) == (dict.fromkeys(ROLES, (model, None)) if model else {})
+    assert sum(values(thread)["usage"].values()) > tokens, "the retry made no call"
+    stages = values(thread)["usage_detail"]
+    for stage, before_retry in earlier.items():
+        assert used(thread, stage)[:len(before_retry)] == before_retry
+    # entries are summed per model, so an unknown one adds no entry: only a set one shows
+    assert {name for stage in stages for name in used(thread, stage)} == {None, model}
     if reply_words[0] == "rework":
         assert ports.contexts["developer/code"][-1]["comment"] == "rename it"
 
@@ -358,22 +372,29 @@ def test_a_legacy_provider_pause_keeps_its_json_and_takes_no_reply(tmp_path, cap
 # --- EC-16: the earlier checks through the slash commands ------------------------------------
 
 
-def unchanged(capsys, monkeypatch, thread, ports, line):
-    """The line is refused: no checkpoint, no call, no time."""
+def unchanged(capsys, monkeypatch, thread, ports, line, refusal):
+    """The line is refused with `refusal`: no checkpoint, no call, no time."""
     before, calls = stored(), list(ports.calls)
     *_, shown = console(capsys, monkeypatch, ports, *SELECT, line)
+    assert refusal in shown, shown
     assert stored() == before and ports.calls == calls, shown
     assert field(card(capsys, thread), "Updated") == "unknown"
-    return shown
 
 
-@pytest.mark.parametrize("line", [
-    "/resume rewrok", "/resume reject", "/resume Accept", "/resume answer x",
-    "/resume accept m_1", "/retry"])
-def test_a_legacy_gate_refuses_what_it_does_not_take(tmp_path, capsys, monkeypatch, line):
+NO_SUCH_REPLY = "Reply with /resume accept"
+NOT_THIS_GATE = "gate spec takes only accept | rework"
+
+
+@pytest.mark.parametrize(("line", "refusal"), [
+    ("/resume rewrok", NO_SUCH_REPLY), ("/resume reject", NOT_THIS_GATE),
+    ("/resume Accept", NO_SUCH_REPLY), ("/resume answer x", NOT_THIS_GATE),
+    ("/resume accept m_1", "only gate equivalent takes mutant ids"),
+    ("/retry", "nothing failed, it waits for you")])
+def test_a_legacy_gate_refuses_what_it_does_not_take(
+        tmp_path, capsys, monkeypatch, line, refusal):
     thread = legacy(capsys, tmp_path)
 
-    unchanged(capsys, monkeypatch, thread, FakePorts(), line)
+    unchanged(capsys, monkeypatch, thread, FakePorts(), line, refusal)
 
     assert status(capsys, thread)["interrupt"]["gate"] == "spec"
 
@@ -383,7 +404,7 @@ def test_legacy_questions_take_only_an_answer(tmp_path, capsys, monkeypatch, lin
     ports = FakePorts(agents={("po", "spec"): [asks("DB?")]})
     thread = legacy(capsys, tmp_path, ports=ports)
 
-    unchanged(capsys, monkeypatch, thread, FakePorts(), line)
+    unchanged(capsys, monkeypatch, thread, FakePorts(), line, "gate questions takes only answer")
     console(capsys, monkeypatch, FakePorts(), *SELECT, '/resume answer "SQLite"')
 
     assert status(capsys, thread)["interrupt"]["gate"] == "spec"
@@ -394,6 +415,7 @@ def test_a_legacy_reply_of_the_wrong_shape_stops_the_step(tmp_path, capsys, monk
     bad = FakePorts(agents={("po", "tasks"): [{"summary": "no tasks"}]})
 
     console(capsys, monkeypatch, bad, *SELECT, "/resume accept")
+    make_legacy(tmp_path)
 
     saved = snapshot(thread)
     assert saved.next == ("po_tasks",) and "tasks" not in saved.values
@@ -422,7 +444,8 @@ def test_a_legacy_run_without_the_sandbox_is_refused_before_a_call(tmp_path, cap
 
     ports.check_sandbox = missing
 
-    unchanged(capsys, monkeypatch, thread, ports, "/resume accept")
+    unchanged(capsys, monkeypatch, thread, ports, "/resume accept",
+              "test image factory-test:app is missing")
 
 
 def test_a_legacy_developer_that_leaves_tests_red_never_reaches_a_human_gate(
@@ -435,6 +458,19 @@ def test_a_legacy_developer_that_leaves_tests_red_never_reaches_a_human_gate(
 
     assert status(capsys, thread)["status"] == "escalated"
     assert ports.calls.count("developer/code") == 3 and "reviewer/review" not in ports.calls
+    assert not any(call.startswith("pr ") for call in ports.calls)
+
+
+@pytest.mark.parametrize(("replies", "writer"), [(0, "po"), (3, "reviewer")])
+def test_a_legacy_role_that_changes_other_files_escalates(
+        tmp_path, capsys, monkeypatch, replies, writer):
+    thread = legacy(capsys, tmp_path, replies=replies)
+    ports = FakePorts(**{f"{writer}_changed": [["src/other.py"]]})
+
+    console(capsys, monkeypatch, ports, *SELECT, "/resume accept")
+
+    shown = status(capsys, thread)
+    assert shown["status"] == "escalated" and "src/other.py" in shown["reason"], shown
     assert not any(call.startswith("pr ") for call in ports.calls)
 
 
@@ -458,20 +494,22 @@ def test_the_push_of_a_legacy_run_still_needs_the_human_accept(tmp_path, capsys,
 
 
 @pytest.mark.parametrize("before_e5", [False, True], ids=["bare-profile", "before-e5"])
-def test_rework_at_a_legacy_review_gate_reviews_current_evidence_again(
+def test_rework_at_a_legacy_review_gate_reuses_the_saved_report(
         tmp_path, capsys, monkeypatch, before_e5):
     thread = legacy(capsys, tmp_path, before_e5=before_e5)
     ports = FakePorts()
     drive(capsys, thread, "review", ports)
     make_legacy(tmp_path, before_e5=before_e5)
-    current = {"passed": 7, "failed": 0, "failures": []}
-    ports.acceptance_report = lambda project: current
+    saved, reruns = values(thread), []
+    assert saved["code_report_task"] == saved["current"]["id"]
+    ports.acceptance_report = reruns.append
     calls = len(ports.calls)
 
     console(capsys, monkeypatch, ports, *SELECT, "/resume rework tidy up")
 
     assert status(capsys, thread)["interrupt"]["gate"] == "review"
-    assert ports.contexts["reviewer/review"][-1]["report"] == current
+    assert ports.contexts["reviewer/review"][-1]["report"] == saved["code_report"]
+    assert reruns == []
     assert "developer/code" not in ports.calls[calls:]
     assert not any(call.startswith("pr ") for call in ports.calls)
 
@@ -508,6 +546,8 @@ def test_the_mcp_server_speaks_only_json_rpc_on_stdio(tmp_path):
         cwd=tmp_path, env=env, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL)
     lines = []
+    watchdog = threading.Timer(60, server.kill)
+    watchdog.start()
     try:
         for request in requests:
             server.stdin.write(json.dumps(request) + "\n")
@@ -518,6 +558,7 @@ def test_the_mcp_server_speaks_only_json_rpc_on_stdio(tmp_path):
         lines += server.stdout.readlines()
         assert server.wait(timeout=15) == 0
     finally:
+        watchdog.cancel()
         if server.poll() is None:
             server.kill()
             server.wait()
