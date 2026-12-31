@@ -35,6 +35,9 @@ from infrastructure.llm import config, qualification
 from orchestrator.__main__ import main
 
 CLAUDE = RunProfile("claude", "claude", "e2-v1")
+# What `start` saves and hands to the ports when FACTORY_MODEL is claude-fake-1 (CF-13).
+PINNED = RunProfile("claude", "claude", "e2-v1", None, {
+    role: RoleSettings("claude-fake-1") for role in ("po", "qa", "developer", "reviewer")})
 ALLOWED = ["claude-fake-1", "claude-fake-2", "claude-fake-3", "claude-fake-4", "claude-fake-5",
            "claude-fake-6"]
 REQUESTED = "requested-private-model"
@@ -252,21 +255,22 @@ def test_start_with_an_allowed_model_runs(chosen, tmp_path, monkeypatch, capsys)
 
     call(capsys, "start", str(root), "short", "make it", ports=None)
 
-    assert chosen == [CLAUDE]
+    assert chosen == [PINNED]
 
 
-def test_resume_is_refused_when_factory_model_is_now_disallowed(
+def test_resume_is_refused_when_the_saved_model_is_now_disallowed(
         chosen, tmp_path, monkeypatch, capsys):  # noqa: F811
     root = listed_project(tmp_path, declared())
     monkeypatch.setenv("FACTORY_MODEL", "claude-fake-1")
     qualified(tmp_path, monkeypatch, "claude-fake-1")
     thread = call(capsys, "start", str(root), "short", "make it", ports=FakePorts())["thread"]
     before = saved_values(thread)
-    monkeypatch.setenv("FACTORY_MODEL", REQUESTED)
+    factory(tmp_path, declared(ALLOWED[1:]))
+    monkeypatch.setenv("FACTORY_MODEL", "claude-fake-2")  # allowed, but not the saved one
     ports = FakePorts()
 
     assert main(["resume", thread, "accept"], ports=ports) == 2
 
     out, err = capsys.readouterr()
-    assert out == "" and "FACTORY_MODEL" in err and REQUESTED not in err
+    assert out == "" and "FACTORY_MODEL" in err and "claude-fake-1" not in err
     assert ports.calls == [] and saved_values(thread) == before

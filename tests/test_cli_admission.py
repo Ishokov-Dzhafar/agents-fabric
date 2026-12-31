@@ -22,7 +22,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from test_cli_model_policy import declared, factory, listed_project, policy_of, project
+from test_cli_model_policy import PINNED, declared, factory, listed_project, policy_of, project
 from test_orchestrator_cli import (  # noqa: F401
     FakePorts,
     call,
@@ -311,7 +311,7 @@ def test_start_with_a_qualified_model_proceeds(
 
     call(capsys, "start", str(root), "short", "make it", ports=None)
 
-    assert chosen == [CLAUDE]
+    assert chosen == [PINNED]
 
 
 def test_start_without_a_list_exits_2_before_any_run_file_and_no_version_probe(

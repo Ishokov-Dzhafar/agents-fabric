@@ -3,6 +3,7 @@ import json
 import os
 import sqlite3
 from contextlib import closing, contextmanager, suppress
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from infrastructure import process
 from infrastructure.llm import codex, qualification
 from infrastructure.llm.anthropic_messages import AnthropicMessagesAdapter
 from infrastructure.llm.api_reviewer import ApiReviewerAgent
-from infrastructure.llm.config import API_ROLE, check_cli_model, denied
+from infrastructure.llm.config import API_ROLE, check_cli_model, check_effort, denied
 from infrastructure.llm.gemini_api import GeminiApiAdapter
 from infrastructure.llm.openai_chat import OpenAIChatAdapter
 from infrastructure.llm.transport import make_transport
@@ -153,9 +154,10 @@ def codex_catalog(run=process.run):
 
 
 def check_cli_admission(policy, profile, env, now=None, store=None, version=None, catalog=None):
-    """Raise a policy AgentError unless `env["FACTORY_MODEL"]` is qualified for the CLI client at
-    its current version, if the project declares a model list for it. The message never names
-    the requested model; it lists up to 5 qualified models of the list, or says none is."""
+    """Raise a policy AgentError unless the model saved in the profile, else
+    `env["FACTORY_MODEL"]`, is qualified for the CLI client at its current version, if the project
+    declares a model list for it, and the saved effort is one the client runs. The message never
+    names the requested model; it lists up to 5 qualified models of the list, or says none is."""
     check_cli_model(policy, profile, env)
     for provider, client, allowed in policy.cli_models:
         if (provider, client) == (profile.provider, profile.client):
@@ -164,14 +166,19 @@ def check_cli_admission(policy, profile, env, now=None, store=None, version=None
         return
     now = now or datetime.now(UTC)
     store = store or qualification_store(env)
+    for settings in profile.roles.values():
+        check_effort(profile.provider, settings)
     version = version or cli_version(profile.client)
-    model = env["FACTORY_MODEL"]
-    try:
-        qualification.admit(profile, store, now, model=model, version=version)
+    saved = sorted({settings.model for settings in profile.roles.values()})
+    for model in saved or [env["FACTORY_MODEL"]]:
+        try:
+            qualification.admit(profile, store, now, model=model, version=version)
+        except AgentError:
+            break
+    else:
         return
-    except AgentError:
-        pass
-    found = qualification.qualified_models(profile, allowed, store, now, version)[:5]
+    bare = replace(profile, roles={})  # each other model would be launched with its own settings
+    found = qualification.qualified_models(bare, allowed, store, now, version)[:5]
     message = ("the model is not qualified for this client version; "
                + (f"qualified models: {', '.join(found)}" if found
                   else "none of the allowed models is qualified"))
@@ -237,7 +244,8 @@ def local_ports(profile=None, env=None, now=None, admit=True):
     check_profile(profile, env, now, admit)
     if profile.client != "api":
         if profile.provider == "codex":
-            return LocalPorts(agent=codex.CodexAgent(), profile=profile)
+            agent = codex.CodexAgent(profile.roles) if profile.roles else codex.CodexAgent()
+            return LocalPorts(agent=agent, profile=profile)
         return LocalPorts(profile=profile)
     transport = make_transport(API_PROVIDERS[profile.provider],
                                os.environ if env is None else env)

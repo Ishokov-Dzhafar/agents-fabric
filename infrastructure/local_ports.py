@@ -222,8 +222,8 @@ class LocalPorts:
 
     def __init__(self, agent: AgentPort | None = None, profile: RunProfile | None = None,
                  embedder: EmbeddingPort | None = None):
-        self.agent = agent or ClaudeAgent()
         self.profile = profile or config.LEGACY_PROFILE
+        self.agent = agent or ClaudeAgent(self.profile.roles)
         self.embedder = embedder  # None: an OllamaEmbedder at the first retrieval, not here
 
     def run_agent(self, role, stage, context):

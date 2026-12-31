@@ -173,6 +173,19 @@ def test_effort_offers_only_verified_levels_and_checks_them_again_for_another_mo
     assert saved_checkpoints() == before
 
 
+def test_effort_the_client_runs_is_available_from_a_record_of_the_model_alone(
+        project, factory_models, tmp_path, monkeypatch, capsys):
+    factory(factory_models, codex_models=["codex-a"])
+    pinned(tmp_path, monkeypatch, **{"codex-a": ["low", "medium"]})
+    qualify("codex", "codex-a")  # no roles in the record: it covers the applied medium only
+    (project / "pyproject.toml").write_text('[tool.factory.llm]\nproviders = ["codex"]\n')
+
+    *_, shown = console(capsys, monkeypatch, *SELECT, "/effort codex-a")
+
+    offered(shown, "medium")
+    refused(shown, "low", "qualif")
+
+
 def test_effort_is_blocked_when_the_support_of_the_model_is_unknown(
         project, factory_models, monkeypatch, capsys):
     factory(factory_models, claude=["haiku"])
@@ -182,3 +195,15 @@ def test_effort_is_blocked_when_the_support_of_the_model_is_unknown(
 
     assert "unknown" in shown.lower(), shown
     assert not re.search(r"\bavailable\b", shown.lower()), shown
+
+
+def test_effort_refuses_ultra_even_with_a_qualification_record(
+        project, factory_models, tmp_path, monkeypatch, capsys):
+    factory(factory_models, codex_models=["codex-a"])
+    pinned(tmp_path, monkeypatch, **{"codex-a": ["ultra"]})
+    qualify("codex", "codex-a", effort="ultra")
+    (project / "pyproject.toml").write_text('[tool.factory.llm]\nproviders = ["codex"]\n')
+
+    *_, shown = console(capsys, monkeypatch, *SELECT, "/effort codex-a")
+
+    refused(shown, "ultra", "delegation")

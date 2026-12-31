@@ -16,7 +16,7 @@ from infrastructure import logs
 from infrastructure.llm import session
 from infrastructure.llm.adapter import malformed
 from infrastructure.llm.claude import AGENT_TIMEOUT, allowed_tools, mcp_config
-from infrastructure.llm.config import denied
+from infrastructure.llm.config import APPLIED_EFFORT, denied, launch_model
 from infrastructure.llm.errors import failure
 from infrastructure.llm.wire import MAX_WIRE, token_count
 from infrastructure.paths import REPO_ROOT
@@ -40,7 +40,7 @@ CLOSED = [("web_search", "disabled"), ("features.shell_tool", False),
           ("features.multi_agent_v2", False), ("features.apps", False),
           ("features.plugins", False), ("tools.update_plan.enabled", False),
           ("features.goals", False), ("tools.experimental_request_user_input.enabled", False),
-          ("approval_policy", "never"), ("model_reasoning_effort", "medium"),
+          ("approval_policy", "never"), ("model_reasoning_effort", APPLIED_EFFORT["codex"]),
           ("features.sleep_tool", False)]
 
 
@@ -67,10 +67,13 @@ def write_catalog(slug, run_dir):
 class CodexAgent:
     """Run factory roles through the Codex CLI."""
 
+    def __init__(self, roles=None):
+        self.roles = roles  # the saved settings by role; empty: FACTORY_MODEL
+
     def launch(self, role, prompt, context_text, run_dir, cwd, project, output_format="json",
                stage=None):
         """One `codex exec` in a clean session; returns the process result. Files go in run_dir."""
-        slug = os.environ.get("FACTORY_MODEL", "")
+        slug = launch_model("codex", self.roles, role)
         if slug not in CATALOGS:
             raise denied("the model is not one the factory has pinned for Codex")
         tools = allowed_tools(role, stage, cwd)  # an unknown role or stage fails before any file
