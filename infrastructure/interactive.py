@@ -7,8 +7,7 @@ from prompt_toolkit.key_binding import KeyBindings
 
 from application.run_history import list_threads
 from infrastructure import bootstrap
-
-REQUEST_WIDTH = 60  # of the request fragment in the list; the card shows it whole
+from infrastructure.interactive_views import card, printable, row, shown_path
 
 COMMANDS = {
     "/help": "Show the commands",
@@ -36,50 +35,108 @@ class SlashCompleter(Completer):
                     yield Completion(name, start_position=-len(typed), display_meta=description)
 
 
-def printable(text):
-    """Saved text with control and format characters escaped: it must not drive the terminal."""
-    return "".join(char if char.isprintable() else char.encode("unicode_escape").decode()
-                   for char in text)
-
-
-def saved_runs(project=None, search=""):
-    """The saved runs, or None after saying why they cannot be read."""
+def saved_snapshots():
+    """The saved states by thread ID, or None after saying why they cannot be read."""
     try:
-        return list_threads(bootstrap.saved_states(), project, search)
+        return bootstrap.saved_states()
     except Exception as exc:  # a locked or damaged store must not close the console
         print(f"Cannot read the saved runs: {printable(str(exc))}")
         return None
 
 
-def shown_path(path):
-    return printable(path) + ("" if os.path.isdir(path) else " (unavailable)")
+class Console:
+    """The commands of one console and what it remembers between them."""
 
+    def __init__(self):
+        self.project, self.search = None, ""  # of the history
+        self.offered = None  # the filters /projects has numbered
+        self.listed = []  # thread IDs of the last list, by row number
+        self.selected = None  # the thread whose card was opened
 
-def show_threads(project=None, search=""):
-    threads = saved_runs(project, search)
-    if threads is None:
-        return
-    if not threads:
-        if project is None and not search:
-            print("No saved runs")
-        else:
-            where = "All projects" if project is None else printable(project)
-            what = f', search "{printable(search)}"' if search else ""
-            print(f"No runs for {where}{what}")
-    for run in threads:
-        request = printable(run.request)
-        if len(request) > REQUEST_WIDTH:
-            request = request[:REQUEST_WIDTH] + "..."
-        print(f"{printable(run.thread[:8])}  {printable(run.state)}  {shown_path(run.project)}  "
-              f"{printable(run.feature)}  {request}")
+    def show_threads(self, project=None, search=""):
+        snapshots = saved_snapshots()
+        if snapshots is None:
+            return
+        threads = list_threads(snapshots, project, search)
+        self.listed = [run.thread for run in threads]
+        if not threads:
+            if project is None and not search:
+                print("No saved runs")
+            else:
+                where = "All projects" if project is None else printable(project)
+                what = f', search "{printable(search)}"' if search else ""
+                print(f"No runs for {where}{what}")
+        for number, run in enumerate(threads, 1):
+            print(row(number, run))
 
+    def help(self, argument):
+        for listed, description in COMMANDS.items():
+            print(f"{listed:<12}{description}")
 
-def project_choices():
-    """The filters `/projects` numbers from 1 (None: all projects), or None: cannot be read."""
-    runs = saved_runs()
-    if runs is None:
-        return None
-    return [None, *sorted({run.project for run in runs if os.path.isabs(run.project)})]
+    def threads(self, argument):
+        self.show_threads()
+
+    def history(self, argument):
+        if argument:
+            self.search = "" if argument == "--clear" else argument
+        self.show_threads(self.project, self.search)
+
+    def back(self, argument):
+        self.show_threads(self.project, self.search)
+
+    def project_choices(self):
+        """The filters `/projects` numbers from 1 (None: all), or None: cannot be read."""
+        snapshots = saved_snapshots()
+        if snapshots is None:
+            return None
+        paths = {run.project for run in list_threads(snapshots) if os.path.isabs(run.project)}
+        return [None, *sorted(paths)]
+
+    def projects(self, argument):
+        if not argument:
+            self.offered = self.project_choices()
+            for number, path in enumerate(self.offered or [], 1):
+                print(f"{number}  {'All projects' if path is None else shown_path(path)}")
+            return
+        choices = self.offered or self.project_choices()  # the numbers the user has seen
+        if choices is None:
+            return
+        numbers = {str(number): path for number, path in enumerate(choices, 1)}
+        if argument not in numbers:
+            print(f"No project {printable(argument)}; /projects lists the choices")
+            return
+        self.project = numbers[argument]
+        print(f"Filter: {'All projects' if self.project is None else printable(self.project)}")
+
+    def status(self, argument):
+        if argument:
+            numbers = {str(number): thread for number, thread in enumerate(self.listed, 1)}
+            if argument not in numbers:
+                print(f"No row {printable(argument)}; /threads lists the runs")
+                return
+            self.selected = numbers[argument]
+        if self.selected is None:
+            print("No thread is selected: list the runs with /threads, then /status <row>")
+            return
+        snapshots = saved_snapshots()  # read again: another process may have moved the run
+        if snapshots is None:
+            return
+        if self.selected not in snapshots:
+            print(f"Thread {printable(self.selected)} is not saved any more; see /threads")
+            return
+        print("\n".join(card(self.selected, snapshots[self.selected])))
+
+    def run(self, command):
+        name, _, argument = command.partition(" ")
+        argument = argument.strip()
+        bare = {"/help": self.help, "/threads": self.threads, "/back": self.back}
+        takes_argument = {"/history": self.history, "/projects": self.projects,
+                          "/status": self.status}
+        handler = takes_argument.get(name) or (None if argument else bare.get(name))
+        if handler:
+            handler(argument)
+        elif command.startswith("/"):
+            print(f"{command.split()[0]} is unavailable")
 
 
 def run_console():
@@ -92,7 +149,7 @@ def run_console():
     session = PromptSession(completer=SlashCompleter(), complete_while_typing=True,
                             key_bindings=bindings)
     print("Codefab\nType /help for the commands, /quit to exit.")
-    project, search, offered = None, "", None  # of this console only
+    console = Console()
     while True:
         try:
             command = session.prompt("codefab> ").strip()
@@ -100,32 +157,6 @@ def run_console():
             continue
         except EOFError:
             return 0
-        name, _, argument = command.partition(" ")
-        argument = argument.strip()
         if command == "/quit":
             return 0
-        if command == "/help":
-            for listed, description in COMMANDS.items():
-                print(f"{listed:<12}{description}")
-        elif command == "/threads":
-            show_threads()
-        elif name == "/history":
-            if argument:
-                search = "" if argument == "--clear" else argument
-            show_threads(project, search)
-        elif name == "/projects" and not argument:
-            offered = project_choices()
-            for number, path in enumerate(offered or [], 1):
-                print(f"{number}  {'All projects' if path is None else shown_path(path)}")
-        elif name == "/projects":
-            choices = offered or project_choices()  # the numbers the user has seen
-            if choices is None:
-                continue
-            numbers = {str(number): path for number, path in enumerate(choices, 1)}
-            if argument not in numbers:
-                print(f"No project {printable(argument)}; /projects lists the choices")
-                continue
-            project = numbers[argument]
-            print(f"Filter: {'All projects' if project is None else printable(project)}")
-        elif command.startswith("/"):
-            print(f"{command.split()[0]} is unavailable")
+        console.run(command)
