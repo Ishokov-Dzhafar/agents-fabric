@@ -35,8 +35,10 @@ FACTORY_MODELS = REPO_ROOT / "config" / "llm-models.toml"
 # The profile of a thread saved before E5, which had no choice of provider.
 LEGACY_PROFILE = RunProfile("claude", "claude", "e2-v1")
 
-# The effort each CLI adapter runs today; Claude gets none, so its level is unknown.
+# The effort each CLI adapter runs when none is chosen; Claude gets none, so its level is unknown.
 APPLIED_EFFORT = {"claude": None, "codex": "medium"}
+# The `--effort` levels of the claude client (docs/plans/codefab/capabilities.md).
+CLAUDE_EFFORTS = ("low", "medium", "high", "xhigh", "max")
 
 
 def denied(message):
@@ -212,7 +214,8 @@ def pin_model(profile, model):
 
 def check_effort(provider, settings):
     """Raise a policy AgentError for a saved effort the adapter would not run."""
-    if settings.effort not in (None, APPLIED_EFFORT[provider]):
+    runs = CLAUDE_EFFORTS if provider == "claude" else (APPLIED_EFFORT[provider],)
+    if settings.effort is not None and settings.effort not in runs:
         raise denied("the effort level of the run profile is not applied by the client yet")
 
 
