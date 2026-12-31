@@ -56,6 +56,7 @@ class Held(FakePorts):
         with (HERE / "calls").open("a") as calls:
             calls.write(role + "/" + stage + "\\n")
         if (HERE / "warn").exists():
+            (HERE / "worker").write_text(str(os.getpid()))
             print("warning: the comment was not posted", file=sys.stderr, flush=True)
         if (HERE / "spawn").exists():
             (HERE / "worker").write_text(str(os.getpid()))
@@ -497,6 +498,44 @@ def test_input_behind_a_refused_line_is_discarded(tmp_path, capsys):
 
     assert terminal.calls() == ["po/tasks"]
     assert gate(capsys, thread) == "tasks"
+
+
+@pytest.mark.parametrize("first", [ENTER, b"\x03"])
+def test_input_queued_behind_a_dropped_old_line_is_discarded(tmp_path, capsys, first):
+    thread = started(capsys, project_dir(tmp_path / "one"))
+
+    with Held(tmp_path) as terminal:
+        selected(terminal)
+        terminal.start_held("/resume accept")
+        terminal.type("/thre")
+        terminal.finish("Stage:")
+
+        terminal.send(first + b"/resume accept" + ENTER)  # queued: no card was read between
+
+        terminal.wait_for_input(PROMPT)
+        terminal.settle()
+        terminal.quit()
+
+    assert terminal.calls() == ["po/tasks"]
+    assert gate(capsys, thread) == "tasks"
+
+
+def test_a_message_of_a_killed_worker_is_not_lost(tmp_path, capsys):
+    started(capsys, project_dir(tmp_path / "one"))
+    warned = "warning: the comment was not posted"
+
+    with Held(tmp_path) as terminal:
+        selected(terminal)
+        (tmp_path / "warn").touch()
+        terminal.start_held("/resume accept")
+
+        os.kill(int((tmp_path / "worker").read_text()), signal.SIGKILL)
+
+        terminal.wait(lambda: "The command failed" in terminal.text(), "the end of the worker",
+                      timeout=WAIT)
+        terminal.settle()
+        assert warned in terminal.text(), terminal.text()
+        terminal.quit()
 
 
 class Ending:

@@ -312,16 +312,24 @@ def interrupt_group(signum, frame):
     raise KeyboardInterrupt
 
 
-def run_job(job):
-    """One `resume`, `retry` or `start` of the console, in its worker; messages go to stderr,
-    at the end: a console that is gone must not fail a step which warns."""
-    errors = io.StringIO()
-    try:
-        with redirect_stdout(io.StringIO()), redirect_stderr(errors):  # stdout is not read
-            return execute_job(job)
-    finally:
+class Droppable(io.TextIOBase):
+    """Writes each message at once and drops it when nobody reads: a console that is gone must
+    not fail a step which warns."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    def write(self, text):
         with suppress(OSError):
-            print(errors.getvalue(), end="", file=sys.stderr, flush=True)
+            self.stream.write(text)
+            self.stream.flush()
+        return len(text)
+
+
+def run_job(job):
+    """One `resume`, `retry` or `start` of the console, in its worker; messages go to stderr."""
+    with redirect_stdout(io.StringIO()), redirect_stderr(Droppable(sys.stderr)):  # stdout unread
+        return execute_job(job)
 
 
 def execute_job(job):

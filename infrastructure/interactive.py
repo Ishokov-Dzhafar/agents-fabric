@@ -271,6 +271,12 @@ class Console:
             self.unseen = self.unseen or unseen
             self.finish(thread)
 
+    def line_done(self):
+        """What was queued with a line begun before a card has not seen the card either."""
+        if self.unseen:
+            self.discard_input()
+        self.unseen = False
+
     def new_run(self, argument):
         """`/start`: ask for the task and the profile, start the run and select its thread."""
         choices = self.project_choices()
@@ -462,7 +468,7 @@ def run_console(launch=None, change=None):
             command = session.prompt(
                 "codefab> ", pre_run=lambda: session.app.create_background_task(watch())).strip()
         except KeyboardInterrupt:  # cancels the line only: a run goes on
-            console.unseen = False
+            console.line_done()
             continue
         except EOFError:
             if session.input.closed or not stays_open():
@@ -476,4 +482,4 @@ def run_console(launch=None, change=None):
             console.run(command)
         except KeyboardInterrupt:  # also a second one, while an interrupted command is reported
             print("Interrupted")
-        console.unseen = False
+        console.line_done()
