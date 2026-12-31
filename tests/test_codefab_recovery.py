@@ -18,6 +18,7 @@ import re
 import signal
 import sqlite3
 import sys
+import time
 from contextlib import closing
 
 import pytest
@@ -223,10 +224,14 @@ def test_a_call_of_a_lost_executor_is_unknown_and_stays_so_after_the_retry(
     assert states(shown) == ["completed"] * 3 + ["unknown"], shown
     assert world.calls == made, "reading the run must not repeat the call"
 
+    seen = []
+    world.during[next_call(world)] = lambda: seen.append(card(capsys, thread))
     assert main(["retry", thread]) == 0
     capsys.readouterr()
     shown = card(capsys, thread)
 
+    [running] = seen  # inside the retried call the lost one is not running again
+    assert states(running) == ["completed"] * 3 + ["unknown", "started"], running
     assert states(shown) == ["completed"] * 3 + ["unknown", "completed"], shown
 
 
@@ -324,3 +329,51 @@ def test_recovery_does_not_repeat_a_finished_push_and_pr(world, tmp_path, capsys
     assert world.stages()[-1] == "qa/acceptance"
     assert (list(world.ports.commits),
             [c for c in world.ports.calls if c.startswith("pr ")]) == done
+
+
+def lose_at_the_checkpoint_after(node_goes_to):
+    """In the child: killed at the checkpoint that would record the step to `node_goes_to`, once
+    the writes of the node that leads there are saved."""
+    put, channel = SqliteSaver.put, f"branch:to:{node_goes_to}"
+
+    def lost(saver, config, checkpoint, metadata, new_versions):
+        if channel in new_versions:
+            saved = (config["configurable"]["checkpoint_id"], channel)
+            while True:  # the writes are saved by another thread; `lose_executor` bounds this
+                with saver.cursor(transaction=False) as cursor:
+                    if cursor.execute("SELECT 1 FROM writes WHERE checkpoint_id = ? AND "
+                                      "channel = ?", saved).fetchone():
+                        kill()
+                time.sleep(0.01)
+        return put(saver, config, checkpoint, metadata, new_versions)
+
+    SqliteSaver.put = lost
+
+
+@pytest.mark.parametrize("accepted,goes_to,commits,calls,waits_at", [
+    (1, "commit_code", ["001: code"], ["reviewer/review"], "review"),  # lost after the gate
+    (1, "mutation", [], ["reviewer/review"], "review"),  # lost after commit_code
+    (3, "wait_merge", [], [], "merge"),  # lost after open_pr
+], ids=["gate", "commit", "open_pr"])
+def test_a_run_lost_after_a_node_was_saved_continues_after_that_node(
+        world, tmp_path, capsys, monkeypatch, accepted, goes_to, commits, calls, waits_at):
+    """An ordinary run, never paused or escalated."""
+    thread = at_tests_gate(capsys, monkeypatch, tmp_path)
+    for _ in range(accepted):
+        accept(thread)
+    capsys.readouterr()
+
+    lose_executor(["resume", thread, "accept"], lambda: lose_at_the_checkpoint_after(goes_to))
+    assert not bootstrap.saved_snapshot(thread).next, "lost between the writes and the checkpoint"
+    before = list(world.ports.commits), list(world.ports.calls), world.stages()
+
+    shown = card(capsys, thread)
+
+    assert "/retry" in shown.split(), f"no way to recover the run is offered:\n{shown}"
+    assert main(["retry", thread]) == 0
+
+    # only what the lost executor had not done yet
+    assert [message for message, _ in world.ports.commits[len(before[0]):]] == commits
+    assert not [c for c in world.ports.calls[len(before[1]):] if c.startswith("pr ")]
+    assert world.stages()[len(before[2]):] == calls
+    assert bootstrap.saved_snapshot(thread).interrupts[0].value["gate"] == waits_at
