@@ -278,6 +278,45 @@ def test_a_choice_that_arrives_during_the_recheck_is_not_lost(world, tmp_path, c
     assert settings(thread) == all_roles(used)
 
 
+def test_a_save_that_fails_leaves_the_choice_pending(world, tmp_path, capsys, monkeypatch):
+    thread = at_tests_gate(capsys, monkeypatch, tmp_path)
+    ask(thread, "request-1", command_of(B))
+    before = run_control.control_state(thread)
+
+    def fails(*args):
+        raise OSError("the checkpoint cannot be written")
+
+    monkeypatch.setattr(bootstrap, "save_profile", fails)
+    with pytest.raises(OSError, match="cannot be written"):
+        main(["resume", thread, "accept"])
+
+    assert run_control.control_state(thread) == before
+    assert world.stages() == START, "no agent is called"
+    assert settings(thread) == all_roles(A)
+
+
+def test_no_choice_is_accepted_while_the_pending_one_is_saved(world, tmp_path, capsys,
+                                                              monkeypatch):
+    thread = at_tests_gate(capsys, monkeypatch, tmp_path)
+    ask(thread, "request-1", command_of(B))
+    save, refusals = bootstrap.save_profile, []
+
+    def another_choice_meanwhile(*args):
+        try:
+            ask(thread, "request-2", command_of(C))  # as `/model` of a running thread does
+        except sqlite3.OperationalError as exc:
+            refusals.append(str(exc))
+        save(*args)
+
+    monkeypatch.setattr(bootstrap, "save_profile", another_choice_meanwhile)
+    accept(thread)
+
+    assert refusals == ["database is locked"]
+    assert world.developer() == [B]
+    assert settings(thread) == all_roles(B)
+    assert pending(thread) is None
+
+
 def test_a_choice_left_at_a_gate_is_used_by_the_first_call_after_it(world, tmp_path, capsys,
                                                                     monkeypatch):
     thread = at_tests_gate(capsys, monkeypatch, tmp_path)
@@ -311,12 +350,13 @@ def test_a_lost_admission_blocks_the_next_call(world, tmp_path, capsys, monkeypa
 
     world.during[4] = requested_then_lost
 
-    said = refused_command(capsys, ["resume", thread, "accept"])
-    state = bootstrap.saved_state(thread)
-    said += str(state.get("reason")).lower()
+    with pytest.raises(AgentError):
+        main(["resume", thread, "accept"])
+    err = capsys.readouterr().err  # not the exception: what the human is told
 
     assert world.developer() == [A], "neither B nor A is called without the human"
-    assert reason in said, said
+    assert f"thread {thread}: the pending profile is not applied: " in err, err
+    assert reason in err.lower(), err
     assert settings(thread) == all_roles(A)
     assert pending(thread) == command_of(B)["profile"]
     assert used_models(thread) == [A]
