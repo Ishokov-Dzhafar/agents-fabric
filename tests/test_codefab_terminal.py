@@ -304,6 +304,8 @@ def test_unfinished_commands_say_they_are_unavailable(console):
     pytest.param(b"\x1b\x7f", id="alt-backspace"),
     pytest.param(b"\x1b[1;3D", id="alt-left"),
     pytest.param(b"\x1b\x1b[D", id="escape-prefixed-left"),
+    pytest.param(b"\x1bx", id="alt-x"),  # Alt keys without a binding of their own
+    pytest.param(b"\x1bz", id="alt-z"),
 ])
 def test_an_alt_key_does_not_cancel_the_typed_line(console, keys):
     console.send(b"/history alpha beta")
@@ -363,12 +365,16 @@ def test_progress_in_a_narrowed_terminal_keeps_input_id_status_and_navigation(
         terminal.finish("Stage:")  # the card arrives above the prompt
 
         terminal.wait_for_input(f"{PROMPT} /stat")
-        before = len(terminal.screen.lines())
+        cards = terminal.count("Thread:")
         terminal.send(b"us" + ENTER)
-        terminal.wait(lambda: "/resume accept" in terminal.screen.lines()[before - ROWS // 2:]
-                      and terminal.screen.input_line() == PROMPT, "the card and its actions")
-        shown = "".join(terminal.screen.lines())  # a long line is wrapped
+        terminal.wait(lambda: terminal.count("Thread:") > cards
+                      and terminal.screen.input_line() == PROMPT, "a new card, then a prompt")
+        terminal.settle()
+        lines = terminal.screen.lines()
+        last = max(at for at, line in enumerate(lines) if line.startswith("Thread:"))
+        shown = "".join(lines[last:])  # a long line is wrapped
         assert f"Thread: {thread}" in shown and "Status:" in shown, terminal.text()
+        assert "/resume accept" in shown, terminal.text()
         terminal.quit()
 
 
