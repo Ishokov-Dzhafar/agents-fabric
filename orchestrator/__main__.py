@@ -1,12 +1,14 @@
 """CLI: python -m orchestrator start|resume|retry|status|diagnose. State: .runs/orchestrator.sqlite.
 Logs: logs/debug.log and logs/errors.log.
 """
+import io
 import json
 import logging
 import os
+import signal
 import sys
 import uuid
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, redirect_stderr, redirect_stdout, suppress
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -302,8 +304,27 @@ def launch_worker(thread, job):
     return console_worker.Worker([*WORKER, "worker", thread], job)
 
 
+def interrupt_group(signum, frame):
+    """SIGINT of a worker: its children are in its group and would otherwise outlive it."""
+    signal.signal(signum, signal.SIG_IGN)  # its own copy
+    os.killpg(0, signum)
+    signal.signal(signum, signal.default_int_handler)
+    raise KeyboardInterrupt
+
+
 def run_job(job):
-    """One `resume`, `retry` or `start` of the console, in its worker; messages go to stderr."""
+    """One `resume`, `retry` or `start` of the console, in its worker; messages go to stderr,
+    at the end: a console that is gone must not fail a step which warns."""
+    errors = io.StringIO()
+    try:
+        with redirect_stdout(io.StringIO()), redirect_stderr(errors):  # stdout is not read
+            return execute_job(job)
+    finally:
+        with suppress(OSError):
+            print(errors.getvalue(), end="", file=sys.stderr, flush=True)
+
+
+def execute_job(job):
     try:
         if "chosen" in job:
             project, feature, request, provider, client, model, effort = job["chosen"]
@@ -411,6 +432,8 @@ def main(argv=None, ports=None):
     if args[:1] == ["mcp-server"]:
         return mcp_server(args[1:])
     if args[:1] == ["worker"]:
+        if os.getpgrp() == os.getpid():  # as the console starts it: the leader of its group
+            signal.signal(signal.SIGINT, interrupt_group)
         return run_job(json.load(sys.stdin))
     args, options = split_options(args)
     if (options is None or not matches_usage(args)

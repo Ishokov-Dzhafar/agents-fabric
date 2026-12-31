@@ -5,8 +5,10 @@ and each call adds a line to the file `calls`, so both can be seen from another 
 executor of the console that is a process of its own is started as `[*WORKER, ...]` of
 `orchestrator.__main__` and handled by its `main`: the driver points WORKER at itself.
 """
+import json
 import os
 import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -18,26 +20,46 @@ from test_codefab_terminal import ENTER, PROMPT, Console
 from test_orchestrator_graph import FakePorts
 
 import orchestrator.__main__ as entry
-from infrastructure import bootstrap
+from application.agent import RoleSettings
+from infrastructure import bootstrap, interactive, start_wizard
 
 WAIT = 15  # seconds for what needs the executor; only a broken run reaches it
 
 DRIVER = """#!{python}
-import sys, time
+import os, subprocess, sys, time
 from pathlib import Path
 sys.path[:0] = [{root!r}, {tests!r}]
 from test_orchestrator_graph import FakePorts
 import orchestrator.__main__ as entry
 from application.agent import RoleSettings
-from infrastructure import bootstrap, start_wizard
+from infrastructure import bootstrap, interactive, start_wizard
 from infrastructure.llm import config
 
 HERE = Path({here!r})
+# a child of the agent call which starts a child of its own, as a test run does
+CHILD = ("import subprocess, sys; from pathlib import Path; "
+         "p = subprocess.Popen(['sleep', '30']); Path(sys.argv[1]).write_text(str(p.pid)); "
+         "p.wait()")
+card = interactive.card
+
+def paused_card(*args):
+    deadline = time.monotonic() + 30
+    while (HERE / "pause").exists() and time.monotonic() < deadline:
+        (HERE / "printing").touch()
+        time.sleep(0.02)
+    return card(*args)
+
+interactive.card = paused_card
 
 class Held(FakePorts):
     def run_agent(self, role, stage, context):
         with (HERE / "calls").open("a") as calls:
             calls.write(role + "/" + stage + "\\n")
+        if (HERE / "warn").exists():
+            print("warning: the comment was not posted", file=sys.stderr, flush=True)
+        if (HERE / "spawn").exists():
+            (HERE / "worker").write_text(str(os.getpid()))
+            subprocess.run([sys.executable, "-c", CHILD, str(HERE / "grandchild")])
         deadline = time.monotonic() + 30  # no process is left waiting for ever
         while not (HERE / "go").exists() and time.monotonic() < deadline:
             time.sleep(0.02)
@@ -60,16 +82,20 @@ def runs_dir(tmp_path, monkeypatch):
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
 
 
+def write_driver(folder):
+    tests = Path(__file__).resolve().parent
+    driver = folder / "codefab"
+    driver.write_text(DRIVER.format(python=sys.executable, root=str(tests.parent),
+                                    tests=str(tests), here=str(folder)))
+    driver.chmod(0o700)
+    return driver
+
+
 class Held(Console):
     """The console of the driver, with the barrier of its agent call."""
 
     def __init__(self, folder):
-        tests = Path(__file__).resolve().parent
-        driver = folder / "codefab"
-        driver.write_text(DRIVER.format(python=sys.executable, root=str(tests.parent),
-                                        tests=str(tests), here=str(folder)))
-        driver.chmod(0o700)
-        super().__init__(driver, folder)
+        super().__init__(write_driver(folder), folder)
         self.go, self.fail = folder / "go", folder / "fail"
         self.log = folder / "calls"
 
@@ -369,3 +395,165 @@ def test_the_worker_does_not_import_from_the_folder_the_console_was_started_in(t
 
     assert not (tmp_path / "planted-ran").exists()
     assert done.returncode == 1 and "The command failed" in done.stderr, done.stderr
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    stat = Path(f"/proc/{pid}/stat")  # where the orphan is not reaped, it stays a zombie
+    return not stat.exists() or stat.read_text().rsplit(")", 1)[1].split()[0] != "Z"
+
+
+def test_the_documented_stop_leaves_no_process_of_the_worker(tmp_path, capsys):
+    started(capsys, project_dir(tmp_path / "one"))
+    grandchild = tmp_path / "grandchild"
+
+    with Held(tmp_path) as terminal:
+        selected(terminal)
+        (tmp_path / "spawn").touch()
+        terminal.go.touch()
+        terminal.type("/resume accept")
+        terminal.send(ENTER)
+        terminal.wait(lambda: grandchild.exists() and grandchild.read_text(), "a grandchild",
+                      timeout=WAIT)
+
+        # what `pkill -INT -f 'orchestrator worker <thread>'` does: it signals the worker alone
+        os.kill(int((tmp_path / "worker").read_text()), signal.SIGINT)
+
+        terminal.wait(lambda: "Interrupted:" in terminal.text(), "the end of the worker",
+                      timeout=WAIT)
+        terminal.wait(lambda: not alive(int(grandchild.read_text())), "no grandchild",
+                      timeout=WAIT)
+        terminal.settle()
+        terminal.quit()
+
+
+def test_a_worker_whose_console_is_gone_finishes_its_step(tmp_path, capsys):
+    thread = started(capsys, project_dir(tmp_path / "one"))
+    driver = write_driver(tmp_path)
+    (tmp_path / "go").touch()
+    (tmp_path / "warn").touch()
+    shown = bootstrap.card_version(bootstrap.saved_states()[thread])
+    job = json.dumps({"args": ["resume", thread, "accept"], "shown": shown})
+    read, write = os.pipe()
+    os.close(read)  # nobody reads what the worker prints
+
+    try:
+        subprocess.run([str(driver), "worker", thread], input=job, text=True, stdout=write,
+                       stderr=write, cwd=tmp_path, timeout=60,
+                       env=os.environ | {"PYTHONPATH": ""})
+    finally:
+        os.close(write)
+
+    assert gate(capsys, thread) == "tasks"
+
+
+@pytest.mark.parametrize("keys", [b"/resume accept", b"/resume accept\r"])
+def test_a_line_typed_while_the_card_is_printed_does_not_answer_it(tmp_path, capsys, keys):
+    thread = started(capsys, project_dir(tmp_path / "one"))
+    pause, printing = tmp_path / "pause", tmp_path / "printing"
+
+    with Held(tmp_path) as terminal:
+        selected(terminal)
+        terminal.start_held("/resume accept")
+        printing.unlink(missing_ok=True)
+        pause.touch()
+        terminal.go.touch()
+        terminal.wait(printing.exists, "the card being printed", timeout=WAIT)
+
+        terminal.send(keys)
+        terminal.settle()
+        pause.unlink()
+        if not keys.endswith(ENTER):
+            terminal.wait_for_input(f"{PROMPT} /resume accept")
+            terminal.send(ENTER)
+
+        terminal.wait(lambda: any("begun before" in line for line in terminal.screen.lines())
+                      and terminal.screen.input_line() == PROMPT, "a refusal of the line")
+        terminal.settle()
+        terminal.quit()
+
+    assert terminal.calls() == ["po/tasks"]
+    assert gate(capsys, thread) == "tasks"
+
+
+def test_input_behind_a_refused_line_is_discarded(tmp_path, capsys):
+    thread = started(capsys, project_dir(tmp_path / "one"))
+
+    with Held(tmp_path) as terminal:
+        selected(terminal)
+        terminal.start_held("/resume accept")
+        terminal.type("/resume accept")
+        terminal.finish("Stage:")
+
+        terminal.send(ENTER + b"/resume accept" + ENTER)  # pasted: no card was read between
+
+        terminal.wait(lambda: any("begun before" in line for line in terminal.screen.lines())
+                      and terminal.screen.input_line() == PROMPT, "a refusal of the old line")
+        terminal.settle()
+        terminal.quit()
+
+    assert terminal.calls() == ["po/tasks"]
+    assert gate(capsys, thread) == "tasks"
+
+
+class Ending:
+    """A worker that ends when the test says so."""
+
+    code = None
+
+    def poll(self):
+        return self.code
+
+    def result(self):
+        return self.code, ""
+
+
+def two_runs(capsys, monkeypatch, project):
+    """A console whose selected thread is being resumed while its `/start` begins another."""
+    thread = started(capsys, project)
+    workers = {}
+    console = interactive.Console(
+        launch=lambda thread, job: workers.setdefault(thread, Ending()))
+    console.selected = thread
+    console.show_card(thread)
+    console.run("/resume accept")
+    monkeypatch.setattr(start_wizard, "collect", lambda *args: (
+        project, "short", "export totals", "claude", "claude",
+        RoleSettings("claude-good", None)))
+    console.run("/start")
+    return console, workers, thread
+
+
+def test_a_refused_start_does_not_bring_back_a_card_that_is_no_longer_the_last(
+        tmp_path, capsys, monkeypatch):
+    console, workers, thread = two_runs(capsys, monkeypatch, project_dir(tmp_path / "one"))
+    new = console.selected
+
+    workers[thread].code = 0
+    console.report_finished(False)  # prints the card of the first run
+    workers[new].code = 1
+    console.report_finished(False)  # the start saved nothing
+    capsys.readouterr()
+    console.run("/resume accept")
+
+    assert console.selected == thread
+    assert "not the one shown last" in capsys.readouterr().out
+
+
+def test_a_start_is_not_taken_as_refused_when_the_saved_runs_cannot_be_read(
+        tmp_path, capsys, monkeypatch):
+    console, workers, _ = two_runs(capsys, monkeypatch, project_dir(tmp_path / "one"))
+    new = console.selected
+
+    def locked():
+        raise OSError("locked")
+
+    monkeypatch.setattr(bootstrap, "saved_states", locked)
+    workers[new].code = 0
+    console.report_finished(False)
+
+    assert console.selected == new
+    assert "Cannot read the saved runs" in capsys.readouterr().out

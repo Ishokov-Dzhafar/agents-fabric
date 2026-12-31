@@ -6,7 +6,7 @@ import os
 import select
 import shlex
 import termios
-from contextlib import redirect_stderr, suppress
+from contextlib import contextmanager, redirect_stderr, suppress
 from functools import partial
 
 from prompt_toolkit import PromptSession
@@ -85,10 +85,28 @@ def discard_typed_ahead(terminal):
         termios.tcflush(terminal.fileno(), termios.TCIFLUSH)
 
 
+@contextmanager
+def key_by_key(fd):
+    """Above the prompt the terminal is line buffered: it hides an unfinished line."""
+    try:
+        saved = termios.tcgetattr(fd)
+    except termios.error:  # an input that is no terminal
+        yield
+        return
+    mode = list(saved)
+    mode[3] &= ~termios.ICANON
+    termios.tcsetattr(fd, termios.TCSANOW, mode)
+    try:
+        yield
+    finally:
+        termios.tcsetattr(fd, termios.TCSANOW, saved)
+
+
 def typed_ahead(terminal):
     """Whether keys wait to be read."""
     try:
-        return bool(select.select([terminal.fileno()], [], [], 0)[0])
+        with key_by_key(terminal.fileno()):
+            return bool(select.select([terminal.fileno()], [], [], 0)[0])
     except (OSError, ValueError):  # an input that is no file
         return False
 
@@ -98,7 +116,7 @@ class Console:
 
     def __init__(self, launch=None, discard_input=lambda: None, ask=None, change=None):
         self.launch = launch  # starts the worker of `resume`, `retry` or `start`
-        self.running = {}  # thread ID: (its worker, the selection before a `/start` or None)
+        self.running = {}  # thread ID: (its worker, (the selection before a `/start`,) or None)
         self.unseen = False  # the line being typed was begun before a card arrived
         self.change = change  # saves a model or effort on the state of a shown card
         self.ask = ask  # reads one answer of the wizard
@@ -233,9 +251,10 @@ class Console:
         code, errors = worker.result()
         for line in [*errors.splitlines(), *([FAILED] if code < 0 else [])]:
             print(printable(line))
-        if previous and thread not in (saved_snapshots() or {}):  # a refused start saved nothing
-            if self.selected == thread:
-                self.selected, self.shown = previous
+        states = saved_snapshots() if previous else None
+        if states is not None and thread not in states:  # a refused start saved nothing
+            if self.selected == thread:  # another card may have been printed since
+                self.selected, self.shown = previous[0], None
             return
         self.show_card_after(thread)
 
@@ -270,7 +289,7 @@ class Console:
                 return
             project, feature, request, provider, client, settings = chosen
             thread = bootstrap.new_thread_id()
-            previous = self.selected, self.shown
+            previous = (self.selected,)
             self.selected, self.shown = thread, None
             self.start_worker(thread, {"thread": thread, "chosen": [
                 project, feature, request, provider, client, settings.model, settings.effort]},
@@ -357,6 +376,7 @@ class Console:
         if self.unseen:
             print("This line was begun before the card appeared: read it, then enter the "
                   "command again. Nothing changed.")
+            self.discard_input()  # what came with the line has not seen the card either
             return
         try:
             if action == self.change:
@@ -420,6 +440,7 @@ def run_console(launch=None, change=None):
     def report():
         console.report_finished(
             bool(session.default_buffer.text) or typed_ahead(session.input))
+        console.unseen = console.unseen or typed_ahead(session.input)  # typed during the print
 
     async def watch():  # the prompt cancels it when a line is entered
         while True:
