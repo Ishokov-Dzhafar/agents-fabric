@@ -44,15 +44,21 @@ CLOSED = [("web_search", "disabled"), ("features.shell_tool", False),
           ("features.sleep_tool", False)]
 
 
-def write_catalog(slug, run_dir):
-    """models.json of the pinned model with its shell closed; the file must match its digest."""
+def read_catalog(slug):
+    """The bytes of the pinned catalog file of a model; it must match its digest."""
     try:
         raw = (CATALOG_DIR / f"{slug}.json").read_bytes()
     except OSError:
         raw = b""
-    if hashlib.sha256(raw).hexdigest() != CATALOGS[slug]:
+    if hashlib.sha256(raw).hexdigest() != CATALOGS.get(slug):
         raise denied("the model catalog is missing or changed")
-    model = {**json.loads(raw), "shell_type": "disabled", "apply_patch_tool_type": None}
+    return raw
+
+
+def write_catalog(slug, run_dir):
+    """models.json of the pinned model with its shell closed."""
+    model = {**json.loads(read_catalog(slug)), "shell_type": "disabled",
+             "apply_patch_tool_type": None}
     path = Path(run_dir) / "models.json"
     path.write_text(json.dumps({"models": [model]}), encoding="utf-8")
     return path

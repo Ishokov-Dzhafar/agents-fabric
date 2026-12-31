@@ -12,9 +12,10 @@ from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.input.typeahead import clear_typeahead
 from prompt_toolkit.key_binding import KeyBindings
 
+from application.agent import AgentError
 from application.run_control import FORMS
 from application.run_history import list_threads
-from infrastructure import bootstrap, logs, run_control
+from infrastructure import bootstrap, logs, model_options, run_control
 from infrastructure.interactive_views import card, printable, row, shown_path
 from infrastructure.retrieval import commands as retrieval_commands
 
@@ -28,8 +29,8 @@ COMMANDS = {
     "/retry": "Retry the unfinished step",
     "/status": "Show the selected thread",
     "/retrieval": "Index, search or explain a project",
-    "/model": "Show or change the model",
-    "/effort": "Show or change the effort",
+    "/model": "Show the models of the thread",
+    "/effort": "Show the effort levels of a model",
     "/back": "Return to the previous view",
     "/quit": "Close the console",
 }
@@ -206,6 +207,36 @@ class Console:
         for line in errors.getvalue().splitlines():
             print(printable(line))
 
+    def model(self, argument):
+        self.show_options(model_options.model_lines)
+
+    def effort(self, argument):
+        if not argument:
+            print("The thread's model is unknown: name one, /effort <model> "
+                  "(/model lists them)")
+            return
+        self.show_options(model_options.effort_lines, argument)
+
+    def show_options(self, query, *args):
+        """Print what `query` says of the choices in the project of the selected thread."""
+        if self.selected is None:
+            print(NO_SELECTION)
+            return
+        snapshots = saved_snapshots()
+        if snapshots is None:
+            return
+        saved = snapshots.get(self.selected)
+        project = str(saved.values.get("project", "")) if saved else ""
+        if not (os.path.isabs(project) and os.path.isdir(project)):
+            print("The project folder of the selected thread is unavailable")
+            return
+        try:
+            lines = query(project, *args)
+        except AgentError as exc:  # an unreadable policy
+            lines = [str(exc)]
+        for line in lines:
+            print(printable(line))
+
     def act(self, command):
         """Run the command on the selected thread, then show its card again."""
         if self.selected is None or self.shown is None:
@@ -238,9 +269,11 @@ class Console:
     def run(self, command):
         name, _, argument = command.partition(" ")
         argument = argument.strip()
-        bare = {"/help": self.help, "/threads": self.threads, "/back": self.back}
+        bare = {"/help": self.help, "/threads": self.threads, "/back": self.back,
+                "/model": self.model}
         takes_argument = {"/history": self.history, "/projects": self.projects,
-                          "/status": self.status, "/retrieval": self.retrieval}
+                          "/status": self.status, "/retrieval": self.retrieval,
+                          "/effort": self.effort}
         if self.execute:
             takes_argument["/resume"] = self.resume
             bare["/retry"] = self.retry
