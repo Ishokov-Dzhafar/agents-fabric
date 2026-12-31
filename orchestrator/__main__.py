@@ -372,7 +372,10 @@ def change_shown(thread, shown, setting, value):
                 if bootstrap.card_version(snapshot) != shown:
                     return refused(CHANGED)
                 if not (snapshot.next or snapshot.values.get("resume_at")):
-                    return refused("it is finished")
+                    # "running": a replay that crashed, which `retry` cannot continue either
+                    return refused("its last step did not finish and it cannot be continued"
+                                   if snapshot.values.get("status") == "running"
+                                   else "it is finished")
                 profile = changed_profile(snapshot.values, setting, value)
                 bootstrap.save_profile(thread, profile.to_dict())
         except (run_control.Refused, AgentError) as exc:

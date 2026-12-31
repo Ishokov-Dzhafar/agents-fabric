@@ -110,16 +110,25 @@ def card_version(snapshot):
 
 def save_profile(thread, profile):
     """Replace the run profile and `updated_at` in the latest checkpoint of a thread, in one
-    write. The checkpoint keeps its id, so the waiting gate, the task error and the human's reply
-    saved against it stay: `update_state` would start a new checkpoint without them."""
+    transaction. The checkpoint keeps its id, so the waiting gate, the task error and the human's
+    reply saved against it stay: `update_state` would start a new checkpoint without them."""
     config = {"configurable": {"thread_id": thread, "checkpoint_ns": ""}}
     with checkpoints() as saver:
         saved = saver.get_tuple(config)
-        values = saved.checkpoint["channel_values"]
+        checkpoint = saved.checkpoint
+        values, versions = checkpoint["channel_values"], checkpoint["channel_versions"]
         values["profile"] = profile
         values["updated_at"] = max(now().isoformat(timespec="microseconds"),
                                    values.get("updated_at") or "")
-        saver.put(saved.parent_config or config, saved.checkpoint, saved.metadata, {})
+        for key in ("profile", "updated_at"):
+            # the next step drops a value without a version (a thread saved before the key)
+            versions.setdefault(key, max(versions.values()))
+            # a step that crashed leaves its update pending, applied over the saved value
+            saver.conn.execute(
+                "UPDATE writes SET type = ?, value = ? WHERE thread_id = ? AND "
+                "checkpoint_ns = '' AND checkpoint_id = ? AND channel = ?",
+                (*saver.serde.dumps_typed(values[key]), thread, checkpoint["id"], key))
+        saver.put(saved.parent_config or config, checkpoint, saved.metadata, {})  # commits
 
 
 def saved_states():

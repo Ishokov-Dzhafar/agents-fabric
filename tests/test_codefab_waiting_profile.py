@@ -10,6 +10,7 @@ The console is entered through `codefab_main`; its ports, catalog and records ar
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from langgraph.checkpoint.sqlite import SqliteSaver
 from test_codefab_history import command, project_dir, saved_checkpoints
 from test_codefab_model_options import VERSION, factory, pinned, qualify
 from test_codefab_resume import SELECT, console
@@ -387,3 +388,122 @@ def test_a_reply_on_a_card_with_the_old_profile_is_refused(tmp_path, capsys, mon
     assert shown_roles(stale, "Model") == dict.fromkeys(ROLES, "claude-next"), stale
     assert saved(thread).interrupts[0].value["gate"] == "spec"
     assert ports.calls == []
+
+
+def latest(thread):
+    with bootstrap.checkpoints() as saver:
+        return saver.get_tuple({"configurable": {"thread_id": thread, "checkpoint_ns": ""}})
+
+
+def retry_and_crash(monkeypatch, capsys, thread, model, *options):
+    """A retry that saves a profile and whose stage crashes: it stays a pending write."""
+    with monkeypatch.context() as patch, pytest.raises(RuntimeError, match="again"):
+        patch.setenv("FACTORY_MODEL", model)
+        main(["retry", *options, thread],
+             ports=FakePorts(agents={("po", "tasks"): [RuntimeError("again")]}))
+    capsys.readouterr()
+    assert "profile" in [channel for _, channel, _ in latest(thread).pending_writes]
+
+
+def pending_profile(capsys, monkeypatch, tmp_path):
+    """A failed thread saved without a model, retried with FACTORY_MODEL, failed again."""
+    thread = start(capsys, monkeypatch, tmp_path)
+    fail_next_stage(capsys, thread, RuntimeError("boom"))
+    saved_tuple = latest(thread)
+    saved_tuple.checkpoint["channel_values"]["profile"]["roles"] = {}
+    with bootstrap.checkpoints() as saver:
+        saver.put(saved_tuple.parent_config, saved_tuple.checkpoint, saved_tuple.metadata, {})
+    retry_and_crash(monkeypatch, capsys, thread, "claude-next")
+    assert settings(thread) == all_roles("claude-next")
+    return thread
+
+
+def test_a_change_replaces_the_profile_of_a_retry_that_crashed(tmp_path, capsys, monkeypatch):
+    thread = pending_profile(capsys, monkeypatch, tmp_path)
+    before, ports = position(thread), Ports()
+
+    *_, shown = console(capsys, monkeypatch, ports, *SELECT, "/model claude-good")
+
+    assert settings(thread) == all_roles("claude-good"), shown
+    card = new_card(capsys, monkeypatch)
+    assert shown_roles(card, "Model") == dict.fromkeys(ROLES, "claude-good"), card
+    assert position(thread) == before
+    assert ports.calls == []
+
+    console(capsys, monkeypatch, ports, *SELECT, built_for(monkeypatch, ports), "/retry")
+
+    assert ports.made == [("po/tasks", RoleSettings("claude-good", None))]
+    assert settings(thread) == all_roles("claude-good")
+
+
+def test_a_thread_whose_provider_switch_crashed_says_why_it_takes_no_change(tmp_path, capsys,
+                                                                            monkeypatch):
+    """Such a thread waits for nothing: `retry` refuses it too."""
+    thread = start(capsys, monkeypatch, tmp_path)
+    fail_next_stage(capsys, thread, AgentError("limit", category=ErrorCategory.LIMIT))
+    retry_and_crash(monkeypatch, capsys, thread, "codex-a", "--provider", "codex")
+
+    refused_change(capsys, monkeypatch, thread, "/model codex-b", "did not finish")
+
+
+def forget_profile(thread):
+    """Make the latest checkpoint one of a thread saved before run profiles."""
+    saved_tuple = latest(thread)
+    del saved_tuple.checkpoint["channel_values"]["profile"]
+    del saved_tuple.checkpoint["channel_versions"]["profile"]
+    with bootstrap.checkpoints() as saver:
+        saver.put(saved_tuple.parent_config, saved_tuple.checkpoint, saved_tuple.metadata, {})
+
+
+def test_a_thread_saved_before_profiles_keeps_the_chosen_model(tmp_path, capsys, monkeypatch):
+    thread = start(capsys, monkeypatch, tmp_path)
+    forget_profile(thread)
+    ports = Ports()
+    assert "profile" not in saved(thread).values
+
+    console(capsys, monkeypatch, ports, *SELECT, "/model claude-next")
+    console(capsys, monkeypatch, ports, *SELECT, built_for(monkeypatch, ports), "/resume accept")
+
+    assert ports.made == [("po/tasks", RoleSettings("claude-next", None))]
+    assert settings(thread) == all_roles("claude-next")
+
+
+def other_writes(saved_tuple):
+    return [write for write in saved_tuple.pending_writes
+            if write[1] not in ("profile", "updated_at")]
+
+
+def test_save_profile_changes_only_the_profile_of_the_latest_checkpoint(tmp_path, capsys,
+                                                                        monkeypatch, clock):
+    thread = pending_profile(capsys, monkeypatch, tmp_path)
+    before, clock.now = latest(thread), CHANGED
+    profile = {**saved(thread).values["profile"],
+               "roles": {role: {"model": "claude-good", "effort": None} for role in ROLES}}
+
+    bootstrap.save_profile(thread, profile)
+
+    after = latest(thread)
+    assert (after.config, after.parent_config) == (before.config, before.parent_config)
+    assert after.metadata == before.metadata
+    assert other_writes(after) == other_writes(before)
+    assert saved(thread).values["profile"] == profile
+
+    assert main(["retry", thread], ports=FakePorts()) == 0  # po/tasks, up to gate tasks
+    capsys.readouterr()
+
+    assert latest(thread).config != before.config
+    assert latest(thread).checkpoint["channel_values"]["profile"] == profile
+
+
+def test_a_failed_save_leaves_the_pending_profile_as_it_was(tmp_path, capsys, monkeypatch):
+    thread = pending_profile(capsys, monkeypatch, tmp_path)
+    before = latest(thread)
+
+    def broken(*args):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch, pytest.raises(OSError, match="disk full"):
+        patch.setattr(SqliteSaver, "put", broken)
+        bootstrap.save_profile(thread, {"provider": "other"})
+
+    assert latest(thread).pending_writes == before.pending_writes
