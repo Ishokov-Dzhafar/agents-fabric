@@ -45,7 +45,7 @@ COMMANDS = {
 }
 
 
-# seconds after Escape to wait for the rest of an Alt key; the default 1.5 s in all delays a lone one
+# seconds Escape waits for the rest of an Alt key; the default, 1.5 s in all, delays a lone one
 ESCAPE_WAIT = 0.1
 NO_SELECTION = "No thread is selected: list the runs with /threads, then /status <row>"
 UNEXPECTED = "unexpected error; see the diagnostic logs"
