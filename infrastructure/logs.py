@@ -37,7 +37,7 @@ EVENTS = {"command", "reply", "refused", "node_start", "node_wait", "node_failed
           "api_failed", "commit_paths_dropped", "task_skipped", "verdict_comment_failed",
           "retrieval_context", "retrieval_skipped"}
 ENUMS = {
-    "command": {"start", "resume", "retry", "status"},
+    "command": {"start", "resume", "retry", "status", "model", "effort"},
     "reply": {"accept", "rework", "answer", "reject"},
     "role": {"po", "qa", "developer", "reviewer"},
     "stage": {"spec", "tasks", "tests", "code", "mutation", "review", "explain", "acceptance"},
