@@ -472,6 +472,7 @@ def execute(args, thread, graph, ports, profile):
         try:
             follow(graph, step, config)
         except Exception:
+            bootstrap.record_failure(thread)
             print(f"thread {thread} failed; the state is saved. Fix the cause, then run: "
                   f"python -m orchestrator retry {thread}", file=sys.stderr)
             raise

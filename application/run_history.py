@@ -1,5 +1,6 @@
 """Query over the saved runs: one summary per workflow thread."""
 from dataclasses import dataclass
+from datetime import datetime
 
 
 @dataclass(frozen=True)
@@ -9,6 +10,7 @@ class ThreadSummary:
     feature: str
     request: str
     state: str  # what the run waits for or where it stopped
+    updated_at: datetime | None  # UTC; None: unknown
 
 
 def describe(snapshot):
@@ -20,9 +22,14 @@ def describe(snapshot):
     return snapshot.values.get("status", "unknown")
 
 
+def saved_time(snapshot):
+    at = snapshot.values.get("updated_at")
+    return datetime.fromisoformat(at) if at else None
+
+
 def list_threads(snapshots):
     """Summaries ordered by thread ID, from {thread ID: latest StateSnapshot}."""
     return [ThreadSummary(thread, *(snapshot.values.get(key, "unknown")
                                     for key in ("project", "feature", "request")),
-                          describe(snapshot))
+                          describe(snapshot), saved_time(snapshot))
             for thread, snapshot in sorted(snapshots.items())]

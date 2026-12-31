@@ -43,7 +43,11 @@ def printable(text):
 
 
 def show_threads():
-    threads = list_threads(bootstrap.saved_states())
+    try:
+        threads = list_threads(bootstrap.saved_states())
+    except Exception as exc:  # a locked or damaged store must not close the console
+        print(f"Cannot read the saved runs: {printable(str(exc))}")
+        return
     if not threads:
         print("No saved runs")
     for run in threads:

@@ -4,6 +4,8 @@ Agent nodes and gate nodes are separate: interrupt() re-runs its node from the t
 resume, so a gate node must never call an agent (design §8).
 """
 import functools
+from dataclasses import replace
+from datetime import UTC, datetime
 
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
@@ -155,7 +157,7 @@ def survivors_of(state):
     return (state.get("report") or {}).get("survivors") or []
 
 
-def build_graph(ports, checkpointer):
+def build_graph(ports, checkpointer, clock=lambda: datetime.now(UTC)):
     def agent(state, role, stage, context):
         """Run a role and check its reply; a bad reply fails the node (CLI: retry)."""
         reply_format = replies.instructions(role, stage, state["feature"])
@@ -541,19 +543,28 @@ def build_graph(ports, checkpointer):
 
     builder = StateGraph(State)
 
+    def timed(name, command):
+        """`command` with the time of the change, in the same checkpoint as the node's result.
+        A node that only asks or polls again changes nothing."""
+        if command.goto == name and not command.update:
+            return command
+        at = clock().isoformat(timespec="microseconds")
+        return replace(command, update={**(command.update or {}), "updated_at": at})
+
     def pausing(name, node):
         """A provider limit or outage ends the thread at this node: the human waits or switches
         (`retry`). Only the category is kept, never the client's text. No attempt is spent."""
         @functools.wraps(node)
         def paused(state):
             try:
-                return node(state)
+                command = node(state)
             except AgentError as exc:
                 if exc.category not in PAUSING:
                     raise
-                return Command(goto=END, update={
+                command = Command(goto=END, update={
                     "status": WAITING_PROVIDER, "reason": f"provider {exc.category}",
                     "pause_category": exc.category.value, "resume_at": name})
+            return timed(name, command)
         return paused
 
     def add(name, node):

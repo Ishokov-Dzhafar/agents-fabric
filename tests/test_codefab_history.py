@@ -140,3 +140,16 @@ def test_threads_escapes_control_characters_and_shortens_long_requests(tmp_path,
     assert r"one\x1b[2J" in line
     assert r"sort\n\x1b]0;owned\x07\u202e" in line
     assert "..." in line and "tail" not in line
+
+
+def test_an_unreadable_store_is_reported_and_the_console_stays_open(tmp_path, capsys):
+    (tmp_path / "runs").mkdir()
+    (tmp_path / "runs" / "orchestrator.sqlite").write_bytes(b"not a database" * 100)
+
+    with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
+        pipe.send_text("/threads\r/help\r/quit\r")
+        assert run_console() == 0
+    output = capsys.readouterr().out
+
+    assert "Cannot read the saved runs" in output
+    assert "/quit" in output  # /help ran after the error
