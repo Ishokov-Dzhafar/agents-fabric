@@ -7,6 +7,7 @@ import os
 import sys
 import uuid
 from contextlib import contextmanager, nullcontext
+from functools import partial
 from pathlib import Path
 
 from langgraph.types import Command
@@ -288,7 +289,13 @@ def codefab_main(argv=None):
         return 0
     from infrastructure.interactive import run_console
 
-    return run_console()
+    return run_console(execute_shown)
+
+
+def execute_shown(args, checkpoint):
+    """`resume` or `retry` from the console: refused unless the thread is still at `checkpoint`,
+    the one of the card the user was shown. Prints no result: the console shows the card."""
+    return run_command(args, {}, None, checkpoint)
 
 
 def main(argv=None, ports=None):
@@ -313,6 +320,11 @@ def main(argv=None, ports=None):
         except GuardError as exc:  # before any file is made; the slug is not echoed or logged
             print(f"invalid feature slug: {exc}", file=sys.stderr)
             return 2
+    return run_command(args, options, ports)
+
+
+def run_command(args, options, ports, checkpoint=None):
+    """Run a checked `start`, `resume`, `retry` or `status` as the owner it needs to be."""
     thread = uuid.uuid4().hex[:8] if args[0] == "start" else args[1]
 
     def project():
@@ -322,6 +334,7 @@ def main(argv=None, ports=None):
         return run_control.sole_executor(thread, project) if needed else nullcontext()
 
     def refused(exc):
+        logs.event(log, "refused", level=logging.WARNING)
         print(f"thread {thread}: {exc}. Nothing changed.", file=sys.stderr)
         return 2
 
@@ -339,11 +352,14 @@ def main(argv=None, ports=None):
             with run_id_env(thread), logs.to_files(thread):
                 try:
                     with sole_executor(args[0] == "start"), open_graph(ports) as graph:
-                        return execute(args, thread, graph, ports, profile)
+                        run = execute if checkpoint is None else partial(
+                            execute, checkpoint=checkpoint)
+                        return run(args, thread, graph, ports, profile)
                 except run_control.Refused as exc:  # caught here: not an unhandled error
                     return refused(exc)
     except run_control.Refused as exc:
-        return refused(exc)
+        with logs.to_files(thread):
+            return refused(exc)
 
 
 def profile_of(values):
@@ -443,13 +459,18 @@ def sandbox_missing(ports, project):
     return False
 
 
-def execute(args, thread, graph, ports, profile):
+def execute(args, thread, graph, ports, profile, checkpoint=None):
     logs.event(log, "command", command=args[0])
     if args[0] == "start":
         project, feature, request = args[1:4]
         start = {"project": str(Path(project).resolve()), "feature": feature, "request": request,
                  "profile": profile.to_dict()}
     config = {"configurable": {"thread_id": thread}}
+    if checkpoint and graph.get_state(config).config["configurable"]["checkpoint_id"] != checkpoint:
+        logs.event(log, "refused", level=logging.WARNING)
+        print(f"thread {thread}: it changed after its card was shown. Nothing changed, choose "
+              "again.", file=sys.stderr)
+        return 2
     if args[0] != "status":
         if args[0] == "start":
             if sandbox_missing(ports, start["project"]):
@@ -457,6 +478,9 @@ def execute(args, thread, graph, ports, profile):
             step = start
         else:
             problem = refusal(args[0], thread, graph.get_state(config), args[2:])
+            if problem == USAGE and checkpoint:  # the console takes no command line
+                problem = (f"thread {thread}: only gate equivalent takes mutant ids. "
+                           "Nothing changed.")
             if problem:
                 logs.event(log, "refused", level=logging.WARNING)
                 print(problem, file=sys.stderr)
@@ -497,6 +521,8 @@ def execute(args, thread, graph, ports, profile):
             print(f"thread {thread} failed; the state is saved. Fix the cause, then run: "
                   f"python -m orchestrator retry {thread}", file=sys.stderr)
             raise
+    if checkpoint:
+        return 0
     snapshot = graph.get_state(config)
     if args[0] == "status" and snapshot.created_at is None:  # no checkpoint was ever saved
         print(f"thread {thread}: not found", file=sys.stderr)

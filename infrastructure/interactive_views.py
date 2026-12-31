@@ -1,4 +1,5 @@
 """What the codefab console prints about saved runs: the list rows and the card of one run."""
+import json
 import os
 
 from application.run_control import FORMS, blocked
@@ -65,6 +66,17 @@ def actions(snapshot):
     return lines
 
 
+def reviewed(waiting):
+    """What the waiting gate asks to approve."""
+    lines = [f"Branch: {printable(waiting['branch'])}"] if waiting.get("branch") else []
+    lines += [f"Path: {printable(path)}" for path in waiting.get("paths") or []]
+    summary = waiting.get("summary")
+    if summary:
+        text = summary if isinstance(summary, str) else json.dumps(summary, ensure_ascii=False)
+        lines.append(f"Summary: {printable(text)}")
+    return lines
+
+
 def card(thread, snapshot, activity=None):
     """The lines of the card of one saved run; `activity` is what is known of its executor."""
     [run] = list_threads({thread: snapshot})
@@ -81,6 +93,7 @@ def card(thread, snapshot, activity=None):
     }
     lines = [f"{label}: {value}" for label, value in fields.items()]
     waiting = snapshot.interrupts[0].value if snapshot.interrupts else {}
+    lines += reviewed(waiting)
     asked = [waiting["question"]] if "question" in waiting else waiting.get("questions", [])
     lines += [f"Question: {printable(question)}" for question in asked]
     lines += [f"Mutant {printable(claim['id'])}: {printable(claim['reason'])}"

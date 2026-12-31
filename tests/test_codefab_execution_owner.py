@@ -17,7 +17,7 @@ from test_codefab_history import command, project_dir, session, started
 from test_codefab_thread_card import card, field
 from test_orchestrator_graph import FakePorts
 
-from infrastructure import bootstrap
+from infrastructure import bootstrap, logs
 from orchestrator.__main__ import main
 
 FORK = multiprocessing.get_context("fork")  # the child keeps the fakes installed by conftest
@@ -99,6 +99,7 @@ def test_a_thread_being_executed_takes_no_second_executor(tmp_path, capsys, gate
         command(capsys, "status", thread, ports=FakePorts())  # reading needs no ownership
 
     assert err.startswith(f"thread {thread}: "), err
+    assert " refused" in (logs.folder() / "debug.log").read_text(), "the refusal is not logged"
 
 
 def test_a_checkout_has_one_executor_and_other_projects_are_not_locked(tmp_path, capsys):

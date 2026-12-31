@@ -24,8 +24,8 @@ PROMPT = "codefab>"
 COMMANDS = ("/help", "/projects", "/threads", "/history", "/start", "/resume", "/retry",
             "/status", "/retrieval", "/model", "/effort", "/back", "/quit")
 UNFINISHED = tuple(name for name in COMMANDS
-                   if name not in ("/help", "/projects", "/threads", "/history", "/status", "/back",
-                                   "/quit"))
+                   if name not in ("/help", "/projects", "/threads", "/history", "/resume",
+                                   "/retry", "/status", "/back", "/quit"))
 ESCAPE, TAB, ENTER, UP, DOWN = b"\x1b", b"\t", b"\r", b"\x1b[A", b"\x1b[B"
 SEQUENCE = re.compile(r"\x1b\[([?>=]?)([0-9;]*)([ -/]*)([@-~])|\x1b\][^\x07]*\x07|\x1b[^\[\]]")
 
@@ -246,12 +246,12 @@ def test_escape_cancels_the_input_without_running_it(console):
 
 
 def test_history_recalls_a_command_without_running_it(console):
-    console.send(b"/retry" + ENTER)
-    console.wait_for_unavailable("/retry")
+    console.send(b"/retrieval" + ENTER)
+    console.wait_for_unavailable("/retrieval")
     console.send(UP)
-    console.wait_for_input(f"{PROMPT} /retry")
+    console.wait_for_input(f"{PROMPT} /retrieval")
     console.settle()
-    assert len(console.unavailable("/retry")) == 1
+    assert len(console.unavailable("/retrieval")) == 1
     console.send(ESCAPE)
     console.wait_for_input(PROMPT)
     console.quit()
