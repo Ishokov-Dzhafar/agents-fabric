@@ -6,7 +6,7 @@ import logging
 import os
 import sys
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from langgraph.types import Command
@@ -17,7 +17,7 @@ from application.ports import SandboxError
 from application.run_control import FORMS, blocked
 from domain.agent import AgentExecutionError, StopReason
 from domain.guards import GuardError, check_ref
-from infrastructure import bootstrap, logs
+from infrastructure import bootstrap, logs, run_control
 from infrastructure.bootstrap import open_graph
 from infrastructure.llm import config as llm_config
 from infrastructure.llm.errors import PHRASES
@@ -117,11 +117,15 @@ def trace(event):
 
 def follow(graph, step, config):
     """Run the graph and log what it does: node events and the facts its nodes report."""
-    for mode, event in graph.stream(step, config, stream_mode=["tasks", "custom"]):
-        if mode == "tasks":
-            trace(event)
-        else:
-            logs.event(log, event["event"], **{k: v for k, v in event.items() if k != "event"})
+    with run_control.recorded(config["configurable"]["thread_id"]):
+        # "sync": a step is saved before the next node starts, not while it runs
+        for mode, event in graph.stream(step, config, stream_mode=["tasks", "custom"],
+                                        durability="sync"):
+            if mode == "tasks":
+                trace(event)
+            else:
+                logs.event(log, event["event"],
+                           **{k: v for k, v in event.items() if k != "event"})
 
 
 def split_options(args):
@@ -310,15 +314,36 @@ def main(argv=None, ports=None):
             print(f"invalid feature slug: {exc}", file=sys.stderr)
             return 2
     thread = uuid.uuid4().hex[:8] if args[0] == "start" else args[1]
-    try:
-        ports, profile = choose_ports(args, options, ports)
-    except AgentError as exc:  # before any file is made or agent is started
-        print(exc, file=sys.stderr)
+
+    def project():
+        return args[1] if args[0] == "start" else bootstrap.saved_state(thread).get("project")
+
+    def sole_executor(needed):
+        return run_control.sole_executor(thread, project) if needed else nullcontext()
+
+    def refused(exc):
+        print(f"thread {thread}: {exc}. Nothing changed.", file=sys.stderr)
         return 2
-    if args[0] == "resume" and len(args) == 2:  # a paused run: the same as `retry`
-        args = ["retry", thread]
-    with run_id_env(thread), logs.to_files(thread), open_graph(ports) as graph:
-        return execute(args, thread, graph, ports, profile)
+
+    try:
+        # `resume` and `retry` own the thread before they read it again. `start` reads nothing and
+        # takes its locks below, so that a failure to take them is logged; `status` takes none.
+        with sole_executor(args[0] in ("resume", "retry")):
+            try:
+                ports, profile = choose_ports(args, options, ports)
+            except AgentError as exc:  # before any file is made or agent is started
+                print(exc, file=sys.stderr)
+                return 2
+            if args[0] == "resume" and len(args) == 2:  # a paused run: the same as `retry`
+                args = ["retry", thread]
+            with run_id_env(thread), logs.to_files(thread):
+                try:
+                    with sole_executor(args[0] == "start"), open_graph(ports) as graph:
+                        return execute(args, thread, graph, ports, profile)
+                except run_control.Refused as exc:  # caught here: not an unhandled error
+                    return refused(exc)
+    except run_control.Refused as exc:
+        return refused(exc)
 
 
 def profile_of(values):

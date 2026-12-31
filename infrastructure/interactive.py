@@ -6,7 +6,7 @@ from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.key_binding import KeyBindings
 
 from application.run_history import list_threads
-from infrastructure import bootstrap
+from infrastructure import bootstrap, run_control
 from infrastructure.interactive_views import card, printable, row, shown_path
 
 COMMANDS = {
@@ -124,7 +124,8 @@ class Console:
         if self.selected not in snapshots:
             print(f"Thread {printable(self.selected)} is not saved any more; see /threads")
             return
-        print("\n".join(card(self.selected, snapshots[self.selected])))
+        activity = run_control.activity(self.selected)
+        print("\n".join(card(self.selected, snapshots[self.selected], activity)))
 
     def run(self, command):
         name, _, argument = command.partition(" ")

@@ -224,7 +224,9 @@ def test_an_unwritable_control_store_does_not_hide_the_failure(tmp_path, capsys,
     ports = TimedPorts(clock)
     thread = start(capsys, tmp_path, ports)
     ports.failures["po/tasks"] = RuntimeError("boom")
-    (tmp_path / "runs" / "control.sqlite").mkdir()
+    store = tmp_path / "runs" / "control.sqlite"
+    store.unlink()  # `start` has saved its owner record there
+    store.mkdir()
 
     with pytest.raises(RuntimeError, match="boom"):
         main(["resume", thread, "accept"], ports=ports)

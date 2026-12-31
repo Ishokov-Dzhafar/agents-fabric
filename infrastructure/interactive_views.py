@@ -5,6 +5,7 @@ from application.run_control import FORMS, blocked
 from application.run_history import list_threads
 
 REQUEST_WIDTH = 60  # of the request fragment in the list; the card shows it whole
+ACTIVITY = {"running": "running", "unknown": "unknown, its executor was lost"}
 
 
 def printable(text):
@@ -64,14 +65,15 @@ def actions(snapshot):
     return lines
 
 
-def card(thread, snapshot):
-    """The lines of the card of one saved run."""
+def card(thread, snapshot, activity=None):
+    """The lines of the card of one saved run; `activity` is what is known of its executor."""
     [run] = list_threads({thread: snapshot})
     values = snapshot.values
     fields = {
         "Thread": printable(thread), "Project": shown_path(run.project),
         "Feature": printable(run.feature), "Request": printable(run.request),
-        "Status": printable(run.state), "Stage": printable(stage(snapshot)),
+        "Status": printable(run.state if activity is None else ACTIVITY[activity]),
+        "Stage": printable(stage(snapshot)),
         "Task": printable(values["current"]["id"]) if values.get("current") else "none",
         "Updated": shown_time(run.updated_at), "PR": printable(values.get("pr") or "none"),
         "Model": printable(profile_setting(values, "model")),
@@ -83,4 +85,5 @@ def card(thread, snapshot):
     lines += [f"Question: {printable(question)}" for question in asked]
     lines += [f"Mutant {printable(claim['id'])}: {printable(claim['reason'])}"
               for claim in waiting.get("claims", [])]
-    return lines + actions(snapshot)
+    # a running thread takes no command until its executor ends
+    return lines + ([] if activity == "running" else actions(snapshot))
