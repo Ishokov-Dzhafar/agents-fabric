@@ -2,6 +2,7 @@
 import io
 import logging
 import os
+import shlex
 import termios
 from contextlib import redirect_stderr, suppress
 from functools import partial
@@ -15,6 +16,7 @@ from application.run_control import FORMS
 from application.run_history import list_threads
 from infrastructure import bootstrap, logs, run_control
 from infrastructure.interactive_views import card, printable, row, shown_path
+from infrastructure.retrieval import commands as retrieval_commands
 
 COMMANDS = {
     "/help": "Show the commands",
@@ -36,6 +38,9 @@ COMMANDS = {
 NO_SELECTION = "No thread is selected: list the runs with /threads, then /status <row>"
 UNEXPECTED = "unexpected error; see the diagnostic logs"
 log = logging.getLogger("orchestrator.console")
+RETRIEVAL_FORMS = """/retrieval index
+/retrieval search (--diff|--error) <file> [--doc-type code|doc|adr]... [--component <folder>]
+/retrieval explain (--diff <file>|--error <file>) [--provider <name>] [--client <name>]"""
 
 
 class SlashCompleter(Completer):
@@ -176,6 +181,31 @@ class Console:
     def retry(self, argument):
         self.act(["retry"])
 
+    def retrieval(self, argument):
+        """Run a `retrieval` command of the CLI on the project chosen with /projects."""
+        try:
+            words = shlex.split(argument)
+        except ValueError:  # an unclosed quote
+            words = []
+        if not words:
+            print(RETRIEVAL_FORMS)
+            return
+        if self.project is None:
+            print("No project is chosen: list them with /projects, then /projects <n>")
+            return
+        operation, *rest = words
+        errors = io.StringIO()
+        try:
+            with redirect_stderr(errors):  # messages may quote project text: escaped below
+                retrieval_commands.main([operation, self.project, *rest])
+        finally:
+            self.discard_input()
+        if errors.getvalue().strip() == retrieval_commands.USAGE:
+            print(RETRIEVAL_FORMS)
+            return
+        for line in errors.getvalue().splitlines():
+            print(printable(line))
+
     def act(self, command):
         """Run the command on the selected thread, then show its card again."""
         if self.selected is None or self.shown is None:
@@ -210,7 +240,7 @@ class Console:
         argument = argument.strip()
         bare = {"/help": self.help, "/threads": self.threads, "/back": self.back}
         takes_argument = {"/history": self.history, "/projects": self.projects,
-                          "/status": self.status}
+                          "/status": self.status, "/retrieval": self.retrieval}
         if self.execute:
             takes_argument["/resume"] = self.resume
             bare["/retry"] = self.retry

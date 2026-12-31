@@ -25,7 +25,7 @@ COMMANDS = ("/help", "/projects", "/threads", "/history", "/start", "/resume", "
             "/status", "/retrieval", "/model", "/effort", "/back", "/quit")
 UNFINISHED = tuple(name for name in COMMANDS
                    if name not in ("/help", "/projects", "/threads", "/history", "/resume",
-                                   "/retry", "/status", "/back", "/quit"))
+                                   "/retry", "/status", "/retrieval", "/back", "/quit"))
 ESCAPE, TAB, ENTER, UP, DOWN = b"\x1b", b"\t", b"\r", b"\x1b[A", b"\x1b[B"
 SEQUENCE = re.compile(r"\x1b\[([?>=]?)([0-9;]*)([ -/]*)([@-~])|\x1b\][^\x07]*\x07|\x1b[^\[\]]")
 
@@ -182,6 +182,13 @@ class Console:
         self.wait(lambda: self.unavailable(command) and self.screen.input_line() == PROMPT,
                   f"a message that {command} is unavailable, then an empty prompt")
 
+    def retrieval_offers(self):
+        return [line for line in self.screen.lines() if line.startswith("/retrieval index")]
+
+    def wait_for_retrieval_offer(self):
+        self.wait(lambda: self.retrieval_offers() and self.screen.input_line() == PROMPT,
+                  "the retrieval operations, then an empty prompt")
+
     def quit(self):
         self.send(b"/quit" + ENTER)
         deadline = time.monotonic() + 5
@@ -211,7 +218,7 @@ def test_tab_completes_a_command(console):
     console.send(TAB)
     console.wait_for_input(f"{PROMPT} /retrieval")
     console.send(ENTER)
-    console.wait_for_unavailable("/retrieval")
+    console.wait_for_retrieval_offer()
     console.quit()
 
 
@@ -230,7 +237,8 @@ def test_arrows_and_enter_select_a_command(console):
     console.send(DOWN)
     console.wait_for_input(second)
     console.send(ENTER)
-    console.wait_for_unavailable(second.split()[-1])
+    assert second.endswith("/retrieval")
+    console.wait_for_retrieval_offer()
     console.quit()
 
 
@@ -247,11 +255,11 @@ def test_escape_cancels_the_input_without_running_it(console):
 
 def test_history_recalls_a_command_without_running_it(console):
     console.send(b"/retrieval" + ENTER)
-    console.wait_for_unavailable("/retrieval")
+    console.wait_for_retrieval_offer()
     console.send(UP)
     console.wait_for_input(f"{PROMPT} /retrieval")
     console.settle()
-    assert len(console.unavailable("/retrieval")) == 1
+    assert len(console.retrieval_offers()) == 1
     console.send(ESCAPE)
     console.wait_for_input(PROMPT)
     console.quit()
