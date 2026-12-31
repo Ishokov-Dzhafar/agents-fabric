@@ -7,6 +7,7 @@ import os
 import sys
 import uuid
 from contextlib import contextmanager, nullcontext
+from dataclasses import replace
 from functools import partial
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from langgraph.types import Command
 
 from application.agent import AgentError, ErrorCategory, RunProfile
 from application.graph import SANDBOX_STAGES, WAITING_PROVIDER, replay_command
+from application.model_options import WORKFLOW_ROLES
 from application.ports import SandboxError
 from application.run_control import FORMS, blocked
 from domain.agent import AgentExecutionError, StopReason
@@ -289,13 +291,32 @@ def codefab_main(argv=None):
         return 0
     from infrastructure.interactive import run_console
 
-    return run_console(execute_shown)
+    return run_console(execute_shown, start_shown)
 
 
 def execute_shown(args, checkpoint):
     """`resume` or `retry` from the console: refused unless the thread is still at `checkpoint`,
     the one of the card the user was shown. Prints no result: the console shows the card."""
     return run_command(args, {}, None, checkpoint)
+
+
+def start_shown(thread, project, feature, request, provider, client, settings):
+    """`start` from the console's wizard, `settings` chosen for every role: they replace
+    FACTORY_MODEL. Prints no result: the console shows the card."""
+    if slug_refused(feature):
+        return 2
+    options = {"provider": provider, "client": client, "settings": settings}
+    return run_command(["start", project, feature, request], options, None, new_thread=thread)
+
+
+def slug_refused(slug):
+    """Whether the feature slug is not a plain name; then say why."""
+    try:
+        check_ref(slug)
+    except GuardError as exc:  # before any file is made; the slug is not echoed or logged
+        print(f"invalid feature slug: {exc}", file=sys.stderr)
+        return True
+    return False
 
 
 def main(argv=None, ports=None):
@@ -314,18 +335,15 @@ def main(argv=None, ports=None):
             or args[0] == "resume" and options and len(args) != 2):
         print(USAGE, file=sys.stderr)
         return 2
-    if args[0] == "start":
-        try:
-            check_ref(args[2])
-        except GuardError as exc:  # before any file is made; the slug is not echoed or logged
-            print(f"invalid feature slug: {exc}", file=sys.stderr)
-            return 2
+    if args[0] == "start" and slug_refused(args[2]):
+        return 2
     return run_command(args, options, ports)
 
 
-def run_command(args, options, ports, checkpoint=None):
-    """Run a checked `start`, `resume`, `retry` or `status` as the owner it needs to be."""
-    thread = uuid.uuid4().hex[:8] if args[0] == "start" else args[1]
+def run_command(args, options, ports, checkpoint=None, new_thread=None):
+    """Run a checked `start`, `resume`, `retry` or `status` as the owner it needs to be. The
+    console names the `checkpoint` it acts on, or the `new_thread` it starts."""
+    thread = (new_thread or bootstrap.new_thread_id()) if args[0] == "start" else args[1]
 
     def project():
         return args[1] if args[0] == "start" else bootstrap.saved_state(thread).get("project")
@@ -352,8 +370,8 @@ def run_command(args, options, ports, checkpoint=None):
             with run_id_env(thread), logs.to_files(thread):
                 try:
                     with sole_executor(args[0] == "start"), open_graph(ports) as graph:
-                        run = execute if checkpoint is None else partial(
-                            execute, checkpoint=checkpoint)
+                        run = execute if checkpoint is None and new_thread is None else partial(
+                            execute, checkpoint=checkpoint, quiet=True)
                         return run(args, thread, graph, ports, profile)
                 except run_control.Refused as exc:  # caught here: not an unhandled error
                     return refused(exc)
@@ -443,8 +461,11 @@ def choose_ports(args, options, ports):
     profile = None
     if args[0] == "start":
         policy = llm_config.load_policy(args[1])
-        profile = pinned(llm_config.resolve_profile(
-            policy, **options, caller=os.environ.get("FACTORY_CALLER")))
+        named = {name: value for name, value in options.items() if name != "settings"}
+        profile = llm_config.resolve_profile(
+            policy, **named, caller=os.environ.get("FACTORY_CALLER"))
+        profile = (replace(profile, roles=dict.fromkeys(WORKFLOW_ROLES, options["settings"]))
+                   if "settings" in options else pinned(profile))
         llm_config.check_run(policy, profile)
         bootstrap.check_cli_admission(policy, profile, os.environ, catalog=bootstrap.codex_catalog)
     elif args[0] == "retry" and options or args[0] == "resume" and len(args) == 2:
@@ -465,7 +486,7 @@ def sandbox_missing(ports, project):
     return False
 
 
-def execute(args, thread, graph, ports, profile, checkpoint=None):
+def execute(args, thread, graph, ports, profile, checkpoint=None, quiet=False):
     logs.event(log, "command", command=args[0])
     if args[0] == "start":
         project, feature, request = args[1:4]
@@ -529,7 +550,7 @@ def execute(args, thread, graph, ports, profile, checkpoint=None):
             print(f"thread {thread} failed; the state is saved. Fix the cause, then run: "
                   f"python -m orchestrator retry {thread}", file=sys.stderr)
             raise
-    if checkpoint:
+    if quiet:
         return 0
     snapshot = graph.get_state(config)
     if args[0] == "status" and snapshot.created_at is None:  # no checkpoint was ever saved
