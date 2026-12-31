@@ -33,7 +33,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
 | `AgentRunner.__init__` | `__init__(self, llm: LLMPort, tools: ToolExecutorPort) -> None` | L21 | 8 |
-| `AgentRunner.run` | `run(self, goal: str) -> AgentRunResult` | L39 | 34 |
+| `AgentRunner.run` | `run(self, goal: str) -> AgentRunResult` | L39 | 35 |
 | `AgentRunner._execute` | `_execute(self, call: AgentToolCall, state: AgentState) -> ToolResult` | L84 | 3 |
 
 ### Types & Interfaces
@@ -119,6 +119,16 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `explain` | `explain(agent: AgentPort, project: str, source: str, text: str, chunks: list[RetrievedChunk], reply_format: dict) -> dict` | L88 | 1 |
 | `unknown_citations` | `unknown_citations(output: dict, chunks: list[RetrievedChunk]) -> list[str]` | L112 | 1 |
 
+## [`application/run_control.py`](../application/run_control.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `blocked` | `blocked(command, snapshot)` | L9 | 2 |
+
+### Types & Interfaces
+- `type_alias FORMS` (L5)
+
 ## [`application/run_history.py`](../application/run_history.py)
 
 ### Classes
@@ -129,7 +139,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | :--- | :--- | :--- | :--- |
 | `describe` | `describe(snapshot)` | L16 | 1 |
 | `saved_time` | `saved_time(snapshot)` | L25 | 1 |
-| `list_threads` | `list_threads(snapshots, project, search)` | L30 | 1 |
+| `list_threads` | `list_threads(snapshots, project, search)` | L30 | 3 |
 
 ## [`application/state.py`](../application/state.py)
 
@@ -442,22 +452,46 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/interactive.py`](../infrastructure/interactive.py)
 
 ### Classes
-- **`class SlashCompleter`** (L30)
+- **`class SlashCompleter`** (L29)
+- **`class Console`** (L47)
+  *The commands of one console and what it remembers between them.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `printable` | `printable(text)` | L39 | 4 |
-| `saved_runs` | `saved_runs(project, search)` | L45 | 2 |
-| `shown_path` | `shown_path(path)` | L54 | 2 |
-| `show_threads` | `show_threads(project, search)` | L58 | 1 |
-| `project_choices` | `project_choices()` | L77 | 1 |
-| `run_console` | `run_console()` | L85 | 1 |
-| `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L31 | 0 |
+| `saved_snapshots` | `saved_snapshots()` | L38 | 3 |
+| `run_console` | `run_console()` | L142 | 1 |
+| `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L30 | 0 |
+| `Console.__init__` | `__init__(self)` | L50 | 8 |
+| `Console.show_threads` | `show_threads(self, project, search)` | L56 | 3 |
+| `Console.help` | `help(self, argument)` | L72 | 0 |
+| `Console.threads` | `threads(self, argument)` | L76 | 0 |
+| `Console.history` | `history(self, argument)` | L79 | 0 |
+| `Console.back` | `back(self, argument)` | L84 | 0 |
+| `Console.project_choices` | `project_choices(self)` | L87 | 1 |
+| `Console.projects` | `projects(self, argument)` | L95 | 0 |
+| `Console.status` | `status(self, argument)` | L111 | 0 |
+| `Console.run` | `run(self, command)` | L129 | 35 |
 
 ### Types & Interfaces
-- `type_alias REQUEST_WIDTH` (L11)
-- `type_alias COMMANDS` (L13)
+- `type_alias COMMANDS` (L12)
+
+## [`infrastructure/interactive_views.py`](../infrastructure/interactive_views.py)
+
+### Functions & Methods
+| Symbol | Signature | Line | Callers |
+| :--- | :--- | :--- | :--- |
+| `printable` | `printable(text)` | L10 | 7 |
+| `shown_path` | `shown_path(path)` | L16 | 3 |
+| `shown_time` | `shown_time(at)` | L20 | 2 |
+| `row` | `row(number, run)` | L25 | 1 |
+| `stage` | `stage(snapshot)` | L34 | 1 |
+| `profile_setting` | `profile_setting(values, key)` | L43 | 1 |
+| `actions` | `actions(snapshot)` | L50 | 1 |
+| `card` | `card(thread, snapshot)` | L67 | 1 |
+
+### Types & Interfaces
+- `type_alias REQUEST_WIDTH` (L7)
 
 ## [`infrastructure/llm/adapter.py`](../infrastructure/llm/adapter.py)
 
@@ -702,7 +736,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `_Operation.fit` | `fit(self, content)` | L104 | 1 |
 | `_Operation.run_tool` | `run_tool(self, call)` | L114 | 1 |
 | `_Operation.tool_round` | `tool_round(self, messages, response)` | L125 | 1 |
-| `_Operation.run` | `run(self, messages, tools)` | L148 | 34 |
+| `_Operation.run` | `run(self, messages, tools)` | L148 | 35 |
 
 ### Types & Interfaces
 - `type_alias DEADLINE` (L14)
@@ -920,7 +954,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 8 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
 | `DeprecationStore.close` | `close(self)` | L178 | 29 |
-| `DeprecationStore.append` | `append(self, entry)` | L183 | 66 |
+| `DeprecationStore.append` | `append(self, entry)` | L183 | 67 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 8 |
 | `RoleToolsServer.close` | `close(self)` | L202 | 29 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
@@ -1219,7 +1253,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `run` | `run(cmd, cwd, check, timeout, env)` | L15 | 33 |
+| `run` | `run(cmd, cwd, check, timeout, env)` | L15 | 34 |
 
 ### Types & Interfaces
 - `type_alias DEFAULT_TIMEOUT` (L12)
@@ -1379,34 +1413,33 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `matches_usage` | `matches_usage(args)` | L56 | 1 |
-| `refusal` | `refusal(command, thread, snapshot, reply)` | L74 | 1 |
-| `trace` | `trace(event)` | L108 | 1 |
-| `follow` | `follow(graph, step, config)` | L122 | 1 |
-| `split_options` | `split_options(args)` | L131 | 1 |
-| `run_id_env` | `run_id_env(run_id)` | L147 | 2 |
-| `diagnose_input` | `diagnose_input(args)` | L160 | 1 |
-| `diagnose` | `diagnose(args)` | L180 | 1 |
-| `investigate` | `investigate(project, run, run_id, text, limit)` | L219 | 1 |
-| `summarize` | `summarize(reason, state)` | L258 | 5 |
-| `mcp_server` | `mcp_server(args)` | L265 | 1 |
-| `codefab_main` | `codefab_main(argv)` | L281 | 0 |
-| `main` | `main(argv, ports)` | L294 | 18 |
-| `profile_of` | `profile_of(values)` | L328 | 5 |
-| `alternatives` | `alternatives(values)` | L334 | 2 |
-| `qualified` | `qualified(values)` | L350 | 1 |
-| `saved_profile` | `saved_profile(thread)` | L363 | 2 |
-| `switch_profile` | `switch_profile(thread, options, retry)` | L377 | 1 |
-| `choose_ports` | `choose_ports(args, options, ports)` | L397 | 1 |
-| `sandbox_missing` | `sandbox_missing(ports, project)` | L414 | 1 |
-| `execute` | `execute(args, thread, graph, ports, profile)` | L425 | 11 |
+| `matches_usage` | `matches_usage(args)` | L53 | 1 |
+| `refusal` | `refusal(command, thread, snapshot, reply)` | L71 | 1 |
+| `trace` | `trace(event)` | L104 | 1 |
+| `follow` | `follow(graph, step, config)` | L118 | 1 |
+| `split_options` | `split_options(args)` | L127 | 1 |
+| `run_id_env` | `run_id_env(run_id)` | L143 | 2 |
+| `diagnose_input` | `diagnose_input(args)` | L156 | 1 |
+| `diagnose` | `diagnose(args)` | L176 | 1 |
+| `investigate` | `investigate(project, run, run_id, text, limit)` | L215 | 1 |
+| `summarize` | `summarize(reason, state)` | L254 | 5 |
+| `mcp_server` | `mcp_server(args)` | L261 | 1 |
+| `codefab_main` | `codefab_main(argv)` | L277 | 0 |
+| `main` | `main(argv, ports)` | L290 | 18 |
+| `profile_of` | `profile_of(values)` | L324 | 5 |
+| `alternatives` | `alternatives(values)` | L330 | 2 |
+| `qualified` | `qualified(values)` | L346 | 1 |
+| `saved_profile` | `saved_profile(thread)` | L359 | 2 |
+| `switch_profile` | `switch_profile(thread, options, retry)` | L373 | 1 |
+| `choose_ports` | `choose_ports(args, options, ports)` | L393 | 1 |
+| `sandbox_missing` | `sandbox_missing(ports, project)` | L410 | 1 |
+| `execute` | `execute(args, thread, graph, ports, profile)` | L421 | 11 |
 
 ### Types & Interfaces
-- `type_alias USAGE` (L26)
-- `type_alias CODEFAB_USAGE` (L40)
-- `type_alias FORMS` (L47)
-- `type_alias MAX_INPUT_BYTES` (L50)
-- `type_alias CLAUDE_TIMEOUT_S` (L51)
+- `type_alias USAGE` (L27)
+- `type_alias CODEFAB_USAGE` (L41)
+- `type_alias MAX_INPUT_BYTES` (L47)
+- `type_alias CLAUDE_TIMEOUT_S` (L48)
 
 ## [`orchestrator/make_tests_server.py`](../orchestrator/make_tests_server.py)
 

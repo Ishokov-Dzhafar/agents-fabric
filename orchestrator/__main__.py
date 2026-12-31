@@ -14,6 +14,7 @@ from langgraph.types import Command
 from application.agent import AgentError, ErrorCategory, RunProfile
 from application.graph import SANDBOX_STAGES, WAITING_PROVIDER, replay_command
 from application.ports import SandboxError
+from application.run_control import FORMS, blocked
 from domain.agent import AgentExecutionError, StopReason
 from domain.guards import GuardError, check_ref
 from infrastructure import bootstrap, logs
@@ -43,10 +44,6 @@ Open the interactive console in a terminal. Type /quit to exit.
 Automation commands are available through python -m orchestrator."""
 
 
-# How each reply word is typed.
-FORMS = {"accept": "accept", "rework": "rework [comment]", "answer": 'answer "<text>"',
-         "reject": "reject [comment]"}
-
 MAX_INPUT_BYTES = 64 * 1024  # of the file `diagnose` reads
 CLAUDE_TIMEOUT_S = 300  # one model call of `diagnose`
 
@@ -73,16 +70,17 @@ def matches_usage(args):
 
 def refusal(command, thread, snapshot, reply):
     """Why `resume` or `retry` can't act on this thread, or None."""
-    if command == "retry" and snapshot.values.get("resume_at"):
-        return None  # escalated or paused: continue at the stage that failed
-    if command == "resume" and snapshot.values.get("status") == WAITING_PROVIDER:
+    reason = blocked(command, snapshot)
+    if reason == "provider":
         return (f"thread {thread}: waiting for a provider choice, not for a reply. See status, "
                 f"then run: python -m orchestrator resume [--provider <name>] {thread}")
-    if not snapshot.next:
+    if reason == "ended":
         return f"thread {thread}: nothing to {command} (unknown or finished thread)"
-    if command == "resume" and not snapshot.interrupts:
+    if reason == "unfinished":
         return (f"thread {thread}: nothing waits for a reply, the last step did not finish. "
                 f"Run: python -m orchestrator retry {thread}")
+    if reason == "waiting":
+        return f"thread {thread}: nothing failed, it waits for you. Use resume (see status)"
     if command == "resume":
         gate = snapshot.interrupts[0].value["gate"]
         allowed = snapshot.interrupts[0].value["takes"]
@@ -100,8 +98,6 @@ def refusal(command, thread, snapshot, reply):
         if choices and reply[1] not in choices:
             forms = " | ".join(f"answer {choice}" for choice in choices)
             return f"thread {thread}: gate {gate} takes only {forms}. Nothing changed."
-    if command == "retry" and snapshot.interrupts and not any(t.error for t in snapshot.tasks):
-        return f"thread {thread}: nothing failed, it waits for you. Use resume (see status)"
     return None
 
 

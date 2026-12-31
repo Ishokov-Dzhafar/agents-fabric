@@ -24,7 +24,8 @@ PROMPT = "codefab>"
 COMMANDS = ("/help", "/projects", "/threads", "/history", "/start", "/resume", "/retry",
             "/status", "/retrieval", "/model", "/effort", "/back", "/quit")
 UNFINISHED = tuple(name for name in COMMANDS
-                   if name not in ("/help", "/projects", "/threads", "/history", "/quit"))
+                   if name not in ("/help", "/projects", "/threads", "/history", "/status", "/back",
+                                   "/quit"))
 ESCAPE, TAB, ENTER, UP, DOWN = b"\x1b", b"\t", b"\r", b"\x1b[A", b"\x1b[B"
 SEQUENCE = re.compile(r"\x1b\[([?>=]?)([0-9;]*)([ -/]*)([@-~])|\x1b\][^\x07]*\x07|\x1b[^\[\]]")
 
@@ -215,9 +216,9 @@ def test_tab_completes_a_command(console):
 
 
 def test_arrows_and_enter_select_a_command(console):
-    console.send(b"/st")
-    console.wait_for_described("/start", "/status")
-    choices = {f"{PROMPT} /start", f"{PROMPT} /status"}
+    console.send(b"/ret")
+    console.wait_for_described("/retry", "/retrieval")
+    choices = {f"{PROMPT} /retry", f"{PROMPT} /retrieval"}
     console.send(DOWN)
     console.wait(lambda: console.screen.input_line() in choices, "the first choice highlighted")
     first = console.screen.input_line()
@@ -234,23 +235,23 @@ def test_arrows_and_enter_select_a_command(console):
 
 
 def test_escape_cancels_the_input_without_running_it(console):
-    console.send(b"/status")
-    console.wait_for_input(f"{PROMPT} /status")
+    console.send(b"/retry")
+    console.wait_for_input(f"{PROMPT} /retry")
     console.send(ESCAPE)
     console.wait_for_input(PROMPT)
-    console.wait(lambda: not console.rows_describing("/status"), "the menu closed by Escape")
+    console.wait(lambda: not console.rows_describing("/retry"), "the menu closed by Escape")
     console.settle()
-    assert not console.unavailable("/status")
+    assert not console.unavailable("/retry")
     console.quit()
 
 
 def test_history_recalls_a_command_without_running_it(console):
-    console.send(b"/status" + ENTER)
-    console.wait_for_unavailable("/status")
+    console.send(b"/retry" + ENTER)
+    console.wait_for_unavailable("/retry")
     console.send(UP)
-    console.wait_for_input(f"{PROMPT} /status")
+    console.wait_for_input(f"{PROMPT} /retry")
     console.settle()
-    assert len(console.unavailable("/status")) == 1
+    assert len(console.unavailable("/retry")) == 1
     console.send(ESCAPE)
     console.wait_for_input(PROMPT)
     console.quit()
