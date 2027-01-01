@@ -1044,7 +1044,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 8 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
 | `DeprecationStore.close` | `close(self)` | L178 | 30 |
-| `DeprecationStore.append` | `append(self, entry)` | L183 | 69 |
+| `DeprecationStore.append` | `append(self, entry)` | L183 | 70 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 8 |
 | `RoleToolsServer.close` | `close(self)` | L202 | 30 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
@@ -1559,8 +1559,10 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `show` | `show(lines)` | L14 | 1 |
-| `collect` | `collect(ask, projects, discard_input)` | L19 | 3 |
+| `show` | `show(lines)` | L14 | 2 |
+| `project_candidates` | `project_candidates(chosen, numbers)` | L19 | 1 |
+| `project_path` | `project_path(answer, numbers)` | L30 | 1 |
+| `collect` | `collect(ask, projects, discard_input)` | L50 | 3 |
 
 ## [`infrastructure/workspace.py`](../infrastructure/workspace.py)
 

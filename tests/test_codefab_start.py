@@ -438,3 +438,130 @@ def test_a_reply_typed_while_the_new_run_works_does_not_answer_its_first_gate(te
     terminal.quit()
     [snapshot] = bootstrap.saved_states().values()
     assert snapshot.interrupts[0].value["gate"] == "spec"
+
+
+def test_home_relative_project_requires_confirmation_before_start(tmp_path, capsys, monkeypatch):
+    home, working = tmp_path / "home", tmp_path / "factory"
+    project = home / "Documents/projects/notes-backend"
+    project.mkdir(parents=True)
+    working.mkdir()
+    policy(project, "claude")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(working)
+    ports = Ports()
+
+    def confirm_home(output):
+        assert str(project) in output
+        nothing_started(ports)
+        return "yes"
+
+    seen = wizard(capsys, monkeypatch, ports,
+                  claude(project, Project=["Documents/projects/notes-backend", confirm_home]))
+
+    [snapshot] = bootstrap.saved_states().values()
+    assert snapshot.values["project"] == str(project)
+    assert str(project) in field(before(seen, "Start"), "Project")
+
+
+@pytest.mark.parametrize("selection", ["1", "2"])
+def test_ambiguous_relative_project_requires_a_choice(tmp_path, capsys, monkeypatch, selection):
+    home, working = tmp_path / "home", tmp_path / "factory"
+    projects = [working / "project", home / "project"]
+    for project in projects:
+        project.mkdir(parents=True)
+        policy(project, "claude")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(working)
+    ports = Ports()
+
+    def choose(output):
+        assert all(str(project) in output for project in projects)
+        nothing_started(ports)
+        return selection
+
+    seen = wizard(capsys, monkeypatch, ports, claude(projects[0], Project=["project", choose]))
+
+    assert sum(message.startswith("Project") for message, _ in seen) == 2
+    [snapshot] = bootstrap.saved_states().values()
+    assert snapshot.values["project"] == str(projects[int(selection) - 1])
+
+
+def test_missing_project_can_be_corrected_before_the_other_questions(project, capsys, monkeypatch):
+    ports = Ports()
+    missing = project.parent / "missing"
+
+    def correct(output):
+        assert str(missing) in output and "unavailable" in output
+        nothing_started(ports)
+        return str(project)
+
+    seen = wizard(capsys, monkeypatch, ports, claude(project, Project=[str(missing), correct]))
+
+    [snapshot] = bootstrap.saved_states().values()
+    assert snapshot.values["project"] == str(project)
+    assert sum(message.startswith("Project") for message, _ in seen) == 2
+
+
+@pytest.mark.parametrize("form", ["absolute", "tilde", "relative", "same-directory", "symlink"])
+def test_existing_project_path_forms_keep_their_meaning(tmp_path, capsys, monkeypatch, form):
+    home, working = tmp_path / "home", tmp_path / "factory"
+    home.mkdir()
+    working.mkdir()
+    project = working / "project"
+    project.mkdir()
+    if form in {"tilde", "same-directory"}:
+        project = home / "project"
+        project.mkdir()
+    if form == "same-directory":
+        working = home
+    if form == "symlink":
+        (home / "project").symlink_to(project, target_is_directory=True)
+    policy(project, "claude")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(working)
+    chosen = {"absolute": str(project), "tilde": "~/project"}.get(form, "project")
+
+    seen = wizard(capsys, monkeypatch, Ports(), claude(project, Project=[chosen]))
+
+    [snapshot] = bootstrap.saved_states().values()
+    assert snapshot.values["project"] == str(project)
+    assert sum(message.startswith("Project") for message, _ in seen) == 1
+
+
+@pytest.mark.parametrize("mode", ["home", "ambiguous", "missing"])
+@pytest.mark.parametrize("selection", ["", "no", CANCEL])
+def test_project_selection_cancellation_never_starts(tmp_path, capsys, monkeypatch, mode,
+                                                     selection):
+    home, working = tmp_path / "home", tmp_path / "factory"
+    home.mkdir()
+    working.mkdir()
+    if mode != "missing":
+        (home / "project").mkdir()
+    if mode == "ambiguous":
+        (working / "project").mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(working)
+    ports = Ports()
+
+    seen = wizard(capsys, monkeypatch, ports, {"Project": ["project", selection]})
+
+    assert sum(message.startswith("Project") for message, _ in seen) >= 2
+    assert not any(message.startswith("Feature") for message, _ in seen)
+    nothing_started(ports)
+
+
+def test_home_path_confirmation_does_not_replace_final_confirmation(tmp_path, capsys, monkeypatch):
+    home, working = tmp_path / "home", tmp_path / "factory"
+    project = home / "project"
+    project.mkdir(parents=True)
+    working.mkdir()
+    policy(project, "claude")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(working)
+    ports = Ports()
+
+    seen = wizard(capsys, monkeypatch, ports,
+                  claude(project, Project=["project", "yes"], Start=["no"]))
+
+    assert str(project) in field(before(seen, "Start"), "Project")
+    nothing_started(ports)
