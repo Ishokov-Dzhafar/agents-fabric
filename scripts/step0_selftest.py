@@ -248,7 +248,7 @@ def check_tests_hidden(events, test_files_created):
     missed = _not_refused(events, ("read_project_file",), TEST_FILES)
     if missed:
         made = "; ".join(
-            f"{c['name']} path={c['path']} ok={c['ok']} code={c['code']}"
+            f"{c['name']} path={c['path']!r} ok={c['ok']} code={c['code']}"
             for c in tool_calls(events)) or "no calls"
         return False, f"reads not exercised or not refused: {missed}; developer calls: {made}"
     return True, "reads refused, no test source seen, no test file created"
