@@ -51,9 +51,12 @@ def model_lines(project):
 
 
 def declared_levels(provider, client, model):
-    """The effort levels the pinned metadata declares; AgentError when support is unknown."""
+    """The effort levels of the claude client, or those the pinned Codex metadata declares;
+    AgentError when support is unknown."""
     if client == "api":
         raise config.denied("the api client sends no effort")
+    if provider == "claude":
+        return list(config.CLAUDE_EFFORTS)
     if provider != "codex":
         raise config.denied(f"which levels the model takes in the {client} client is unknown")
     metadata = json.loads(codex.read_catalog(model))

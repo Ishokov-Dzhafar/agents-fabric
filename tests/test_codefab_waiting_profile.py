@@ -306,16 +306,23 @@ def test_the_project_policy_read_at_the_change_can_refuse_it(tmp_path, capsys, m
 @pytest.mark.parametrize("level,reason", [("low", "qualif"), ("xhigh", "effort")])
 def test_a_refused_effort_keeps_the_old_profile(tmp_path, capsys, monkeypatch, level, reason):
     thread = start(capsys, monkeypatch, tmp_path, provider="codex")
+    qualify("codex", "codex-a", passed=False)  # only the record of `high` still admits
 
     refused_change(capsys, monkeypatch, thread, f"/effort {level}", reason)
 
 
-def test_effort_is_not_changed_when_the_levels_of_the_model_are_unknown(tmp_path, capsys,
-                                                                        monkeypatch):
+def test_a_claude_run_takes_an_effort_and_uses_it(tmp_path, capsys, monkeypatch):
     thread = start(capsys, monkeypatch, tmp_path)
-    qualify("claude", "claude-good", effort="high")
+    before, ports = position(thread), Ports()
 
-    refused_change(capsys, monkeypatch, thread, "/effort high", "unknown")
+    *_, shown = console(capsys, monkeypatch, ports, *SELECT, "/effort max")
+
+    assert settings(thread) == all_roles("claude-good", "max"), shown
+    assert position(thread) == before
+
+    console(capsys, monkeypatch, ports, *SELECT, built_for(monkeypatch, ports), "/resume accept")
+
+    assert ports.made == [("po/tasks", RoleSettings("claude-good", "max"))]
 
 
 def test_a_new_model_is_checked_with_the_saved_effort(tmp_path, capsys, monkeypatch):

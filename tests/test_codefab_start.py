@@ -38,18 +38,18 @@ CANCEL = KeyboardInterrupt  # Ctrl+C at a prompt
 
 @pytest.fixture(autouse=True)
 def fakes(tmp_path, monkeypatch, factory_models):
-    """claude-good is qualified, claude-new is not; codex-a is qualified alone and at `high`, its
-    `low` is only declared."""
+    """claude-good and codex-a are qualified, which covers their every effort; claude-new and
+    codex-b are not."""
     monkeypatch.setenv("FACTORY_RUNS_DIR", str(tmp_path / "runs"))
     monkeypatch.delenv("FACTORY_MODEL", raising=False)
     monkeypatch.delenv("FACTORY_CALLER", raising=False)
     monkeypatch.setattr(bootstrap, "cli_version", lambda client, **kwargs: VERSION)
     monkeypatch.setattr(bootstrap, "codex_catalog", lambda: None)  # no `codex` process
-    factory(factory_models, claude=["claude-good", "claude-new"], codex_models=["codex-a"])
-    pinned(tmp_path, monkeypatch, **{"codex-a": ["low", "high"]})
+    factory(factory_models, claude=["claude-good", "claude-new"],
+            codex_models=["codex-a", "codex-b"])
+    pinned(tmp_path, monkeypatch, **{"codex-a": ["low", "high"], "codex-b": ["high"]})
     qualify("claude", "claude-good")
     qualify("codex", "codex-a")
-    qualify("codex", "codex-a", effort="high")
 
 
 def policy(project, *providers):
@@ -120,7 +120,7 @@ def wizard(capsys, monkeypatch, ports, answers, commands=("/start",)):
 def claude(project, **changes):
     return {"Project": [str(project)], "Feature": ["short"], "Request": [REQUEST],
             "Provider": ["claude"], "Client": ["claude"], "Model": ["claude-good"],
-            "Start": ["yes"]} | changes
+            "Effort": ["high"], "Start": ["yes"]} | changes
 
 
 def codex(project, **changes):
@@ -215,14 +215,16 @@ def test_the_choices_say_why_some_cannot_be_chosen(project, capsys, monkeypatch)
 
     models = before(seen, "Model")
     offered(models, "codex-a")
+    refused(models, "codex-b", "qualif")
     levels = before(seen, "Effort")
     offered(levels, "high")
-    refused(levels, "low", "qualif")
+    offered(levels, "low")
 
 
 @pytest.mark.parametrize("answers, expected", [
     (codex, {"Provider": "codex", "Client": "codex", "Model": "codex-a", "Effort": "high"}),
-    (claude, {"Provider": "claude", "Client": "claude", "Model": "claude-good"}),
+    (claude, {"Provider": "claude", "Client": "claude", "Model": "claude-good",
+              "Effort": "high"}),
 ])
 def test_the_summary_shows_the_choices_before_anything_starts(project, capsys, monkeypatch,
                                                               answers, expected):
@@ -239,16 +241,19 @@ def test_the_summary_shows_the_choices_before_anything_starts(project, capsys, m
     nothing_started(ports)
 
 
-def test_a_model_without_known_effort_asks_for_none(project, capsys, monkeypatch):
+def test_a_claude_effort_is_asked_saved_and_used(project, capsys, monkeypatch):
     ports = Ports()
 
-    seen = wizard(capsys, monkeypatch, ports, claude(project))
+    seen = wizard(capsys, monkeypatch, ports, claude(project, Effort=["max"]))
 
-    assert not [message for message, _ in seen if message.startswith("Effort")]
-    effort = field(before(seen, "Start"), "Effort").lower()
-    assert "unknown" in effort or "not supported" in effort, effort
+    levels = before(seen, "Effort")
+    for level in ("low", "medium", "high", "xhigh", "max"):
+        offered(levels, level)
+    [snapshot] = bootstrap.saved_states().values()
+    assert snapshot.values["profile"]["roles"] == {
+        role: {"model": "claude-good", "effort": "max"} for role in ROLES}
     [(_, settings)] = ports.made
-    assert (settings.model, settings.effort) == ("claude-good", None)
+    assert (settings.model, settings.effort) == ("claude-good", "max")
 
 
 @pytest.mark.parametrize("step", STEPS)
@@ -276,7 +281,7 @@ def test_declining_the_summary_creates_nothing(project, capsys, monkeypatch):
 
 @pytest.mark.parametrize("answers, changes, reason", [
     (claude, {"Model": ["claude-new"]}, "qualif"),
-    (codex, {"Effort": ["low"]}, "qualif"),
+    (codex, {"Model": ["codex-b"]}, "qualif"),
 ])
 def test_an_unqualified_choice_is_refused_before_any_agent_call(project, capsys, monkeypatch,
                                                                 answers, changes, reason):
@@ -381,18 +386,19 @@ def terminal(installed_codefab, tmp_path):
         yield console
 
 
-def answer_up_to_model(console, project):
+def answer_up_to_effort(console, project):
     console.send(b"/start" + ENTER)
     for step, line in (("Project", str(project)), ("Feature", "short"), ("Request", REQUEST),
-                       ("Provider", "claude"), ("Client", "claude"), ("Model", None)):
+                       ("Provider", "claude"), ("Client", "claude"), ("Model", "claude-good"),
+                       ("Effort", None)):
         console.wait(lambda: console.screen.input_line().startswith(step), f"the {step} step")
         if line:
             console.send(line.encode() + ENTER)
 
 
 def test_input_typed_ahead_does_not_confirm_the_start(terminal, project):
-    answer_up_to_model(terminal, project)
-    terminal.send(b"claude-good" + ENTER + b"yes" + ENTER)  # before the summary is shown
+    answer_up_to_effort(terminal, project)
+    terminal.send(b"high" + ENTER + b"yes" + ENTER)  # before the summary is shown
 
     terminal.settle()
 
@@ -417,8 +423,8 @@ def test_input_typed_ahead_of_an_early_end_is_not_run_as_a_command(terminal):
 
 def test_a_reply_typed_while_the_new_run_works_does_not_answer_its_first_gate(terminal, project,
                                                                               tmp_path):
-    answer_up_to_model(terminal, project)
-    terminal.send(b"claude-good" + ENTER)
+    answer_up_to_effort(terminal, project)
+    terminal.send(b"high" + ENTER)
     terminal.wait(lambda: terminal.screen.input_line().startswith("Start"), "the Start step")
     terminal.send(b"yes" + ENTER)
     terminal.wait((tmp_path / "busy").exists, "the run working", timeout=15)

@@ -155,9 +155,7 @@ def test_effort_offers_only_verified_levels_and_checks_them_again_for_another_mo
         project, factory_models, tmp_path, monkeypatch, capsys):
     factory(factory_models, codex_models=["codex-a", "codex-b"])
     pinned(tmp_path, monkeypatch, **{"codex-a": ["low", "high"], "codex-b": ["high"]})
-    qualify("codex", "codex-a")
-    qualify("codex", "codex-b")  # the model alone, without an effort
-    qualify("codex", "codex-a", effort="high")
+    qualify("codex", "codex-a", effort="high")  # a record of one effort covers only that one
     (project / "pyproject.toml").write_text(  # without it the policy allows only claude
         '[tool.factory.llm]\nproviders = ["claude", "codex"]\n')
     before = saved_checkpoints()
@@ -177,23 +175,38 @@ def test_effort_the_client_runs_is_available_from_a_record_of_the_model_alone(
         project, factory_models, tmp_path, monkeypatch, capsys):
     factory(factory_models, codex_models=["codex-a"])
     pinned(tmp_path, monkeypatch, **{"codex-a": ["low", "medium"]})
-    qualify("codex", "codex-a")  # no roles in the record: it covers the applied medium only
+    qualify("codex", "codex-a")  # no roles in the record: it covers every effort
     (project / "pyproject.toml").write_text('[tool.factory.llm]\nproviders = ["codex"]\n')
 
     *_, shown = console(capsys, monkeypatch, *SELECT, "/effort codex-a")
 
     offered(shown, "medium")
-    refused(shown, "low", "qualif")
+    offered(shown, "low")
+
+
+def test_effort_offers_every_claude_level_from_a_record_of_the_model_alone(
+        project, factory_models, monkeypatch, capsys):
+    factory(factory_models, claude=["claude-good", "claude-new"])
+    qualify("claude", "claude-good")
+
+    *_, good, new = console(capsys, monkeypatch, *SELECT,
+                            "/effort claude-good", "/effort claude-new")
+
+    for level in ("low", "medium", "high", "xhigh", "max"):
+        offered(good, level)
+        refused(new, level, "qualif")
+    assert not re.search(r"\bultra\b", good), good
 
 
 def test_effort_is_blocked_when_the_support_of_the_model_is_unknown(
-        project, factory_models, monkeypatch, capsys):
-    factory(factory_models, claude=["haiku"])
-    qualify("claude", "haiku")
+        project, factory_models, tmp_path, monkeypatch, capsys):
+    factory(factory_models, codex_models=["codex-unpinned"])
+    pinned(tmp_path, monkeypatch)
+    qualify("codex", "codex-unpinned")
 
-    *_, shown = console(capsys, monkeypatch, *SELECT, "/effort haiku")
+    *_, shown = console(capsys, monkeypatch, *SELECT, "/effort codex-unpinned")
 
-    assert "unknown" in shown.lower(), shown
+    assert "no effort can be chosen" in shown.lower(), shown
     assert not re.search(r"\bavailable\b", shown.lower()), shown
 
 

@@ -3,7 +3,8 @@
 The levels are those the pinned catalog of the model declares, read after its digest check
 (config/codex). `ultra` stays refused: its automatic delegation is not verified
 (docs/plans/codefab/capabilities.md). Without a saved effort the call keeps `medium`. A level runs
-only when its own qualification records say so. The seams: `AgentPort.run_agent` with a fake
+when the qualification records of the model without role settings, or of that level, say so. The
+seams: `AgentPort.run_agent` with a fake
 `codex` subprocess, and the admission check the entry points make before any call.
 """
 import hashlib
@@ -243,12 +244,27 @@ def test_a_declared_effort_qualified_for_the_model_is_admitted(tmp_path, project
     admitted(tmp_path, project, level)
 
 
-@pytest.mark.parametrize("qualified_effort", [None, "low"],
-                         ids=["model-only", "another-level"])
-def test_an_effort_without_its_own_qualification_is_refused(tmp_path, project, catalog,
-                                                            qualified_effort):
+@pytest.mark.parametrize("level", ["low", "high", "deeper"])
+def test_a_record_of_the_model_alone_admits_every_declared_effort(tmp_path, project, catalog,
+                                                                  level):
+    try:
+        admission(tmp_path, project, level, None)
+    except AgentError as exc:
+        pytest.fail(f"one qualification must cover every effort: {exc}")
+
+
+@pytest.mark.parametrize("level", ["xhigh", "ultra"], ids=["not-declared", "delegating"])
+def test_a_record_of_the_model_alone_admits_no_level_that_does_not_run(tmp_path, project,
+                                                                       catalog, level):
+    with pytest.raises(AgentError) as refused:
+        admission(tmp_path, project, level, None)
+
+    assert refused.value.category is ErrorCategory.POLICY
+
+
+def test_a_record_of_one_effort_does_not_admit_another(tmp_path, project, catalog):
     with pytest.raises(AgentError, match="not qualified") as refused:
-        admission(tmp_path, project, "high", qualified_effort)
+        admission(tmp_path, project, "high", "low")
 
     assert refused.value.category is ErrorCategory.POLICY
 

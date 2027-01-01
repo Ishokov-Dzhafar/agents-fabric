@@ -2,9 +2,9 @@
 
 The flag is `--effort`, with the levels CF-01 read in the client's help
 (docs/plans/codefab/capabilities.md). `CLAUDE_CODE_EFFORT_LEVEL` outranks the flag there, so a call
-with a saved effort must not inherit another value. A level runs only when its own qualification
-records say so. The seams: `AgentPort.run_agent` with a fake `claude` subprocess, and the
-admission check the entry points make before any call.
+with a saved effort must not inherit another value. A level runs when the qualification records of
+the model without role settings, or of that very level, say so. The seams: `AgentPort.run_agent`
+with a fake `claude` subprocess, and the admission check the entry points make before any call.
 """
 import os
 from datetime import UTC, datetime
@@ -167,10 +167,16 @@ def test_an_effort_qualified_for_the_model_is_admitted(tmp_path, project):
         pytest.fail(f"a qualified effort was refused: {exc}")
 
 
-@pytest.mark.parametrize("qualified_effort", [None, "low"],
-                         ids=["model-only", "another-level"])
-def test_an_effort_without_its_own_qualification_is_refused(tmp_path, project, qualified_effort):
+@pytest.mark.parametrize("level", LEVELS)
+def test_a_record_of_the_model_alone_admits_every_effort(tmp_path, project, level):
+    try:
+        admission(tmp_path, level, None)
+    except AgentError as exc:
+        pytest.fail(f"one qualification must cover every effort: {exc}")
+
+
+def test_a_record_of_one_effort_does_not_admit_another(tmp_path, project):
     with pytest.raises(AgentError, match="not qualified") as refused:
-        admission(tmp_path, "high", qualified_effort)
+        admission(tmp_path, "high", "low")
 
     assert refused.value.category is ErrorCategory.POLICY

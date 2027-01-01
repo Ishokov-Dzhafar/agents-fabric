@@ -214,6 +214,8 @@ def test_a_refused_choice_during_a_call_is_not_saved_as_pending(tmp_path, capsys
     thread = start(capsys, monkeypatch, tmp_path, provider=provider)
 
     with held_call(tmp_path, thread):
+        if line.startswith("/effort"):  # the running call is admitted; `low` no longer is
+            qualify("codex", "codex-a", passed=False)
         shown = change(capsys, monkeypatch, line)
 
         assert reason in shown.lower(), shown

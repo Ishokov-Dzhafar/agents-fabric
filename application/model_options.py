@@ -40,7 +40,7 @@ def model_choices(candidates, checks):
 
 
 def effort_choices(candidate, levels, checks):
-    """A Choice for each effort level the metadata of the candidate's model declares."""
+    """A Choice for each effort level in `levels`, those of the candidate's model."""
     return [Choice(*candidate, UNCHECKED_LEVELS.get(level)
                    or refusal(*candidate, checks, effort=level), level)
             for level in levels]
