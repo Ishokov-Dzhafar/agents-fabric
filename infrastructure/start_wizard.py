@@ -16,6 +16,37 @@ def show(lines):
         print(printable(line))
 
 
+def project_candidates(chosen, numbers):
+    path = Path(os.path.expanduser(numbers.get(chosen, chosen)))
+    project = path.resolve()
+    candidates = [project]
+    if not path.is_absolute():
+        home_project = (Path.home() / path).resolve()
+        if home_project != project:
+            candidates.append(home_project)
+    return project, [candidate for candidate in candidates if candidate.is_dir()]
+
+
+def project_path(answer, numbers):
+    while chosen := answer("Project (number or path)"):
+        project, candidates = project_candidates(chosen, numbers)
+        if not candidates:
+            show([f"Project unavailable: {project}. Enter another path or leave empty to cancel."])
+            continue
+        if len(candidates) == 1:
+            candidate = candidates[0]
+            if candidate == project:
+                return str(candidate)
+            show([f"Home-relative project: {candidate}"])
+            if answer("Project — use this home-relative path? (yes|no)") == "yes":
+                return str(candidate)
+            return None
+        choices = {str(number): str(path) for number, path in enumerate(candidates, 1)}
+        show([f"{number}  {location}" for number, location in choices.items()])
+        return choices.get(answer("Project — choose working-directory (1) or home (2)"))
+    return None
+
+
 def collect(ask, projects, discard_input):
     """The chosen (project, feature, request, provider, client, RoleSettings), or None when there
     is nothing to start. `ask(message)` reads one line; `projects` are the saved project paths.
@@ -27,9 +58,8 @@ def collect(ask, projects, discard_input):
     numbers = {str(number): path for number, path in enumerate(projects, 2)}  # as `/projects`
     for number, path in numbers.items():
         print(f"{number}  {shown_path(path)}")
-    if not (chosen := answer("Project (number or path)")):
+    if not (project := project_path(answer, numbers)):
         return None
-    project = str(Path(numbers.get(chosen, os.path.expanduser(chosen))).resolve())
     if not (feature := answer("Feature")) or not (request := answer("Request")):
         return None
     policy = llm_config.load_policy(project)
