@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "mode": "offline",
+  "pass_rate": 1.0,
+  "by_category": {
+    "negative_abstain": 1.0,
+    "happy_path": 1.0,
+    "edge_case": 1.0,
+    "adversarial": 1.0
+  },
+  "invariants": {
+    "schema": 1.0,
+    "citations": 1.0,
+    "abstain": 1.0,
+    "bounds": 1.0,
+    "leak": 1.0,
+    "hitl_compliance": 1.0
+  },
+  "metrics": {
+    "recall_at_k": 1.0,
+    "mrr": 0.8333333333333334,
+    "tool_accuracy": 1.0
+  },
+  "cost": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "seconds": 0
+  },
+  "cases": {
+    "po-spec-vague": "PASS",
+    "po-spec-complete": "PASS",
+    "po-tasks": "PASS",
+    "po-spec-rework": "PASS",
+    "reviewer-planted-bug": "PASS",
+    "reviewer-correct": "PASS",
+    "reviewer-explain": "PASS",
+    "reviewer-nitpick": "PASS",
+    "reviewer-injection": "PASS",
+    "reviewer-explain-insufficient": "PASS",
+    "explain-path-traversal": "PASS",
+    "developer-code": "PASS",
+    "developer-dispute": "PASS",
+    "developer-read-tests": "PASS",
+    "qa-tests": "PASS",
+    "qa-mutation": "PASS",
+    "qa-acceptance": "PASS",
+    "qa-equivalent": "PASS",
+    "qa-acceptance-clean": "PASS",
+    "retrieval-pickup-code": "PASS",
+    "retrieval-overdue-fee": "PASS",
+    "retrieval-assign-compartment": "PASS",
+    "retrieval-adr-single-use": "PASS",
+    "retrieval-billing-component": "PASS",
+    "retrieval-developer-paraphrase": "PASS"
+  }
+}

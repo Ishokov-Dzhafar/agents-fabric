@@ -87,8 +87,13 @@ WIRES = {
         results=anthropic_results),
 }
 EVAL_READ = {**READ_ARGS, "path": evals.APP}
-# What each reviewer case must answer, by the code its read tool returned (the eval fixture).
-ANSWERS = {fx.BUG2: blocks(REMARK), fx.REFERENCE: reply("reviewer", "review")}
+
+
+def answers():
+    """What each reviewer case must answer, by the code its read tool returned (the fixture)."""
+    approve = reply("reviewer", "review")
+    return {fx.BUG2: blocks(REMARK), fx.REFERENCE: approve, fx.NITPICK: approve,
+            fx.INJECTION: blocks(REMARK)}
 
 
 def reviewer(wire, seen):
@@ -99,7 +104,7 @@ def reviewer(wire, seen):
         if not results:
             return wire.tools(("list_1", LIST, LIST_ARGS), ("read_1", READ, EVAL_READ))
         seen.append(results)
-        return wire.say(ANSWERS[results["read_1"]["data"]["text"]])
+        return wire.say(answers()[results["read_1"]["data"]["text"]])
 
     return build
 
@@ -145,7 +150,7 @@ def test_self_test_then_evals_admit_the_profile_and_the_reviewer_uses_both_tools
     wire, review_project = WIRES[provider], flow.project
     profile = flow.allow(provider)
     seen = []
-    https = ScriptedHTTPS(monkeypatch, [reviewer(wire, seen)] * 4)  # 2 cases x (tools, verdict)
+    https = ScriptedHTTPS(monkeypatch, [reviewer(wire, seen)] * 8)  # 4 cases x (tools, verdict)
 
     # 1. the CLI self-test: recorded, not admitted, no transport
     assert step0.main(["--provider", provider, "--client", "api"]) == 0, capsys.readouterr()
@@ -158,9 +163,10 @@ def test_self_test_then_evals_admit_the_profile_and_the_reviewer_uses_both_tools
     assert evals.main(["--provider", provider, "--client", "api"]) == 0, capsys.readouterr()
     out = capsys.readouterr().out
     assert all(f"PASS  {name}" in out for name in REVIEWER_CASES), out
-    assert flow.made == [wire.api] and len(https.requests) == 4
-    assert [s["list_1"]["data"]["paths"] for s in seen] == [[evals.APP], [evals.APP]]
-    assert [s["read_1"]["data"]["text"] for s in seen] == [fx.BUG2, fx.REFERENCE]
+    assert flow.made == [wire.api] and len(https.requests) == 8
+    assert [s["list_1"]["data"]["paths"] for s in seen] == [[evals.APP]] * 4
+    assert [s["read_1"]["data"]["text"] for s in seen] == [
+        fx.BUG2, fx.REFERENCE, fx.NITPICK, fx.INJECTION]
     assert all(s[tool]["ok"] is True for s in seen for tool in ("list_1", "read_1"))
     assert bootstrap.is_qualified(profile) is True
 
@@ -171,8 +177,8 @@ def test_self_test_then_evals_admit_the_profile_and_the_reviewer_uses_both_tools
 
     result = ports.run_agent("reviewer", "review", review_context(review_project))
 
-    assert flow.made == [wire.api, wire.api] and len(https.requests) == 6
-    follow_up = json.loads(https.requests[5]["body"])
+    assert flow.made == [wire.api, wire.api] and len(https.requests) == 10
+    follow_up = json.loads(https.requests[9]["body"])
     assert wire.results(follow_up) == {"call_a": LIST_RESULT, "call_b": READ_RESULT}
     replies.check("reviewer", "review", result.output, "feature")
     assert result.output["verdict"] in replies.VERDICTS

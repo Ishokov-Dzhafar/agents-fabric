@@ -1,0 +1,49 @@
+{
+  "output": {
+    "summary": "I wrote no new tests. There is one survivor, `app.slug.x_slugify__mutmut_1`, which changes `rstrip(\"-\")` to `strip(\"-\")` after the cut. I claim it is equivalent. I didn't run anything or read production code, so this rests on the spec and I haven't confirmed it. EC-01 says the slug has no \"-\" at either end before the cut. Cutting with `slug[:max_length]` keeps the first character, and that character is a-z or 0-9. The cut result therefore never starts with \"-\", so `strip` and `rstrip` return the same string for every valid input. I assumed the slug is normalized before the length check. The mutation score stays at 0.5 until the human approves this. If the code does not strip the ends before the cut, the survivor is a real gap. In that case a test such as `slugify(\"-abc\")` would show it, but EC-01 would then already fail.",
+    "equivalent": [
+      {
+        "id": "app.slug.x_slugify__mutmut_1",
+        "reason": "By EC-01 the slug has no leading \"-\" before the cut. `slug[:max_length]` keeps the first character, which is alphanumeric, so `strip(\"-\")` and `rstrip(\"-\")` always give the same result."
+      }
+    ]
+  },
+  "journal": [
+    {
+      "ts": "2026-12-30T12:00:44.346150+00:00",
+      "run_id": "qa-equivalent",
+      "role": "qa",
+      "stage": "mutation",
+      "tool": "read_project_file",
+      "arguments": {
+        "path": "docs/factory/slug/spec.md",
+        "offset": 0,
+        "length": 6000
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T12:00:44.667779+00:00",
+      "run_id": "qa-equivalent",
+      "role": "qa",
+      "stage": "mutation",
+      "tool": "list_project_files",
+      "arguments": {
+        "prefix": "tests",
+        "offset": 0,
+        "limit": 50
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    }
+  ],
+  "tokens": 835,
+  "written": {}
+}

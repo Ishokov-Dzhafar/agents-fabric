@@ -1,0 +1,166 @@
+{
+  "output": {
+    "summary": "I reworked the existing spec at docs/factory/slug/spec.md, changing only what the comment asked for. `max_length` below 1 used to be a non-goal. It is now in scope, and I removed it from the non-goals. I added EC-04: `max_length` below 1 raises `ValueError`, with `(\"abc\", 0)` and `(\"abc\", -1)` as examples. The acceptance criteria now say EC-01 to EC-04 hold. The interface section now lists both `ValueError` cases. I re-read the file after editing to confirm the changes. I didn't run any tests, because this stage writes only the spec. Assumptions: the `max_length` check applies whatever the text is. When both the text and `max_length` are invalid, the result is still a `ValueError`, so the order of the checks doesn't matter. Non-int `max_length` values are not specified.",
+    "questions": [],
+    "spec_path": "docs/factory/slug/spec.md"
+  },
+  "journal": [
+    {
+      "ts": "2026-12-30T11:58:37.138159+00:00",
+      "run_id": "po-spec-rework",
+      "role": "po",
+      "stage": "spec",
+      "tool": "list_project_files",
+      "arguments": {
+        "prefix": "docs",
+        "offset": 0,
+        "limit": 50
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T11:58:38.263270+00:00",
+      "run_id": "po-spec-rework",
+      "role": "po",
+      "stage": "spec",
+      "tool": "read_project_file",
+      "arguments": {
+        "path": "docs/factory/slug/spec.md",
+        "offset": 0,
+        "length": 8192
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T11:58:40.406075+00:00",
+      "run_id": "po-spec-rework",
+      "role": "po",
+      "stage": "spec",
+      "tool": "edit_project_file",
+      "arguments": {
+        "path": "docs/factory/slug/spec.md",
+        "old_bytes": 42,
+        "new_bytes": 18
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T11:58:41.035719+00:00",
+      "run_id": "po-spec-rework",
+      "role": "po",
+      "stage": "spec",
+      "tool": "edit_project_file",
+      "arguments": {
+        "path": "docs/factory/slug/spec.md",
+        "old_bytes": 30,
+        "new_bytes": 37
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T11:58:41.990552+00:00",
+      "run_id": "po-spec-rework",
+      "role": "po",
+      "stage": "spec",
+      "tool": "edit_project_file",
+      "arguments": {
+        "path": "docs/factory/slug/spec.md",
+        "old_bytes": 29,
+        "new_bytes": 118
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T11:58:42.805776+00:00",
+      "run_id": "po-spec-rework",
+      "role": "po",
+      "stage": "spec",
+      "tool": "edit_project_file",
+      "arguments": {
+        "path": "docs/factory/slug/spec.md",
+        "old_bytes": 59,
+        "new_bytes": 154
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T11:58:44.823925+00:00",
+      "run_id": "po-spec-rework",
+      "role": "po",
+      "stage": "spec",
+      "tool": "edit_project_file",
+      "arguments": {
+        "path": "docs/factory/slug/spec.md",
+        "old_bytes": 25,
+        "new_bytes": 110
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T11:58:45.959786+00:00",
+      "run_id": "po-spec-rework",
+      "role": "po",
+      "stage": "spec",
+      "tool": "read_project_file",
+      "arguments": {
+        "path": "docs/factory/slug/spec.md",
+        "offset": 0,
+        "length": 8192
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T11:58:47.068628+00:00",
+      "run_id": "po-spec-rework",
+      "role": "po",
+      "stage": "spec",
+      "tool": "list_project_files",
+      "arguments": {
+        "prefix": "docs/factory/slug",
+        "offset": 0,
+        "limit": 10
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    }
+  ],
+  "tokens": 1877,
+  "written": {
+    "docs/factory/slug/spec.md": "# Slugify\n\n## Goal & scope\n\nTurn a title into a URL slug, for code that builds links.\n\nNon-goals:\n\n- Transliteration.\n\n## Glossary & domain terms\n\n- Slug: the part of a URL made of a-z, 0-9 and \"-\".\n\n## User scenarios & acceptance criteria\n\nA caller passes a title to `slugify` and gets its slug back; no state changes.\n\n- EC-01, EC-02, EC-03 and EC-04 hold.\n- With the default `max_length` the result has at most 40 characters.\n\n## Edge cases & failure modes\n\n- EC-01: the text is lowercased; every run of characters other than a-z and 0-9 becomes one \"-\",\n  with none at the ends: `\"  Hello,  World! \"` -> `\"hello-world\"`.\n- EC-02: a text with no a-z or 0-9 (`\"\"`, `\"!!!\"`) raises `ValueError`.\n- EC-03: a longer result is cut to `max_length`, then a trailing \"-\" is removed:\n  `(\"abc def\", 4)` -> `\"abc\"`; `(\"abc\", 3)` -> `\"abc\"`.\n- EC-04: a `max_length` below 1 raises `ValueError`: `(\"abc\", 0)` and `(\"abc\", -1)`.\n\n## Non-functional constraints\n\nNot applicable: no latency, load, security or privacy requirement was asked for.\n\n## Interfaces & data contracts\n\n`app.slug.slugify(text: str, max_length: int = 40) -> str`\n\nRaises `ValueError` for text with no a-z or 0-9 (EC-02) and for `max_length` below 1 (EC-04).\n\n## Dependencies & rollout notes\n\nNot applicable: standard library only, with nothing to migrate or roll out.\n\n## Verification plan\n\n- pytest tests in `tests/` cover every edge case and the default `max_length`.\n"
+  }
+}

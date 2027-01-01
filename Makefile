@@ -55,8 +55,9 @@ selftest-container:
 # One case: make evals CASE=reviewer-planted-bug
 # Another profile: make evals PROVIDER=gemini CLIENT=api REPORT=/path/report.json
 # (PROVIDER and CLIENT choose the profile, REPORT writes a JSON report; all three are optional).
+# Other options of role_evals.py: make evals ARGS="--max-cases 2"
 evals:
-	$(BIN)/python scripts/role_evals.py $(if $(PROVIDER),--provider $(PROVIDER)) $(if $(CLIENT),--client $(CLIENT)) $(if $(REPORT),--report $(REPORT)) $(CASE)
+	$(BIN)/python scripts/role_evals.py $(if $(PROVIDER),--provider $(PROVIDER)) $(if $(CLIENT),--client $(CLIENT)) $(if $(REPORT),--report $(REPORT)) $(ARGS) $(CASE)
 
 # SKILL_DIR is the installed codebase-context-generator directory.
 context-refresh:

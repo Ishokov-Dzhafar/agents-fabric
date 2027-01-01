@@ -1,0 +1,80 @@
+{
+  "output": {
+    "summary": "I added five tests to tests/test_slug.py. I haven't run them, and I haven't seen the production code. The tests are TC-003 to TC-007. TC-003 covers EC-03: `slugify(\"abc def\", 4)` returns `\"abc\"`, so the trailing \"-\" is removed after the cut. This should kill mutant 1, which drops `rstrip(\"-\")`. TC-004 covers EC-03: `slugify(\"abc\", 3)` returns `\"abc\"`. TC-005 covers EC-03: `slugify(\"abc def\", 5)` returns `\"abc-d\"`, so an inner hyphen is kept. TC-006 covers the acceptance criterion: 50 'a' characters with the default `max_length` come back as exactly 40. This should kill mutant 2, where the default becomes 41. TC-007 covers the acceptance criterion and EC-03 together: 39 'a' characters, a space and 'bbb' with the default come back as 39 'a' characters with no trailing \"-\". It should also kill mutant 2, because with a default of 41 the result would be 39 'a' characters plus \"-\" plus 'b'. Both survivors should now be killed. All tests follow the spec, so if any fail on the current code, that is a defect in the code and not a reason to weaken the test. TC-003, TC-004 and TC-005 use `max_length` as an explicit argument. TC-006 and TC-007 rely on the default of 40 from the spec.",
+    "equivalent": []
+  },
+  "journal": [
+    {
+      "ts": "2026-12-30T12:00:23.214532+00:00",
+      "run_id": "qa-mutation",
+      "role": "qa",
+      "stage": "mutation",
+      "tool": "read_project_file",
+      "arguments": {
+        "path": "docs/factory/slug/spec.md",
+        "offset": 0,
+        "length": 8192
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T12:00:23.322481+00:00",
+      "run_id": "qa-mutation",
+      "role": "qa",
+      "stage": "mutation",
+      "tool": "list_project_files",
+      "arguments": {
+        "prefix": "tests",
+        "offset": 0,
+        "limit": 50
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T12:00:24.427036+00:00",
+      "run_id": "qa-mutation",
+      "role": "qa",
+      "stage": "mutation",
+      "tool": "read_project_file",
+      "arguments": {
+        "path": "tests/test_slug.py",
+        "offset": 0,
+        "length": 8192
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T12:00:28.195977+00:00",
+      "run_id": "qa-mutation",
+      "role": "qa",
+      "stage": "mutation",
+      "tool": "edit_project_file",
+      "arguments": {
+        "path": "tests/test_slug.py",
+        "old_bytes": 45,
+        "new_bytes": 932
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    }
+  ],
+  "tokens": 1390,
+  "written": {
+    "tests/test_slug.py": "import pytest\n\nfrom app.slug import slugify\n\n\ndef test_separators_become_one_hyphen():\n    assert slugify(\"  Hello,  World! \") == \"hello-world\"\n\n\ndef test_cut_removes_trailing_hyphen():  # EC-03\n    assert slugify(\"abc def\", 4) == \"abc\", \"TC-003: expected 'abc' after cut and rstrip of '-', got something else\"\n\n\ndef test_result_at_max_length_is_kept():  # EC-03\n    assert slugify(\"abc\", 3) == \"abc\", \"TC-004: expected 'abc' unchanged at max_length\"\n\n\ndef test_cut_to_max_length_keeps_inner_hyphen():  # EC-03\n    assert slugify(\"abc def\", 5) == \"abc-d\", \"TC-005: expected 'abc-d' cut to 5 characters\"\n\n\ndef test_default_max_length_is_40():  # acceptance criterion\n    result = slugify(\"a\" * 50)\n    assert result == \"a\" * 40, f\"TC-006: expected 40 characters by default, got {len(result)}\"\n\n\ndef test_default_max_length_trailing_hyphen_removed():  # acceptance criterion + EC-03\n    result = slugify(\"a\" * 39 + \" bbb\")\n    assert result == \"a\" * 39, f\"TC-007: expected 39 'a' with no trailing '-' at default cut, got {result!r}\"\n\n\n@pytest.mark.parametrize(\"text\", [\"\", \"!!!\"])\ndef test_text_without_letters_or_digits_is_refused(text):  # EC-02\n    with pytest.raises(ValueError):\n        slugify(text)\n"
+  }
+}
