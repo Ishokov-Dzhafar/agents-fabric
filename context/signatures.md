@@ -1562,7 +1562,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `show` | `show(lines)` | L14 | 2 |
 | `project_candidates` | `project_candidates(chosen, numbers)` | L19 | 1 |
 | `project_path` | `project_path(answer, numbers)` | L30 | 1 |
-| `collect` | `collect(ask, projects, discard_input)` | L50 | 3 |
+| `collect` | `collect(ask, projects, discard_input)` | L52 | 3 |
 
 ## [`infrastructure/workspace.py`](../infrastructure/workspace.py)
 

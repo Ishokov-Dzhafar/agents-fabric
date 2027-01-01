@@ -28,7 +28,9 @@ def project_candidates(chosen, numbers):
 
 
 def project_path(answer, numbers):
-    while chosen := answer("Project (number or path)"):
+    show(["Use an absolute path, ~/path, or a path relative to the current directory."])
+    while chosen := answer(
+            "Project (saved number or path, e.g. ~/Documents/projects/notes-backend)"):
         project, candidates = project_candidates(chosen, numbers)
         if not candidates:
             show([f"Project unavailable: {project}. Enter another path or leave empty to cancel."])
@@ -60,19 +62,23 @@ def collect(ask, projects, discard_input):
         print(f"{number}  {shown_path(path)}")
     if not (project := project_path(answer, numbers)):
         return None
-    if not (feature := answer("Feature")) or not (request := answer("Request")):
+    if not (feature := answer("Feature (branch slug, e.g. add-health-endpoint)")) or not (
+            request := answer("Request (desired result, e.g. Add GET /health returning JSON)")):
         return None
     policy = llm_config.load_policy(project)
-    if not (provider := answer(f"Provider ({printable(', '.join(policy.providers))})")):
+    if not (provider := answer(
+            f"Provider (model service, choose {printable(', '.join(policy.providers))})")):
         return None
     clients = ", ".join(llm_config.CLIENTS.get(provider, ()))
-    if not (client := answer(f"Client ({clients})" if clients else "Client")):
+    if not (client := answer(
+            f"Client (invocation method, {clients}. API is Reviewer-only)" if clients else
+            "Client (no CLI launcher for this provider. API is Reviewer-only)")):
         return None
     if client == "api":
         print(REVIEWER_ONLY)
         return None
     show(model_options.model_lines(project))
-    if not (model := answer("Model")):
+    if not (model := answer("Model (qualified name for this provider/client from the list above)")):
         return None
     try:
         model_options.declared_levels(provider, client, model)
@@ -81,13 +87,14 @@ def collect(ask, projects, discard_input):
         shown_effort = effort or f"unknown: {exc}"
     else:
         show(model_options.effort_lines(project, model))
-        if not (effort := answer("Effort")):
+        if not (effort := answer(
+                "Effort (reasoning level, choose an available level listed above)")):
             return None
         shown_effort = effort
     print(f"Project: {shown_path(project)}")
     show([f"Feature: {feature}", f"Request: {request}", f"Provider: {provider}",
           f"Client: {client}", f"Model: {model}", f"Effort: {shown_effort}"])
     discard_input()
-    if answer("Start (yes|no)") != "yes":
+    if answer("Start (yes launches this run, any other answer cancels)") != "yes":
         return None
     return project, feature, request, provider, client, RoleSettings(model, effort)

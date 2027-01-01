@@ -565,3 +565,45 @@ def test_home_path_confirmation_does_not_replace_final_confirmation(tmp_path, ca
 
     assert str(project) in field(before(seen, "Start"), "Project")
     nothing_started(ports)
+
+
+def test_start_explains_project_feature_and_request_inputs(project, capsys, monkeypatch):
+    policy(project, "claude")
+    ports = Ports()
+
+    seen = wizard(capsys, monkeypatch, ports, claude(project, Start=["no"]))
+
+    prompts = [message for message, _ in seen]
+    assert "Project (saved number or path, e.g. ~/Documents/projects/notes-backend): " in prompts
+    assert ("Use an absolute path, ~/path, or a path relative to the current directory."
+            in before(seen, "Project").splitlines())
+    assert "Feature (branch slug, e.g. add-health-endpoint): " in prompts
+    assert "Request (desired result, e.g. Add GET /health returning JSON): " in prompts
+    assert "Provider (model service, choose claude): " in prompts
+    assert "Client (invocation method, claude, api. API is Reviewer-only): " in prompts
+    nothing_started(ports)
+
+
+def test_start_explains_profile_choices_and_final_confirmation(project, capsys, monkeypatch):
+    ports = Ports()
+
+    seen = wizard(capsys, monkeypatch, ports, codex(project, Start=["no"]))
+
+    prompts = [message for message, _ in seen]
+    assert "Provider (model service, choose claude, codex): " in prompts
+    assert "Client (invocation method, codex, api. API is Reviewer-only): " in prompts
+    assert "Model (qualified name for this provider/client from the list above): " in prompts
+    assert "Effort (reasoning level, choose an available level listed above): " in prompts
+    assert "Start (yes launches this run, any other answer cancels): " in prompts
+    nothing_started(ports)
+
+
+def test_start_explains_when_a_provider_has_no_cli_launcher(project, capsys, monkeypatch):
+    ports = Ports()
+
+    seen = wizard(capsys, monkeypatch, ports,
+                  claude(project, Provider=["unknown"], Client=[CANCEL]))
+
+    assert ("Client (no CLI launcher for this provider. API is Reviewer-only): "
+            in [message for message, _ in seen])
+    nothing_started(ports)
