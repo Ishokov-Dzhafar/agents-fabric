@@ -142,3 +142,27 @@ def test_codefab_console_asks_again(monkeypatch, keys, first_result):
         pipe.send_text(keys + "/quit\r")
         assert run_console() == 0
     assert results == [first_result, "/quit"]
+
+
+def test_console_help_explains_start_and_existing_run_model_selection(monkeypatch, capsys):
+    from orchestrator.__main__ import codefab_main
+
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    with create_pipe_input() as pipe, create_app_session(input=pipe, output=DummyOutput()):
+        pipe.send_text("/help\r/quit\r")
+        assert codefab_main([]) == 0
+    output = capsys.readouterr().out
+
+    for guidance in (
+            "/start asks for provider, client and model and ignores FACTORY_MODEL",
+            "Example — provider claude, client claude, model sonnet",
+            "Models require successful self-test and evals qualification",
+            "/threads, /status <row>, then /model <model>",
+            "During an agent call, changes apply from the next agent call",
+            "Claude CLI effort selection is unavailable"):
+        assert guidance in output
+    for command in ("/help", "/projects", "/threads", "/history", "/start", "/resume",
+                    "/retry", "/status", "/retrieval", "/model", "/effort", "/cancel",
+                    "/back", "/quit"):
+        assert command in output
