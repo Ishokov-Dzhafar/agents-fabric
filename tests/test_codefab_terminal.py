@@ -443,7 +443,8 @@ def test_the_summary_of_a_new_run_shows_the_request_and_the_path_escaped(console
     project = tmp_path / "app\x1b[666m"
     project.mkdir()
     steps = (("Project", str(project)), ("Feature", "short"), ("Request", "sort"),
-             ("Provider", "claude"), ("Client", "claude"), ("Model", "claude-any"))
+             ("Provider", "claude"), ("Client", "claude"), ("Model", "claude-any"),
+             ("Effort", "high"))
 
     console.send(b"/start" + ENTER)
     for step, answer in steps:

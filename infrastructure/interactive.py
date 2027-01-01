@@ -158,8 +158,7 @@ class Console:
               "Example — provider claude, client claude, model sonnet.\n"
               "Models require successful self-test and evals qualification.\n"
               "Change a run with /threads, /status <row>, then /model <model>.\n"
-              "During an agent call, changes apply from the next agent call.\n"
-              "Claude CLI effort selection is unavailable.")
+              "During an agent call, changes apply from the next agent call.")
 
     def threads(self, argument):
         self.show_threads()

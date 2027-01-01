@@ -513,38 +513,38 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `discard_typed_ahead` | `discard_typed_ahead(terminal)` | L88 | 1 |
 | `key_by_key` | `key_by_key(fd)` | L96 | 1 |
 | `typed_ahead` | `typed_ahead(terminal)` | L112 | 1 |
-| `run_console` | `run_console(launch, change)` | L480 | 1 |
+| `run_console` | `run_console(launch, change)` | L479 | 1 |
 | `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L61 | 0 |
 | `Console.__init__` | `__init__(self, launch, discard_input, ask, change)` | L124 | 8 |
 | `Console.show_threads` | `show_threads(self, project, search)` | L138 | 3 |
 | `Console.help` | `help(self, argument)` | L154 | 0 |
-| `Console.threads` | `threads(self, argument)` | L164 | 0 |
-| `Console.history` | `history(self, argument)` | L167 | 0 |
-| `Console.back` | `back(self, argument)` | L172 | 0 |
-| `Console.project_choices` | `project_choices(self)` | L175 | 2 |
-| `Console.projects` | `projects(self, argument)` | L183 | 0 |
-| `Console.status` | `status(self, argument)` | L199 | 0 |
-| `Console.show_card` | `show_card(self, thread)` | L211 | 2 |
-| `Console.resume` | `resume(self, argument)` | L237 | 0 |
-| `Console.retry` | `retry(self, argument)` | L249 | 0 |
-| `Console.run_on_card` | `run_on_card(self, thread, shown, name)` | L252 | 0 |
-| `Console.start_worker` | `start_worker(self, thread, job, previous)` | L255 | 2 |
-| `Console.executing` | `executing(self)` | L260 | 3 |
-| `Console.finished` | `finished(self)` | L264 | 3 |
-| `Console.pause_runs` | `pause_runs(self)` | L268 | 1 |
-| `Console.finish` | `finish(self, thread)` | L288 | 3 |
-| `Console.show_card_after` | `show_card_after(self, thread)` | L301 | 2 |
-| `Console.report_finished` | `report_finished(self, unseen)` | L308 | 1 |
-| `Console.line_done` | `line_done(self)` | L314 | 1 |
-| `Console.new_run` | `new_run(self, argument)` | L320 | 0 |
-| `Console.retrieval` | `retrieval(self, argument)` | L346 | 0 |
-| `Console.model` | `model(self, argument)` | L371 | 0 |
-| `Console.effort` | `effort(self, argument)` | L379 | 0 |
-| `Console.cancel` | `cancel(self, argument)` | L389 | 2 |
-| `Console.show_options` | `show_options(self, query)` | L392 | 2 |
-| `Console.act` | `act(self, action)` | L412 | 5 |
-| `Console.report` | `report(self, action)` | L442 | 2 |
-| `Console.run` | `run(self, command)` | L455 | 37 |
+| `Console.threads` | `threads(self, argument)` | L163 | 0 |
+| `Console.history` | `history(self, argument)` | L166 | 0 |
+| `Console.back` | `back(self, argument)` | L171 | 0 |
+| `Console.project_choices` | `project_choices(self)` | L174 | 2 |
+| `Console.projects` | `projects(self, argument)` | L182 | 0 |
+| `Console.status` | `status(self, argument)` | L198 | 0 |
+| `Console.show_card` | `show_card(self, thread)` | L210 | 2 |
+| `Console.resume` | `resume(self, argument)` | L236 | 0 |
+| `Console.retry` | `retry(self, argument)` | L248 | 0 |
+| `Console.run_on_card` | `run_on_card(self, thread, shown, name)` | L251 | 0 |
+| `Console.start_worker` | `start_worker(self, thread, job, previous)` | L254 | 2 |
+| `Console.executing` | `executing(self)` | L259 | 3 |
+| `Console.finished` | `finished(self)` | L263 | 3 |
+| `Console.pause_runs` | `pause_runs(self)` | L267 | 1 |
+| `Console.finish` | `finish(self, thread)` | L287 | 3 |
+| `Console.show_card_after` | `show_card_after(self, thread)` | L300 | 2 |
+| `Console.report_finished` | `report_finished(self, unseen)` | L307 | 1 |
+| `Console.line_done` | `line_done(self)` | L313 | 1 |
+| `Console.new_run` | `new_run(self, argument)` | L319 | 0 |
+| `Console.retrieval` | `retrieval(self, argument)` | L345 | 0 |
+| `Console.model` | `model(self, argument)` | L370 | 0 |
+| `Console.effort` | `effort(self, argument)` | L378 | 0 |
+| `Console.cancel` | `cancel(self, argument)` | L388 | 2 |
+| `Console.show_options` | `show_options(self, query)` | L391 | 2 |
+| `Console.act` | `act(self, action)` | L411 | 5 |
+| `Console.report` | `report(self, action)` | L441 | 2 |
+| `Console.run` | `run(self, command)` | L454 | 37 |
 
 ### Types & Interfaces
 - `type_alias COMMANDS` (L32)
@@ -864,9 +864,9 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `record_result` | `record_result(store, profile, kind, passed, now, model, version)` | L178 | 3 |
 | `fresh` | `fresh(entry, now)` | L195 | 1 |
 | `admit` | `admit(profile, store, now, model, version)` | L202 | 7 |
-| `qualified_models` | `qualified_models(profile, models, store, now, version)` | L216 | 2 |
-| `qualify_self_test` | `qualify_self_test(profile, agent, fixture, store, now, model, version)` | L228 | 1 |
-| `qualify_evals` | `qualify_evals(profile, outcomes, store, now, model, version)` | L238 | 2 |
+| `qualified_models` | `qualified_models(profile, models, store, now, version)` | L222 | 2 |
+| `qualify_self_test` | `qualify_self_test(profile, agent, fixture, store, now, model, version)` | L234 | 1 |
+| `qualify_evals` | `qualify_evals(profile, outcomes, store, now, model, version)` | L244 | 2 |
 | `SelfTestResult.passed` | `passed(self)` | L59 | 0 |
 
 ### Types & Interfaces
@@ -1044,7 +1044,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `Journal.__init__` | `__init__(self, dir_fd, run_id, role, stage)` | L150 | 8 |
 | `Journal.before` | `before(self, name, arguments)` | L154 | 1 |
 | `DeprecationStore.close` | `close(self)` | L178 | 30 |
-| `DeprecationStore.append` | `append(self, entry)` | L183 | 70 |
+| `DeprecationStore.append` | `append(self, entry)` | L183 | 71 |
 | `RoleToolsServer.__init__` | `__init__(self, role, stage, root, make_tests)` | L193 | 8 |
 | `RoleToolsServer.close` | `close(self)` | L202 | 30 |
 | `RoleToolsServer.handle` | `handle(self, message)` | L218 | 1 |
@@ -1303,7 +1303,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `line` | `line(choice)` | L39 | 1 |
 | `model_lines` | `model_lines(project)` | L47 | 1 |
 | `declared_levels` | `declared_levels(provider, client, model)` | L53 | 3 |
-| `effort_lines` | `effort_lines(project, model)` | L63 | 1 |
+| `effort_lines` | `effort_lines(project, model)` | L66 | 1 |
 
 ## [`infrastructure/paths.py`](../infrastructure/paths.py)
 
@@ -1488,7 +1488,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `SqliteIndex.__init__` | `__init__(self, db_path: Path, project: str, embedder: EmbeddingPort \| None)` | L41 | 8 |
 | `SqliteIndex._prepare_schema` | `_prepare_schema(connection: sqlite3.Connection) -> None` | L50 | 1 |
 | `SqliteIndex._connection` | `_connection(self)` | L91 | 6 |
-| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 26 |
+| `SqliteIndex.replace` | `replace(self, chunks: list[Chunk], vectors: list[tuple[float, ...]] \| None, profile: EmbeddingProfile \| None) -> str` | L106 | 27 |
 | `SqliteIndex.vectors_by_content` | `vectors_by_content(self, profile: EmbeddingProfile) -> dict[str, tuple[float, ...]]` | L154 | 1 |
 | `SqliteIndex._decode` | `_decode(blob: bytes, dimension: int) -> array.array` | L165 | 2 |
 | `SqliteIndex.nearest` | `nearest(self, query: SearchQuery) -> list[str]` | L173 | 0 |

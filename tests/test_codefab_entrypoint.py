@@ -159,9 +159,9 @@ def test_console_help_explains_start_and_existing_run_model_selection(monkeypatc
             "Example — provider claude, client claude, model sonnet.",
             "Models require successful self-test and evals qualification.",
             "Change a run with /threads, /status <row>, then /model <model>.",
-            "During an agent call, changes apply from the next agent call.",
-            "Claude CLI effort selection is unavailable."):
+            "During an agent call, changes apply from the next agent call."):
         assert guidance in output.splitlines()
+    assert "Claude CLI effort selection is unavailable." not in output
     for command in ("/help", "/projects", "/threads", "/history", "/start", "/resume",
                     "/retry", "/status", "/retrieval", "/model", "/effort", "/cancel",
                     "/back", "/quit"):

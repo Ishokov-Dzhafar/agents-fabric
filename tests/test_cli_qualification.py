@@ -17,7 +17,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from test_provider_qualification import FakeClient
 
-from application.agent import AgentError, ErrorCategory, RunProfile
+from application.agent import AgentError, ErrorCategory, RoleSettings, RunProfile
 from infrastructure.llm.qualification import (
     MAX_AGE,
     admit,
@@ -169,3 +169,46 @@ def test_a_half_key_is_a_programming_error(tmp_path, keys):
         record_path(tmp_path, PROFILE, **keys)
     with pytest.raises(ValueError):
         admit(PROFILE, tmp_path, NOW, **keys)
+
+
+def with_efforts(provider, efforts, model=MODEL):
+    roles = {role: RoleSettings(model, effort) for role, effort in efforts.items()}
+    return RunProfile(provider, provider, "e2-v1", None, roles)
+
+
+def refusal(store, profile):
+    with pytest.raises(AgentError) as caught:
+        admit(profile, store, NOW, model=MODEL, version=V1)
+    assert caught.value.category is ErrorCategory.POLICY
+    return str(caught.value)
+
+
+@pytest.mark.parametrize("provider", ["claude", "codex"])
+@pytest.mark.parametrize("effort", ["low", "medium", "high", "xhigh", "max"])
+def test_a_record_without_roles_admits_the_model_at_any_effort(tmp_path, provider, effort):
+    qualify(tmp_path, profile=RunProfile(provider, provider, "e2-v1"))
+
+    admit(with_efforts(provider, {"po": effort, "qa": "low"}), tmp_path, NOW,
+          model=MODEL, version=V1)
+
+
+def test_a_record_without_roles_admits_no_other_model(tmp_path):
+    qualify(tmp_path)
+
+    assert refusal(tmp_path, with_efforts("claude", {"po": "high"}, "other-model"))
+
+
+def test_a_failed_record_without_roles_admits_no_effort(tmp_path):
+    for kind, passed in (("self_test", True), ("evals", False)):
+        record_result(tmp_path, PROFILE, kind, passed, NOW,
+                                    model=MODEL, version=V1)
+
+    assert refusal(tmp_path, with_efforts("claude", {"po": "high"}))
+
+
+def test_a_record_of_an_effort_admits_neither_the_model_alone_nor_another_level(tmp_path):
+    qualify(tmp_path, profile=with_efforts("claude", {"po": "high"}))
+
+    admit(with_efforts("claude", {"po": "high"}), tmp_path, NOW, model=MODEL, version=V1)
+    assert denied(tmp_path)
+    assert refusal(tmp_path, with_efforts("claude", {"po": "low"}))

@@ -10,7 +10,7 @@ import json
 import os
 import shutil
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -202,15 +202,21 @@ def fresh(entry, now):
 def admit(profile, store, now, model=None, version=None):
     """Raise a policy AgentError unless the profile passed both the self-test and the evals,
     under the current restrictions, within MAX_AGE, for this model and client version if given.
+    A record of the model without role settings covers that model at any effort.
     The message names no model or endpoint."""
     if profile.restrictions != RESTRICTIONS_VERSION:
         raise denied("the provider profile uses unknown restrictions")
-    path = record_path(store, profile, model, version)
-    if not path.exists():
+    paths = [record_path(store, profile, model, version)]
+    if model is not None and all(role.model == model for role in profile.roles.values()):
+        paths.append(record_path(store, replace(profile, roles={}), model, version))
+    found = [path for path in paths if path.exists()]
+    if not found:
         raise denied("the provider profile is not qualified")
-    data = load_record(path)
-    if not all(isinstance(data.get(kind), dict) and fresh(data[kind], now) for kind in KINDS):
-        raise denied("the provider qualification is incomplete, failed or stale")
+    for path in found:
+        data = load_record(path)
+        if all(isinstance(data.get(kind), dict) and fresh(data[kind], now) for kind in KINDS):
+            return
+    raise denied("the provider qualification is incomplete, failed or stale")
 
 
 def qualified_models(profile, models, store, now, version):
