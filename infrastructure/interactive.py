@@ -153,6 +153,12 @@ class Console:
     def help(self, argument):
         for listed, description in COMMANDS.items():
             print(f"{listed:<12}{description}")
+        print("\n/start asks for provider, client and model and ignores FACTORY_MODEL.\n"
+              "Example — provider claude, client claude, model sonnet.\n"
+              "Models require successful self-test and evals qualification.\n"
+              "Change a run with /threads, /status <row>, then /model <model>.\n"
+              "During an agent call, changes apply from the next agent call.\n"
+              "Claude CLI effort selection is unavailable.")
 
     def threads(self, argument):
         self.show_threads()

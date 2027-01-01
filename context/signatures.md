@@ -513,38 +513,38 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `discard_typed_ahead` | `discard_typed_ahead(terminal)` | L87 | 1 |
 | `key_by_key` | `key_by_key(fd)` | L95 | 1 |
 | `typed_ahead` | `typed_ahead(terminal)` | L111 | 1 |
-| `run_console` | `run_console(launch, change)` | L472 | 1 |
+| `run_console` | `run_console(launch, change)` | L478 | 1 |
 | `SlashCompleter.get_completions` | `get_completions(self, document, complete_event)` | L60 | 0 |
 | `Console.__init__` | `__init__(self, launch, discard_input, ask, change)` | L123 | 8 |
 | `Console.show_threads` | `show_threads(self, project, search)` | L137 | 3 |
 | `Console.help` | `help(self, argument)` | L153 | 0 |
-| `Console.threads` | `threads(self, argument)` | L157 | 0 |
-| `Console.history` | `history(self, argument)` | L160 | 0 |
-| `Console.back` | `back(self, argument)` | L165 | 0 |
-| `Console.project_choices` | `project_choices(self)` | L168 | 2 |
-| `Console.projects` | `projects(self, argument)` | L176 | 0 |
-| `Console.status` | `status(self, argument)` | L192 | 0 |
-| `Console.show_card` | `show_card(self, thread)` | L204 | 2 |
-| `Console.resume` | `resume(self, argument)` | L230 | 0 |
-| `Console.retry` | `retry(self, argument)` | L242 | 0 |
-| `Console.run_on_card` | `run_on_card(self, thread, shown, name)` | L245 | 0 |
-| `Console.start_worker` | `start_worker(self, thread, job, previous)` | L248 | 2 |
-| `Console.executing` | `executing(self)` | L253 | 3 |
-| `Console.finished` | `finished(self)` | L257 | 3 |
-| `Console.pause_runs` | `pause_runs(self)` | L261 | 1 |
-| `Console.finish` | `finish(self, thread)` | L281 | 3 |
-| `Console.show_card_after` | `show_card_after(self, thread)` | L294 | 2 |
-| `Console.report_finished` | `report_finished(self, unseen)` | L301 | 1 |
-| `Console.line_done` | `line_done(self)` | L307 | 1 |
-| `Console.new_run` | `new_run(self, argument)` | L313 | 0 |
-| `Console.retrieval` | `retrieval(self, argument)` | L339 | 0 |
-| `Console.model` | `model(self, argument)` | L364 | 0 |
-| `Console.effort` | `effort(self, argument)` | L372 | 0 |
-| `Console.cancel` | `cancel(self, argument)` | L382 | 2 |
-| `Console.show_options` | `show_options(self, query)` | L385 | 2 |
-| `Console.act` | `act(self, action)` | L405 | 5 |
-| `Console.report` | `report(self, action)` | L435 | 2 |
-| `Console.run` | `run(self, command)` | L448 | 37 |
+| `Console.threads` | `threads(self, argument)` | L163 | 0 |
+| `Console.history` | `history(self, argument)` | L166 | 0 |
+| `Console.back` | `back(self, argument)` | L171 | 0 |
+| `Console.project_choices` | `project_choices(self)` | L174 | 2 |
+| `Console.projects` | `projects(self, argument)` | L182 | 0 |
+| `Console.status` | `status(self, argument)` | L198 | 0 |
+| `Console.show_card` | `show_card(self, thread)` | L210 | 2 |
+| `Console.resume` | `resume(self, argument)` | L236 | 0 |
+| `Console.retry` | `retry(self, argument)` | L248 | 0 |
+| `Console.run_on_card` | `run_on_card(self, thread, shown, name)` | L251 | 0 |
+| `Console.start_worker` | `start_worker(self, thread, job, previous)` | L254 | 2 |
+| `Console.executing` | `executing(self)` | L259 | 3 |
+| `Console.finished` | `finished(self)` | L263 | 3 |
+| `Console.pause_runs` | `pause_runs(self)` | L267 | 1 |
+| `Console.finish` | `finish(self, thread)` | L287 | 3 |
+| `Console.show_card_after` | `show_card_after(self, thread)` | L300 | 2 |
+| `Console.report_finished` | `report_finished(self, unseen)` | L307 | 1 |
+| `Console.line_done` | `line_done(self)` | L313 | 1 |
+| `Console.new_run` | `new_run(self, argument)` | L319 | 0 |
+| `Console.retrieval` | `retrieval(self, argument)` | L345 | 0 |
+| `Console.model` | `model(self, argument)` | L370 | 0 |
+| `Console.effort` | `effort(self, argument)` | L378 | 0 |
+| `Console.cancel` | `cancel(self, argument)` | L388 | 2 |
+| `Console.show_options` | `show_options(self, query)` | L391 | 2 |
+| `Console.act` | `act(self, action)` | L411 | 5 |
+| `Console.report` | `report(self, action)` | L441 | 2 |
+| `Console.run` | `run(self, command)` | L454 | 37 |
 
 ### Types & Interfaces
 - `type_alias COMMANDS` (L31)
