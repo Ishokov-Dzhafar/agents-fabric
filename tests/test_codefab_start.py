@@ -386,18 +386,19 @@ def terminal(installed_codefab, tmp_path):
         yield console
 
 
-def answer_up_to_model(console, project):
+def answer_up_to_effort(console, project):
     console.send(b"/start" + ENTER)
     for step, line in (("Project", str(project)), ("Feature", "short"), ("Request", REQUEST),
-                       ("Provider", "claude"), ("Client", "claude"), ("Model", None)):
+                       ("Provider", "claude"), ("Client", "claude"), ("Model", "claude-good"),
+                       ("Effort", None)):
         console.wait(lambda: console.screen.input_line().startswith(step), f"the {step} step")
         if line:
             console.send(line.encode() + ENTER)
 
 
 def test_input_typed_ahead_does_not_confirm_the_start(terminal, project):
-    answer_up_to_model(terminal, project)
-    terminal.send(b"claude-good" + ENTER + b"yes" + ENTER)  # before the summary is shown
+    answer_up_to_effort(terminal, project)
+    terminal.send(b"high" + ENTER + b"yes" + ENTER)  # before the summary is shown
 
     terminal.settle()
 
@@ -422,8 +423,8 @@ def test_input_typed_ahead_of_an_early_end_is_not_run_as_a_command(terminal):
 
 def test_a_reply_typed_while_the_new_run_works_does_not_answer_its_first_gate(terminal, project,
                                                                               tmp_path):
-    answer_up_to_model(terminal, project)
-    terminal.send(b"claude-good" + ENTER)
+    answer_up_to_effort(terminal, project)
+    terminal.send(b"high" + ENTER)
     terminal.wait(lambda: terminal.screen.input_line().startswith("Start"), "the Start step")
     terminal.send(b"yes" + ENTER)
     terminal.wait((tmp_path / "busy").exists, "the run working", timeout=15)
