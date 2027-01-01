@@ -65,10 +65,13 @@ class Screen:
                 if self.column >= self.columns:
                     self.column = 0
                     self.line_feed()
-                self.cells[self.row][self.column] = character
+                self.write(character)
                 self.column += 1
             position += 1
         self.pending = text[position:]
+
+    def write(self, character):
+        self.cells[self.row][self.column] = character
 
     def resize(self, columns):
         self.cells = [(row + [" "] * columns)[:columns] for row in self.cells]
@@ -121,13 +124,15 @@ class Screen:
 
 
 class Console:
-    def __init__(self, executable, directory):
+    def __init__(self, executable, directory, environment=None):
         self.executable, self.directory = executable, directory
+        self.environment = environment or {}
 
     def __enter__(self):
         self.master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLUMNS, 0, 0))
-        environment = os.environ | {"TERM": "xterm-256color", "PYTHONPATH": ""}
+        environment = (os.environ | {"TERM": "xterm-256color", "PYTHONPATH": ""}
+                       | self.environment)
         self.process = subprocess.Popen([str(self.executable)], stdin=slave, stdout=slave,
                                         stderr=slave, cwd=self.directory, env=environment)
         os.close(slave)
