@@ -39,6 +39,10 @@ Every test runs under the offline guards (`tests/offline_guard.py`, autouse fixt
 
 ## Interactive console
 
+Codefab starts with an ASCII CF cube and wordmark, or a compact wordmark in narrow terminals. Supported xterm, screen, tmux and rxvt terminals use a dark-slate background (`#161B22`), soft-white text (`#E6EDF3`), cyan branding (`#06B6D4`) and muted guidance (`#9DA7B3`). True-color terminals display the exact palette, while lower color depths use the terminal toolkit's approximation.
+
+The theme uses session-local SGR attributes and keeps the terminal's default palette unchanged. Before filling the viewport, its previous contents move into scrollback. Resizing moves the current viewport into scrollback and redraws the current input at the new size. `/quit`, EOF and exception cleanup preserve the transcript in scrollback and restore default colors and cursor state. `NO_COLOR` (including an empty value) and explicit one-bit color depth disable theme colors and viewport filling while retaining normal cursor editing and command history. The toolkit's dumb/unknown terminal types use readable plain output. Other ANSI terminal types retain their existing editing behavior with uncolored branding and viewport filling disabled. Completion menus use the same slate palette, with dark text on cyan for the selected row and matching metadata and scrollbars. Non-interactive and `--help` output retain their existing behavior.
+
 The package installs the `codefab` command (`[project.scripts]`), so `make install` puts it in `venv/bin/codefab`. Installing downloads packages and needs the environment-change approval.
 
 - `codefab` in a terminal opens the console at the `codefab>` prompt. `/quit` or Ctrl+D exits with 0 (after a confirmation while a run executes, see below); Ctrl+C cancels the current input and never stops a run. Input that is not a slash command does nothing yet.

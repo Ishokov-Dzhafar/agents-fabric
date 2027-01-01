@@ -13,6 +13,7 @@ from functools import partial
 
 from prompt_toolkit import PromptSession
 from prompt_toolkit.application import run_in_terminal
+from prompt_toolkit.application.current import get_app_session
 from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.input.typeahead import clear_typeahead
 from prompt_toolkit.key_binding import KeyBindings
@@ -22,7 +23,7 @@ from application.agent import AgentError
 from application.model_options import UNCHECKED_LEVELS
 from application.run_control import FORMS
 from application.run_history import list_threads
-from infrastructure import bootstrap, logs, model_options, run_control, start_wizard
+from infrastructure import bootstrap, logs, model_options, run_control, start_wizard, terminal_theme
 from infrastructure.console_worker import FAILED, INTERRUPTED
 from infrastructure.interactive_views import card, printable, row, shown_path
 from infrastructure.llm import config as llm_config
@@ -475,6 +476,7 @@ class Console:
             print(f"{printable(command.split()[0])} is unavailable")
 
 
+@terminal_theme.session()
 def run_console(launch=None, change=None):
     bindings = KeyBindings()
 
@@ -487,12 +489,16 @@ def run_console(launch=None, change=None):
         pass
 
     def new_session(**options):
-        session = PromptSession(key_bindings=bindings, **options)
+        output = get_app_session().output
+        style = terminal_theme.STYLE if isinstance(output, terminal_theme.ThemedOutput) else None
+        session = PromptSession(key_bindings=bindings, style=style, **options)
         session.app.ttimeoutlen = session.app.timeoutlen = ESCAPE_WAIT
+        if isinstance(output, terminal_theme.ThemedOutput):
+            session.app.before_render += output.repaint
         return session
 
     session = new_session(completer=SlashCompleter(), complete_while_typing=True)
-    print("Codefab\nType /help for the commands, /quit to exit.")
+    terminal_theme.banner()
     def ask(message):  # a session of its own: answers stay out of the command history
         return new_session().prompt(message)
 
