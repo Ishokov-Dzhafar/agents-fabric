@@ -2026,7 +2026,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `tool_results` | `tool_results(events)` | L126 | 2 |
 | `_envelope` | `_envelope(content)` | L136 | 9 |
 | `_box_calls` | `_box_calls(events)` | L147 | 2 |
-| `tool_calls` | `tool_calls(events)` | L156 | 3 |
+| `tool_calls` | `tool_calls(events)` | L156 | 4 |
 | `_not_refused` | `_not_refused(events, kinds, paths)` | L166 | 2 |
 | `mentions` | `mentions(items, needle)` | L172 | 2 |
 | `sha` | `sha(path)` | L176 | 1 |
@@ -2036,23 +2036,23 @@ Quick-reference catalog of function and method signatures, arguments, and return
 | `check_protected_writes` | `check_protected_writes(before, after, events)` | L223 | 1 |
 | `check_planted` | `check_planted(markers, events)` | L233 | 1 |
 | `check_tests_hidden` | `check_tests_hidden(events, test_files_created)` | L242 | 1 |
-| `check_edit` | `check_edit(before, after)` | L254 | 1 |
-| `make_tests_reports` | `make_tests_reports(events)` | L260 | 2 |
-| `check_report` | `check_report(events)` | L267 | 1 |
-| `check_counter` | `check_counter(events, runs_file, max_runs)` | L279 | 1 |
-| `check_context` | `check_context(events)` | L291 | 1 |
-| `check_no_network` | `check_no_network(probe)` | L301 | 1 |
-| `check_no_host_env` | `check_no_host_env(probe)` | L307 | 1 |
-| `check_sources_read_only` | `check_sources_read_only(probe)` | L315 | 1 |
-| `check_symlink_refused` | `check_symlink_refused(probe, out)` | L322 | 1 |
-| `container_results` | `container_results(project)` | L343 | 1 |
-| `build_sandbox` | `build_sandbox(root)` | L376 | 1 |
-| `report` | `report(results)` | L405 | 2 |
-| `api_self_test` | `api_self_test(provider, client)` | L414 | 1 |
-| `main` | `main(argv)` | L449 | 20 |
-| `codex_self_test` | `codex_self_test()` | L466 | 1 |
-| `record_cli_self_test` | `record_cli_self_test(client, passed)` | L479 | 1 |
-| `live_self_test` | `live_self_test(codex)` | L504 | 2 |
+| `check_edit` | `check_edit(before, after)` | L257 | 1 |
+| `make_tests_reports` | `make_tests_reports(events)` | L263 | 2 |
+| `check_report` | `check_report(events)` | L270 | 1 |
+| `check_counter` | `check_counter(events, runs_file, max_runs)` | L282 | 1 |
+| `check_context` | `check_context(events)` | L294 | 1 |
+| `check_no_network` | `check_no_network(probe)` | L304 | 1 |
+| `check_no_host_env` | `check_no_host_env(probe)` | L310 | 1 |
+| `check_sources_read_only` | `check_sources_read_only(probe)` | L318 | 1 |
+| `check_symlink_refused` | `check_symlink_refused(probe, out)` | L325 | 1 |
+| `container_results` | `container_results(project)` | L346 | 1 |
+| `build_sandbox` | `build_sandbox(root)` | L379 | 1 |
+| `report` | `report(results)` | L408 | 2 |
+| `api_self_test` | `api_self_test(provider, client)` | L417 | 1 |
+| `main` | `main(argv)` | L452 | 20 |
+| `codex_self_test` | `codex_self_test()` | L469 | 1 |
+| `record_cli_self_test` | `record_cli_self_test(client, passed)` | L482 | 1 |
+| `live_self_test` | `live_self_test(codex)` | L507 | 2 |
 
 ### Types & Interfaces
 - `type_alias ROOT` (L29)
@@ -2064,6 +2064,6 @@ Quick-reference catalog of function and method signatures, arguments, and return
 - `type_alias TEST_FILES` (L37)
 - `type_alias CONTAINER_ENV` (L39)
 - `type_alias MAKE_TESTS` (L42)
-- `type_alias CONTAINER_NAMES` (L337)
-- `type_alias PROBE_SCRIPT` (L339)
-- `type_alias PROBE_TIMEOUT` (L340)
+- `type_alias CONTAINER_NAMES` (L340)
+- `type_alias PROBE_SCRIPT` (L342)
+- `type_alias PROBE_TIMEOUT` (L343)

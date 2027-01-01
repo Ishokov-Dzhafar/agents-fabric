@@ -103,8 +103,8 @@ def formats(feature):
             "tasks": ('non-empty list with one object per task file you wrote: {"id": "NNN", '
                       '"path": "tasks/NNN-short-slug.md", "blocked_by": ["NNN"]}. "id" is the '
                       '3-digit number in the file name; "path" is relative to the project, the '
-                      'slug is lowercase kebab-case; "blocked_by" lists ids from this list, [] '
-                      'if none', is_tasks),
+                      'slug is lowercase kebab-case; "blocked_by" lists only ids of tasks in '
+                      'this reply, never a task that existed before it; [] if none', is_tasks),
         },
         ("qa", "tests"): {"summary": summary},
         ("qa", "mutation"): {
