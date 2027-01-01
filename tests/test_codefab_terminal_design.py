@@ -1,5 +1,6 @@
 """Startup branding and terminal appearance through the public installed console."""
 import fcntl
+import hashlib
 import os
 import pty
 import select
@@ -21,15 +22,33 @@ from prompt_toolkit.output.defaults import create_output
 from test_codefab_terminal import Console
 
 installed_codefab = entrypoint.installed_codefab
-CUBE = ("  +----+", " / CF /|", "+----+ |  Codefab", "|    | +", "+----+/")
+PIXEL_LOGO_MARKS = (
+    "         ▗▄▟▙▄▖",
+    "      ▄▟█▀▀▘ ▀▀██▄▖",
+    "    ██▖     ▐███▀▀     ▀██▄▄██▝██▄▟█▛▝██▄▟██▝▜█▄▄▙▖▐██ ██▄▄██▐██▄▄██▘",
+)
 
 
-def test_startup_shows_the_cf_cube_and_codefab_wordmark_once(installed_codefab, tmp_path):
+def test_startup_shows_the_official_logo_as_unicode_pixels(installed_codefab, tmp_path):
     with Console(installed_codefab, tmp_path) as terminal:
-        lines = terminal.screen.lines()
-        assert " / CF /|" in lines
-        assert "+----+ |  Codefab" in lines
+        lines = ["".join(row).rstrip() for row in terminal.screen.cells]
+        assert lines[2] == PIXEL_LOGO_MARKS[0]
+        assert lines[3] == PIXEL_LOGO_MARKS[1]
+        assert lines[7] == PIXEL_LOGO_MARKS[2]
+        rendered = "\n".join("".join(row[:72]) for row in terminal.screen.cells[:12])
+        assert hashlib.sha256(rendered.encode()).hexdigest() == (
+            "19b51216609e0dd221313a08ff73b6d99a8b2879c6fc57465d673d6f51cef2fd")
+        assert lines[12] == "Codefab. Type /help for the commands, /quit to exit."
+        assert not any("+----+" in line or "/ CF /|" in line for line in lines)
         assert sum("Codefab" in line for line in lines) == 1
+        terminal.quit()
+
+
+def test_ascii_output_encoding_uses_the_plain_wordmark(installed_codefab, tmp_path):
+    with Console(installed_codefab, tmp_path, {"PYTHONIOENCODING": "ascii"}) as terminal:
+        lines = terminal.screen.lines()
+        assert "Codefab" in lines
+        assert not any("+----+" in line or "▗▄▟▙▄▖" in line for line in lines)
         terminal.quit()
 
 
@@ -287,14 +306,16 @@ def test_unstyled_terminal_retains_cursor_editing_and_history(installed_codefab,
 
 
 @pytest.mark.parametrize("environment, columns, themed, logo", [
-    ({"COLORTERM": "truecolor"}, 100, True, CUBE),
+    ({"COLORTERM": "truecolor"}, 100, True, PIXEL_LOGO_MARKS),
     ({"COLORTERM": "truecolor"}, 20, True, ("Codefab",)),
-    ({"COLORTERM": "truecolor"}, 24, True, CUBE),
-    ({"NO_COLOR": "1"}, 100, False, CUBE),
-    ({"NO_COLOR": ""}, 100, False, CUBE),
+    ({"COLORTERM": "truecolor"}, 72, True, PIXEL_LOGO_MARKS),
+    ({"COLORTERM": "truecolor"}, 71, True, ("Codefab",)),
+    ({"COLORTERM": "truecolor", "PYTHONIOENCODING": "ascii"}, 100, True, ("Codefab",)),
+    ({"NO_COLOR": "1"}, 100, False, ("Codefab",)),
+    ({"NO_COLOR": ""}, 100, False, ("Codefab",)),
     ({"TERM": "unknown"}, 20, False, ("Codefab",)),
-    ({"TERM": "vt100"}, 100, False, CUBE),
-    ({"PROMPT_TOOLKIT_COLOR_DEPTH": "DEPTH_1_BIT"}, 100, False, CUBE),
+    ({"TERM": "vt100"}, 100, False, ("Codefab",)),
+    ({"PROMPT_TOOLKIT_COLOR_DEPTH": "DEPTH_1_BIT"}, 100, False, ("Codefab",)),
 ])
 def test_public_entrypoint_uses_and_restores_the_real_terminal(monkeypatch, environment, columns,
                                                               themed, logo):
@@ -323,14 +344,17 @@ def test_public_entrypoint_uses_and_restores_the_real_terminal(monkeypatch, envi
                     phases.append("prompt")
                     shown = ["".join(row).rstrip() for row in screen.cells]
                     assert all(line in shown for line in logo)
+                    assert not any("+----+" in line or "/ CF /|" in line for line in shown)
                     assert sum("Codefab" in line for line in shown) == 1
                     assert ("Type /help for the commands, /quit to exit."
                             in "".join(line.rstrip() for line in shown))
+                    if logo == PIXEL_LOGO_MARKS:
+                        assert shown[12] == "Codefab. Type /help for the commands, /quit to exit."
                     expected = "#161b22" if themed else screen.default_bg
                     assert all(background == expected
                                for row in screen.colors for _, background in row)
                     if themed:
-                        assert shown[0] == logo[0]
+                        assert shown[0] == ("" if logo == PIXEL_LOGO_MARKS else "Codefab")
                         assert any(foreground == "#06b6d4"
                                    for row in screen.colors for foreground, _ in row)
                         assert any(foreground == "#9da7b3"
@@ -363,7 +387,8 @@ def test_public_entrypoint_uses_and_restores_the_real_terminal(monkeypatch, envi
 
     peer = threading.Thread(target=observe)
     input_stream = os.fdopen(os.dup(slave), "r")
-    output_stream = os.fdopen(os.dup(slave), "w", buffering=1)
+    output_stream = os.fdopen(os.dup(slave), "w", buffering=1,
+                              encoding=environment.get("PYTHONIOENCODING", "utf-8"))
     terminal_input = create_input(input_stream)
     try:
         monkeypatch.setattr(sys, "stdin", input_stream)

@@ -23,6 +23,24 @@ STYLE = Style.from_dict({
 })
 
 
+# Official PNG alpha mask, sips 144x24 BMP, alpha >= 128, two-by-two quadrant cells.
+# Source SHA-256 aaeed4aa14401c4a2406024113d7e83d714269f051cc84e3a358a23edec3c9776
+LOGO = (
+    '                                                                        ',
+    '                                                                        ',
+    '         ▗▄▟▙▄▖                                                         ',
+    '      ▄▟█▀▀▘ ▀▀██▄▖                                                     ',
+    '    █▙▄▖         ▄▄█   ▗▄████▄            ██        ▟██      ▗██        ',
+    '    ██▀██▙▄▖▗▄▟██▛▀▘  ▗██▘  ▝▘ ▄▟██▄▖ ▄██▙██ ▄▟██▄▖████▗▟██▙▄▐██▟█▙▄    ',
+    '    ██   ▀▀▌▐██▘▄▄█▛  ▐█▙     ▐█▛ ▝██▟█▛ ▝██▐██▄▟██▐█▛ ▗▟▄▄██▐██  ▜█▌   ',
+    '    ██▖     ▐███▀▀     ▀██▄▄██▝██▄▟█▛▝██▄▟██▝▜█▄▄▙▖▐██ ██▄▄██▐██▄▄██▘   ',
+    '    ▀▜██▙▄▖ ▐██          ▝▀▀     ▀▀    ▝▀  ▝   ▀▀       ▝▀▘     ▝▀▘     ',
+    '       ▝▀▀█▌▐█▀                                                         ',
+    '                                                                        ',
+    '                                                                        ',
+)
+
+
 class ThemedOutput(Vt100_Output):
     """Keep the application's colors when the inline renderer resets and erases cells."""
 
@@ -97,15 +115,22 @@ def session():
 
 def banner():
     output = get_app_session().output
-    columns = (os.get_terminal_size(sys.stdout.fileno()).columns
-               if isinstance(output, PlainTextOutput) else output.get_size().columns)
-    logo = ["Codefab"] if columns < 24 else [
-        "  +----+", " / CF /|", "+----+ |  Codefab", "|    | +", "+----+/"]
+    columns = output.get_size().columns
+    logo = "Codefab"
     guidance = "Type /help for the commands, /quit to exit."
+    if isinstance(output, ThemedOutput) and columns >= 72:
+        try:
+            rendered_logo = "\n".join(LOGO)
+            rendered_logo.encode(sys.stdout.encoding)
+        except UnicodeEncodeError:
+            pass
+        else:
+            logo = rendered_logo
+            guidance = "Codefab. " + guidance
     if isinstance(output, ThemedOutput):
-        print_formatted_text(FormattedText([("class:logo", "\n".join(logo)),
+        print_formatted_text(FormattedText([("class:logo", logo),
                                            ("class:muted", "\n" + guidance)]),
                              style=STYLE)
     else:
-        print("\n".join(logo))
+        print(logo)
         print(guidance)
