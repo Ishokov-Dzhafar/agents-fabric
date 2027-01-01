@@ -1263,7 +1263,7 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `encode` | `encode(result: ToolResult) -> str` | L63 | 50 |
+| `encode` | `encode(result: ToolResult) -> str` | L63 | 51 |
 | `failure` | `failure(code: str) -> ToolResult` | L67 | 9 |
 | `_cut` | `_cut(text: str, cap: int) -> str` | L71 | 3 |
 | `_root_moved` | `_root_moved(project: Path) -> bool` | L75 | 4 |
@@ -1567,22 +1567,23 @@ Quick-reference catalog of function and method signatures, arguments, and return
 ## [`infrastructure/terminal_theme.py`](../infrastructure/terminal_theme.py)
 
 ### Classes
-- **`class ThemedOutput`** (L26)
+- **`class ThemedOutput`** (L44)
   *Keep the application's colors when the inline renderer resets and erases cells.*
 
 ### Functions & Methods
 | Symbol | Signature | Line | Callers |
 | :--- | :--- | :--- | :--- |
-| `session` | `session()` | L64 | 1 |
-| `banner` | `banner()` | L98 | 1 |
-| `ThemedOutput.reset_attributes` | `reset_attributes(self)` | L29 | 3 |
-| `ThemedOutput.preserve_viewport` | `preserve_viewport(self)` | L33 | 2 |
-| `ThemedOutput.fill_viewport` | `fill_viewport(self)` | L38 | 2 |
-| `ThemedOutput.repaint` | `repaint(self, app)` | L44 | 0 |
-| `ThemedOutput.restore` | `restore(self)` | L52 | 1 |
+| `session` | `session()` | L82 | 1 |
+| `banner` | `banner()` | L116 | 1 |
+| `ThemedOutput.reset_attributes` | `reset_attributes(self)` | L47 | 3 |
+| `ThemedOutput.preserve_viewport` | `preserve_viewport(self)` | L51 | 2 |
+| `ThemedOutput.fill_viewport` | `fill_viewport(self)` | L56 | 2 |
+| `ThemedOutput.repaint` | `repaint(self, app)` | L62 | 0 |
+| `ThemedOutput.restore` | `restore(self)` | L70 | 1 |
 
 ### Types & Interfaces
 - `type_alias STYLE` (L15)
+- `type_alias LOGO` (L28)
 
 ## [`infrastructure/workspace.py`](../infrastructure/workspace.py)
 
