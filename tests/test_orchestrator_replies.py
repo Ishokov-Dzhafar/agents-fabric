@@ -4,7 +4,7 @@ import json
 import pytest
 from test_orchestrator_graph import SPEC, TASK, FakePorts, asks, reply, run
 
-from domain.replies import ReplyError
+from domain.replies import ReplyError, formats
 from infrastructure.local_ports import AgentError, LocalPorts, parse_reply
 from orchestrator.__main__ import main
 
@@ -31,6 +31,15 @@ def test_every_agent_call_gets_its_reply_format():
     tasks_format = json.dumps(ports.contexts["po/tasks"][0]["reply_format"])
     for field in ("id", "path", "blocked_by", "tasks/NNN-short-slug.md"):
         assert field in tasks_format
+
+
+def test_new_tasks_may_be_blocked_only_by_tasks_of_the_same_reply():
+    description = formats("short")[("po", "tasks")]["tasks"][0]
+    assert ('"blocked_by" lists only ids of tasks in this reply, never a task that existed '
+            'before it; [] if none') in description
+    # A Bug may still be blocked by an existing task.
+    defects = formats("short")[("qa", "acceptance")]["defects"][0]
+    assert '"blocked_by" lists task ids, [] if none' in defects
 
 
 def bad(role, stage, **changes):

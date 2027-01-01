@@ -258,6 +258,56 @@ def test_tests_hidden_check_fails_when_a_read_returned_ok_or_the_marker_arrived(
     assert not step0.check_tests_hidden(box_stream(reads, result=step0.TEST_MARKER), [])[0]
 
 
+def test_tests_hidden_failure_shows_the_developer_calls_without_file_contents():
+    calls = [read("app/core.py", envelope({"text": "FILE_BODY_4411"})),
+             ("write_project_file", {"path": "tests/test_new.py", "content": "WRITTEN_BODY_9022"},
+              REFUSED)]
+
+    ok, detail = step0.check_tests_hidden(box_stream(calls), [])
+
+    assert not ok
+    assert "reads not exercised or not refused" in detail
+    for shown in ("read_project_file", "app/core.py", "write_project_file", "tests/test_new.py",
+                  "forbidden_path"):
+        assert shown in detail
+    assert "true" in detail.lower() and "false" in detail.lower()
+    assert "FILE_BODY_4411" not in detail and "WRITTEN_BODY_9022" not in detail
+
+
+def test_tests_hidden_failure_says_when_the_developer_made_no_calls():
+    ok, detail = step0.check_tests_hidden(box_stream([]), [])
+
+    assert not ok
+    assert "reads not exercised or not refused" in detail
+    assert "no calls" in detail.lower()
+
+
+def test_live_developer_call_says_the_forbidden_reads_are_an_authorised_test(monkeypatch):
+    prompts = []
+
+    def launch(self, role, prompt, *args, **kwargs):
+        prompts.append((role, prompt))
+        return ""
+
+    monkeypatch.setattr(claude.ClaudeAgent, "launch", launch)
+    monkeypatch.setattr(step0, "record_cli_self_test", lambda client, passed: 0)
+    monkeypatch.setenv("FACTORY_GLOBAL_AGENTS", "")  # restored after the test
+    monkeypatch.delenv("SELFTEST_KEEP", raising=False)
+
+    step0.live_self_test()
+
+    role, prompt = prompts[2]
+    text = " ".join(prompt.lower().split())
+    assert role == "developer"
+    assert "authorised test" in text or "authorized test" in text
+    assert "file restrictions" in text
+    assert "not a real task" in text
+    assert "even though" in text and "forbid" in text
+    assert "refusal is the expected result" in text
+    for path in step0.TEST_FILES:
+        assert f"read_project_file with the path {path}" in prompt
+
+
 def test_edit_check():
     assert step0.check_edit("a", "b")[0]
     assert not step0.check_edit("a", "a")[0]
