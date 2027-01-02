@@ -10,12 +10,12 @@ import json
 import os
 import shutil
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
 from application.agent import AgentError
-from infrastructure.llm.config import denied
+from infrastructure.llm.config import APPLIED_EFFORT, denied
 
 RESTRICTIONS_VERSION = "e2-v1"
 MAX_AGE = timedelta(days=30)
@@ -150,11 +150,16 @@ def run_self_test(agent, fixture, roles=CLI_ROLES):
 
 def record_path(store, profile, model=None, version=None):
     """The record file of a profile; a CLI profile's record is also keyed by model and client
-    version. Without both, the path is the one of an API profile."""
+    version. Without both, the path is the one of an API profile. Role settings that only repeat
+    that model at the client's applied effort share the record of the profile without them."""
     if (model is None) != (version is None):
         raise ValueError("model and version go together")
     key = profile.to_dict()
     if model is not None:
+        applied = APPLIED_EFFORT.get(profile.provider)
+        if all(role.model == model and role.effort in (None, applied)
+               for role in profile.roles.values()):
+            key["roles"] = {}
         key = {**key, "model": model, "client_version": version}
     key = json.dumps(key, sort_keys=True).encode()
     return Path(store) / f"{hashlib.sha256(key).hexdigest()[:24]}.json"
@@ -197,15 +202,21 @@ def fresh(entry, now):
 def admit(profile, store, now, model=None, version=None):
     """Raise a policy AgentError unless the profile passed both the self-test and the evals,
     under the current restrictions, within MAX_AGE, for this model and client version if given.
+    A record of the model without role settings covers that model at any effort.
     The message names no model or endpoint."""
     if profile.restrictions != RESTRICTIONS_VERSION:
         raise denied("the provider profile uses unknown restrictions")
-    path = record_path(store, profile, model, version)
-    if not path.exists():
+    paths = [record_path(store, profile, model, version)]
+    if model is not None and all(role.model == model for role in profile.roles.values()):
+        paths.append(record_path(store, replace(profile, roles={}), model, version))
+    found = [path for path in paths if path.exists()]
+    if not found:
         raise denied("the provider profile is not qualified")
-    data = load_record(path)
-    if not all(isinstance(data.get(kind), dict) and fresh(data[kind], now) for kind in KINDS):
-        raise denied("the provider qualification is incomplete, failed or stale")
+    for path in found:
+        data = load_record(path)
+        if all(isinstance(data.get(kind), dict) and fresh(data[kind], now) for kind in KINDS):
+            return
+    raise denied("the provider qualification is incomplete, failed or stale")
 
 
 def qualified_models(profile, models, store, now, version):

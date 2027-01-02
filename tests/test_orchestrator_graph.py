@@ -1717,3 +1717,33 @@ def test_already_green_never_leaks_from_the_previous_task():
     assert state["skipped"] == ["002"] and state["merged"] == ["001", "002"]
     assert state["already_green"] is False
     assert state["docs_on_branch"] is False
+
+
+def test_the_graph_names_exactly_the_nodes_that_wait_for_a_human():
+    graph = build_graph(FakePorts(), InMemorySaver())
+
+    assert graph.gates == frozenset({
+        "gate_base", "questions", "gate_equivalent", "wait_merge", "gate_spec", "gate_tasks",
+        "gate_tests", "gate_code", "gate_mutation_tests", "gate_mutation_gap", "gate_review",
+        "gate_push", "gate_acceptance"})
+
+
+def test_a_profile_applied_by_the_ports_is_saved_and_counts_the_usage_of_the_call():
+    """CF-21: the call was made with the applied profile, which the state does not have yet."""
+    saved = {"provider": "claude", "roles": {"po": {"model": "claude-old"}}}
+    applied = {"provider": "codex", "roles": {"po": {"model": "codex-new"}}}
+
+    class Switched(FakePorts):
+        def applied_profile(self):
+            return applied
+
+    graph = build_graph(Switched(), InMemorySaver())
+    config = {"configurable": {"thread_id": "t"}}
+
+    graph.invoke({"project": "/p", "feature": "short", "request": "make it",
+                  "profile": saved}, config)
+
+    values = graph.get_state(config).values
+    assert values["profile"] == applied
+    [entry] = values["usage_detail"]["spec"]
+    assert (entry["provider"], entry["model"]) == ("codex", "codex-new"), entry

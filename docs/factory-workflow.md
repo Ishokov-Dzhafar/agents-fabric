@@ -120,3 +120,7 @@ flowchart LR
 Provider selection (E5; the workflow above runs on Claude today): `start` takes the provider from the calling chat or an explicit option, the resolved profile is saved with the run, and `resume` and `retry` reuse it until the human explicitly changes it (`resume --provider` or `retry --provider`, for a run paused by a provider limit or outage; `retry --provider` also accepts an escalated run with a saved `resume_at`, under the same policy, adapter and qualification checks, preserving completed work and attempt counters).
 
 After every escalation or post-merge bug, the human accepts one factory change (prompt, test, check or environment), and past tasks are re-run.
+
+## Codefab — согласованный контракт управления
+
+Контракт CF-03 от 2026-12-30 добавляет управление workflow через отдельного владельца треда и checkout. Профиль меняется перед следующим агентским вызовом, gate и счётчики сохраняются. Запрос паузы ожидает долговечного checkpoint текущего узла, затем следующий узел не запускается. При сбое внутри узла неизвестный внешний эффект сначала сверяется, автоматический повтор запрещён. Прежние human gates и правила push действуют через обычные validators. Подробности находятся в [контракте исполнения](plans/codefab/execution-contract.md), реализация следует в CF-04 и далее.

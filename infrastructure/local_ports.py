@@ -10,6 +10,7 @@ import sqlite3
 import stat
 import tomllib
 import unicodedata
+from contextlib import nullcontext
 from pathlib import Path
 
 from application.agent import AgentError as AgentError
@@ -222,17 +223,28 @@ class LocalPorts:
 
     def __init__(self, agent: AgentPort | None = None, profile: RunProfile | None = None,
                  embedder: EmbeddingPort | None = None):
-        self.agent = agent or ClaudeAgent()
         self.profile = profile or config.LEGACY_PROFILE
+        self.agent = agent or ClaudeAgent(self.profile.roles)
         self.embedder = embedder  # None: an OllamaEmbedder at the first retrieval, not here
+        self.boundary = None  # (project, role) -> (profile, agent) to use from this call on
+        self.applied = None  # the profile the boundary gave, as saved in the state
+        self.record = None  # (role, stage, profile) -> context of the call, saved before it
+
+    def applied_profile(self):
+        return self.applied
 
     def run_agent(self, role, stage, context):
+        if self.boundary and (taken := self.boundary(context["project"], role)):
+            self.profile, self.agent = taken
+            self.applied = self.profile.to_dict()
         config.check_run(config.load_policy(context["project"]), self.profile)
         if (role, stage) == ("qa", "tests") and "spec_path" in context:
             context = {**context, "interfaces_path": self._write_interfaces(context)}
         if (role, stage) == ("developer", "code"):
             context = self._with_repository_context(context)
-        return self.agent.run_agent(role, stage, context)
+        record = self.record(role, stage, self.profile) if self.record else nullcontext()
+        with record:
+            return self.agent.run_agent(role, stage, context)
 
     def _write_interfaces(self, context):
         """The interface summary of the production code, written next to the spec for QA, who

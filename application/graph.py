@@ -4,6 +4,8 @@ Agent nodes and gate nodes are separate: interrupt() re-runs its node from the t
 resume, so a gate node must never call an agent (design §8).
 """
 import functools
+from dataclasses import replace
+from datetime import UTC, datetime
 
 from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, StateGraph
@@ -155,7 +157,10 @@ def survivors_of(state):
     return (state.get("report") or {}).get("survivors") or []
 
 
-def build_graph(ports, checkpointer):
+def build_graph(ports, checkpointer, clock=lambda: datetime.now(UTC)):
+    # optional: ports that never change the profile need no such method
+    applied_profile = getattr(ports, "applied_profile", lambda: None)
+
     def agent(state, role, stage, context):
         """Run a role and check its reply; a bad reply fails the node (CLI: retry)."""
         reply_format = replies.instructions(role, stage, state["feature"])
@@ -177,7 +182,7 @@ def build_graph(ports, checkpointer):
                                      result.output)
         usage = dict(state.get("usage") or {})
         usage[stage] = usage.get(stage, 0) + result.tokens
-        profile = state.get("profile") or {}
+        profile = applied_profile() or state.get("profile") or {}  # of this call
         model = (profile.get("roles", {}).get(role) or {}).get("model")
         return result.output, {"usage": usage,
                                "usage_detail": add_usage(state.get("usage_detail"), stage,
@@ -540,6 +545,19 @@ def build_graph(ports, checkpointer):
         return node
 
     builder = StateGraph(State)
+    gates = set()  # the nodes that wait for a human: those that declare the replies they take
+
+    def timed(name, command):
+        """`command` with the time of the change, in the same checkpoint as the node's result,
+        and with the profile applied since the run started, which the state does not have yet.
+        A node that only asks or polls again changes nothing."""
+        if command.goto == name and not command.update:
+            return command
+        at = clock().isoformat(timespec="microseconds")
+        update = {**(command.update or {}), "updated_at": at}
+        if profile := applied_profile():
+            update["profile"] = profile
+        return replace(command, update=update)
 
     def pausing(name, node):
         """A provider limit or outage ends the thread at this node: the human waits or switches
@@ -547,17 +565,20 @@ def build_graph(ports, checkpointer):
         @functools.wraps(node)
         def paused(state):
             try:
-                return node(state)
+                command = node(state)
             except AgentError as exc:
                 if exc.category not in PAUSING:
                     raise
-                return Command(goto=END, update={
+                command = Command(goto=END, update={
                     "status": WAITING_PROVIDER, "reason": f"provider {exc.category}",
                     "pause_category": exc.category.value, "resume_at": name})
+            return timed(name, command)
         return paused
 
     def add(name, node):
         node.__name__ = name  # a StateError names the stage as the graph does
+        if getattr(node, "takes", None):
+            gates.add(name)
         builder.add_node(name, pausing(name, node))
 
     for node in (check_branch, gate_base, po_spec, questions, po_tasks, next_task, qa_tests,
@@ -578,7 +599,7 @@ def build_graph(ports, checkpointer):
         goto="mutation", update={"sources": sorted({*s.get("sources", []), *s["paths"]})})))
     add("commit_mutation_tests", committer("mutation tests", after_mutation_tests,
                                            "attempts", "next", "summary"))
-    gates = {
+    role_gates = {
         "spec": ("snapshot_po_spec", "snapshot_po_tasks"),
         "tasks": ("snapshot_po_tasks", "next_task"),
         "tests": ("qa_tests", "commit_tests"),
@@ -590,8 +611,10 @@ def build_graph(ports, checkpointer):
         "push": ("developer", "open_pr"),
         "acceptance": ("acceptance", after_acceptance, "summary", "tasks"),
     }
-    for stage, (rework_to, accept, *needs) in gates.items():
+    for stage, (rework_to, accept, *needs) in role_gates.items():
         then = accept if callable(accept) else (lambda s, goto=accept: Command(goto=goto))
         add(f"gate_{stage}", gate(stage, rework_to, then, *needs))
     builder.add_edge(START, "check_branch")
-    return builder.compile(checkpointer=checkpointer)
+    graph = builder.compile(checkpointer=checkpointer)
+    graph.gates = frozenset(gates)
+    return graph

@@ -367,9 +367,11 @@ def test_cli_closes_sqlite_when_an_agent_fails(tmp_path, monkeypatch, sqlite_con
     monkeypatch.setattr(ports, "run_agent", fail)
     with pytest.raises(RuntimeError, match="agent failed"):
         main(["start", "/p", "short", "make it"], ports=ports)
-    assert len(sqlite_connections) == 1
-    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
-        sqlite_connections[0].execute("SELECT 1")
+    # the checkpoints, then control.sqlite: the owner record, its removal, the failure time
+    assert len(sqlite_connections) == 4
+    for connection in sqlite_connections:
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            connection.execute("SELECT 1")
 
 
 def to_end(capsys, ports, thread):

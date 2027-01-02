@@ -16,7 +16,7 @@ from infrastructure import logs
 from infrastructure.llm import session
 from infrastructure.llm.adapter import malformed
 from infrastructure.llm.claude import AGENT_TIMEOUT, allowed_tools, mcp_config
-from infrastructure.llm.config import denied
+from infrastructure.llm.config import APPLIED_EFFORT, denied, launch_model
 from infrastructure.llm.errors import failure
 from infrastructure.llm.wire import MAX_WIRE, token_count
 from infrastructure.paths import REPO_ROOT
@@ -40,19 +40,25 @@ CLOSED = [("web_search", "disabled"), ("features.shell_tool", False),
           ("features.multi_agent_v2", False), ("features.apps", False),
           ("features.plugins", False), ("tools.update_plan.enabled", False),
           ("features.goals", False), ("tools.experimental_request_user_input.enabled", False),
-          ("approval_policy", "never"), ("model_reasoning_effort", "medium"),
+          ("approval_policy", "never"), ("model_reasoning_effort", APPLIED_EFFORT["codex"]),
           ("features.sleep_tool", False)]
 
 
-def write_catalog(slug, run_dir):
-    """models.json of the pinned model with its shell closed; the file must match its digest."""
+def read_catalog(slug):
+    """The bytes of the pinned catalog file of a model; it must match its digest."""
     try:
         raw = (CATALOG_DIR / f"{slug}.json").read_bytes()
     except OSError:
         raw = b""
-    if hashlib.sha256(raw).hexdigest() != CATALOGS[slug]:
+    if hashlib.sha256(raw).hexdigest() != CATALOGS.get(slug):
         raise denied("the model catalog is missing or changed")
-    model = {**json.loads(raw), "shell_type": "disabled", "apply_patch_tool_type": None}
+    return raw
+
+
+def write_catalog(slug, run_dir):
+    """models.json of the pinned model with its shell closed."""
+    model = {**json.loads(read_catalog(slug)), "shell_type": "disabled",
+             "apply_patch_tool_type": None}
     path = Path(run_dir) / "models.json"
     path.write_text(json.dumps({"models": [model]}), encoding="utf-8")
     return path
@@ -61,12 +67,16 @@ def write_catalog(slug, run_dir):
 class CodexAgent:
     """Run factory roles through the Codex CLI."""
 
+    def __init__(self, roles=None):
+        self.roles = roles  # the saved settings by role; empty: FACTORY_MODEL
+
     def launch(self, role, prompt, context_text, run_dir, cwd, project, output_format="json",
                stage=None):
         """One `codex exec` in a clean session; returns the process result. Files go in run_dir."""
-        slug = os.environ.get("FACTORY_MODEL", "")
+        slug = launch_model("codex", self.roles, role)
         if slug not in CATALOGS:
             raise denied("the model is not one the factory has pinned for Codex")
+        effort = self.roles[role].effort if self.roles else None  # checked by launch_model
         tools = allowed_tools(role, stage, cwd)  # an unknown role or stage fails before any file
         text = f"{TOOLS_NOTE}\n\n{context_text}{prompt}"
         if len(text.encode("utf-8", errors="replace")) > MAX_PROMPT_BYTES:
@@ -74,7 +84,10 @@ class CodexAgent:
         catalog = write_catalog(slug, run_dir)
         box = mcp_config(role, stage, cwd, project,
                          Path(run_dir) / "runs.json")["mcpServers"]["box"]
-        items = [("model_catalog_json", str(catalog)), *CLOSED,
+        closed = dict(CLOSED)
+        if effort:
+            closed["model_reasoning_effort"] = effort  # in place: one override, same position
+        items = [("model_catalog_json", str(catalog)), *closed.items(),
                  ("mcp_servers.box.command", box["command"]), ("mcp_servers.box.args", box["args"])]
         items += [(f"mcp_servers.box.env.{key}", value) for key, value in box["env"].items()]
         items += [(f"mcp_servers.box.tools.{name.removeprefix('mcp__box__')}.approval_mode",
