@@ -70,10 +70,12 @@ class SlashCompleter(Completer):
 EFFORT_LEVELS = {*llm_config.CLAUDE_EFFORTS, *UNCHECKED_LEVELS}
 
 
-def saved_snapshots():
-    """The saved states by thread ID, or None after saying why they cannot be read."""
+def saved_snapshots(only=None):
+    """The saved states by thread ID (of all, or of the one named), or None after saying why they
+    cannot be read."""
     try:
-        return bootstrap.saved_states()
+        with bootstrap.one_thread(only):
+            return bootstrap.saved_states()
     except Exception as exc:  # a locked or damaged store must not close the console
         print(f"Cannot read the saved runs: {printable(str(exc))}")
         return None
@@ -212,7 +214,7 @@ class Console:
         # read before the state: a choice saved in between then refuses a change of this card
         revision, pending = run_control.control_state(thread)
         generation = bootstrap.owner_generation(thread)  # likewise, of an executor since then
-        snapshots = saved_snapshots()  # read again: another process may have moved the run
+        snapshots = saved_snapshots(thread)  # read again: another process may have moved the run
         if snapshots is None:
             return
         if thread not in snapshots:
@@ -290,7 +292,7 @@ class Console:
         code, errors = worker.result()
         for line in [*errors.splitlines(), *([FAILED] if code < 0 else [])]:
             print(printable(line))
-        states = saved_snapshots() if previous else None
+        states = saved_snapshots(thread) if previous else None
         if states is not None and thread not in states:  # a refused start saved nothing
             if self.selected == thread:  # another card may have been printed since
                 self.selected, self.shown = previous[0], None
@@ -373,27 +375,35 @@ class Console:
         elif argument:
             print("/model is unavailable")
         else:
-            self.show_options(model_options.model_lines)
+            self.show_options(lambda project, _: model_options.model_lines(project))
 
     def effort(self, argument):
         if argument in EFFORT_LEVELS and self.change:
             self.act(self.change, "effort", argument)
             return
-        if not argument:
-            print("The thread's model is unknown: name one, /effort <model> "
-                  "(/model lists them)")
-            return
-        self.show_options(model_options.effort_lines, argument)
+
+        def lines(project, values):
+            roles = values.get("profile", {}).get("roles", {})
+            saved = (settings.get("model") for settings in roles.values())
+            models = [argument] if argument else list(dict.fromkeys(filter(None, saved)))
+            if not models:
+                return ["The thread's model is unknown: name one, /effort <model> "
+                        "(/model lists them)"]
+            return [line for model in models
+                    for line in model_options.effort_lines(project, model)]
+
+        self.show_options(lines)
 
     def cancel(self, argument):
         self.act(self.change, "cancel", None)
 
-    def show_options(self, query, *args):
-        """Print what `query` says of the choices in the project of the selected thread."""
+    def show_options(self, query):
+        """Print what `query` says of the choices in the project of the selected thread, given that
+        project and its saved values."""
         if self.selected is None:
             print(NO_SELECTION)
             return
-        snapshots = saved_snapshots()
+        snapshots = saved_snapshots(self.selected)
         if snapshots is None:
             return
         saved = snapshots.get(self.selected)
@@ -402,7 +412,7 @@ class Console:
             print("The project folder of the selected thread is unavailable")
             return
         try:
-            lines = query(project, *args)
+            lines = query(project, saved.values)
         except AgentError as exc:  # an unreadable policy
             lines = [str(exc)]
         for line in lines:

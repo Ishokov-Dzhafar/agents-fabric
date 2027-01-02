@@ -16,7 +16,7 @@ from test_codefab_history import project_dir, saved_checkpoints, started
 from test_codefab_retrieval import console
 
 from application.agent import RoleSettings, RunProfile
-from infrastructure import bootstrap
+from infrastructure import bootstrap, interactive
 from infrastructure.llm import codex, qualification
 
 SELECT = ("/threads", "/status 1")
@@ -220,3 +220,27 @@ def test_effort_refuses_ultra_even_with_a_qualification_record(
     *_, shown = console(capsys, monkeypatch, *SELECT, "/effort codex-a")
 
     refused(shown, "ultra", "delegation")
+
+
+def test_bare_effort_lists_the_levels_of_the_saved_model_of_the_thread(
+        project, factory_models, monkeypatch, capsys):
+    factory(factory_models, claude=["claude-good"])
+    qualify("claude", "claude-good")
+    [thread] = bootstrap.saved_states()
+    saved = {role: RoleSettings("claude-good") for role in ROLES}
+    bootstrap.save_profile(thread, RunProfile("claude", "claude", "e2-v1", None, saved).to_dict())
+    before = saved_checkpoints()
+
+    *_, shown = console(capsys, monkeypatch, *SELECT, "/effort")
+
+    assert "unknown" not in shown.lower(), shown
+    assert "claude-good" in shown, shown
+    for level in ("low", "medium", "high", "xhigh", "max"):
+        offered(shown, level)
+    assert saved_checkpoints() == before
+
+
+def test_bare_effort_without_a_selected_thread_says_how_to_select_one(monkeypatch, capsys):
+    [shown] = console(capsys, monkeypatch, "/effort")
+
+    assert shown.strip() == interactive.NO_SELECTION

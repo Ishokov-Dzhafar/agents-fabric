@@ -1,0 +1,52 @@
+name: Evals
+
+# Public repository, personal self-hosted runner: manual start only (docs/security/threat-model.md).
+on:
+  workflow_dispatch:
+    inputs:
+      max_cases:
+        description: Run only the first N cases (a run that skips cases fails)
+      max_tokens:
+        description: Skip the remaining cases past N tokens (a run that skips cases fails)
+      model:
+        description: Claude model (FACTORY_MODEL)
+        required: true
+        type: choice
+        options:
+          - haiku
+          - sonnet
+          - opus
+      judge_model:
+        description: Model of the judge (pulled Ollama model, or the LAN server's model)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: [self-hosted, macOS, evals]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: make install
+      - name: Run the role evals
+        env:
+          MAX_CASES: ${{ inputs.max_cases }}
+          MAX_TOKENS: ${{ inputs.max_tokens }}
+          FACTORY_MODEL: ${{ inputs.model }}
+          FACTORY_JUDGE_MODEL: ${{ inputs.judge_model }}
+        run: |
+          case "$MAX_CASES$MAX_TOKENS" in
+            *[!0-9]*) echo "max_cases and max_tokens must be digits" >&2; exit 2 ;;
+          esac
+          make evals REPORT="$RUNNER_TEMP/evals-report.json" \
+            ARGS="--compare evals/baseline.live.json ${MAX_CASES:+--max-cases $MAX_CASES} ${MAX_TOKENS:+--max-tokens $MAX_TOKENS}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evals-report
+          path: ${{ runner.temp }}/evals-report.json
+          retention-days: 7

@@ -10,13 +10,14 @@ import time
 from datetime import UTC, datetime
 
 import pytest
+from langgraph.checkpoint.sqlite import SqliteSaver
 from test_codefab_history import choice, command, listed, project_dir, session, started
 from test_equivalent_mutants import Ports, claim
 from test_orchestrator_graph import FakePorts, asks
 
 from application.agent import AgentError, ErrorCategory, RoleSettings, RunProfile
 from application.graph import BASE_CHOICES
-from infrastructure import bootstrap
+from infrastructure import bootstrap, interactive
 from orchestrator.__main__ import main
 
 
@@ -232,3 +233,47 @@ def test_back_from_a_card_returns_to_the_history_with_the_same_filter_and_search
 
     assert field(shown, "Thread") == wanted
     assert listed(back, *runs) == listed(again, *runs) == [wanted], back
+
+
+def forbid_reading_every_checkpoint(monkeypatch):
+    real = SqliteSaver.list
+
+    def listed_of_one_thread(self, config, *args, **kwargs):
+        assert config is not None, "the checkpoint history of all threads was read"
+        return real(self, config, *args, **kwargs)
+
+    monkeypatch.setattr(SqliteSaver, "list", listed_of_one_thread)
+
+
+def test_the_list_finds_every_thread_without_reading_every_checkpoint(
+        tmp_path, capsys, monkeypatch):
+    project = project_dir(tmp_path / "one")
+    threads = [started(capsys, project), started(capsys, project, "other")]
+    forbid_reading_every_checkpoint(monkeypatch)
+
+    [shown] = session(capsys, "/threads")
+
+    for thread in threads:
+        row(shown, thread)
+
+
+def test_the_card_of_one_thread_reads_no_checkpoint_of_another(tmp_path, capsys, monkeypatch):
+    project = project_dir(tmp_path / "one")
+    started(capsys, project)
+    started(capsys, project, "other")
+    console = interactive.Console()
+    console.show_threads()
+    capsys.readouterr()
+    real, read = SqliteSaver.get_tuple, []
+
+    def recorded(self, config):
+        read.append(config["configurable"]["thread_id"])
+        return real(self, config)
+
+    forbid_reading_every_checkpoint(monkeypatch)
+    monkeypatch.setattr(SqliteSaver, "get_tuple", recorded)
+
+    console.status("1")
+
+    assert field(capsys.readouterr().out, "Thread") == console.selected
+    assert set(read) == {console.selected}

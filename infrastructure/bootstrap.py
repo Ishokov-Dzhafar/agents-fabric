@@ -4,6 +4,7 @@ import os
 import sqlite3
 import uuid
 from contextlib import closing, contextmanager, suppress
+from contextvars import ContextVar
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -148,15 +149,47 @@ def save_profile(thread, profile):
         saver.put(saved.parent_config or config, checkpoint, saved.metadata, {})  # commits
 
 
+# a context, not a parameter: tests replace `saved_states` with functions that take none
+ONLY_THREAD = ContextVar("only_thread", default=None)
+
+
+@contextmanager
+def one_thread(thread):
+    """Inside the block `saved_states` reads only this thread; None reads every one."""
+    token = ONLY_THREAD.set(thread)
+    try:
+        yield
+    finally:
+        ONLY_THREAD.reset(token)
+
+
+class SavedStates(dict):
+    """Saved states by thread ID. One left out by `one_thread` is read when it is asked for."""
+
+    def __missing__(self, thread):
+        found = read_states(thread)
+        if thread not in found:
+            raise KeyError(thread)
+        return found[thread]
+
+
 def saved_states():
-    """The latest saved state of every thread, by thread ID, its `updated_at` the latest of the
-    workflow's, the last failure's and the last control request's; `paused` is set for a thread
-    stopped at a safe boundary. No port is built or used."""
+    """The latest saved state of every thread (see `one_thread`), by thread ID, its
+    `updated_at` the latest of the workflow's, the last failure's and the last control request's;
+    `paused` is set for a thread stopped at a safe boundary. No port is built or used."""
+    return read_states(ONLY_THREAD.get())
+
+
+def read_states(only):
+    """`saved_states` of the thread `only`, of every thread if it is None."""
     with checkpoints() as saver:
         graph = build_graph(None, saver)
-        threads = {saved.config["configurable"]["thread_id"] for saved in saver.list(None)}
-        states = {thread: graph.get_state({"configurable": {"thread_id": thread}})
-                  for thread in threads}
+        with saver.cursor(transaction=False) as cursor:  # saver.list reads every checkpoint
+            cursor.execute("SELECT DISTINCT thread_id FROM checkpoints "
+                           "WHERE ?1 IS NULL OR thread_id = ?1", (only,))
+            threads = [thread for (thread,) in cursor.fetchall()]
+        states = SavedStates((thread, graph.get_state({"configurable": {"thread_id": thread}}))
+                             for thread in threads)
     for thread, at in [*failure_times().items(), *request_times().items()]:
         if thread in states:
             values = states[thread].values

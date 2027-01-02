@@ -326,7 +326,7 @@ def launch_worker(thread, job):
 
 
 def interrupt_group(signum, frame):
-    """SIGINT of a worker: its children are in its group and would otherwise outlive it."""
+    """A stop signal of a worker: its children are in its group and would otherwise outlive it."""
     signal.signal(signum, signal.SIG_IGN)  # its own copy
     os.killpg(0, signum)
     signal.signal(signum, signal.default_int_handler)
@@ -506,7 +506,8 @@ def main(argv=None, ports=None):
         return mcp_server(args[1:])
     if args[:1] == ["worker"]:
         if os.getpgrp() == os.getpid():  # as the console starts it: the leader of its group
-            signal.signal(signal.SIGINT, interrupt_group)
+            for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+                signal.signal(signum, interrupt_group)
         return run_job(json.load(sys.stdin))
     args, options = split_options(args)
     if (options is None or not matches_usage(args)

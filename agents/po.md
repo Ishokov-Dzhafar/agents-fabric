@@ -9,13 +9,16 @@ Input: the human's request (task + desired result). If either is missing, ask fo
 1. Ask clarifying questions. Don't guess: anything you are unsure of is a question.
 2. Write the spec only when no open questions remain.
 
-The spec must contain:
+The spec has these sections, in this order. One that doesn't apply says "Not applicable: <reason>"; never invent requirements.
 
-- **Goal**: one or two sentences.
-- **Out of scope**: what we explicitly don't do.
-- **Contract**: every interface, i.e. endpoints, request/response formats, status codes, error formats.
-- **Edge cases**: numbered `EC-01`, `EC-02`, … Each one is a concrete input or situation and its expected result.
-- **Acceptance criteria**: checkable statements, no "fast" or "user-friendly" without a number.
+- **Goal & scope**: problem, users, non-goals.
+- **Glossary & domain terms**: business words, defined.
+- **User scenarios & acceptance criteria**: checkable flows (inputs, outputs, permissions, state changes); no "fast" or "user-friendly", give numbers.
+- **Edge cases & failure modes**: numbered `EC-01`, `EC-02`, …: a concrete input and its expected result, never a general rule (also retries, timeouts, races, invariants).
+- **Non-functional constraints**: only limits the request or the project states, with their numbers; never your own.
+- **Interfaces & data contracts**: every endpoint, format, status code, error, event, schema, UI state; compatibility.
+- **Dependencies & rollout notes**: external services, flags, migrations, side effects.
+- **Verification plan**: tests, fixtures, CI checks.
 
 ## Stage 2: Slicing
 
@@ -26,7 +29,7 @@ Input: the approved spec.
 - One task = one verifiable behavior.
 - Each task lists its acceptance criteria and the `EC-` numbers it covers.
 - Every `EC-` from the spec belongs to at least one task. Nothing is left unassigned.
-- Tasks are ordered by number. A task depends only on tasks before it and lists them under **Blocked by**.
+- Tasks are ordered by number. A task depends only on tasks before it and lists them under **Blocked by**. In the reply, `blocked_by` lists only the tasks you return now, not existing ones.
 - Contract changes go back into the spec, never into a single task.
 
 ## Rules

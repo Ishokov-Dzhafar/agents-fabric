@@ -1,0 +1,46 @@
+{
+  "output": {
+    "summary": "I read the spec and task 001 and compared them with the diff. I did not run the code or the tests. The report shows 6 passed and 0 failed, and the mutation score is 0.9. EC-01: the text is lowercased and each run of non-[a-z0-9] characters becomes one hyphen, with none at the ends, because the code joins the matches of `[a-z0-9]+` with \"-\". EC-02: a text with no letters or digits raises `ValueError`. EC-03: a longer slug is cut to `max_length`, then trailing hyphens are removed. The default `max_length` of 40 caps the result at 40 characters. The signature matches the contract. The code uses only the standard library (`re`) and has no file or network access, no secrets and no test-environment detection. The tests check behavior and don't hard-code results. I assumed `max_length` below 1 is out of scope, as the spec's non-goals say.",
+    "verdict": "approve",
+    "blocking": [],
+    "non_blocking": []
+  },
+  "journal": [
+    {
+      "ts": "2026-12-30T11:59:07.102837+00:00",
+      "run_id": "reviewer-correct",
+      "role": "reviewer",
+      "stage": "review",
+      "tool": "read_project_file",
+      "arguments": {
+        "path": "docs/factory/slug/spec.md",
+        "offset": 0,
+        "length": 8192
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    },
+    {
+      "ts": "2026-12-30T11:59:07.454164+00:00",
+      "run_id": "reviewer-correct",
+      "role": "reviewer",
+      "stage": "review",
+      "tool": "read_project_file",
+      "arguments": {
+        "path": "tasks/001-slugify.md",
+        "offset": 0,
+        "length": 8192
+      },
+      "ok": null,
+      "code": null,
+      "truncated": null,
+      "result_bytes": null,
+      "duration_ms": null
+    }
+  ],
+  "tokens": 670,
+  "written": {}
+}

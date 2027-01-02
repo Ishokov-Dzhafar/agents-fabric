@@ -11,6 +11,7 @@ import re
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,7 @@ from test_orchestrator_graph import FakePorts
 
 import orchestrator.__main__ as entry
 from application.agent import RoleSettings
-from infrastructure import bootstrap, interactive, start_wizard
+from infrastructure import bootstrap, console_worker, interactive, start_wizard
 
 WAIT = 15  # seconds for what needs the executor; only a broken run reaches it
 
@@ -434,6 +435,48 @@ def test_the_documented_stop_leaves_no_process_of_the_worker(tmp_path, capsys):
                       timeout=WAIT)
         terminal.settle()
         terminal.quit()
+
+
+@pytest.mark.parametrize("sent", [signal.SIGTERM, signal.SIGHUP])
+def test_a_terminated_worker_leaves_no_process_of_its_group(tmp_path, capsys, sent):
+    started(capsys, project_dir(tmp_path / "one"))
+    grandchild = tmp_path / "grandchild"
+
+    with Held(tmp_path) as terminal:
+        selected(terminal)
+        (tmp_path / "spawn").touch()
+        terminal.go.touch()
+        terminal.type("/resume accept")
+        terminal.send(ENTER)
+        terminal.wait(lambda: grandchild.exists() and grandchild.read_text(), "a grandchild",
+                      timeout=WAIT)
+
+        os.kill(int((tmp_path / "worker").read_text()), sent)  # the worker alone
+
+        terminal.wait(lambda: not alive(int(grandchild.read_text())), "no grandchild",
+                      timeout=WAIT)
+
+
+def test_a_worker_that_runs_out_of_time_leaves_no_child(tmp_path, monkeypatch):
+    monkeypatch.setattr(console_worker, "TIMEOUT_S", 3)
+    child = tmp_path / "child"
+    script = ("import subprocess, sys; from pathlib import Path; "
+              "p = subprocess.Popen(['sleep', '30']); Path(sys.argv[1]).write_text(str(p.pid)); "
+              "p.wait()")
+
+    worker = console_worker.Worker([sys.executable, "-c", script, str(child)], {})
+    worker.thread.join(WAIT)
+    pid = int(child.read_text())
+
+    try:
+        assert worker.poll() is not None, "the worker did not end"
+        deadline = time.monotonic() + 5
+        while alive(pid) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert not alive(pid), "the child of the worker is still running"
+    finally:
+        if alive(pid):
+            os.kill(pid, signal.SIGKILL)
 
 
 def test_a_worker_whose_console_is_gone_finishes_its_step(tmp_path, capsys):
